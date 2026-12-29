@@ -1,18 +1,27 @@
 """Unit tests for FriendsMixin (friend_manager.py)."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from yarl import URL
 
-from custom_components.chatassistant.friend_manager import FriendsMixin
+from custom_components.chatassistant.friend_manager import (
+    FriendsMixin,
+    _async_friend_addresses,
+    friend_origin,
+    invite_warning,
+)
 from custom_components.chatassistant.friends import (
     FriendStore,
     decode_invite,
     encode_invite,
 )
+from custom_components.chatassistant.link_preview import LinkPreviewError
 from custom_components.chatassistant.session.remote_link import RemoteLink
+from homeassistant.exceptions import HomeAssistantError
 
 
 def _addresses(*ips: str) -> list[tuple]:
@@ -173,3 +182,225 @@ async def test_friend_addresses_checked_per_request() -> None:
             assert result is None
             post.assert_not_called()
     assert mgr.hass.async_add_executor_job.await_count == 4
+
+
+@pytest.mark.parametrize("value", [
+    "http://host.example", "https://*.example", "https://10.0.0.0/8",
+    "https://10.0.0.1-10.0.0.2", "https://user@host.example",
+    "https://host.example/path", "https://host.example?query", "https://host.example#",
+    "https://host.example:0", "https://host.example:65536", "https://localhost",
+    "https://[::1]", "https://127.1", "https://169.254.169.254",
+])
+def test_invalid_origin(value: str) -> None:
+    assert friend_origin(value) is None
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+@pytest.mark.parametrize("ip", [
+    "127.0.0.1", "::1", "::ffff:127.0.0.1", "169.254.1.1", "fe80::1",
+    "0.0.0.0", "::", "224.0.0.1", "ff02::1", "169.254.169.254",
+    "100.100.100.200", "fd00:ec2::254", "168.63.129.16", "192.0.2.1",
+])
+async def test_forbidden_answers(ip: str, allowed: bool) -> None:
+    hass = MagicMock()
+    origin = "https://peer.example.org"
+    grants = [origin] if allowed else []
+    hass.config_entries.async_entries.return_value = [
+        MagicMock(options={"friend_origins": grants})
+    ]
+    hass.async_add_executor_job = AsyncMock(return_value=_addresses("8.8.8.8", ip))
+    with pytest.raises(LinkPreviewError, match="blocked_address"):
+        await _async_friend_addresses(hass, URL(origin))
+
+
+@pytest.mark.parametrize("ip", [
+    "10.1.2.3", "172.20.1.2", "192.168.0.1", "100.65.2.3", "fd00::2",
+])
+async def test_exact_grants_and_revocation(ip: str) -> None:
+    hass = MagicMock()
+    origin = "https://peer.example.org:8123"
+    grants = [origin]
+    hass.config_entries.async_entries.return_value = [
+        MagicMock(options={"friend_origins": grants})
+    ]
+    hass.async_add_executor_job = AsyncMock(return_value=_addresses(ip))
+    assert await _async_friend_addresses(hass, URL(origin)) == [ip]
+    for wrong in ("https://peer.example.org", "https://sub.peer.example.org:8123"):
+        with pytest.raises(LinkPreviewError):
+            await _async_friend_addresses(hass, URL(wrong))
+    grants.clear()
+    with pytest.raises(LinkPreviewError):
+        await _async_friend_addresses(hass, URL(origin))
+
+
+async def test_invitation_warnings() -> None:
+    hass = MagicMock()
+    hass.async_add_executor_job = AsyncMock(side_effect=[
+        _addresses("192.168.2.2"), _addresses("8.8.8.8"), OSError(), TimeoutError(), []
+    ])
+    for addr in ("", "http://home.example"):
+        assert await invite_warning(hass, addr) == "missing"
+    for addr in ("https://one.ts.net", "https://one.tailnet", "https://100.64.1.2"):
+        assert await invite_warning(hass, addr) == "private"
+    hass.async_add_executor_job.assert_not_called()
+    for reason in ("private", "", "dns", "dns", "dns"):
+        assert await invite_warning(hass, "https://peer.example.org") == reason
+
+
+@pytest.mark.parametrize(("failure", "key"), [
+    (OSError(), "friend_dns"), (TimeoutError(), "unreachable"),
+    (_addresses("192.168.0.4"), "friend_private"),
+])
+async def test_redeem_failure(failure: object, key: str) -> None:
+    mgr = _DummyManager()
+    mgr.hass.async_add_executor_job = AsyncMock(side_effect=[failure])
+    code = encode_invite("https://peer.example.org", "x" * 32, "Peer")
+    with (
+        patch("custom_components.chatassistant.friend_manager.async_get_clientsession"),
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await mgr.async_accept_friend_invite(code, None, True, "Local")
+    assert err.value.translation_key == key
+
+
+async def test_private_households() -> None:
+    """Two independent stores exchange CAF2 and authenticated pings over pinned IPs."""
+    a, b = _DummyManager(), _DummyManager()
+    a._remote_url = "https://one.home:8123"
+    b._remote_url = "https://two.home:8123"
+    targets = {"10.0.0.1": a, "10.0.0.2": b}
+    grants = {a: [b._remote_url], b: [a._remote_url]}
+    for home, ip in ((a, "10.0.0.2"), (b, "10.0.0.1")):
+        home.hass.config_entries.async_entries.return_value = [
+            MagicMock(options={"friend_origins": grants[home]})
+        ]
+        home.hass.async_add_executor_job = AsyncMock(return_value=_addresses(ip))
+        home.hass.async_create_task.side_effect = lambda coro: coro.close()
+        home.remote_provider = "friend"
+        home.remote_url = ""
+        home.cf_client_id = ""
+        home.asymmetric_reverse = False
+        home.version = "1.2.3"
+        home._external_presence_for = MagicMock(return_value="online")
+        home._async_post_remote = RemoteLink(home)._async_post_remote
+        home._update_friend_url_issue = MagicMock()
+        del home.sync_friend_stations
+
+    @asynccontextmanager
+    async def post(url, **kwargs):
+        peer = targets[url.host]
+        assert url.port == 8123 and not kwargs["allow_redirects"]
+        assert kwargs["server_hostname"] == URL(peer._remote_url).host
+        body = kwargs["json"]
+        if body["action"] == "friend_request":
+            reply = peer.handle_friend_request(body)
+        else:
+            contact = peer.friends.by_secret(body["secret"])
+            assert contact
+            reply = await RemoteLink(peer)._async_handle_partner_signal(body, contact)
+        yield MagicMock(status=200, json=AsyncMock(return_value=reply))
+
+    session = MagicMock(post=post)
+    with (
+        patch("custom_components.chatassistant.friend_manager.async_dispatcher_send"),
+        patch("custom_components.chatassistant.friend_manager.async_get_clientsession",
+              return_value=session),
+        patch("custom_components.chatassistant.session.remote_link.async_get_clientsession",
+              return_value=session),
+    ):
+        invite = a.create_friend_invite(None, True, "One")
+        friend = await b.async_accept_friend_invite(
+            invite["code"], None, True, "Two", pin=invite["pin"]
+        )
+        sa = next(iter(a._stations.values()))
+        sb = b._stations[friend.station_id]
+        assert not sa.online and not sb.online
+        await b._async_ping_friends()
+        assert sa.online and sb.online
+        assert sa.version == sb.version == "1.2.3"
+        grants[a].clear()
+        await b._async_ping_friends()
+        assert not sa.online and sa.friend_error == "friend_private"
+        assert not sb.online and sb.friend_error == "friend_return"
+        grants[a].append(b._remote_url)
+        a.hass.async_add_executor_job.side_effect = OSError()
+        await b._async_ping_friends()
+        assert sa.friend_error == "friend_dns"
+        a.hass.async_add_executor_job.side_effect = TimeoutError()
+        await b._async_ping_friends()
+        assert sa.friend_error == "unreachable"
+        a.hass.async_add_executor_job.side_effect = None
+        await b._async_ping_friends()
+        assert sa.online and sb.online and not sa.friend_error and not sb.friend_error
+        await b.async_remove_friend(friend)
+        assert not a.friends.friends and not b.friends.friends
+
+
+@pytest.mark.parametrize(("status", "reason"), [(401, "invite_refused"), (302, "unreachable")])
+async def test_invite_http_errors(status: int, reason: str) -> None:
+    mgr = _DummyManager()
+    mgr.hass.async_add_executor_job = AsyncMock(return_value=_addresses("8.8.8.8"))
+    code = encode_invite("https://peer.example.org", "x" * 32, "Peer")
+    with (
+        patch("custom_components.chatassistant.friend_manager.async_get_clientsession")
+        as client,
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        client.return_value.post.return_value.__aenter__.return_value.status = status
+        await mgr.async_accept_friend_invite(code, None, True, "Local")
+    assert err.value.translation_key == reason
+    assert client.return_value.post.call_args.kwargs["allow_redirects"] is False
+
+
+async def test_grant_does_not_apply_to_other_signals() -> None:
+    mgr = _DummyManager()
+    origin = "https://peer.example.org"
+    mgr.hass.config_entries.async_entries.return_value = [
+        MagicMock(options={"friend_origins": [origin]})
+    ]
+    mgr.hass.async_add_executor_job = AsyncMock(return_value=_addresses("10.0.0.1"))
+    mgr.remote_url = ""
+    mgr.cf_client_id = ""
+    mgr.remote_provider = "custom"
+    mgr.asymmetric_reverse = False
+    with patch(
+        "custom_components.chatassistant.session.remote_link.async_get_clientsession"
+    ) as client:
+        result = await RemoteLink(mgr)._async_post_remote(
+            origin, "other", "ping", {}, 8, False
+        )
+        assert result is None
+        client.return_value.post.assert_not_called()
+
+
+async def test_revoke_between_pinned_attempts() -> None:
+    """One resolution, then no retry to a second private IP after revocation."""
+    from aiohttp import ClientConnectorError
+
+    mgr = _DummyManager()
+    origin = "https://peer.example.org"
+    grants = [origin]
+    mgr.hass.config_entries.async_entries.return_value = [
+        MagicMock(options={"friend_origins": grants})
+    ]
+    mgr.hass.async_add_executor_job = AsyncMock(
+        side_effect=[_addresses("10.0.0.1", "10.0.0.2"), _addresses("127.0.0.1")]
+    )
+
+    def revoke(url, **kwargs):
+        assert url.host == "10.0.0.1"
+        assert kwargs["server_hostname"] == "peer.example.org"
+        grants.clear()
+        raise ClientConnectorError(MagicMock(), OSError(111, "offline"))
+
+    code = encode_invite(origin, "x" * 32, "Peer")
+    with (
+        patch("custom_components.chatassistant.friend_manager.async_get_clientsession")
+        as client,
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        client.return_value.post.side_effect = revoke
+        await mgr.async_accept_friend_invite(code, None, True, "Local")
+    assert err.value.translation_key == "friend_private"
+    client.return_value.post.assert_called_once()
+    mgr.hass.async_add_executor_job.assert_awaited_once()

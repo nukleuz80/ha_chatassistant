@@ -6,7 +6,7 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 
 | Verfahren | Voraussetzung Gegenseite | Erreichbarkeit / Status | Empfehlung |
 | :--- | :--- | :--- | :--- |
-| **🤝 Freunde** | Eigenes Home Assistant + ChatAssistant + externer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
+| **🤝 Freunde** | Eigenes Home Assistant + ChatAssistant + erreichbarer HTTPS-Zugang | Live-Erreichbarkeit, `binary_sensor.…_online`, Einladung in Hauskonferenzen | **Beste Wahl** zwischen zwei HA-Haushalten |
 | **🔑 Raum-Code** | Zugriff auf eine ChatAssistant-Karte im Browser | **Im Raum und bereit**, sobald beide verbunden sind, als **Raum-Freund** speicherbar | Ohne Austausch der Home-Assistant-Adressen |
 | **🌐 Partner-Federation** | Eigenes HA + feste URL + gemeinsames Secret | Dauerhafte Kopplung inkl. Cloudflare Access, Tailscale, TURN, Polling | Spezialfälle / Legacy-Kompatibilität |
 
@@ -15,6 +15,12 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 ## Freunde (andere Home Assistants)
 
 Im Reiter **Chat** der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
+
+### Freunde im Heimnetz oder über Tailscale
+
+Lies vor dem Teilen den Hinweis am QR-Code. Auf beiden Seiten trägt ein Administrator unter **Konfigurieren → Freunde & Fernzugriff → Freunde im Heimnetz erlauben** die genaue HTTPS-Adresse der Gegenseite ein, etwa `https://peer.example:8123`. Beide Haushalte müssen den Namen auflösen, dem Zertifikat vertrauen und den angegebenen Port erreichen können. Teile die PIN getrennt mit.
+
+Der Kontakt startet offline. Aktuelle Versionen prüfen Hin- und Rückweg per Ping. Ältere Gegenstellen beantworten eventuell nur den ausgehenden Ping. Bei Fehlern zeigen Freundemenü und Chat den Grund. Das Entfernen der Freigabe sperrt weitere private Anfragen, auch die Benachrichtigung beim Löschen. Lösche den Kontakt vor der Freigabe, wenn er auf beiden Seiten verschwinden soll.
 
 ### Bildschirmfreigabe
 

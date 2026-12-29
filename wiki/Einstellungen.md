@@ -594,6 +594,7 @@ Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. 
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
+| **Freunde im Heimnetz erlauben** (`friend_origins`) | Leer (aus) | Nur für Administratoren. Pro Eintrag ein HTTPS-Host mit Port (Standard 443). Beide Seiten müssen einander freigeben. Pfade, HTTP, Platzhalter und Netze sind unzulässig. Nur Freundesanfragen und Signale zwischen Freunden nutzen diese Freigaben. |
 | **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
 | **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
 | **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |

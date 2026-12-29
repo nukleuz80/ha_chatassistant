@@ -26280,10 +26280,13 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (what === 'invite') {
         const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared, card_path: window.location.pathname });
+        const warning = res.warning === 'private' ? caT('Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.')
+          : res.warning === 'dns' ? caT('Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.')
+          : res.warning === 'missing' ? caT('HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.') : '';
         const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
         const copy = await caDialog(root, {
           title: caT('Einladungscode'),
-          message: (res.qr
+          message: res.warning === 'missing' ? warning : (warning ? warning + '\n\n' : '') + (res.qr
             ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
             : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
@@ -26308,7 +26311,7 @@ class ChatAssistantCard extends HTMLElement {
           if (!pin) return;
         }
         const res = await this._hass.callWS({ type: 'chatassistant/friends/accept', code, shared, ...(pin ? { pin } : {}) });
-        caToast(root, caT('{0} ist jetzt dein Freund.', res.friend.name), 'success');
+        caToast(root, caT('{0} gespeichert. Beide Verbindungsrichtungen werden geprüft.', res.friend.name), 'info');
       }
     } catch (err) {
       caToast(root, (err && err.message) || caT('Das hat nicht geklappt.'), 'error', 7000);
@@ -26325,7 +26328,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!room) options.push({ value: 'visibility', label: caT('Online-Status für diesen Freund') });
     if (st.station_id || (!room && friendId)) options.push({ value: 'mute', label: caT('🔕 Stummschalten / Benachrichtigungen') });
     options.push({ value: 'remove', label: caT('Entfernen') });
-    const act = await caDialog(root, { title: st.name, confirmText: caT('Weiter'), options });
+    const act = await caDialog(root, { title: st.name, message: this._friendProblem(st), confirmText: caT('Weiter'), options });
     if (!act) return;
     try {
       if (act === 'rename') {
@@ -27900,7 +27903,9 @@ class ChatAssistantCard extends HTMLElement {
         ? previousInput : null;
       const hadFocus = draftInput && this.shadowRoot.activeElement === draftInput;
       this._chat.activate(this._directChat.id);
+      const problem = this._friendProblem(this._stations.find(s => s.station_id === this._directChat.id));
       container.innerHTML = `
+        ${problem ? `<div role="status">${this._escape(problem)}</div>` : ''}
         <div class="standalone-chat">
           ${this._chatDrawerHtml({
             title: this._directChat.name,
@@ -28880,11 +28885,11 @@ class ChatAssistantCard extends HTMLElement {
 
   /** Version fit of a station or friend; null when nothing needs saying. */
   _stationVersionCompat(s) {
-    if (!s || s.status === 'offline') return null;
+    if (!s || s.status === 'offline' || (s.friend_id && !s.online)) return null;
     const peer = caCleanPeerVersion(s);
     if (s.friend_id) {
       // A friend that was never reachable has not told us anything yet
-      return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.online !== false, name: s.name });
+      return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.online === true, name: s.name });
     }
     if (s.is_remote) return null;
     // Local stations report the card version in the browser
@@ -28934,8 +28939,21 @@ class ChatAssistantCard extends HTMLElement {
         </div>`;
   }
 
+  _friendProblem(s) {
+    if (!s?.friend_id || s.online) return '';
+    switch (s.friend_error) {
+      case 'friend_dns': return caT('Von hier nicht erreichbar. Name nicht gefunden.');
+      case 'friend_private': return caT('Von hier nicht erreichbar. Private Adresse nicht freigegeben.');
+      case 'friend_certificate': return caT('Von hier nicht erreichbar. HTTPS-Zertifikat ungültig.');
+      case 'friend_return': return caT('Die Gegenstelle kann uns nicht erreichen. Prüft die Rückverbindung.');
+      case 'unreachable': return caT('Von hier nicht erreichbar. Keine Antwort.');
+      default: return caT('Nicht erreichbar');
+    }
+  }
+
   /** Dot colour and status line of a station in the list (v2.11.18). */
   _stationState(s) {
+    if (s.friend_id && !s.online) return { cls: 'offline', text: this._friendProblem(s) };
     if (s.status === 'offline') return { cls: 'offline', text: caT('Nicht erreichbar') };
     if (s.presence === 'invisible' || s.availability === 'invisible') return { cls: 'offline', text: caT('Unsichtbar') };
     if (s.dnd || s.status === 'dnd' || s.availability === 'dnd') return { cls: 'dnd', text: caT('Bitte nicht stören aktiv') };
@@ -28943,7 +28961,7 @@ class ChatAssistantCard extends HTMLElement {
     if (s.status === 'ringing') return { cls: 'busy', text: caT('Klingelt gerade') };
     if (s.status === 'conference') return { cls: 'busy', text: caT('In der Hauskonferenz') };
     if (s.status && s.status !== 'idle') return { cls: 'busy', text: caT('Im Gespräch') };
-    if (s.friend_id) return s.online ? { cls: '', text: caT('Online') } : { cls: 'offline', text: caT('Nicht erreichbar') };
+    if (s.friend_id) return { cls: '', text: caT('Online') };
     if (!(s.last_seen > 0)) return { cls: 'offline', text: caT('Nicht erreichbar') };
     if (s.quiet) return { cls: '', text: caT('Bereit · lautlos') };
     return { cls: '', text: s.is_remote ? caT('Remote Online') : caT('Bereit') };
@@ -39226,6 +39244,15 @@ function caEnTexts() {
     'Klingelt gerade': 'Ringing right now',
     'In der Hauskonferenz': 'In the house conference',
     'Im Gespräch': 'On a call',
+    'Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.': 'Private address. Before sharing, both sides must add each other’s HTTPS address under “Allow friends in the home network”. You can also use a room code.',
+    'Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.': 'Name not found. Use a room code or set an external HTTPS address here.',
+    'HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.': 'Missing HTTPS address. Do not share this code. Set an external HTTPS address and create a new code or use a room code.',
+    '{0} gespeichert. Beide Verbindungsrichtungen werden geprüft.': '{0} saved. Checking both directions.',
+    'Von hier nicht erreichbar. Name nicht gefunden.': 'Unreachable from here. Name not found.',
+    'Von hier nicht erreichbar. Private Adresse nicht freigegeben.': 'Unreachable from here. Private address blocked.',
+    'Von hier nicht erreichbar. HTTPS-Zertifikat ungültig.': 'Unreachable from here. Invalid HTTPS certificate.',
+    'Die Gegenstelle kann uns nicht erreichen. Prüft die Rückverbindung.': 'The other home cannot reach us. Check the return connection.',
+    'Von hier nicht erreichbar. Keine Antwort.': 'Unreachable from here. No response.',
     'Nicht erreichbar': 'Not reachable',
     'Bereit · lautlos': 'Ready · silent',
     'Remote Online': 'Remote online',

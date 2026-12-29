@@ -24,6 +24,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 3. **URL Obfuscation & Log Hygiene:**
    * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
    * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * **Optional home network access** is off by default. Home Assistant stores the exact HTTPS origins entered by administrators in integration options. The QR warning uses a local address check and normal DNS only. Each friend request checks the current list and pins the resolved addresses. Link previews get no exception. The return ping reports success or failure without the address or error details.
    * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
    * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
    * `sender_nabu_url` is omitted from friend signals and routine signaling packets (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription`, etc.).

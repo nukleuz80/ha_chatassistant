@@ -230,3 +230,37 @@ async def test_room_friends(
     assert (await a.cmd("chatassistant/friends/remove", friend_id=again["result"]["friend"]["friend_id"]))["success"]
     assert not aioclient_mock.mock_calls
     assert [f["name"] for f in (await a.cmd("chatassistant/friends/list"))["result"]["friends"]] == ["Oma"]
+
+
+async def test_friend_origin_options(hass: HomeAssistant) -> None:
+    """Remote options default to no grants and canonicalize individual origins."""
+    from test_config_flow_coverage import _add_entry, _open_step
+
+    entry = _add_entry(hass)
+    form = await _open_step(hass, entry.entry_id, "remote")
+    fields = {
+        "own_addresses": {}, "room": {}, "cloudflare": {}, "turn": {}, "notify_bridges": {}
+    }
+    assert form["data_schema"](fields)["friend_origins"] == []
+    submit = hass.config_entries.options.async_configure
+    invalid = await submit(form["flow_id"], {**fields, "friend_origins": ["http://peer.home"]})
+    assert invalid["errors"] == {"friend_origins": "invalid_friend_origin"}
+    result = await submit(form["flow_id"], {
+        **fields, "friend_origins": ["https://PEER.home:443/", "https://peer.home"]
+    })
+    assert result["data"]["friend_origins"] == ["https://peer.home"]
+
+
+async def test_friend_options_admin_only(hass: HomeAssistant) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from test_config_flow_coverage import _add_entry, _open_step
+
+    from homeassistant.components.http.const import KEY_HASS_USER
+
+    entry = _add_entry(hass)
+    with patch("custom_components.chatassistant.config_flow.current_request") as request:
+        request.get.return_value = {KEY_HASS_USER: MagicMock(is_admin=False)}
+        result = await _open_step(hass, entry.entry_id, "remote")
+    assert result["reason"] == "friend_admin_only"
+    assert "friend_origins" not in entry.options

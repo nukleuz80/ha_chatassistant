@@ -6,7 +6,7 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 
 | Method | Remote Requirement | Presence / Status | Recommendation |
 | :--- | :--- | :--- | :--- |
-| **🤝 Friends** | Own Home Assistant + ChatAssistant + external HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
+| **🤝 Friends** | Own Home Assistant + ChatAssistant + reachable HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
 | **🔑 Room code** | Access to a ChatAssistant card in a browser | **In the room and ready** once both are connected, savable as **Room friend** | Without exchanging Home Assistant URLs |
 | **🌐 Partner Federation** | Own HA + fixed URL + shared secret | Permanent hook incl. Cloudflare Access, Tailscale, TURN, polling | Special setups / legacy compatibility |
 
@@ -15,6 +15,12 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 ## Friends (Other Home Assistants)
 
 The card's **Chat** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
+
+### Friends on a LAN or Tailscale
+
+Before sharing the QR code, read the address warning. Each administrator opens **Configure → Friends & remote access → Allow friends in the home network** and enters the other home’s exact HTTPS origin, for example `https://peer.example:8123`. Both homes must resolve the name, trust the certificate and reach the specified port. Send the PIN separately.
+
+The contact starts offline. Current versions check both directions with a ping and a return ping. An older peer may only answer the outgoing ping. If the check fails, open the friend menu or chat for the reason. Removing an origin blocks further private requests, including removal notifications. To remove the contact on both sides, remove it before revoking access.
 
 ### Screen sharing
 

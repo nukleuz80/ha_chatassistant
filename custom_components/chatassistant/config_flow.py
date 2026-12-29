@@ -113,6 +113,7 @@ from .const import (
 from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
 from .doorbell import discovery_candidates, migrate_legacy_doorbell
 from .family_alerts import ALERTS, shared_friend
+from .friend_manager import CONF_FRIEND_ORIGINS, friend_origin
 from .messenger.base import MessengerError
 from .messenger.discord import (
     DiscordApiError,
@@ -1333,6 +1334,13 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Calls, remote pairing and notification bridges."""
+        request = current_request.get()
+        if (
+            request is not None
+            and (user := request.get(KEY_HASS_USER))
+            and not user.is_admin
+        ):
+            return self.async_abort(reason="friend_admin_only")
         current_options = {**self.config_entry.data, **self.config_entry.options}
         errors: dict[str, str] = {}
 
@@ -1345,6 +1353,14 @@ class ChatAssistantOptionsFlow(
                     flat.update(value)
                 else:
                     flat[key] = value
+            origins = flat.get(CONF_FRIEND_ORIGINS, [])
+            normalized = (
+                list(map(friend_origin, origins)) if isinstance(origins, list) else [None]
+            )
+            if None in normalized:
+                errors[CONF_FRIEND_ORIGINS] = "invalid_friend_origin"
+            else:
+                flat[CONF_FRIEND_ORIGINS] = list(dict.fromkeys(normalized))
             remote_url = str(flat.get(CONF_REMOTE_URL) or "").strip()
             previous = str(current_options.get(CONF_REMOTE_URL) or "").strip()
             if remote_url and (error := _remote_url_error(remote_url, previous)):
@@ -1379,6 +1395,10 @@ class ChatAssistantOptionsFlow(
 
         schema = vol.Schema(
             {
+                vol.Optional(
+                    CONF_FRIEND_ORIGINS,
+                    default=current_options.get(CONF_FRIEND_ORIGINS, []),
+                ): TextSelector(TextSelectorConfig(multiple=True)),
                 vol.Optional(
                     CONF_REMOTE_ENABLED,
                     default=current_options.get(CONF_REMOTE_ENABLED, False),

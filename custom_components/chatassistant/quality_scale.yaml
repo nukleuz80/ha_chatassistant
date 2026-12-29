@@ -173,6 +173,10 @@ rules:
       Schritte mit externen Endpunkten (phone/FRITZ!/CardDAV, telegram,
       whatsapp, matrix, discord, signal, remote/TURN) validieren Eingaben bzw.
       prüfen die Erreichbarkeit mit übersetzten Fehlerkeys.
+      config_flow.py begrenzt Heimnetzfreigaben auf einzelne HTTPS-Ursprünge.
+      friend_manager.py prüft jede DNS-Antwort und bindet den Verbindungsaufbau
+      an geprüfte IPs. test_friend_manager.py und test_live_friends.py belegen
+      Portbindung, Widerruf, gesperrte Ziele, Rückweg und Optionsvalidierung.
   test-before-setup:
     status: done
     comment: >-
