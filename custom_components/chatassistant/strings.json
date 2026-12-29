@@ -1590,7 +1590,7 @@
       },
       "action_contacts": {
         "title": "Contacts for automations",
-        "description": "Choose the chats that the action \"Send messenger message\" offers in a list. Every signed-in user can read action descriptions, so only the chats chosen here appear there. Automations can still type any other chat name or chat ID.",
+        "description": "Only selected chats can receive messages from this action. An empty selection blocks sending. All signed-in users can see the selected names and chat IDs.",
         "data": {
           "contacts": "Chats",
           "back": "↩ Back"
@@ -2433,14 +2433,14 @@
     "messenger_action_no_picture": {
       "message": "{messenger} cannot send pictures here. Send the message without a camera picture."
     },
-    "messenger_action_chats": {
-      "message": "The chats of {messenger} could not be read. Try again later or use a chat ID."
+    "messenger_action_caption": {
+      "message": "Shorten the Discord picture caption to {limit} characters or fewer."
     },
     "messenger_action_unknown": {
-      "message": "{messenger} has no chat \"{contact}\". Check the name in the chat list or use the chat ID."
+      "message": "Choose an approved {messenger} chat under Contacts for automations. Matrix rooms must already be joined."
     },
     "messenger_action_ambiguous": {
-      "message": "\"{contact}\" matches {count} chats. Use the chat ID or choose the contact from the list."
+      "message": "This name matches {count} approved chats. Use a chat ID."
     },
     "messenger_action_camera": {
       "message": "No picture from {camera}. Check that the camera is available."
@@ -2452,7 +2452,7 @@
       "message": "At most {limit} messages per minute can be sent by actions. Check the automation for a loop and try again in a minute."
     },
     "messenger_action_failed": {
-      "message": "Sent to {sent} chats. Not sent: {failed}. Unclear whether it arrived, not repeated: {unclear}."
+      "message": "Fully sent to {sent} chats. Recipient positions starting at 1. Failed {failed}. Partially sent {partial}. Unconfirmed {unclear}. Check delivery before resending."
     }
   },
   "services": {
@@ -2870,7 +2870,7 @@
         },
         "contact": {
           "name": "Contact",
-          "description": "One or more chats, by name as shown in the chat list or by chat ID. A chat ID wins over a name."
+          "description": "One or more approved chats by saved name or chat ID. A chat ID wins over a name."
         },
         "message": {
           "name": "Message",

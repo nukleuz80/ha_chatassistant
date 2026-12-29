@@ -1590,7 +1590,7 @@
       },
       "action_contacts": {
         "title": "Kontakte für Automationen",
-        "description": "Wähle die Chats, die die Aktion „Messenger-Nachricht senden“ in einer Liste anbietet. Aktionsbeschreibungen kann jeder angemeldete Benutzer lesen, deshalb erscheinen dort nur die hier gewählten Chats. Andere Chats lassen sich in Automationen weiter per Name oder Chat-ID eintragen.",
+        "description": "Nur ausgewählte Chats können über diese Aktion Nachrichten erhalten. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
         "data": {
           "contacts": "Chats",
           "back": "↩ Zurück"
@@ -2433,14 +2433,14 @@
     "messenger_action_no_picture": {
       "message": "{messenger} kann hier keine Bilder senden. Sende die Nachricht ohne Kamerabild."
     },
-    "messenger_action_chats": {
-      "message": "Die Chats von {messenger} ließen sich nicht lesen. Versuche es später erneut oder nutze eine Chat-ID."
+    "messenger_action_caption": {
+      "message": "Kürze die Discord-Bildunterschrift auf höchstens {limit} Zeichen."
     },
     "messenger_action_unknown": {
-      "message": "{messenger} hat keinen Chat „{contact}“. Prüfe den Namen in der Chatliste oder nutze die Chat-ID."
+      "message": "Wähle unter Kontakte für Automationen einen freigegebenen Chat für {messenger}. Matrix-Räumen musst du vorher beitreten."
     },
     "messenger_action_ambiguous": {
-      "message": "„{contact}“ passt zu {count} Chats. Nutze die Chat-ID oder wähle den Kontakt aus der Liste."
+      "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
     },
     "messenger_action_camera": {
       "message": "Kein Bild von {camera}. Prüfe, ob die Kamera erreichbar ist."
@@ -2452,7 +2452,7 @@
       "message": "Aktionen können höchstens {limit} Nachrichten pro Minute senden. Prüfe die Automation auf eine Schleife und versuche es in einer Minute erneut."
     },
     "messenger_action_failed": {
-      "message": "An {sent} Chats gesendet. Nicht gesendet: {failed}. Unklar, ob angekommen, nicht wiederholt: {unclear}."
+      "message": "Vollständig an {sent} Chats gesendet. Empfängerpositionen ab 1. Fehlgeschlagen {failed}. Teilweise gesendet {partial}. Unbestätigt {unclear}. Prüfe vor erneutem Versand den Verlauf."
     }
   },
   "services": {
@@ -2870,7 +2870,7 @@
         },
         "contact": {
           "name": "Kontakt",
-          "description": "Ein oder mehrere Chats, per Name wie in der Chatliste oder per Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen."
+          "description": "Ein oder mehrere freigegebene Chats per gespeichertem Namen oder Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen."
         },
         "message": {
           "name": "Nachricht",

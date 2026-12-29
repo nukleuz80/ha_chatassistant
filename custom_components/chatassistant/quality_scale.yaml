@@ -12,7 +12,9 @@ rules:
       tests/ha/test_babyphone.py geprüft.
       send_messenger_message wird als Admin-Dienst mit SupportsResponse.OPTIONAL
       registriert; tests/ha/test_messenger_action.py prüft Rechte, Antwortdaten
-      und die Kontaktliste im Aktionseditor nach Laden und Entladen.
+      und die serverseitige Kontaktfreigabe. Der Test prüft auch den Abbruch
+      laufender Sendungen beim Entladen und die leere Kontaktliste nach
+      fehlgeschlagenem Reload und Entfernen des Eintrags.
       Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
@@ -202,7 +204,8 @@ rules:
       tests/ha/test_messenger_action.py prüft übersetzte Fehler für unbekannte
       und mehrdeutige Kontakte, ausgeschaltete oder getrennte Messenger, leere
       Nachrichten, unbrauchbare Kamerabilder, die Sendegrenze und teilweise
-      fehlgeschlagene Sendungen.
+      fehlgeschlagene Sendungen. Fehler verwenden Empfängerpositionen,
+      damit keine Chatnamen im Skriptprotokoll erscheinen.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und

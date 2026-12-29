@@ -313,7 +313,7 @@ action:
 
 ## 8. Waschmaschine fertig als Messenger-Nachricht
 
-Schreibt in einen Chat, wenn die Waschmaschine drei Minuten lang kaum noch Strom zieht. Wähle den Chat unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* aus, dann steht er in der Liste.
+Schreibt in einen Chat, wenn die Waschmaschine drei Minuten lang kaum noch Strom zieht. Wähle den Chat unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* aus, um den Versand freizugeben.
 
 ```yaml
 alias: "Waschmaschine fertig"
@@ -332,7 +332,7 @@ actions:
 
 ## 9. Türklingel mit Kamerabild
 
-Sendet beim Klingeln ein Bild der Türkamera mit Bildunterschrift an zwei Chats.
+Sendet beim Klingeln ein Bild der Türkamera mit Bildunterschrift an zwei zuvor freigegebene Chats.
 
 ```yaml
 alias: "Klingelbild in den Messenger"

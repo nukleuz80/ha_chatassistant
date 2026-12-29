@@ -232,20 +232,21 @@ data:
 
 ### `chatassistant.send_messenger_message`
 
-Sends a text, a camera picture or both from a connected messenger to one or more chats. Made for automations and scripts: they may always send. A signed-in user who calls it must be an administrator.
+Sends text, a camera picture or both to approved chats. Automations and scripts may send without a user context. If a user context is present, the user must be an administrator.
 
 | Field | Required | Description |
 | :--- | :--- | :--- |
 | `messenger` | yes | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` or `playstation` |
-| `contact` | yes | One or more chats, by name as shown in the chat list or by chat ID. A chat ID wins over a name; names ignore upper and lower case. |
+| `contact` | yes | One or more chats, by saved name or by chat ID. A chat ID wins over a name; names ignore upper and lower case. |
 | `message` | yes, unless a picture is sent | Text; templates work as in every action |
 | `camera_entity` | no | Takes a picture of this camera and sends it with the text as caption |
 
-- **Contacts in a list:** *Configure → 💬 Messengers → 🤖 Contacts for automations* lets an administrator choose chats. Only these appear in the action editor, because every signed-in user can read action descriptions. Other chats can still be typed by name or chat ID.
+- **Approved contacts** must be selected by an administrator under *Configure → 💬 Messengers → 🤖 Contacts for automations*. This also applies to typed names and IDs. An empty list blocks sending. Matrix invitations are excluded. All signed-in users can see approved names and IDs in the action editor.
 - **Nothing is guessed:** an unknown or ambiguous name, a messenger that is off or not connected, an empty message or an unusable picture stops the action before anything is sent.
-- **Several contacts:** each gets the message once. If one send fails, the others still get it and the error names the failed chats. A send whose result is unclear is never repeated.
+- **Delivery errors** identify recipients by position in the input list, starting at 1. Each chat receives the message once. Other recipients are still attempted. Check the chat before resending after partial or unconfirmed delivery.
 - **PlayStation** sends the picture and the text as two messages.
-- **Limit:** actions send at most 20 messages per minute, so a looping automation cannot flood a chat.
+- **Rate limit** of 20 messages per rolling minute across all calls. Each Discord text part counts separately. Discord captions may contain at most 2,000 characters.
+- **Privacy** Home Assistant includes action inputs in its internal service call event, even when the action is refused.
 
 ```yaml
 action: chatassistant.send_messenger_message

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+from io import BytesIO
 import sys
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
+from PIL import Image
 import pytest
+from telethon.errors import ChatWriteForbiddenError
 from test_live_privacy_v3 import _setup
+from test_live_transcripts import Card
 
 from custom_components.chatassistant import messenger_action
 from custom_components.chatassistant.const import CONF_ACTION_CONTACTS
@@ -16,6 +21,8 @@ from custom_components.chatassistant.messenger.base import (
     MessengerError,
     MessengerSendUnconfirmedError,
 )
+from custom_components.chatassistant.messenger.matrix import MatrixModule, _Room
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import (
@@ -23,11 +30,21 @@ from homeassistant.exceptions import (
     ServiceValidationError,
     Unauthorized,
 )
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.script import Script
 from homeassistant.helpers.service import async_get_all_descriptions
 
 DOMAIN = "chatassistant"
 SERVICE = "send_messenger_message"
-JPEG = b"\xff\xd8\xff\xe0picture"
+
+
+def _image(fmt: str) -> bytes:
+    with BytesIO() as data:
+        Image.new("RGB", (1, 1)).save(data, fmt)
+        return data.getvalue()
+
+
+JPEG = _image("JPEG")
 
 
 class _Mod:
@@ -95,6 +112,15 @@ def _wa() -> _Mod:
 async def _ready(
     hass: HomeAssistant, *mods: _Mod, **options: Any
 ) -> tuple[Any, list[dict[str, Any]]]:
+    options.setdefault(
+        CONF_ACTION_CONTACTS,
+        [
+            {"module": mod.key, **chat}
+            for mod in mods
+            for chat in mod.chats
+            if messenger_action.listable(chat)
+        ],
+    )
     entry = await _setup(hass, **options)
     hub = hass.data[DOMAIN]["messenger_hub"]
     hub.modules = {m.key: m for m in mods}
@@ -104,15 +130,19 @@ async def _ready(
     return entry, events
 
 
-async def _send(hass: HomeAssistant, context: Context | None = None, **data: Any) -> Any:
+async def _send(
+    hass: HomeAssistant, context: Context | None = None, **data: Any
+) -> Any:
     return await hass.services.async_call(
         DOMAIN, SERVICE, data, blocking=True, return_response=True, context=context
     )
 
 
 def _camera(monkeypatch: pytest.MonkeyPatch, image: Any) -> AsyncMock:
-    camera = AsyncMock(side_effect=image) if isinstance(image, Exception) else AsyncMock(
-        return_value=image
+    camera = (
+        AsyncMock(side_effect=image)
+        if isinstance(image, Exception)
+        else AsyncMock(return_value=image)
     )
     monkeypatch.setitem(
         sys.modules,
@@ -144,8 +174,7 @@ async def test_names_and_ids_reach_each_chat_once(hass: HomeAssistant) -> None:
     }
     assert [e["message"]["id"] for e in events] == ["m1", "m2"]
     assert {e["type"] for e in events} == {"sent"}
-    # The list is read once for all contacts
-    assert wa.listed == 1
+    assert wa.listed == 0
 
 
 async def test_only_administrators_and_automations_send(
@@ -163,7 +192,11 @@ async def test_only_administrators_and_automations_send(
         )
     assert wa.sent == []
     await _send(
-        hass, Context(user_id=hass_admin_user.id), messenger="whatsapp", contact="c1", message="Hi"
+        hass,
+        Context(user_id=hass_admin_user.id),
+        messenger="whatsapp",
+        contact="c1",
+        message="Hi",
     )
     await _send(hass, messenger="whatsapp", contact="c1", message="Hi")
     assert len(wa.sent) == 2
@@ -172,13 +205,25 @@ async def test_only_administrators_and_automations_send(
 @pytest.mark.parametrize(
     ("data", "key", "error"),
     [
-        ({"contact": "c1", "message": "  "}, "messenger_action_empty", ServiceValidationError),
-        ({"messenger": "telegram", "contact": "c1"}, "messenger_action_disabled", ServiceValidationError),
+        (
+            {"contact": "c1", "message": "  "},
+            "messenger_action_empty",
+            ServiceValidationError,
+        ),
+        (
+            {"messenger": "telegram", "contact": "c1"},
+            "messenger_action_disabled",
+            ServiceValidationError,
+        ),
         ({"contact": "Nobody"}, "messenger_action_unknown", ServiceValidationError),
         ({"contact": "Old Chat"}, "messenger_action_unknown", ServiceValidationError),
         ({"contact": "import_c5"}, "messenger_action_unknown", ServiceValidationError),
         ({"contact": "!!!"}, "messenger_action_unknown", ServiceValidationError),
-        ({"contact": ["c1", "SAM"]}, "messenger_action_ambiguous", ServiceValidationError),
+        (
+            {"contact": ["c1", "SAM"]},
+            "messenger_action_ambiguous",
+            ServiceValidationError,
+        ),
     ],
 )
 async def test_nothing_is_guessed(
@@ -193,18 +238,13 @@ async def test_nothing_is_guessed(
     assert wa.sent == []
 
 
-async def test_offline_or_unreadable_messenger(hass: HomeAssistant) -> None:
+async def test_offline_messenger(hass: HomeAssistant) -> None:
     wa = _wa()
     await _ready(hass, wa)
     wa.status = "connecting"
     with pytest.raises(HomeAssistantError) as caught:
         await _send(hass, messenger="whatsapp", contact="c1", message="Hi")
     assert caught.value.translation_key == "messenger_action_offline"
-    wa.status = "connected"
-    wa.list_error = TimeoutError()
-    with pytest.raises(HomeAssistantError) as caught:
-        await _send(hass, messenger="whatsapp", contact="c1", message="Hi")
-    assert caught.value.translation_key == "messenger_action_chats"
     assert wa.sent == []
 
 
@@ -239,12 +279,17 @@ async def test_playstation_sends_picture_and_text_apart(
     await _ready(hass, ps)
     _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
     result = await _send(
-        hass, messenger="playstation", contact="Party", message="Doorbell",
+        hass,
+        messenger="playstation",
+        contact="Party",
+        message="Doorbell",
         camera_entity="camera.front",
     )
     assert ps.sent == [("g1", "photo", ""), ("g1", "text", "Doorbell")]
     assert result["messages"][0]["message_id"] == "m2"
-    await _send(hass, messenger="playstation", contact="g1", camera_entity="camera.front")
+    await _send(
+        hass, messenger="playstation", contact="g1", camera_entity="camera.front"
+    )
     assert ps.sent[-1] == ("g1", "photo", "")
 
 
@@ -253,10 +298,24 @@ async def test_playstation_sends_picture_and_text_apart(
     [
         (HomeAssistantError("offline"), "messenger_action_camera"),
         (TimeoutError(), "messenger_action_camera"),
-        (SimpleNamespace(content=b"GIF89a", content_type="image/gif"), "messenger_action_picture"),
-        (SimpleNamespace(content=b"not png", content_type="image/png"), "messenger_action_picture"),
+        (ConnectionError(), "messenger_action_camera"),
         (
-            SimpleNamespace(content=b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024), content_type="image/png"),
+            SimpleNamespace(content=b"\xff\xd8\xff", content_type="image/jpeg"),
+            "messenger_action_picture",
+        ),
+        (
+            SimpleNamespace(content=b"GIF89a", content_type="image/gif"),
+            "messenger_action_picture",
+        ),
+        (
+            SimpleNamespace(content=b"not png", content_type="image/png"),
+            "messenger_action_picture",
+        ),
+        (
+            SimpleNamespace(
+                content=b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+                content_type="image/png",
+            ),
             "messenger_action_picture",
         ),
     ],
@@ -269,7 +328,11 @@ async def test_unusable_picture_sends_nothing(
     _camera(monkeypatch, image)
     with pytest.raises(HomeAssistantError) as caught:
         await _send(
-            hass, messenger="whatsapp", contact="c1", message="Hi", camera_entity="camera.front"
+            hass,
+            messenger="whatsapp",
+            contact="c1",
+            message="Hi",
+            camera_entity="camera.front",
         )
     assert caught.value.translation_key == key
     assert wa.sent == []
@@ -282,14 +345,18 @@ async def test_png_snapshot_is_sent_as_png(
     await _ready(hass, wa)
     seen: list[Any] = []
 
-    async def media(chat_id: str, item: Any, caption: str, reply_to: Any = None) -> dict[str, Any]:
+    async def media(
+        chat_id: str, item: Any, caption: str, reply_to: Any = None
+    ) -> dict[str, Any]:
         seen.append(item)
         return {}
 
     monkeypatch.setattr(wa, "async_send_media", media)
-    png = b"\x89PNG\r\n\x1a\nimage"
+    png = _image("PNG")
     _camera(monkeypatch, SimpleNamespace(content=png, content_type="image/png"))
-    result = await _send(hass, messenger="whatsapp", contact="c1", camera_entity="camera.front")
+    result = await _send(
+        hass, messenger="whatsapp", contact="c1", camera_entity="camera.front"
+    )
     assert (seen[0].mime, seen[0].filename) == ("image/png", "snapshot.png")
     # A send without a message ID still counts, but shows nothing in the card
     assert result["messages"][0]["message_id"] == ""
@@ -299,26 +366,38 @@ async def test_messenger_without_pictures(hass: HomeAssistant) -> None:
     wa = _Mod("whatsapp", "WhatsApp", [{"id": "c1", "name": "Alex"}], media=False)
     await _ready(hass, wa)
     with pytest.raises(ServiceValidationError) as caught:
-        await _send(hass, messenger="whatsapp", contact="c1", camera_entity="camera.front")
+        await _send(
+            hass, messenger="whatsapp", contact="c1", camera_entity="camera.front"
+        )
     assert caught.value.translation_key == "messenger_action_no_picture"
 
 
-async def test_failed_sends_continue_and_are_named(hass: HomeAssistant) -> None:
+async def test_failed_sends_continue_and_report_positions(hass: HomeAssistant) -> None:
     """A failure does not stop the others; an unclear send is never repeated."""
     wa = _wa()
     await _ready(hass, wa)
     wa.fail = {"c1": MessengerError("down"), "c3": MessengerSendUnconfirmedError("?")}
     with pytest.raises(HomeAssistantError) as caught:
-        await _send(hass, messenger="whatsapp", contact=["c1", "c2", "c3"], message="Hi")
+        await _send(
+            hass, messenger="whatsapp", contact=["c1", "c2", "c3"], message="Hi"
+        )
     assert caught.value.translation_key == "messenger_action_failed"
     assert caught.value.translation_placeholders == {
-        "failed": "Alex Example", "unclear": "Sam", "sent": "1",
+        "failed": "1",
+        "unclear": "3",
+        "partial": "-",
+        "sent": "1",
     }
     assert wa.sent == [("c2", "text", "Hi")]
     wa.fail = {"c2": TimeoutError()}
     with pytest.raises(HomeAssistantError) as caught:
         await _send(hass, messenger="whatsapp", contact="c2", message="Hi")
-    assert caught.value.translation_placeholders == {"failed": "-", "unclear": "Family Group", "sent": "0"}
+    assert caught.value.translation_placeholders == {
+        "failed": "-",
+        "unclear": "1",
+        "partial": "-",
+        "sent": "0",
+    }
 
 
 async def test_rate_limit(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -368,7 +447,12 @@ async def test_selector_lists_only_chosen_chats(hass: HomeAssistant) -> None:
     assert descriptions[DOMAIN][SERVICE]["response"] == {"optional": True}
     assert await hass.config_entries.async_unload(entry.entry_id)
     descriptions = await async_get_all_descriptions(hass)
-    assert descriptions[DOMAIN][SERVICE]["fields"]["contact"]["selector"]["select"]["options"] == []
+    assert (
+        descriptions[DOMAIN][SERVICE]["fields"]["contact"]["selector"]["select"][
+            "options"
+        ]
+        == []
+    )
 
 
 async def _contacts_form(hass: HomeAssistant, entry: Any) -> Any:
@@ -383,12 +467,18 @@ async def _contacts_form(hass: HomeAssistant, entry: Any) -> Any:
 
 async def test_options_step_chooses_chats(hass: HomeAssistant) -> None:
     wa = _wa()
-    offline = _Mod("telegram", "Telegram", [{"id": "t2", "name": "Hidden"}], status="stopped")
+    offline = _Mod(
+        "telegram", "Telegram", [{"id": "t2", "name": "Hidden"}], status="stopped"
+    )
     broken = _Mod("signal", "Signal", [])
     broken.list_error = MessengerError("down")
     other = _Mod("whatsapp_extra", "Other", [{"id": "o1", "name": "Other"}])
     entry, _ = await _ready(
-        hass, wa, offline, broken, other,
+        hass,
+        wa,
+        offline,
+        broken,
+        other,
         **{CONF_ACTION_CONTACTS: [{"module": "telegram", "id": "t1", "name": "Team"}]},
     )
     form = await _contacts_form(hass, entry)
@@ -397,12 +487,18 @@ async def test_options_step_chooses_chats(hass: HomeAssistant) -> None:
     field = next(k for k in schema if str(k) == "contacts")
     options = schema[field].config["options"]
     assert [o["value"] for o in options] == [
-        "telegram:t1", "whatsapp:c1", "whatsapp:c2", "whatsapp:c3", "whatsapp:c4",
+        "telegram:t1",
+        "whatsapp:c1",
+        "whatsapp:c2",
+        "whatsapp:c3",
+        "whatsapp:c4",
     ]
     assert field.default() == ["telegram:t1"]
+    wa.list_error = TimeoutError()
     saved = await hass.config_entries.options.async_configure(
         form["flow_id"], {"contacts": ["whatsapp:c2"]}
     )
+    await hass.async_block_till_done()
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ACTION_CONTACTS] == [
         {"module": "whatsapp", "id": "c2", "name": "Family Group"}
@@ -414,3 +510,319 @@ async def test_options_step_without_chats(hass: HomeAssistant) -> None:
     result = await _contacts_form(hass, entry)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_action_contacts"
+
+
+@pytest.mark.parametrize("contact", ["c2", "Family Group"])
+@pytest.mark.parametrize("chosen", [[], [{"module": "whatsapp", "id": "c1"}]])
+async def test_only_approved_chats(hass, monkeypatch, contact, chosen):
+    wa = _wa()
+    await _ready(hass, wa, action_contacts=chosen)
+    camera = _camera(
+        monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg")
+    )
+    with pytest.raises(ServiceValidationError):
+        await _send(
+            hass, messenger=wa.key, contact=contact, camera_entity="camera.front"
+        )
+    camera.assert_not_called()
+    assert not wa.sent
+
+
+async def test_ambiguity_beyond_listing_limit(hass):
+    chats = [{"id": str(i), "name": str(i % 200)} for i in range(201)]
+    chats[0]["name"] = chats[-1]["name"] = "Shared"
+    dc = _Mod("discord", "Discord", chats[:200])
+    await _ready(hass, dc, action_contacts=[{"module": dc.key, **c} for c in chats])
+    with pytest.raises(ServiceValidationError) as err:
+        await _send(hass, messenger=dc.key, contact="Shared", message="test")
+    assert err.value.translation_key == "messenger_action_ambiguous"
+    assert not dc.listed
+
+
+async def test_discord_parts(hass):
+    ids = [str(i) for i in range(7)]
+    dc = _Mod("discord", "Discord", [{"id": i, "name": i} for i in ids])
+    await _ready(hass, dc)
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, messenger=dc.key, contact=ids, message="a" * 4096)
+    assert not dc.sent
+    await _send(hass, messenger=dc.key, contact=ids[0], message="a" * 4096)
+    assert [len(text) for _, _, text in dc.sent] == [2000, 2000, 96]
+
+
+async def test_discord_caption(hass, monkeypatch):
+    dc = _Mod("discord", "Discord", [{"id": "c", "name": "Chat"}])
+    await _ready(hass, dc)
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+    with pytest.raises(ServiceValidationError) as err:
+        await _send(
+            hass,
+            messenger=dc.key,
+            contact="c",
+            message="a" * 2001,
+            camera_entity="camera.front",
+        )
+    assert err.value.translation_key == "messenger_action_caption"
+    assert not dc.sent
+
+
+async def test_telegram_rpc_error(hass):
+    tg = _Mod("telegram", "Telegram", _wa().chats)
+    tg.fail["c2"] = ChatWriteForbiddenError(None)
+    await _ready(hass, tg)
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(hass, messenger=tg.key, contact=["c1", "c2", "c3"], message="test")
+    assert err.value.translation_placeholders["failed"] == "2"
+    assert [chat for chat, _, _ in tg.sent] == ["c1", "c3"]
+
+
+async def test_missing_camera_module(hass, monkeypatch):
+    await _ready(hass, _wa())
+    monkeypatch.setitem(sys.modules, "homeassistant.components.camera", None)
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(
+            hass, messenger="whatsapp", contact="c1", camera_entity="camera.front"
+        )
+    assert err.value.translation_key == "messenger_action_camera"
+
+
+async def test_contact_error_privacy(hass, caplog):
+    wa = _wa()
+    marker = "https://private.example.invalid/marker"
+    wa.chats[0]["name"] = marker
+    wa.fail["c1"] = MessengerError("offline")
+    await _ready(hass, wa)
+    for contact in ["c1", marker + "/unknown"]:
+        seq = cv.SCRIPT_SCHEMA(
+            [
+                {
+                    "action": DOMAIN + "." + SERVICE,
+                    "data": {
+                        "messenger": wa.key,
+                        "contact": contact,
+                        "message": "test",
+                    },
+                }
+            ]
+        )
+        with pytest.raises(HomeAssistantError) as err:
+            await Script(hass, seq, "synthetic", "script").async_run({}, Context())
+        assert marker not in str(err.value.translation_placeholders)
+    assert marker not in caplog.text
+
+
+def _chosen(module, *ids):
+    return [{"module": module, "id": i, "name": "name" + i} for i in ids]
+
+
+async def test_ps_partial(hass, monkeypatch):
+    ps = _Mod("playstation", "PlayStation", [{"id": "x", "name": "X"}])
+    await _ready(hass, ps)
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+    ps.async_send_text = AsyncMock(side_effect=MessengerError("rejected"))
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(
+            hass,
+            messenger=ps.key,
+            contact="x",
+            message="body",
+            camera_entity="camera.synthetic",
+        )
+    assert ps.sent == [("x", "photo", "")]
+    assert err.value.translation_placeholders == {
+        "sent": "0",
+        "failed": "-",
+        "partial": "1",
+        "unclear": "-",
+    }
+
+
+async def test_parallel_slow_batch(hass, monkeypatch):
+    ids = [f"id{i}" for i in range(20)]
+    wa = _Mod("whatsapp", "WhatsApp", [{"id": i, "name": i} for i in ids])
+    await _ready(hass, wa)
+    clock = [0]
+    monkeypatch.setattr(
+        messenger_action, "time", SimpleNamespace(monotonic=lambda: clock[0])
+    )
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def send(cid, *args):
+        calls.append(clock[0])
+        if len(calls) <= 2:
+            clock[0] += 21
+        if len(calls) == 3:
+            started.set()
+            await release.wait()
+        return {"id": str(len(calls))}
+
+    wa.async_send_text = send
+    batch = {"messenger": wa.key, "contact": ids, "message": "hi"}
+    task = asyncio.create_task(_send(hass, **batch))
+    await asyncio.wait_for(started.wait(), 5)
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, **batch)
+    clock[0] = 61
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, **batch)
+    release.set()
+    await task
+    assert calls.count(61) == 17
+
+
+@pytest.mark.parametrize("status", [504, 200])
+async def test_waha_unconfirmed(hass, status, monkeypatch, aioclient_mock):
+    entry = await _setup(hass, action_contacts=_chosen("whatsapp", "c1"))
+    hub = entry.runtime_data.messenger_hub
+    url = "https://waha.example.invalid"
+    wa = WahaWhatsAppModule(hass, hub, url, "dummy", "dummy")
+    hub.modules[wa.key] = wa
+    wa.status = "connected"
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+    aioclient_mock.post(
+        url + "/api/sendImage", status=status, text="<html>login</html>"
+    )
+    with pytest.raises(HomeAssistantError) as exc:
+        await _send(
+            hass, messenger=wa.key, contact="c1", camera_entity="camera.synthetic"
+        )
+    assert exc.value.translation_placeholders["unclear"] == "1"
+
+
+async def test_setup_retry(hass, hass_ws_client, hass_read_only_access_token):
+    entry = await _setup(hass, action_contacts=_chosen("whatsapp", "c1"))
+    with patch.object(
+        entry.runtime_data.messenger_hub.stats,
+        "async_load",
+        side_effect=HomeAssistantError("disk"),
+    ):
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    fields = (await async_get_all_descriptions(hass))[DOMAIN][SERVICE]["fields"]
+    assert fields["contact"]["selector"]["select"]["options"] == []
+    await hass.config_entries.async_remove(entry.entry_id)
+    guest = Card(await hass_ws_client(hass, hass_read_only_access_token), "guest")
+    services = await guest.cmd("get_services")
+    fields = services["result"][DOMAIN][SERVICE]["fields"]
+    assert fields["contact"]["selector"]["select"]["options"] == []
+
+
+async def test_matrix_unload(hass, monkeypatch):
+    entry = await _setup(hass, action_contacts=_chosen("matrix", "!a:example.invalid"))
+    hub = entry.runtime_data.messenger_hub
+    mod = MatrixModule(
+        hass, hub, {"homeserver": "https://example.invalid", "access_token": "dummy"}
+    )
+    mod.status = "connected"
+    hub.modules[mod.key] = mod
+    mod._rooms["!a:example.invalid"] = _Room()
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+    started, release = asyncio.Event(), asyncio.Event()
+    steps = []
+
+    async def request(method, path, **kwargs):
+        steps.append((method, mod.status))
+        if method == "GET":
+            return {"m.upload.size": 999999}
+        if method == "POST":
+            started.set()
+            await release.wait()
+            return {"content_uri": "mxc://example.invalid/x"}
+        return {"event_id": "$dummy"}
+
+    mod._client.request = request
+    task = asyncio.create_task(
+        _send(
+            hass,
+            messenger=mod.key,
+            contact="!a:example.invalid",
+            camera_entity="camera.synthetic",
+        )
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    release.set()
+    with pytest.raises((asyncio.CancelledError, HomeAssistantError)):
+        await task
+    assert all(method != "PUT" for method, _ in steps)
+
+
+async def test_matrix_invite(hass):
+    entry = await _setup(hass, action_contacts=_chosen("matrix", "!a:example.invalid"))
+    hub = entry.runtime_data.messenger_hub
+    mod = MatrixModule(
+        hass, hub, {"homeserver": "https://example.invalid", "access_token": "dummy"}
+    )
+    mod.status = "connected"
+    hub.modules[mod.key] = mod
+    room = mod._rooms["!a:example.invalid"] = _Room()
+    room.invite = True
+    room.name = "NewRoom"
+    mod._client.request = AsyncMock()
+    assert not await messenger_action.async_list_chats(mod)
+    mod._client.request.reset_mock()
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, messenger=mod.key, contact="!a:example.invalid", message="hi")
+    mod._client.request.assert_not_called()
+
+
+async def test_wa_alias(hass):
+    lid, pn = "123456@lid", "789012@c.us"
+    entry = await _setup(hass, action_contacts=_chosen("whatsapp", lid, pn))
+    hub = entry.runtime_data.messenger_hub
+    wa = WahaWhatsAppModule(hass, hub, "https://waha.example.invalid", "dummy", "dummy")
+    hub.modules[wa.key] = wa
+    wa.status = "connected"
+    wa._phones[lid] = pn
+    assert pn in wa._same_chat(lid)
+    out = []
+
+    async def req(method, path, **kwargs):
+        if method == "GET":
+            return [{"id": pn, "name": "NewName"}]
+        out.append(kwargs["json_body"]["chatId"])
+        return {}
+
+    wa._client.request = req
+    await _send(hass, messenger=wa.key, contact=[lid, pn], message="hi")
+    assert out == [lid]
+
+
+async def test_options_reload(hass):
+    wa = _wa()
+    entry, _ = await _ready(hass, wa)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(limit):
+        started.set()
+        await release.wait()
+        return []
+
+    wa.async_list_chats = slow
+    task = asyncio.create_task(_contacts_form(hass, entry))
+    await asyncio.wait_for(started.wait(), 5)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    release.set()
+    assert (await task)["type"] is FlowResultType.ABORT
+
+
+async def test_module_removed_between_parts(hass, monkeypatch):
+    ps = _Mod("playstation", "PlayStation", [{"id": "x", "name": "Party"}])
+    entry, _ = await _ready(hass, ps)
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+
+    async def photo(*args):
+        entry.runtime_data.messenger_hub.modules.pop(ps.key)
+        return {"id": "picture"}
+
+    monkeypatch.setattr(ps, "async_send_media", photo)
+    with pytest.raises(HomeAssistantError):
+        await _send(
+            hass,
+            messenger=ps.key,
+            contact="x",
+            message="test",
+            camera_entity="camera.front",
+        )
+    assert not ps.sent
+    assert hass.data[messenger_action._SENT].pending == 0

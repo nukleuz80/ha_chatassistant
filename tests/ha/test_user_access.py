@@ -377,6 +377,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "read_unread": (ADMIN, {"target": "media_player.x"}),
     "search_transcripts": ("history", {"query": "x"}),
     "send_broadcast_message": (ADMIN, {"message": "x"}),
+    "send_messenger_message": (ADMIN, {"messenger": "signal", "contact": "c1", "message": "test"}),
     "set_dnd": (OWN, {**PARENT, "dnd": True}),
     "set_presence": (OWN, {**PARENT, "presence": "dnd"}),
     "set_quiet": (OWN, PARENT),

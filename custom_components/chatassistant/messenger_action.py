@@ -11,12 +11,14 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from io import BytesIO
 import logging
 import time
 from typing import TYPE_CHECKING, Final
 
 import aiohttp
+from PIL import Image
 
 if TYPE_CHECKING:
     import probatio as vol
@@ -47,7 +49,10 @@ from .messenger.base import (
     MessengerSendUnconfirmedError,
     OutgoingMedia,
 )
-from .runtime_data import require_runtime_data
+from .messenger.discord import MAX_TEXT as DISCORD_MAX_TEXT, split_text
+from .messenger.matrix import MatrixModule
+from .messenger.whatsapp_waha import WahaWhatsAppModule
+from .runtime_data import ChatAssistantConfigEntry
 from .voice_messenger import LIST_LIMIT, LIST_TIMEOUT, SEND_TIMEOUT, listable, norm
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,7 +75,26 @@ MESSAGE_MAX: Final = 4096
 CAMERA_TIMEOUT: Final = 10
 MEDIA_TIMEOUT: Final = 90
 _IMAGES: Final = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n"}
-_SENT: HassKey[deque[float]] = HassKey(f"{DOMAIN}_action_sent")
+
+
+@dataclass(slots=True)
+class _Limit:
+    """Pending parts keep their slots until attempted or released."""
+
+    sent: deque[float] = field(default_factory=deque)
+    pending: int = 0
+
+    def reserve(self, count: int) -> None:
+        now = time.monotonic()
+        while self.sent and now - self.sent[0] >= RATE_WINDOW:
+            self.sent.popleft()
+        if len(self.sent) + self.pending + count > RATE_LIMIT:
+            raise _invalid("messenger_action_rate_limit", limit=str(RATE_LIMIT))
+        self.pending += count
+
+
+_SENT: HassKey[_Limit] = HassKey(f"{DOMAIN}_action_sent")
+
 SEND_ERRORS = (
     MessengerError,
     HomeAssistantError,
@@ -120,9 +144,9 @@ def _failed(key: str, **placeholders: str) -> HomeAssistantError:
     )
 
 
-def chosen_contacts(options: Mapping[str, object], key: str | None = None) -> list[
-    tuple[str, Chat]
-]:
+def chosen_contacts(
+    options: Mapping[str, object], key: str | None = None
+) -> list[tuple[str, Chat]]:
     """Chats an administrator offered to automations, as (messenger, chat)."""
     saved = options.get(CONF_ACTION_CONTACTS)
     if not isinstance(saved, list):
@@ -137,16 +161,15 @@ def chosen_contacts(options: Mapping[str, object], key: str | None = None) -> li
     return chats
 
 
-def _options(hass: HomeAssistant) -> Mapping[str, object]:
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    return entries[0].options if entries else {}
-
-
 async def async_list_chats(module: MessengerModule) -> list[Chat]:
-    """Named chats of one messenger, as the voice route sees them."""
+    """Offer named chats, excluding invitations."""
     async with asyncio.timeout(LIST_TIMEOUT):
         chats = await module.async_list_chats(LIST_LIMIT)
-    return [Chat(str(chat["id"]), str(chat["name"])) for chat in chats if listable(chat)]
+    return [
+        Chat(str(chat["id"]), str(chat["name"]))
+        for chat in chats
+        if listable(chat) and not chat.get("invite")
+    ]
 
 
 def _match(text: str, known: list[Chat]) -> Chat | None:
@@ -156,66 +179,64 @@ def _match(text: str, known: list[Chat]) -> Chat | None:
     wanted = norm(text)
     named = {c.chat_id: c for c in known if wanted and norm(c.name) == wanted}
     if len(named) > 1:
-        raise _invalid("messenger_action_ambiguous", contact=text, count=str(len(named)))
+        raise _invalid("messenger_action_ambiguous", count=str(len(named)))
     return next(iter(named.values()), None)
 
 
-async def _resolve(
+def _check_room(module: MessengerModule, chat_id: str) -> None:
+    if isinstance(module, MatrixModule) and not module.is_joined(chat_id):
+        raise _invalid("messenger_action_unknown", messenger=module.name)
+
+
+def _resolve(
     module: MessengerModule, contacts: Sequence[str], chosen: list[Chat]
-) -> list[Chat]:
-    """Every contact, or an error before anything is sent."""
-    listed: list[Chat] | None = None
-    found: dict[str, Chat] = {}
-    for query in contacts:
-        text = query.strip()
-        chat = next((c for c in chosen if c.chat_id == text), None)
+) -> list[tuple[str, Chat]]:
+    """Only approved recipients, retaining input positions for private errors."""
+    found: dict[str, tuple[str, Chat]] = {}
+    for position, query in enumerate(contacts, 1):
+        chat = _match(query.strip(), chosen)
         if chat is None:
-            if listed is None:
-                try:
-                    listed = await async_list_chats(module)
-                except SEND_ERRORS as err:
-                    raise _failed(
-                        "messenger_action_chats", messenger=module.name
-                    ) from err
-            chat = _match(text, [*chosen, *listed])
-        if chat is None:
-            raise _invalid(
-                "messenger_action_unknown", contact=text, messenger=module.name
-            )
-        found.setdefault(chat.chat_id, chat)
+            raise _invalid("messenger_action_unknown", messenger=module.name)
+        _check_room(module, chat.chat_id)
+        key = (
+            module.canonical_chat_id(chat.chat_id)
+            if isinstance(module, WahaWhatsAppModule)
+            else chat.chat_id
+        )
+        found.setdefault(key, (str(position), chat))
     return list(found.values())
+
+
+def _valid_image(data: bytes, mime: str) -> bool:
+    """Decode off the event loop to reject incomplete snapshots."""
+    try:
+        with Image.open(BytesIO(data), formats=[mime.split("/")[1].upper()]) as image:
+            image.load()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return False
+    return True
 
 
 async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
     """A current picture of the camera, within the snapshot limit."""
-    from homeassistant.components.camera import async_get_image
-
     try:
+        from homeassistant.components.camera import async_get_image
+
         async with asyncio.timeout(CAMERA_TIMEOUT):
             image = await async_get_image(hass, entity_id)
-    except (HomeAssistantError, TimeoutError) as err:
-        raise _failed("messenger_action_camera", camera=entity_id) from err
+    except (HomeAssistantError, OSError, ImportError, aiohttp.ClientError):
+        raise _failed("messenger_action_camera", camera=entity_id) from None
     mime = image.content_type.split(";")[0].strip().lower()
     magic = _IMAGES.get(mime)
     if (
         magic is None
         or not image.content.startswith(magic)
         or len(image.content) > SNAPSHOT_MAX_BYTES
+        or not await hass.async_add_executor_job(_valid_image, image.content, mime)
     ):
         raise _failed("messenger_action_picture", camera=entity_id)
     name = "snapshot.jpg" if mime == "image/jpeg" else "snapshot.png"
     return OutgoingMedia(image.content, name, mime, "photo")
-
-
-def _reserve(hass: HomeAssistant, count: int) -> None:
-    """Refuse runaway automations: at most RATE_LIMIT messages a minute."""
-    now = time.monotonic()
-    sent = hass.data.setdefault(_SENT, deque())
-    while sent and now - sent[0] >= RATE_WINDOW:
-        sent.popleft()
-    if len(sent) + count > RATE_LIMIT:
-        raise _invalid("messenger_action_rate_limit", limit=str(RATE_LIMIT))
-    sent.extend([now] * count)
 
 
 def _emit(hub: MessengerHub, module: MessengerModule, sent: object) -> str:
@@ -226,31 +247,31 @@ def _emit(hub: MessengerHub, module: MessengerModule, sent: object) -> str:
     return str(sent["id"])
 
 
-async def _send(
-    hub: MessengerHub,
-    module: MessengerModule,
-    chat: Chat,
-    text: str,
-    media: OutgoingMedia | None,
-) -> str:
-    """One chat: picture with caption, or picture and text apart."""
-    message_id = ""
-    if media is not None:
-        caption = "" if module.key in _SEPARATE_PICTURE else text
-        async with asyncio.timeout(MEDIA_TIMEOUT):
-            sent = await module.async_send_media(chat.chat_id, media, caption)
-        message_id = _emit(hub, module, sent)
-        if caption or not text:
-            return message_id
-    async with asyncio.timeout(SEND_TIMEOUT):
-        sent = await module.async_send_text(chat.chat_id, text, None)
-    return _emit(hub, module, sent) or message_id
-
-
 async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
-    """Check everything first, then send to each contact once."""
+    """Run separately so unloading cancels the send, never the calling script."""
+    entries = call.hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise _invalid("not_loaded")
+    entry: ChatAssistantConfigEntry = entries[0]
+    hub = entry.runtime_data.messenger_hub
+    task = entry.async_create_background_task(
+        call.hass, _deliver(call, entry), "chatassistant messenger action"
+    )
+    hub.action_tasks.add(task)
+    try:
+        return await task
+    except asyncio.CancelledError:
+        if (current := asyncio.current_task()) and current.cancelling():
+            raise
+        raise _failed("not_loaded") from None
+    finally:
+        hub.action_tasks.discard(task)
+
+
+async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> ServiceResponse:
+    """Check all targets and reserve the complete batch before sending."""
     hass = call.hass
-    hub = require_runtime_data(hass).messenger_hub
+    hub = entry.runtime_data.messenger_hub
     key = str(call.data["messenger"])
     text = str(call.data.get("message") or "").strip()
     camera = call.data.get("camera_entity")
@@ -263,28 +284,85 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
         raise _failed("messenger_action_offline", messenger=module.name)
     if camera and "media_send" not in module.capabilities:
         raise _invalid("messenger_action_no_picture", messenger=module.name)
-    chosen = [chat for _, chat in chosen_contacts(_options(hass), key)]
-    chats = await _resolve(module, call.data["contact"], chosen)
+    chosen = [chat for _, chat in chosen_contacts(entry.options, key)]
+    chats = _resolve(module, call.data["contact"], chosen)
+    if camera and key == "discord" and len(text) > DISCORD_MAX_TEXT:
+        raise _invalid("messenger_action_caption", limit=str(DISCORD_MAX_TEXT))
     media = await _snapshot(hass, str(camera)) if camera else None
-    parts = 2 if media and text and key in _SEPARATE_PICTURE else 1
-    _reserve(hass, len(chats) * parts)
+    parts: list[tuple[OutgoingMedia | None, str]]
+    if media:
+        parts = [(media, "" if key in _SEPARATE_PICTURE else text)]
+        if text and key in _SEPARATE_PICTURE:
+            parts.append((None, text))
+    else:
+        texts = split_text(text) if key == "discord" else [text]
+        parts = [(None, part) for part in texts]
+
     results: list[JsonValueType] = []
     failed: list[str] = []
     unclear: list[str] = []
-    for chat in chats:
-        try:
-            message_id = await _send(hub, module, chat, text, media)
-        except SEND_ERRORS as err:
-            _LOGGER.debug("Automation message to %s failed (%s)", key, type(err).__name__)
-            sure = not isinstance(err, MessengerSendUnconfirmedError | TimeoutError)
-            (failed if sure else unclear).append(chat.name)
-            continue
-        results.append({"messenger": key, "chat_id": chat.chat_id, "message_id": message_id})
-    if failed or unclear:
+    partial: list[str] = []
+    errors: tuple[type[Exception], ...] = SEND_ERRORS
+    if key == "telegram":
+        # The connected Telegram client has already loaded Telethon.
+        from telethon.errors import RPCError
+
+        errors = (*errors, RPCError)
+    limit = hass.data.setdefault(_SENT, _Limit())
+    remaining = len(chats) * len(parts)
+    limit.reserve(remaining)
+    try:
+        for position, chat in chats:
+            message_id = ""
+            for index, (picture, body) in enumerate(parts):
+                if (
+                    hub.modules.get(key) is not module
+                    or module.status != STATUS_CONNECTED
+                ):
+                    raise _failed("messenger_action_offline", messenger=module.name)
+                _check_room(module, chat.chat_id)
+                remaining -= 1
+                limit.pending -= 1
+                limit.sent.append(time.monotonic())
+                try:
+                    if picture is not None:
+                        async with asyncio.timeout(MEDIA_TIMEOUT):
+                            sent = await module.async_send_media(
+                                chat.chat_id, picture, body
+                            )
+                    else:
+                        async with asyncio.timeout(SEND_TIMEOUT):
+                            sent = await module.async_send_text(
+                                chat.chat_id, body, None
+                            )
+                except errors as err:
+                    _LOGGER.debug(
+                        "Automation send via %s failed (%s)", key, type(err).__name__
+                    )
+                    if index:
+                        partial.append(position)
+                    if isinstance(err, MessengerSendUnconfirmedError | TimeoutError):
+                        unclear.append(position)
+                    elif not index:
+                        failed.append(position)
+                    break
+                message_id = _emit(hub, module, sent) or message_id
+            else:
+                results.append(
+                    {
+                        "messenger": key,
+                        "chat_id": chat.chat_id,
+                        "message_id": message_id,
+                    }
+                )
+    finally:
+        limit.pending -= remaining
+    if failed or unclear or partial:
         raise _failed(
             "messenger_action_failed",
             failed=", ".join(failed) or "-",
             unclear=", ".join(unclear) or "-",
+            partial=", ".join(partial) or "-",
             sent=str(len(results)),
         )
     return {"messages": results}
@@ -294,6 +372,8 @@ def async_update_contact_selector(
     hass: HomeAssistant, options: Mapping[str, object]
 ) -> None:
     """Offer exactly the chosen chats in the action editor."""
+    if not hass.services.has_service(DOMAIN, SERVICE_SEND_MESSENGER):
+        return
     choices: list[SelectOptionDict] = [
         {"value": chat.chat_id, "label": f"{chat.name} · {MESSENGERS[module]}"}
         for module, chat in chosen_contacts(options)

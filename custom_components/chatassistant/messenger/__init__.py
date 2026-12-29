@@ -10,7 +10,7 @@ from time import monotonic, time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, ServiceResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.translation import async_get_translations
@@ -140,6 +140,7 @@ class MessengerHub:
         self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
         self._contact_downloads = asyncio.Semaphore(4)
+        self.action_tasks: set[asyncio.Task[ServiceResponse]] = set()
         self._start_tasks: set[asyncio.Task[Any]] = set()
         self._stopping = False
         self._entry: Any = None
@@ -1108,7 +1109,7 @@ class MessengerHub:
             self._publish_call(call, "ended")
         self._stopping = True
         self.send_typing = False
-        tasks = [t for t in self._start_tasks if not t.done()]
+        tasks = [t for t in (*self._start_tasks, *self.action_tasks) if not t.done()]
         for task in tasks:
             task.cancel()
         if unread_task := self.unread.stop():

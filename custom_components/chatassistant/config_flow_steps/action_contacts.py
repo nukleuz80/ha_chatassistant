@@ -34,6 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 class ActionContactsOptionsMixin(_OptionsBase):
     """Only chosen chats appear in the action editor, which every user can read."""
 
+    _offered: dict[str, tuple[str, Chat]] | None = None
+
     async def _action_chats(self) -> dict[str, tuple[str, Chat]]:
         """Chosen chats first, then those of the connected messengers."""
         chats = {
@@ -41,15 +43,24 @@ class ActionContactsOptionsMixin(_OptionsBase):
             for module, chat in chosen_contacts(self.config_entry.options)
         }
         runtime = self._runtime_data()
-        modules = runtime.messenger_hub.modules.values() if runtime else []
-        for module in modules:
+        if runtime is None:
+            return chats
+        modules = runtime.messenger_hub.modules
+        for module in list(modules.values()):
             if module.key not in MESSENGERS or module.status != STATUS_CONNECTED:
                 continue
             try:
                 listed = await async_list_chats(module)
             except SEND_ERRORS as err:
-                _LOGGER.debug("Chats of %s unavailable (%s)", module.key, type(err).__name__)
+                _LOGGER.debug(
+                    "Chats of %s unavailable (%s)", module.key, type(err).__name__
+                )
                 continue
+            if (
+                self._runtime_data() is not runtime
+                or modules.get(module.key) is not module
+            ):
+                return {}
             for chat in listed:
                 chats.setdefault(f"{module.key}:{chat.chat_id}", (module.key, chat))
         return chats
@@ -58,7 +69,9 @@ class ActionContactsOptionsMixin(_OptionsBase):
         self, user_input: dict[str, object] | None = None
     ) -> ConfigFlowResult:
         """Choose the chats automations may pick from a list."""
-        chats = await self._action_chats()
+        if user_input is None:
+            self._offered = await self._action_chats()
+        chats = self._offered
         if not chats:
             return self.async_abort(reason="no_action_contacts")
         if user_input is not None:
@@ -68,8 +81,11 @@ class ActionContactsOptionsMixin(_OptionsBase):
             return self._save(
                 {
                     CONF_ACTION_CONTACTS: [
-                        {"module": chats[key][0], "id": chats[key][1].chat_id,
-                         "name": chats[key][1].name}
+                        {
+                            "module": chats[key][0],
+                            "id": chats[key][1].chat_id,
+                            "name": chats[key][1].name,
+                        }
                         for key in keys
                         if key in chats
                     ]

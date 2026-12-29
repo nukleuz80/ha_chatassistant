@@ -197,7 +197,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         card_url=hass.data[DOMAIN].get("card_url", ""),
         archived_chats=archived_chats,
     )
-    async_update_contact_selector(hass, entry.options)
 
     @callback
     def release_archived_chats() -> None:
@@ -328,6 +327,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     except Exception:
         await _async_cleanup_entry_runtime(hass, entry)
         raise
+    async_update_contact_selector(hass, entry.options)
     return True
 
 
@@ -338,6 +338,7 @@ async def _async_cleanup_entry_runtime(
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None:
         return
+    async_update_contact_selector(hass, {})
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
@@ -377,6 +378,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)
-        # A removed entry must not keep offering its chats
-        async_update_contact_selector(hass, {})
     return unload_ok

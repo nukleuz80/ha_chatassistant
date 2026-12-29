@@ -311,7 +311,7 @@ action:
 
 ## 8. Washing machine done as a messenger message
 
-Writes to a chat when the washing machine has drawn almost no power for three minutes. Choose the chat under *Configure → 💬 Messengers → 🤖 Contacts for automations* to pick it from a list.
+Writes to a chat when the washing machine has drawn almost no power for three minutes. Choose the chat under *Configure → 💬 Messengers → 🤖 Contacts for automations* to allow sending.
 
 ```yaml
 alias: "Washing machine done"
@@ -330,7 +330,7 @@ actions:
 
 ## 9. Doorbell with camera picture
 
-Sends a picture of the door camera with a caption to two chats when somebody rings.
+Sends a picture of the door camera with a caption to two previously approved chats when somebody rings.
 
 ```yaml
 alias: "Doorbell picture to the messenger"

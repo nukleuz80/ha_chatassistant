@@ -232,20 +232,21 @@ data:
 
 ### `chatassistant.send_messenger_message`
 
-Sendet einen Text, ein Kamerabild oder beides über einen verbundenen Messenger an einen oder mehrere Chats. Gedacht für Automationen und Skripte: Sie dürfen immer senden. Ruft ein angemeldeter Benutzer die Aktion auf, muss er Administrator sein.
+Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und Skripte dürfen ohne Benutzerkontext senden. Bei einem Aufruf mit Benutzerkontext sind Administratorrechte erforderlich.
 
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
 | `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
-| `contact` | ja | Ein oder mehrere Chats, per Name wie in der Chatliste oder per Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen; bei Namen zählt Groß- und Kleinschreibung nicht. |
+| `contact` | ja | Ein oder mehrere Chats, per gespeichertem Namen oder per Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen; bei Namen zählt Groß- und Kleinschreibung nicht. |
 | `message` | ja, außer es wird ein Bild gesendet | Text; Templates funktionieren wie in jeder Aktion |
 | `camera_entity` | nein | Nimmt ein Bild dieser Kamera auf und sendet es mit dem Text als Bildunterschrift |
 
-- **Kontakte in einer Liste:** Unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* wählt ein Administrator Chats aus. Nur diese erscheinen im Aktionseditor, denn Aktionsbeschreibungen kann jeder angemeldete Benutzer lesen. Andere Chats lassen sich weiter per Name oder Chat-ID eintragen.
+- **Freigabe** durch einen Administrator unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* ist auch für eingetippte Namen und IDs erforderlich. Ohne Auswahl ist der Versand gesperrt. Matrix-Einladungen sind ausgeschlossen. Alle angemeldeten Benutzer können freigegebene Namen und IDs im Aktionseditor sehen.
 - **Nichts wird geraten:** Ein unbekannter oder mehrdeutiger Name, ein ausgeschalteter oder nicht verbundener Messenger, eine leere Nachricht oder ein unbrauchbares Bild bricht die Aktion ab, bevor etwas gesendet wird.
-- **Mehrere Kontakte:** Jeder bekommt die Nachricht einmal. Schlägt ein Versand fehl, bekommen die anderen sie trotzdem, und der Fehler nennt die betroffenen Chats. Ein Versand mit unklarem Ergebnis wird nie wiederholt.
+- **Versandfehler** nennen die Position in der Eingabeliste, beginnend bei 1. Jeder Chat erhält die Nachricht einmal. Nach einem Fehler geht der Versand an die übrigen Empfänger weiter. Prüfe bei teilweiser oder unbestätigter Zustellung vor erneutem Versand den Verlauf.
 - **PlayStation** sendet Bild und Text als zwei Nachrichten.
-- **Grenze:** Aktionen senden höchstens 20 Nachrichten pro Minute, damit eine Automation in einer Schleife keinen Chat überflutet.
+- **Versandgrenze** von 20 Nachrichten in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten.
+- **Datenschutz** Home Assistant übermittelt die Eingaben im internen Ereignis zum Dienstaufruf auch bei abgewiesenen Aufrufen.
 
 ```yaml
 action: chatassistant.send_messenger_message
