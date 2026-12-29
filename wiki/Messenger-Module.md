@@ -7,7 +7,9 @@ ChatAssistant bringt sechs Messenger als **eigene Reiter** in die Karte (**Teleg
 
 ---
 
-## Die sechs Messenger-Module
+<a name="die-fünf-messenger-module"></a>
+
+## Messenger-Module
 
 | Modul | Technik / Anbindung | Zusatz-Add-on nötig? | Besonderheiten |
 | :--- | :--- | :--- | :--- |

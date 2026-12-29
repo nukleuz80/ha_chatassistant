@@ -7,7 +7,9 @@ ChatAssistant brings six messenger clients as **dedicated tabs** inside the card
 
 ---
 
-## The six messenger modules
+<a name="the-five-messenger-modules"></a>
+
+## Messenger modules
 
 | Module | Connection | Extra Add-on? | Highlights |
 | :--- | :--- | :--- | :--- |
