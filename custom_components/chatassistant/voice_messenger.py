@@ -93,6 +93,15 @@ def norm(text: str) -> str:
     return " ".join(_NON_WORD.sub(" ", text).split())
 
 
+def listable(chat: Mapping[str, object]) -> bool:
+    """Whether a chat can be named: it has an ID and a name and is not imported."""
+    return (
+        chat.get("id") is not None
+        and not str(chat.get("id")).startswith("import_")
+        and bool(chat.get("name"))
+    )
+
+
 @dataclass
 class Target:
     """One chat a spoken name can mean."""
@@ -322,13 +331,7 @@ class VoiceMessenger:
             except Exception as err:  # noqa: BLE001 - one module must not hide the rest
                 _LOGGER.debug("Voice: chats of %s failed: %s", module.key, err)
                 return []
-            return [
-                Target(module, chat)
-                for chat in chats
-                if chat.get("id") is not None
-                and not str(chat.get("id")).startswith("import_")
-                and chat.get("name")
-            ]
+            return [Target(module, chat) for chat in chats if listable(chat)]
 
         lists = await asyncio.gather(*(load(m) for m in modules))
         return [t for chunk in lists for t in chunk]

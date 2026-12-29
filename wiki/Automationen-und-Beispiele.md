@@ -310,3 +310,44 @@ action:
       text: "{{ stt_result.text }}"
       caller: "Haustür-Nachricht"
 ```
+
+## 8. Waschmaschine fertig als Messenger-Nachricht
+
+Schreibt in einen Chat, wenn die Waschmaschine drei Minuten lang kaum noch Strom zieht. Wähle den Chat unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* aus, dann steht er in der Liste.
+
+```yaml
+alias: "Waschmaschine fertig"
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.waschmaschine_leistung
+    below: 5
+    for: "00:03:00"
+actions:
+  - action: chatassistant.send_messenger_message
+    data:
+      messenger: whatsapp
+      contact: Familiengruppe
+      message: "Die Waschmaschine ist fertig ({{ now().strftime('%H:%M') }} Uhr)."
+```
+
+## 9. Türklingel mit Kamerabild
+
+Sendet beim Klingeln ein Bild der Türkamera mit Bildunterschrift an zwei Chats.
+
+```yaml
+alias: "Klingelbild in den Messenger"
+mode: single
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.tuerklingel
+    to: "on"
+actions:
+  - action: chatassistant.send_messenger_message
+    data:
+      messenger: telegram
+      contact:
+        - Familiengruppe
+        - Nachbarn
+      message: "Jemand steht an der Tür."
+      camera_entity: camera.haustuer
+```

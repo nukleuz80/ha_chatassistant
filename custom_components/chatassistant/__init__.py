@@ -55,6 +55,7 @@ from .dream_post_view import DreamPostUploadView, DreamPostView
 from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
+from .messenger_action import async_update_contact_selector
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
@@ -196,6 +197,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         card_url=hass.data[DOMAIN].get("card_url", ""),
         archived_chats=archived_chats,
     )
+    async_update_contact_selector(hass, entry.options)
 
     @callback
     def release_archived_chats() -> None:
@@ -375,4 +377,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)
+        # A removed entry must not keep offering its chats
+        async_update_contact_selector(hass, {})
     return unload_ok

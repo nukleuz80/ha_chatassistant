@@ -161,6 +161,7 @@ PHONEBOOK_MANUAL = "manual"
 
 from .config_flow_steps import (
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     AnnounceOptionsMixin,
     CallsOptionsMixin,
     MessengerOptionsMixin,
@@ -787,6 +788,7 @@ _MENUS = {
         "playstation",
         "child_messenger",
         "xplora_access",
+        "action_contacts",
     ],
     "intelligence": ["transcription", "ai", "weekly_review"],
     "data_privacy": ["user_access", "privacy", "statistics"],
@@ -849,6 +851,7 @@ def _with_back(
 class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     PhoneOptionsMixin,
     AnnounceOptionsMixin,
     TranscriptionOptionsMixin,

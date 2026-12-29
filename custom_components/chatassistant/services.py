@@ -39,6 +39,7 @@ from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
 from .door_flow import default_flow
 from .messenger.base import MessengerError
+from .messenger_action import async_setup_messenger_action
 from .models import StationInfo
 from .privacy import redact_sensitive_text
 from .push import ACTION_EVENT
@@ -312,6 +313,7 @@ async def _announce_with_replies(
 
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the service actions (once, in async_setup)."""
+    async_setup_messenger_action(hass)
 
     async def handle_announcement(call: ServiceCall) -> ServiceResponse:
         runtime = require_runtime_data(hass)

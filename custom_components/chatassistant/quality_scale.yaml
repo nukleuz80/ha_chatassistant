@@ -10,6 +10,9 @@ rules:
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
+      send_messenger_message wird als Admin-Dienst mit SupportsResponse.OPTIONAL
+      registriert; tests/ha/test_messenger_action.py prüft Rechte, Antwortdaten
+      und die Kontaktliste im Aktionseditor nach Laden und Entladen.
       Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
@@ -196,6 +199,10 @@ rules:
       Benutzerkontext und Lesefehler im Index (search_index_failed).
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
       einen Versandfehler ohne private Inhalte.
+      tests/ha/test_messenger_action.py prüft übersetzte Fehler für unbekannte
+      und mehrdeutige Kontakte, ausgeschaltete oder getrennte Messenger, leere
+      Nachrichten, unbrauchbare Kamerabilder, die Sendegrenze und teilweise
+      fehlgeschlagene Sendungen.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und

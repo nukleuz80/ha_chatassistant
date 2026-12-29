@@ -341,6 +341,8 @@ CONF_READ_SENDER = "read_sender"
 CONF_READ_SKIP_MUTED = "read_skip_muted"
 # Messengers by voice through Assist (#478)
 CONF_VOICE_MESSAGES = "voice_messages"
+# Chats an administrator offers to automations (#771)
+CONF_ACTION_CONTACTS = "action_contacts"
 CONF_VOICE_CONFIRM = "voice_confirm"
 DEFAULT_READ_LONG = 300
 

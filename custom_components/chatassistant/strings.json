@@ -645,6 +645,7 @@
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
+          "action_contacts": "🤖 Contacts for automations",
           "init": "↩ Back"
         },
         "description": "Family group (experimental) – Use a bridge in the card to connect multiple chats. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome."
@@ -1586,6 +1587,17 @@
           "restricted": "Off: the user can use everything as before.",
           "areas": "Nothing selected: only the device settings remain."
         }
+      },
+      "action_contacts": {
+        "title": "Contacts for automations",
+        "description": "Choose the chats that the action \"Send messenger message\" offers in a list. Every signed-in user can read action descriptions, so only the chats chosen here appear there. Automations can still type any other chat name or chat ID.",
+        "data": {
+          "contacts": "Chats",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "contacts": "Only chats of connected messengers are listed."
+        }
       }
     },
     "error": {
@@ -1692,7 +1704,8 @@
       "card_unchanged": "Nothing was changed.",
       "dashboard_gone": "This dashboard has no view that can take a card.",
       "browser_mod_missing": "Browser Mod is not installed or not loaded.",
-      "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything."
+      "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything.",
+      "no_action_contacts": "No messenger is connected, or none of them lists a chat. Connect a messenger first."
     }
   },
   "entity": {
@@ -1974,6 +1987,16 @@
         "cameras": "Cameras and doorbell",
         "history": "Call log, protocols and statistics",
         "messenger": "Children's messenger"
+      }
+    },
+    "action_messenger": {
+      "options": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "signal": "Signal",
+        "matrix": "Matrix",
+        "discord": "Discord",
+        "playstation": "PlayStation"
       }
     }
   },
@@ -2397,6 +2420,39 @@
     },
     "dream_post_tap_only": {
       "message": "At night a dream jar opens only when tapped."
+    },
+    "messenger_action_empty": {
+      "message": "Enter a message or choose a camera picture."
+    },
+    "messenger_action_disabled": {
+      "message": "{messenger} is not set up in ChatAssistant. Turn it on under Settings → ChatAssistant → Messengers."
+    },
+    "messenger_action_offline": {
+      "message": "{messenger} is not connected right now. Check its status in the card and try again later."
+    },
+    "messenger_action_no_picture": {
+      "message": "{messenger} cannot send pictures here. Send the message without a camera picture."
+    },
+    "messenger_action_chats": {
+      "message": "The chats of {messenger} could not be read. Try again later or use a chat ID."
+    },
+    "messenger_action_unknown": {
+      "message": "{messenger} has no chat \"{contact}\". Check the name in the chat list or use the chat ID."
+    },
+    "messenger_action_ambiguous": {
+      "message": "\"{contact}\" matches {count} chats. Use the chat ID or choose the contact from the list."
+    },
+    "messenger_action_camera": {
+      "message": "No picture from {camera}. Check that the camera is available."
+    },
+    "messenger_action_picture": {
+      "message": "The picture of {camera} is not a JPEG or PNG within the size limit."
+    },
+    "messenger_action_rate_limit": {
+      "message": "At most {limit} messages per minute can be sent by actions. Check the automation for a loop and try again in a minute."
+    },
+    "messenger_action_failed": {
+      "message": "Sent to {sent} chats. Not sent: {failed}. Unclear whether it arrived, not repeated: {unclear}."
     }
   },
   "services": {
@@ -2801,6 +2857,28 @@
         "push": {
           "name": "Send push",
           "description": "Also send the phone notification."
+        }
+      }
+    },
+    "send_messenger_message": {
+      "name": "Send messenger message",
+      "description": "Sends a text, a camera picture or both to one or more chats. Only administrators and automations may send.",
+      "fields": {
+        "messenger": {
+          "name": "Messenger",
+          "description": "The messenger that sends the message."
+        },
+        "contact": {
+          "name": "Contact",
+          "description": "One or more chats, by name as shown in the chat list or by chat ID. A chat ID wins over a name."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The text. Required unless a camera picture is sent."
+        },
+        "camera_entity": {
+          "name": "Camera picture",
+          "description": "Takes a picture of this camera and sends it with the text as caption."
         }
       }
     }

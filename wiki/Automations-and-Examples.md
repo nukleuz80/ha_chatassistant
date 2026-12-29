@@ -308,3 +308,44 @@ action:
       text: "{{ stt_result.text }}"
       caller: "Front Door Message"
 ```
+
+## 8. Washing machine done as a messenger message
+
+Writes to a chat when the washing machine has drawn almost no power for three minutes. Choose the chat under *Configure → 💬 Messengers → 🤖 Contacts for automations* to pick it from a list.
+
+```yaml
+alias: "Washing machine done"
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.washing_machine_power
+    below: 5
+    for: "00:03:00"
+actions:
+  - action: chatassistant.send_messenger_message
+    data:
+      messenger: whatsapp
+      contact: Family group
+      message: "The washing machine is done ({{ now().strftime('%H:%M') }})."
+```
+
+## 9. Doorbell with camera picture
+
+Sends a picture of the door camera with a caption to two chats when somebody rings.
+
+```yaml
+alias: "Doorbell picture to the messenger"
+mode: single
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: chatassistant.send_messenger_message
+    data:
+      messenger: telegram
+      contact:
+        - Family group
+        - Neighbour
+      message: "Somebody is at the door."
+      camera_entity: camera.front_door
+```

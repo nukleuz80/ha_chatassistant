@@ -230,6 +230,34 @@ data:
   max_chats: 5
 ```
 
+### `chatassistant.send_messenger_message`
+
+Sends a text, a camera picture or both from a connected messenger to one or more chats. Made for automations and scripts: they may always send. A signed-in user who calls it must be an administrator.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `messenger` | yes | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` or `playstation` |
+| `contact` | yes | One or more chats, by name as shown in the chat list or by chat ID. A chat ID wins over a name; names ignore upper and lower case. |
+| `message` | yes, unless a picture is sent | Text; templates work as in every action |
+| `camera_entity` | no | Takes a picture of this camera and sends it with the text as caption |
+
+- **Contacts in a list:** *Configure → 💬 Messengers → 🤖 Contacts for automations* lets an administrator choose chats. Only these appear in the action editor, because every signed-in user can read action descriptions. Other chats can still be typed by name or chat ID.
+- **Nothing is guessed:** an unknown or ambiguous name, a messenger that is off or not connected, an empty message or an unusable picture stops the action before anything is sent.
+- **Several contacts:** each gets the message once. If one send fails, the others still get it and the error names the failed chats. A send whose result is unclear is never repeated.
+- **PlayStation** sends the picture and the text as two messages.
+- **Limit:** actions send at most 20 messages per minute, so a looping automation cannot flood a chat.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Family group
+  message: "The washing machine is done."
+response_variable: sent
+```
+
+The optional response lists `messenger`, `chat_id` and `message_id` per chat under `messages`. Ready automations: [Automations and Examples](Automations-and-Examples#8-washing-machine-done-as-a-messenger-message).
+
 ### `chatassistant.send_broadcast_message`
 
 Injects an external text message (max 2000 chars) into the in-call chat drawer of all connected local stations.

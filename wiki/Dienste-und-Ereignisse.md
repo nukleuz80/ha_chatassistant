@@ -230,6 +230,34 @@ data:
   max_chats: 5
 ```
 
+### `chatassistant.send_messenger_message`
+
+Sendet einen Text, ein Kamerabild oder beides über einen verbundenen Messenger an einen oder mehrere Chats. Gedacht für Automationen und Skripte: Sie dürfen immer senden. Ruft ein angemeldeter Benutzer die Aktion auf, muss er Administrator sein.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
+| `contact` | ja | Ein oder mehrere Chats, per Name wie in der Chatliste oder per Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen; bei Namen zählt Groß- und Kleinschreibung nicht. |
+| `message` | ja, außer es wird ein Bild gesendet | Text; Templates funktionieren wie in jeder Aktion |
+| `camera_entity` | nein | Nimmt ein Bild dieser Kamera auf und sendet es mit dem Text als Bildunterschrift |
+
+- **Kontakte in einer Liste:** Unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* wählt ein Administrator Chats aus. Nur diese erscheinen im Aktionseditor, denn Aktionsbeschreibungen kann jeder angemeldete Benutzer lesen. Andere Chats lassen sich weiter per Name oder Chat-ID eintragen.
+- **Nichts wird geraten:** Ein unbekannter oder mehrdeutiger Name, ein ausgeschalteter oder nicht verbundener Messenger, eine leere Nachricht oder ein unbrauchbares Bild bricht die Aktion ab, bevor etwas gesendet wird.
+- **Mehrere Kontakte:** Jeder bekommt die Nachricht einmal. Schlägt ein Versand fehl, bekommen die anderen sie trotzdem, und der Fehler nennt die betroffenen Chats. Ein Versand mit unklarem Ergebnis wird nie wiederholt.
+- **PlayStation** sendet Bild und Text als zwei Nachrichten.
+- **Grenze:** Aktionen senden höchstens 20 Nachrichten pro Minute, damit eine Automation in einer Schleife keinen Chat überflutet.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Familiengruppe
+  message: "Die Waschmaschine ist fertig."
+response_variable: gesendet
+```
+
+Die optionale Antwort nennt unter `messages` je Chat `messenger`, `chat_id` und `message_id`. Fertige Automationen: [Automationen und Beispiele](Automationen-und-Beispiele#8-waschmaschine-fertig-als-messenger-nachricht).
+
 ### `chatassistant.send_broadcast_message`
 
 Speist eine externe Textnachricht (max. 2000 Zeichen) in den In-Call-Chat-Drawer aller verbundenen lokalen Stationen ein.
