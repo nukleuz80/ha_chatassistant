@@ -1,0 +1,266 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+from pathlib import Path
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import time
+
+import aiohttp
+from aiohttp import web
+import yaml
+
+HS = "http://127.0.0.1:8008"
+AS = "http://127.0.0.1:29319"
+USER = "@chat:meta.local"
+BRIDGE = "mautrix-meta"
+logging.getLogger("aiohttp.server").disabled = True
+
+
+def save(name: str, data: object) -> None:
+    temp = Path(name + ".new")
+    temp.write_text(json.dumps(data))
+    temp.replace(name)
+
+
+def configure() -> None:
+    """Generate the registration before starting Synapse. Retry interrupted setup."""
+    if Path("homeserver.yaml").exists():
+        return
+    subprocess.run(
+        [BRIDGE, "-e", "-c", "example.yaml"], check=True, capture_output=True
+    )
+    config = yaml.safe_load(Path("example.yaml").read_text())
+    config["homeserver"].update(address=HS, domain="meta.local")
+    config["database"].update(type="sqlite3-fk-wal", uri="file:bridge.db")
+    config["appservice"].update(address=AS, public_address=AS)
+    config["appservice"]["bot"]["avatar"] = ""
+    config["bridge"].update(permissions={USER: "user"}, personal_filtering_spaces=False)
+    config["matrix"]["federate_rooms"] = False
+    config["backfill"]["enabled"] = True
+    config["double_puppet"].update(servers={}, secrets={})
+    config["provisioning"]["allow_matrix_auth"] = False
+    config["logging"] = {"min_level": "error", "writers": [{"type": "stdout"}]}
+    Path("config.yaml").write_text(yaml.safe_dump(config))
+    subprocess.run([BRIDGE, "-g"], check=True, capture_output=True)
+    save(
+        "homeserver.yaml",
+        {
+            "server_name": "meta.local",
+            "report_stats": False,
+            "enable_registration": False,
+            "federation_domain_whitelist": [],
+            "trusted_key_servers": [],
+            "listeners": [
+                {
+                    "port": 8008,
+                    "type": "http",
+                    "bind_addresses": ["127.0.0.1"],
+                    "resources": [{"names": ["client"]}],
+                }
+            ],
+            "database": {
+                "name": "sqlite3",
+                "args": {"database": "/data/homeserver.db"},
+            },
+            "app_service_config_files": ["/data/registration.yaml"],
+            "registration_shared_secret": secrets.token_hex(32),
+            "macaroon_secret_key": secrets.token_hex(32),
+            "signing_key_path": "/data/server.key",
+            "media_store_path": "/data/media",
+            "caches": {"global_factor": 0.1},
+        },
+    )
+
+
+async def account(client: aiohttp.ClientSession) -> str:
+    """Register one ordinary local user. Recover after an interrupted first login."""
+    if Path("access").exists():
+        return str(json.loads(Path("access").read_text()))
+    if not Path("password").exists():
+        save("password", secrets.token_hex(32))
+    password = json.loads(Path("password").read_text())
+    url = HS + "/_synapse/admin/v1/register"
+    secret = json.loads(Path("homeserver.yaml").read_text())[
+        "registration_shared_secret"
+    ]
+    async with client.get(url) as response:
+        nonce = (await response.json())["nonce"]
+    data = f"{nonce}\x00chat\x00{password}\x00notadmin"
+    mac = hmac.new(secret.encode(), data.encode(), hashlib.sha1).hexdigest()
+    async with client.post(
+        url,
+        json={
+            "nonce": nonce,
+            "username": "chat",
+            "password": password,
+            "admin": False,
+            "mac": mac,
+        },
+    ) as response:
+        if response.status != 400:
+            response.raise_for_status()
+    async with client.post(
+        HS + "/_matrix/client/v3/login",
+        json={
+            "type": "m.login.password",
+            "identifier": {"type": "m.id.user", "user": "chat"},
+            "password": password,
+            "device_id": "CHAT",
+        },
+    ) as response:
+        response.raise_for_status()
+        token = str((await response.json())["access_token"])
+    save("access", token)
+    return token
+
+
+async def ready(client: aiohttp.ClientSession, url: str) -> None:
+    for _ in range(120):
+        try:
+            async with client.get(url) as response:
+                if response.status == 200:
+                    return
+        except aiohttp.ClientError:
+            pass
+        await asyncio.sleep(1)
+    raise TimeoutError
+
+
+async def serve(client: aiohttp.ClientSession) -> None:
+    await ready(client, HS + "/health")
+    token = await account(client)
+    await ready(client, AS + "/_matrix/mau/ready")
+    secret = yaml.safe_load(Path("config.yaml").read_text())["provisioning"][
+        "shared_secret"
+    ]
+    code = ""
+    deadline = 0.0
+
+    def pair() -> None:
+        nonlocal code, deadline
+        line = sys.stdin.readline()
+        if not line:
+            asyncio.get_running_loop().remove_reader(sys.stdin)
+        elif re.fullmatch("[0-9a-f]{64}", line.strip()):
+            code = line.strip()
+            deadline = time.monotonic() + 30
+
+    asyncio.get_running_loop().add_reader(sys.stdin, pair)
+
+    async def handle(request: web.Request) -> web.Response:
+        nonlocal code
+        path = request.path
+        if path == "/health":
+            async with client.get(AS + "/_matrix/mau/ready") as response:
+                return web.Response(status=response.status)
+        auth = request.headers.get("Authorization", "").encode()
+        if (
+            path == "/access"
+            and code
+            and time.monotonic() < deadline
+            and secrets.compare_digest(auth, f"Bearer {code}".encode())
+        ):
+            code = ""
+            return web.json_response({"access_token": token, "user_id": USER})
+        if not secrets.compare_digest(auth, f"Bearer {token}".encode()):
+            raise web.HTTPUnauthorized()
+        if re.fullmatch(
+            r"/(whoami|login/start/facebook|login/step/[\w-]+/[\w.-]+/cookies|logout/[\w-]+)",
+            path,
+        ):
+            url = AS + "/_matrix/provision/v3" + path + "?user_id=" + USER
+            key = secret
+        elif (
+            path.startswith(("/_matrix/client/", "/_matrix/media/"))
+            and ".." not in path
+        ):
+            url = HS + request.raw_path
+            key = token
+        else:
+            raise web.HTTPNotFound()
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "Content-Type": request.content_type,
+        }
+        async with client.request(
+            request.method,
+            url,
+            data=await request.read(),
+            headers=headers,
+            allow_redirects=False,
+        ) as response:
+            return web.Response(
+                status=response.status,
+                body=await response.read(),
+                content_type=response.content_type,
+            )
+
+    app = web.Application(client_max_size=25 * 1024**2)
+    app.router.add_route("*", "/{path:.*}", handle)
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "0.0.0.0", 8099).start()
+        print("Messenger bridge ready")
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+
+
+async def main() -> None:
+    await asyncio.to_thread(configure)
+    stop = asyncio.Event()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
+    children = []
+    try:
+        for command in (["synapse_homeserver", "-c", "homeserver.yaml"], [BRIDGE]):
+            children.append(
+                await asyncio.create_subprocess_exec(
+                    *command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+            )
+        async with aiohttp.ClientSession() as client:
+            tasks: list[asyncio.Task[object]] = [
+                asyncio.create_task(child.wait()) for child in children
+            ]
+            tasks.extend(
+                [asyncio.create_task(stop.wait()), asyncio.create_task(serve(client))]
+            )
+            done, pending = await asyncio.wait(
+                tasks, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                task.result()
+            if not stop.is_set():
+                raise RuntimeError("Service stopped")
+    finally:
+        for child in children:
+            if child.returncode is None:
+                child.terminate()
+        for child in children:
+            await child.wait()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        aiohttp.ClientError,
+        yaml.YAMLError,
+    ) as error:
+        sys.exit(f"Messenger bridge failed ({type(error).__name__})")
