@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
 import hmac
-from importlib import import_module
 import json
 import logging
+from pathlib import Path
 import re
 import secrets
+import tempfile
 import time
 from typing import Any, cast
 import uuid
@@ -26,6 +27,7 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    ServiceResponse,
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -48,6 +50,7 @@ from .const import (
     CONF_DOORBELL_UNLOCK_SCRIPT,
     DEFAULT_DOORBELL_TIMEOUT,
     DOMAIN,
+    DOOR_BUTTON,
     SIGNAL_MESSENGER_EVENT,
 )
 from .door_audio import watch_rings
@@ -726,6 +729,9 @@ async def visit_type(
     return "unknown", ""
 
 
+DOOR_PHOTO = ".chatassistant-door-"
+
+
 def door_telegram(hass: HomeAssistant) -> Any:
     """Door messages must not enter the optional long-term local archive."""
     runtime = get_runtime_data(hass)
@@ -734,16 +740,36 @@ def door_telegram(hass: HomeAssistant) -> Any:
     return runtime.messenger_hub.modules.get("telegram")
 
 
-def door_bots(hass: HomeAssistant) -> dict[str, Any]:
-    """Expose only receiving bots and chats explicitly allowed in HA."""
+def door_bots(hass: HomeAssistant) -> dict[str, str]:
+    """Name the loaded bots with the chats explicitly allowed in HA."""
     return {
-        f"{entry.entry_id}/{sub.data['chat_id']}": service
-        for entry in hass.config_entries.async_entries("telegram_bot")
-        if (service := getattr(entry, "runtime_data", None))
-        and getattr(service.app, "application", None)
+        f"{entry.entry_id}/{sub.data['chat_id']}": entry.title
+        for entry in hass.config_entries.async_loaded_entries("telegram_bot")
         for sub in entry.subentries.values()
         if sub.data.get("chat_id")
     }
+
+
+def _write_photo(hass: HomeAssistant, image: bytes) -> str | None:
+    """Lend the picture to telegram_bot.send_photo, which reads files or URLs.
+
+    Media folders need a login, unlike /config/www.
+    """
+    for folder in map(Path, hass.config.media_dirs.values()):
+        if not folder.is_dir() or not hass.config.is_allowed_path(str(folder)):
+            continue
+        try:
+            for old in folder.glob(f"{DOOR_PHOTO}*.jpg"):
+                old.unlink(missing_ok=True)  # left over from a crash
+            with tempfile.NamedTemporaryFile(
+                dir=folder, prefix=DOOR_PHOTO, suffix=".jpg", delete=False
+            ) as file:
+                file.write(image)
+        except OSError as err:
+            _LOGGER.debug("Door photo not written (%s)", type(err).__name__)
+            continue
+        return file.name
+    return None
 
 
 class DoorChat:
@@ -786,13 +812,14 @@ class DoorChat:
         if (
             not self.senders
             or self.module is None
-            or self.provider() is not self.module
+            or (provider := self.provider()) is None
         ):
             return False
         if self.bot:
-            return bool(self.module.bot.id == self.account)
+            return True
         return (
-            self.account > 0
+            provider is self.module
+            and self.account > 0
             and getattr(self.module, "_user_id", None) == self.account
             and self.chat_id != str(self.account)
             and re.fullmatch(r"-?[1-9][0-9]{0,18}", self.chat_id) is not None
@@ -800,11 +827,17 @@ class DoorChat:
 
     def listen(self) -> CALLBACK_TYPE:
         if self.bot:
-            ext = import_module("telegram.ext")
-            app = self.module.app.application
-            handler = ext.TypeHandler(import_module("telegram").Update, self.bot_update)
-            app.add_handler(handler, group=-309)
-            return lambda: app.remove_handler(handler, group=-309)
+            listen = self.visit.hass.bus.async_listen
+            stops = [
+                listen("telegram_callback", self.bot_button),
+                listen("telegram_text", self.bot_reply),
+            ]
+
+            def stop() -> None:
+                for unsubscribe in stops:
+                    unsubscribe()
+
+            return stop
         if self.chat_id.startswith("-"):
             from telethon import events
 
@@ -827,47 +860,73 @@ class DoorChat:
         ):
             self.reply(msg.id, msg.reply_to_msg_id, str(event.sender_id), msg.message)
 
-    async def bot_update(self, update: Any, context: Any) -> None:
-        """Consume door responses before the HA bot forwards them to the bus."""
-        query = update.callback_query
-        msg = update.message
-        if query and isinstance(query.data, str) and query.data.startswith("ca-door/"):
-            if (
-                query.message
-                and str(query.message.chat_id) == self.chat_id
-                and query.message.message_id == self.message_id
-                and str(query.from_user.id) in self.senders
-                and query.id not in self.callbacks
-                and self.active()
-                and (text := self.buttons.get(query.data))
-            ):
-                self.callbacks.add(query.id)
-                self.visit.respond(text)
-            try:
-                await query.answer()
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug(
-                    "Door callback failed (%s)",
-                    redact_sensitive_text(type(err).__name__),
-                )
-        elif (
-            msg
-            and str(msg.chat_id) == self.chat_id
-            and msg.reply_to_message
-            and msg.reply_to_message.message_id == self.message_id
+    def from_bot(self, event: Event) -> bool:
+        """Accept events of the chosen bot and chat only."""
+        bot = event.data.get("bot") or {}
+        return (
+            bot.get("config_entry_id") == self.bot
+            and str(event.data.get("chat_id")) == self.chat_id
+        )
+
+    @callback
+    def bot_reply(self, event: Event) -> None:
+        """Take a written reply to the visit message."""
+        if self.from_bot(event):
+            data = event.data
+            self.reply(
+                data.get("id"),
+                data.get("reply_to_message_id"),
+                str(data.get("user_id")),
+                data.get("text"),
+            )
+
+    @callback
+    def bot_button(self, event: Event) -> None:
+        """Take a press on one of the current answer buttons."""
+        data = event.data
+        token = data.get("data")
+        if (
+            not self.from_bot(event)
+            or not isinstance(token, str)
+            or not token.startswith(DOOR_BUTTON)
         ):
-            if (
-                msg.from_user
-                and not msg.sender_chat
-                and not msg.forward_origin
-                and msg.text
-            ):
-                self.reply(
-                    msg.message_id, self.message_id, str(msg.from_user.id), msg.text
-                )
-        else:
             return
-        raise import_module("telegram.ext").ApplicationHandlerStop
+        query = str(data.get("id"))
+        if (
+            (data.get("message") or {}).get("message_id") == self.message_id
+            and str(data.get("user_id")) in self.senders
+            and query not in self.callbacks
+            and self.active()
+            and (text := self.buttons.get(token))
+        ):
+            self.callbacks.add(query)
+            self.visit.respond(text)
+        self.visit.hass.async_create_background_task(
+            self.answer(query), "ChatAssistant door button"
+        )
+
+    async def answer(self, query: str) -> None:
+        """Stop the waiting indicator on the button."""
+        try:
+            await self.bot_action(
+                "answer_callback_query", callback_query_id=query, message=""
+            )
+        except Exception as err:  # noqa: BLE001 - never log provider payloads
+            _LOGGER.debug(
+                "Door callback failed (%s)", redact_sensitive_text(type(err).__name__)
+            )
+
+    async def bot_action(
+        self, action: str, *, response: bool = False, **data: Any
+    ) -> ServiceResponse:
+        """Use the public actions of Home Assistant's Telegram bot."""
+        return await self.visit.hass.services.async_call(
+            "telegram_bot",
+            action,
+            {"config_entry_id": self.bot, **data},
+            blocking=True,
+            return_response=response,
+        )
 
     def active(self) -> bool:
         return (
@@ -979,40 +1038,53 @@ class DoorChat:
             self.task.add_done_callback(tasks.discard)
 
     async def send_bot(self, text: str, quick: list[str]) -> None:
-        api = import_module("telegram")
-        buttons = {f"ca-door/{uuid.uuid4().hex}": line for line in quick}
-        markup = (
-            api.InlineKeyboardMarkup(
-                [
-                    [api.InlineKeyboardButton(line, callback_data=token)]
-                    for token, line in buttons.items()
-                ]
-            )
-            if buttons
-            else None
-        )
-        bot = self.module.bot
-        kwargs: dict[str, Any] = {"chat_id": int(self.chat_id), "reply_markup": markup}
+        buttons = {f"{DOOR_BUTTON}{uuid.uuid4().hex}": line for line in quick}
+        data: dict[str, Any] = {
+            "chat_id": int(self.chat_id),
+            "parse_mode": "plain_text",
+        }
+        if buttons:
+            data["inline_keyboard"] = [
+                [[line, token]] for token, line in buttons.items()
+            ]
         if self.message_id:
+            data["message_id"] = self.message_id
             if self.photo:
-                await bot.edit_message_caption(
-                    message_id=self.message_id, caption=text, **kwargs
-                )
+                await self.bot_action("edit_caption", caption=text, **data)
             else:
-                await bot.edit_message_text(
-                    message_id=self.message_id, text=text, **kwargs
-                )
+                await self.bot_action("edit_message", message=text, **data)
         else:
-            if self.photo:
-                sent = await bot.send_photo(
-                    photo=self.visit.image, caption=text, **kwargs
-                )
-            else:
-                sent = await bot.send_message(text=text, **kwargs)
-            if str(sent.chat_id) != self.chat_id or sent.message_id <= 0:
+            sent = await self.send_first(text, data)
+            chats = cast(list[dict[str, Any]], (sent or {}).get("chats") or [{}])
+            message_id = chats[0].get("message_id")
+            if (
+                str(chats[0].get("chat_id")) != self.chat_id
+                or not isinstance(message_id, int)
+                or message_id <= 0
+            ):
                 raise ValueError
-            self.message_id = sent.message_id
+            self.message_id = message_id
         self.buttons = buttons
+
+    async def send_first(self, text: str, data: dict[str, Any]) -> ServiceResponse:
+        """Send the visit, with the picture if a media folder can lend it."""
+        hass = self.visit.hass
+        path = None
+        if self.photo:
+            path = await hass.async_add_executor_job(
+                _write_photo, hass, self.visit.image
+            )
+        if path is None:
+            self.photo = False
+            return await self.bot_action(
+                "send_message", response=True, message=text, **data
+            )
+        try:
+            return await self.bot_action(
+                "send_photo", response=True, file=path, caption=text, **data
+            )
+        finally:
+            await hass.async_add_executor_job(partial(Path(path).unlink, missing_ok=True))
 
     async def flush(self) -> None:
         try:
@@ -1564,6 +1636,17 @@ class DoorbellManager:
         self.keep = False
         self.settings = Store[dict[str, Any]](hass, 1, f"{DOMAIN}.door", private=True)
         self.notifications: dict[str, asyncio.TimerHandle] = {}
+
+    def owns_reply(self, data: Mapping[str, Any]) -> bool:
+        """Keep answers to a visit message out of the Telegram chat bridge."""
+        chat = self.visit and (self.visit.chat or self.visit.dialog)
+        return bool(
+            chat
+            and chat.bot
+            and chat.message_id
+            and data.get("reply_to_message_id") == chat.message_id
+            and str(data.get("chat_id")) == chat.chat_id
+        )
 
     def notify(self, title: str, lines: list[str], image: bytes = b"") -> None:
         """HA keeps persistent notifications in RAM. Escape visitor Markdown."""

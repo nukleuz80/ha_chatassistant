@@ -9,6 +9,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.util import slugify
 
+from .const import DOOR_BUTTON
+
 _LOGGER = logging.getLogger(__name__)
 
 CONF_XPLORA_NOTIFY = "xplora_notify"
@@ -62,6 +64,7 @@ async def async_send_xplora_push(
 if TYPE_CHECKING:
     from homeassistant.core import CALLBACK_TYPE
 
+    from .doorbell import DoorbellManager
     from .models import CallSession, StationInfo
 
     class _NotifyBase:
@@ -70,6 +73,7 @@ if TYPE_CHECKING:
         hass: HomeAssistant
         _stations: dict[str, StationInfo]
         _sessions: dict[str, CallSession]
+        doorbells: DoorbellManager
         _telegram_unsub: list[CALLBACK_TYPE]
         _whatsapp_unsub: list[CALLBACK_TYPE]
         _signal_unsub: list[CALLBACK_TYPE]
@@ -127,6 +131,9 @@ class NotifyChannelsMixin(_NotifyBase):
         if self.telegram_chat_id and chat_id != self.telegram_chat_id:
             return
 
+        if self.doorbells.owns_reply(event.data):
+            return
+
         text = event.data.get("text", "")
         from_name = event.data.get("from_first") or "Telegram"
         if not text:
@@ -156,6 +163,8 @@ class NotifyChannelsMixin(_NotifyBase):
             return
 
         data = event.data.get("data", "")
+        if str(data).startswith(DOOR_BUTTON):
+            return  # answered by the door assistant
         query_id = event.data.get("id")
 
         if query_id:
