@@ -493,7 +493,7 @@
       },
       "reauth_facebook": {
         "title": "Erneut bei Facebook anmelden",
-        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. Sie gehen an die lokale Brücke.",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke.",
         "data": {
           "facebook_c_user": "Cookie c_user",
           "facebook_xs": "Cookie xs",
@@ -658,7 +658,7 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
-          "facebook": "💬 Facebook",
+          "facebook": "📨 Facebook",
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
@@ -1307,13 +1307,14 @@
       },
       "facebook": {
         "title": "Facebook Messenger",
-        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. Sie gehen an die lokale Brücke.",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke.",
         "data": {
           "messenger_facebook_enabled": "Facebook einschalten",
           "facebook_c_user": "Cookie c_user",
           "facebook_xs": "Cookie xs",
           "facebook_datr": "Cookie datr",
-          "facebook_forget": "Von der Brücke abmelden und Facebook ausschalten"
+          "facebook_forget": "Von der Brücke abmelden und Facebook ausschalten",
+          "back": "↩ Zurück"
         }
       },
       "playstation": {

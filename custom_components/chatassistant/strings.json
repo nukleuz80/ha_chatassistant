@@ -658,7 +658,7 @@
           "signal": "💬 Signal (new number or linked device)",
           "matrix": "🟩 Matrix (any homeserver, also bridges)",
           "discord": "🎮 Discord (your own bot)",
-          "facebook": "💬 Facebook",
+          "facebook": "📨 Facebook",
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
@@ -1313,7 +1313,8 @@
           "facebook_c_user": "Cookie c_user",
           "facebook_xs": "Cookie xs",
           "facebook_datr": "Cookie datr",
-          "facebook_forget": "Sign out of the bridge and disable Facebook"
+          "facebook_forget": "Sign out of the bridge and disable Facebook",
+          "back": "↩ Back"
         }
       },
       "playstation": {
