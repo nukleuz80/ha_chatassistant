@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.29] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **PlayStation chat (experimental):** Read and answer your existing friend and group chats from the PlayStation Network, with text and pictures (JPEG or PNG up to 1 MB). It is off by default, set it up under **Configure → Messengers → PlayStation**. New messages arrive with a delay: after about 20 seconds in the open chat, otherwise after about three minutes.
+- ⚠️ This access is unofficial. Sony may block it or restrict your account, we recommend a separate account. The module has not been tested with a real account yet.
+
+---
+
 ## [1.1.0-rc.28] - 2026-12-29
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.

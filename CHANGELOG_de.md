@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.29] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **PlayStation-Chat (experimentell):** Lies und beantworte deine vorhandenen Freundes- und Gruppenchats aus dem PlayStation Network, mit Text und Bildern (JPEG oder PNG bis 1 MB). Ab Werk ist er aus, die Einrichtung liegt unter **Konfigurieren → Messenger → PlayStation**. Neue Nachrichten erscheinen verzögert: im offenen Chat nach etwa 20 Sekunden, sonst nach etwa drei Minuten.
+- ⚠️ Der Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken, wir empfehlen ein separates Konto. Mit einem echten Konto ist das Modul noch nicht getestet.
+
+---
+
 ## [1.1.0-rc.28] - 2026-12-29
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
