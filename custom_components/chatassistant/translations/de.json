@@ -1130,15 +1130,14 @@
       },
       "phone": {
         "title": "Festnetz",
-        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Wähle deinen Eintrag „FRITZ!Box Tools“ oder ✏️ für einen eigenen FRITZ!Box-Zugang (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
+        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Trage unten Adresse und Zugang ein (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
         "data": {
           "phone_enabled": "Festnetz verwenden",
           "phone_host": "Adresse der App",
           "phone_secret": "Geheimnis (wie in der App)",
-          "phonebook_entry": "Telefonbuch aus",
-          "phonebook_host": "FRITZ!Box-Adresse (nur ✏️)",
-          "phonebook_user": "FRITZ!Box-Benutzer (nur ✏️)",
-          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)",
+          "phonebook_host": "FRITZ!Box-Adresse (Telefonbuch)",
+          "phonebook_user": "FRITZ!Box-Benutzer",
+          "phonebook_password": "FRITZ!Box-Kennwort",
           "carddav_url": "CardDAV-URL (ohne FRITZ!Box)",
           "carddav_user": "CardDAV-Benutzer / E-Mail",
           "carddav_password": "CardDAV-Passwort / App-Passwort",
@@ -1147,8 +1146,7 @@
         "data_description": {
           "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten). Der optionale Assist-Zugang (*44, Echo ohne Pipeline namens *44) braucht 127.0.0.1 und ein direkt an der Telefon-App angemeldetes SIP-Telefon. Über die FRITZ!Box bleibt er gesperrt, da interne und externe Rufe gleich aussehen können.",
           "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
-          "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
-          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
+          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box. Leer = kein FRITZ!Box-Telefonbuch. Alle 6 Stunden gelesen und gemerkt.",
           "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
           "carddav_url": "z. B. contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
           "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
@@ -2382,6 +2380,10 @@
     "telefon_ami_unreachable": {
       "title": "Telefon-App (AMI) nicht erreichbar",
       "description": "Home Assistant erreicht die Telefon-App nicht über AMI ({host}:{port}). Bitte prüfe den Zustand der App, aktiviere den Watchdog in den App-Einstellungen und starte die Telefon-App bei Bedarf neu."
+    },
+    "phonebook_login_needed": {
+      "title": "FRITZ!Box-Zugang für das Telefonbuch eingeben",
+      "description": "ChatAssistant übernimmt keine Zugangsdaten mehr von FRITZ!Box Tools. Trage in den ChatAssistant-Optionen unter Telefon einmal Adresse, Benutzer und Kennwort der FRITZ!Box ein."
     }
   }
 }

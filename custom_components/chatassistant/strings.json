@@ -1130,15 +1130,14 @@
       },
       "phone": {
         "title": "Landline",
-        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}\n\n**Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Choose your FRITZ!Box Tools entry, or ✏️ for an own FRITZ!Box login (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: {phonebook}",
+        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}\n\n**Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Enter the address and login below (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: {phonebook}",
         "data": {
           "phone_enabled": "Use the landline",
           "phone_host": "Address of the app",
           "phone_secret": "Secret (as in the app)",
-          "phonebook_entry": "Phone book from",
-          "phonebook_host": "FRITZ!Box address (✏️ only)",
-          "phonebook_user": "FRITZ!Box user (✏️ only)",
-          "phonebook_password": "FRITZ!Box password (✏️ only)",
+          "phonebook_host": "FRITZ!Box address (phone book)",
+          "phonebook_user": "FRITZ!Box user",
+          "phonebook_password": "FRITZ!Box password",
           "carddav_url": "CardDAV URL (without FRITZ!Box)",
           "carddav_user": "CardDAV user / email",
           "carddav_password": "CardDAV password / app password",
@@ -1147,8 +1146,7 @@
         "data_description": {
           "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app). The optional Assist extension (*44, echo without a pipeline named *44) requires 127.0.0.1 and a SIP phone registered directly with the app. It stays blocked via FRITZ!Box because internal and external calls may look identical.",
           "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
-          "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
-          "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
+          "phonebook_host": "e.g. 192.168.178.1 or fritz.box. Empty = no FRITZ!Box phone book. Read every 6 hours and kept.",
           "phonebook_password": "Leave empty to keep the stored one.",
           "carddav_url": "e.g. contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.",
           "carddav_password": "Leave empty to keep the stored one."
@@ -2382,6 +2380,10 @@
     "telefon_ami_unreachable": {
       "title": "Telefon add-on (AMI) unreachable",
       "description": "Home Assistant cannot reach the Telefon add-on via AMI ({host}:{port}). Please check the add-on status, enable the Watchdog in the add-on settings, and restart the Telefon add-on if needed."
+    },
+    "phonebook_login_needed": {
+      "title": "Enter the FRITZ!Box login for the phone book",
+      "description": "ChatAssistant no longer takes over the login of FRITZ!Box Tools. Enter the FRITZ!Box address, user and password once in the ChatAssistant options under Phone."
     }
   }
 }
