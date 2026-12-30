@@ -611,8 +611,8 @@
           "reachability": "🌐 Erreichbarkeit auf allen HA-Seiten",
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
-          "shared_entities": "📡 Entitäten teilen",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "shared_entities": "📡 Entitäten teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"

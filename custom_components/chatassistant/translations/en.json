@@ -611,8 +611,8 @@
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
-          "shared_entities": "📡 Share entities",
           "family_alerts": "🛟 Grandparents network (beta)",
+          "shared_entities": "📡 Share entities",
           "cameras": "📷 Cameras",
           "tablet_wake": "🖼️ Wake wall tablets (Browser Mod)",
           "init": "↩ Back"
