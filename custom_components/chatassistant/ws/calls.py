@@ -53,7 +53,13 @@ from ..doorbell import (
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
-from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..snapshots import (
+    delete_snapshot,
+    door_snapshot_url,
+    save_snapshot,
+    snapshot_path,
+    snapshot_url,
+)
 from ..texts import home_text
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
@@ -808,7 +814,9 @@ async def ws_camera_ring(
     connection.send_result(msg["id"])
 
 
-def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+def _camera_history(
+    hass: HomeAssistant, profile_id: str, admin: bool = False
+) -> list[dict[str, Any]]:
     """Read the most recent logbook events for the profile from Recorder."""
     # Recorder is optional and its SQL dependencies are loaded on demand.
     from sqlalchemy import JSON, cast, select, type_coerce
@@ -826,25 +834,43 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             if session.get_bind().dialect.name == "postgresql"
             else type_coerce(EventData.shared_data, JSON)
         )
+        # Limit the number of rings, not the number of delivery results.
+        # Equal timestamps are ordered by event ID, just like the final rows.
         query = (
-            select(Events.time_fired_ts, EventData.shared_data)
+            select(Events.time_fired_ts, Events.event_id, EventData.shared_data)
             .join(EventData, Events.data_id == EventData.data_id)
             .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(("ring", "test_ring", "push")),
+                data["action"].as_string().in_(
+                    ("ring", "test_ring", "push", "messenger")
+                ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
-            .limit(10)
+        )
+        rings = session.execute(
+            query.where(data["action"].as_string().in_(("ring", "test_ring"))).limit(10)
+        ).all()
+        if not rings:
+            return []
+        oldest, first_id, _ = rings[-1]
+        query = query.where(
+            (Events.time_fired_ts > oldest)
+            | ((Events.time_fired_ts == oldest) & (Events.event_id >= first_id))
         )
         events = []
-        for timestamp, raw in session.execute(query):
+        for timestamp, _, raw in session.execute(query):
             event = json.loads(raw)
             row = {"timestamp": timestamp, "action": event["action"]}
             if isinstance(event.get("ring_id"), str):
                 row["ring_id"] = event["ring_id"]
-            if event["action"] == "push":
+            if event["action"] == "messenger":
+                row["results"] = [
+                    result if result in ("sent", "duplicate") else "failed"
+                    for result in event.get("results", [])
+                ]
+            elif event["action"] == "push":
                 result = event.get("result")
                 row["result"] = (
                     result if result in ("sent", "failed", "missing") else None
@@ -853,6 +879,10 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
+                if admin and "ring_id" in row and (
+                    url := door_snapshot_url(hass, row["ring_id"])
+                ):
+                    row["snapshot"] = url
             events.append(row)
         return events
 
@@ -865,14 +895,14 @@ async def ws_camera_history(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Read ring, test ring and push outcomes without notification details."""
+    """Read ring, push and chat outcomes without notification details."""
     if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
         return
     recorder = hass.data.get(DATA_INSTANCE)
     events = []
     if recorder and await recorder.async_db_ready:
         events = await recorder.async_add_executor_job(
-            _camera_history, hass, profile.id
+            _camera_history, hass, profile.id, connection.user.is_admin
         )
     connection.send_result(msg["id"], {"events": events})
 

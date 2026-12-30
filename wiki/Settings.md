@@ -14,10 +14,10 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
-| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
+| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) · 🤖 Contacts for automations (`action_contacts`, see [Services and Events](Services-and-Events#chatassistantsend_messenger_message)) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
@@ -147,6 +147,18 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
 | **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
+
+### 📡 Share entities (`shared_entities`)
+
+[Set up or revoke sharing](Friends-and-Remote-Connections#share-entities)
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Household (`friend`) | None | Only administrators can select a shared HA friend. |
+| Share states (`entities`) | None | Up to 50 numeric sensors, binary sensors or supported devices per friend. Everyone in the receiving home can see their states. |
+| Also allow control (`controls`) | None | Select individual devices again to allow this household to switch them. Clear this field to keep sharing states only. |
+| Allow HA actions and automations (`expose`) | None | In the receiving home, select incoming controls for use outside Chat. Voice assistants also require exposure in Home Assistant. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the shared states selection to revoke sharing. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -343,6 +355,14 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Pull the door open instead of only unlocking** (`lock_open`) | Off | Pulls the door open with locks that support it. Otherwise the lock is only unlocked. |
 | **Close overlay after** (`timeout_s`) | 45 seconds | Closes the doorbell overlay after 10 to 180 seconds. |
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
+| **Take a picture when the doorbell rings** (`ring_picture`) | Off | Saves up to one picture per real ring, up to 50 across all doorbells. Record only your own entrance. [Pictures and delivery](Doorbell#doorbell-pictures) |
+| **Messenger contacts for rings** (`ring_targets`) | None | Choose chats approved under [Contacts for automations](#-contacts-for-automations-action_contacts). After an account change, approve and select them again. 🌍 The messenger receives the text and any picture. |
+| **Ring message** (`ring_text`) | Doorbell name and time | Up to 500 characters. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the approved form of address and `{visitor}` for the last known statement with transcription consent. Missing values are blank. |
+| **Add a sign-in link to the door view** (`ring_link`) | Off | Save the opener first, then reopen the profile. The link to the door view carries no token and needs an external URL. 🌍 The messenger receives the external address and the door and ring IDs. |
+| **Seconds between messages** (`ring_cooldown`) | 60 | Applies per doorbell to chat delivery only. Set to 0 to disable the cooldown. The shared automation rate limit still applies. |
+| **Only when all selected people or groups are away** (`ring_away`) | None | If any selected person or group is home or has unknown status, chat delivery is blocked. |
+| **Send from** (`ring_start`) | 00:00 | Start of the local chat delivery window. It can span midnight. |
+| **Send until** (`ring_end`) | 00:00 | Delivery stops at this time. Equal start and end times allow all day. |
 | **Push to phones (Companion app)** (`notify_targets`) | None | Sends doorbell alerts with a picture to Companion app devices, even when no HA page is open. The field appears when push destinations are available or already saved. 🌍 A push service may deliver the alert. |
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
 | **Door assistant (experimental)** (`dialog_mode`) | **Off** | **Classic AI (station)** uses a station's microphone and speaker. **Autonomous (doorbell)** talks directly through a Eufy doorbell. [Autonomous door assistant](Autonomous-Door-Assistant) |
@@ -558,6 +578,14 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
 | **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
 
+### 🤖 Contacts for automations (`action_contacts`)
+
+By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
+
+Approvals are bound to the connected account using a local fingerprint. After switching accounts or upgrading from a version that saved approvals without a fingerprint, select the chats again while connected. Sending stays blocked until the account matches.
+
+The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
+
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
 The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone. First configure the app with your FRITZ!Box login. [Landline via FRITZ!Box](Landline-via-FRITZBox)
@@ -594,6 +622,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
+| **Allow friends in the home network** (`friend_origins`) | Empty (off) | Admins only. Enter one HTTPS host per entry, with port (default 443). Both sides must allow each other. Paths, HTTP, wildcards and networks are refused. Only friend requests can use these grants. |
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |

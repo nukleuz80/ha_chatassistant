@@ -2,6 +2,16 @@
 
 When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. The door only opens through a script or lock you choose.
 
+## Doorbell pictures
+
+**Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits up to 15 seconds for an event image updated after the ring or a change in the camera picture. Home Assistant can return a cached picture without a timestamp. ChatAssistant uses the first camera picture only for comparison and skips unchanged pictures. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.
+
+**Ring message** stays off without recipients. Approve chats under **Configure → Messengers → Contacts for automations**. Then select them under **Messenger contacts for rings** in the doorbell profile. Repeat both steps after an account change. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the recognised form of address and `{visitor}` for the latest available visitor statement from a door dialogue with transcription consent. Missing values are blank. The cooldown starts when a ring qualifies for chat delivery and defaults to 60 seconds per doorbell. It survives an integration reload and applies even if delivery fails. ChatAssistant checks each selected person and group member at the ring and again before each send. A home or unknown status blocks delivery. Equal start and end times allow all day. Windows can span midnight.
+
+**Add a sign-in link to the door view** is off for each doorbell. Save a lock or opener script first, then reopen the profile. If you have approved messenger contacts, you can enable the link. This shares the external Home Assistant address and the door and ring IDs with the messenger and chat. Without an external URL the message omits the link. The link contains no token and grants no access. After sign-in, authorised users see the live picture. The history table opens with the matching ring highlighted while it is still listed. The usual door view rules still apply after the ring expires. Opening the door requires door permission and confirmation in the “Open door” dialog.
+
+ChatAssistant makes one attempt per selected chat. With capture enabled, the text becomes the caption. If no picture arrives within 15 seconds or the service cannot send captions, only text is sent. Another ring at the same door ends the previous wait for a picture. Test rings skip capture and chat delivery. Chat conditions leave capture and phone notifications unchanged.
+
 ## Setup
 
 Every camera in Home Assistant can become a doorbell, even without a button of its own. As an administrator, open **Settings → Doorbell → Doorbell with camera → Set up** in the card:
@@ -82,6 +92,7 @@ Where your voice comes out depends on the doorbell. **Speak** only appears for a
 
 * **Stations** counts the open ChatAssistant stations that were sent the event. Passive directory entries and push destinations are excluded.
 * **Push** shows the handoff to Home Assistant for each destination. **Handed over** can appear even with **0** stations. The card cannot confirm whether a phone displayed the notification. A dash means no matching push result is available.
+* **Push and chats** also shows each chat result in profile order. As an administrator, tap the thumbnail to enlarge or delete the picture. Delivered copies remain available.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_desktop.png" alt="Ring pop-up with the live view of the front door and a button to open the door" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_doorbell_popup_mobile.png" alt="Ring pop-up on a phone" width="300">
@@ -118,7 +129,8 @@ Ready-made sentences are included in German, English, Polish, Turkish, Romanian,
 
 A profile can notify phones with the Home Assistant app. The push arrives even when the app is closed or no Home Assistant page is open, which is exactly when the overlay cannot appear.
 
-* It shows the event image, the live camera on long press, and on iPhone it comes through as time-sensitive even in Focus mode.
+* With **Take a picture when the doorbell rings**, ChatAssistant sends the alert directly to the registered Companion app without a picture. Each phone needs a unique registration name. When the picture is ready, ChatAssistant requests a silent update of the same notification. The app needs administrator access to fetch the picture.
+* With capture off, the alert shows the event image, the live camera on long press, and on iPhone it comes through as time-sensitive even in Focus mode.
 * **View** opens Home Assistant, where the overlay is still running.
 * Optionally there is an **Open door** button. It needs a door-opener script in the profile, the phone asks to unlock first, and it only works while it rings (3 minutes at most). Off by default.
 * Set it in the profile: **Push to phones (Companion app)** and **"Open door" button in the push**.

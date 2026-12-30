@@ -1249,6 +1249,7 @@ async def test_waha_send_media_formats(
             **extra_fields,
         },
         timeout=120,
+        send=True,
     )
 
 

@@ -6,9 +6,14 @@ from typing import Any
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 from test_live_transcripts import DOMAIN, Card, _card
 
-from custom_components.chatassistant.friends import decode_invite, encode_invite
+from custom_components.chatassistant.friends import (
+    FriendStore,
+    decode_invite,
+    encode_invite,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -140,11 +145,91 @@ async def test_invite_personal_friend(
     assert not bad["success"], bad
     assert (await b.cmd("chatassistant/friends/remove", friend_id=friend["friend_id"]))["error"]["code"] == "not_found"
 
-    # rename, then share with the household
-    assert (await a.cmd("chatassistant/friends/update", friend_id=friend["friend_id"], name="Tom"))["success"]
-    assert (await a.cmd("chatassistant/friends/update", friend_id=friend["friend_id"], shared=True))["success"]
+    # Save history for the same station ID that will become visible to the household.
+    manager = hass.data[DOMAIN]["session_manager"]
+    station = manager.get_station(sid)
+    owner = station.user_id
+    personal = manager.friends.by_station(sid)
+    keys = {key: {"kty": "EC", "x": key} for key in (a.station_id, b.station_id)}
+    for local_id, key in keys.items():
+        manager.get_station(local_id).public_key = key
+    query = {"action": "chat_keys"}
+    response = await manager.async_handle_remote_signal(query, personal)
+    assert response["keys"] == {a.station_id: keys[a.station_id]}
+    station.last_seen = 1234
+    personal.created = 123
+    assert personal.last_talked
+    saved = await a.cmd(
+        "chatassistant/direct_chat_save",
+        station_id=a.station_id,
+        thread_id=sid,
+        entry={"mid": "private", "text": "Personal message"},
+    )
+    assert saved["result"]["saved"]
+    await manager.transcript_index.async_add(
+        {
+            "filename": "private.txt",
+            "station_ids": [a.station_id, sid],
+            "user_ids": [owner],
+            "preview": ["Personal transcript"],
+        }
+    )
+
+    async def history(card: Card) -> tuple[list[object], list[object], list[object]]:
+        chat = await card.cmd(
+            "chatassistant/direct_chat_history",
+            station_id=card.station_id,
+            thread_id=sid,
+        )
+        log = await card.cmd("chatassistant/call_log/list", station_id=card.station_id)
+        texts = await card.cmd(
+            "chatassistant/transcript/list", station_id=card.station_id
+        )
+        return (
+            chat["result"]["messages"],
+            log["result"]["records"],
+            texts["result"]["transcripts"],
+        )
+
+    before = await history(a)
+    assert all(before)
+    assert await history(b) == ([], [], [])
+
+    # Rename, then share locally without changing pairing or reassigning history.
+    assert (
+        await a.cmd(
+            "chatassistant/friends/update", friend_id=friend["friend_id"], name="Tom"
+        )
+    )["success"]
+    aioclient_mock.mock_calls.clear()
+    assert (
+        await a.cmd(
+            "chatassistant/friends/update", friend_id=friend["friend_id"], shared=True
+        )
+    )["success"]
     await b.drain()
     assert _station(b, sid)["name"] == "Tom"
+    assert _station(b, sid)["shared"] and _station(b, sid)["last_seen"] != 1234
+    assert b.of("friends_changed") and not aioclient_mock.mock_calls
+    assert manager.get_station(sid) is station and station.user_id is None
+    response = await manager.async_handle_remote_signal(query, personal)
+    assert response["keys"] == keys
+    assert await history(b) == ([], [], [])
+    assert await history(a) == before
+    (public,) = (await b.cmd("chatassistant/friends/list"))["result"]["friends"]
+    assert public["last_talked"] is None and public["created"] > 123
+    assert "secret" not in public and "url" not in public
+    await manager.friends._store.async_flush()
+    restored = FriendStore(hass)
+    await restored.async_load()
+    assert restored.by_secret(secret) == personal == restored.by_station(sid)
+    assert personal.owner is None
+    # The original secret still reaches the same station, now on both accounts.
+    resp = await http.post(url, json=offer, headers={KEY: secret})
+    assert (await resp.json())["status"] == "ringing"
+    await b.drain()
+    assert b.of("incoming_call")[-1]["caller_id"] == sid
+    await http.post(url, json={"action": "call_end"}, headers={KEY: secret})
     # shared contacts: only administrators remove them
     assert (await b.cmd("chatassistant/friends/remove", friend_id=friend["friend_id"]))["error"]["code"] == "unauthorized"
 
@@ -154,6 +239,53 @@ async def test_invite_personal_friend(
     assert sent and sent[0][3][KEY] == secret
     assert (await a.cmd("chatassistant/friends/list"))["result"]["friends"] == []
     assert (await http.post(url, json={"action": "ping"}, headers={KEY: secret})).status == 401
+
+
+async def test_share_requires_admin_and_owner(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """Knowing the ID or combining edits cannot bypass either permission."""
+    await _setup(hass)
+    admin = await _card(hass_ws_client, "st_admin", "Tablet")
+    member = await _other_user_card(
+        hass, hass_ws_client, hass_read_only_access_token, "st_member"
+    )
+    manager = hass.data[DOMAIN]["session_manager"]
+    owner = manager.get_station(member.station_id).user_id
+    friend = manager.friends.add("Private", B_URL, "p" * 40, owner)
+    manager.sync_friend_stations()
+    update = "chatassistant/friends/update"
+    for card, code in ((admin, "not_found"), (member, "unauthorized")):
+        response = await card.cmd(
+            update, friend_id=friend.friend_id, shared=True, name="Modified"
+        )
+        assert response["error"]["code"] == code
+        assert friend.owner == owner and friend.name == "Private"
+        assert not manager.get_station(friend.station_id).visible_to(
+            manager.get_station(admin.station_id).user_id
+        )
+    admin_id = manager.get_station(admin.station_id).user_id
+    # Even a valid owner must not expose another account's pairing by URL.
+    duplicate = manager.friends.add("Peer", B_URL, "d" * 40, admin_id)
+    denied = await admin.cmd(update, friend_id=duplicate.friend_id, shared=True)
+    assert denied["error"]["code"] == "friend_conflict"
+    assert "Private" not in str(denied) and B_URL not in str(denied)
+    assert duplicate.owner == admin_id and friend.owner == owner
+
+    room = manager.add_room_friend("Room", "ca-abcd-efgh-jkmn", admin_id)
+    for invalid in (False, 1, "true"):
+        assert not (await admin.cmd(update, friend_id=room.friend_id, shared=invalid))[
+            "success"
+        ]
+        assert room.owner == admin_id
+    assert (await admin.cmd(update, friend_id=room.friend_id, shared=True))["success"]
+    assert room.owner is None
+    stale = await admin.cmd(
+        update, friend_id=room.friend_id, shared=True, name="Modified"
+    )
+    assert not stale["success"] and room.name == "Room"
 
 
 async def test_accept_invite_and_call(
@@ -230,3 +362,37 @@ async def test_room_friends(
     assert (await a.cmd("chatassistant/friends/remove", friend_id=again["result"]["friend"]["friend_id"]))["success"]
     assert not aioclient_mock.mock_calls
     assert [f["name"] for f in (await a.cmd("chatassistant/friends/list"))["result"]["friends"]] == ["Oma"]
+
+
+async def test_friend_origin_options(hass: HomeAssistant) -> None:
+    """Remote options default to no grants and canonicalize individual origins."""
+    from test_config_flow_coverage import _add_entry, _open_step
+
+    entry = _add_entry(hass)
+    form = await _open_step(hass, entry.entry_id, "remote")
+    fields = {
+        "own_addresses": {}, "room": {}, "cloudflare": {}, "turn": {}, "notify_bridges": {}
+    }
+    assert form["data_schema"](fields)["friend_origins"] == []
+    submit = hass.config_entries.options.async_configure
+    invalid = await submit(form["flow_id"], {**fields, "friend_origins": ["http://peer.home"]})
+    assert invalid["errors"] == {"friend_origins": "invalid_friend_origin"}
+    result = await submit(form["flow_id"], {
+        **fields, "friend_origins": ["https://PEER.home:443/", "https://peer.home"]
+    })
+    assert result["data"]["friend_origins"] == ["https://peer.home"]
+
+
+async def test_friend_options_admin_only(hass: HomeAssistant) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from test_config_flow_coverage import _add_entry, _open_step
+
+    from homeassistant.components.http.const import KEY_HASS_USER
+
+    entry = _add_entry(hass)
+    with patch("custom_components.chatassistant.config_flow.current_request") as request:
+        request.get.return_value = {KEY_HASS_USER: MagicMock(is_admin=False)}
+        result = await _open_step(hass, entry.entry_id, "remote")
+    assert result["reason"] == "friend_admin_only"
+    assert "friend_origins" not in entry.options

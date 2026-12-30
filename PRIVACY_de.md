@@ -24,6 +24,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 3. **URL-Verschleierung & Log-Hygiene:**
    * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
    * In sämtlichen Protokollen/Logs (`_LOGGER`) sowie Fehler- und Exception-Meldungen werden URLs, Hostnamen, Tailnet-IPs, Einladungscodes und Authentifizierungsschlüssel automatisch durch nicht umkehrbare Kurz-Hashes maskiert (z. B. `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * **Zugriff im Heimnetz** ist ab Werk aus. Home Assistant speichert die von Administratoren eingetragenen HTTPS-Adressen in den Integrationsoptionen. Der QR-Hinweis nutzt nur die lokale Adressprüfung und die normale Namensauflösung. Jede Freundesanfrage prüft die aktuelle Liste und verwendet die geprüften IP-Adressen. Linkvorschauen erhalten keine Ausnahme. Der Rücktest meldet nur Erfolg oder Misserfolg, ohne Adresse oder Fehlerdetails.
    * Gespeicherte Freundes-URLs werden im privaten Speicher (`.storage/chatassistant.friends`) verschlüsselt abgelegt (`enc:v1:…` via lokalem Schlüssel in `.storage/chatassistant.privacy_key`).
    * Freundes- und Stations-URLs werden **nicht** in Home-Assistant-Entitäten (`sensor.*`), nicht in der Recorder-Datenbank und nicht in der WebSocket-Liste für Dashboard-Karten ausgegeben.
    * `sender_nabu_url` wird bei Freundes- und Routine-Signalen (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription` usw.) nicht mitgesendet.
@@ -141,3 +142,13 @@ Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direkt
 2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
 3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
 4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.
+
+## Klingelbilder
+
+Aufnahme, Chatversand und Anmelde-Link sind pro Klingel ab Werk aus. Nimm nur den eigenen Eingang auf. Bis zu 50 Klingelbilder liegen getrennt von Anrufbildern im privaten Speicher. Es gilt dieselbe Aufbewahrungsdauer. Nur Administratoren können die Bilder in der Klingelhistorie ansehen und löschen. Bereits zugestellte Kopien bleiben erhalten.
+
+Die ausgewählten Messenger und Chats erhalten den Text und gegebenenfalls das Bild. Je nach Vorlage können Name der Klingel, Ortszeit, freigegebene Anrede und eine bereits bekannte Besucheraussage enthalten sein. Letztere setzt die Zustimmung zur Abschrift im zugehörigen Türdialog voraus. Die Historie zeigt die Ergebnisse nach Auswahlreihenfolge ohne Chatnamen oder Chat-IDs.
+
+Der optionale Link enthält die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Er enthält kein Token und erteilt keine Rechte. Für das Öffnen der Tür gelten Anmeldung, Türberechtigung und Bestätigung.
+
+Handy-Benachrichtigungen laufen über Apple oder Google. Bei aktivierter Aufnahme enthält die Aktualisierung einen geschützten Bildpfad. Die Companion-App braucht zum Abruf Administratorrechte.

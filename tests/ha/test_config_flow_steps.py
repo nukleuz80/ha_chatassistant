@@ -283,7 +283,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     groups = {
         "house": [
             "card", "reachability", "screen_share", "babyphone", "family_alerts",
-            "cameras",
+            "shared_entities", "cameras",
         ],
         "notifications": ["push", "announce", "read_aloud"],
         "doors": ["doorbell", "door_assistant", "door_dialog"],
@@ -297,6 +297,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
             "playstation",
             "child_messenger",
             "xplora_access",
+            "action_contacts",
         ],
         "intelligence": ["transcription", "ai", "weekly_review"],
         "data_privacy": ["user_access", "privacy", "statistics"],
@@ -311,6 +312,8 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
         "global_reachability": False,
         "shared_secret": "fixture",
         "doorbell_profiles": [{"id": "test", "enabled": False}],
+        # Saved chats stay offered while no messenger runs
+        "action_contacts": [{"module": "whatsapp", "id": "c1", "name": "Example"}],
     }
     entry = MockConfigEntry(domain=DOMAIN, options=original)
     entry.add_to_hass(hass)

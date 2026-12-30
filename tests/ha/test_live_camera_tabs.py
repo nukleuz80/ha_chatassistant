@@ -133,6 +133,7 @@ async def test_camera_inventory_and_permissions(
             CONF_DOORBELL_PROFILES: [
                 _profile(
                     RESTRICTED,
+                    ring_message={"link": True},
                     presentation={"target_stations": ["st_demo_guest"]},
                     live={
                         "camera_entity": DOORBELL,
@@ -283,7 +284,7 @@ async def test_camera_history_is_filtered_and_bounded(
     hass_ws_client: Any,
     tmp_path: Path,
 ) -> None:
-    """Expose the latest ten persisted actions for one allowed doorbell."""
+    """Keep the latest ten rings and their outcomes for one allowed doorbell."""
     async_initialize_recorder(hass)
     # Commit each event as it is processed. async_wait_recording_done can
     # request a commit before the recorder has processed the first event.
@@ -301,15 +302,26 @@ async def test_camera_history_is_filtered_and_bounded(
     card = await _card(hass_ws_client, "st_demo_history", "Teststation")
     # Equal timestamps exercise the event ID tie-breaker.
     fired_at = 1_767_000_000.0
+    from custom_components.chatassistant.snapshots import save_door_snapshot
+
+    ring = "a" * 32
+    url = await hass.async_add_executor_job(save_door_snapshot, hass, ring, b"photo")
     for stations in range(12):
         hass.bus.async_fire(
             EVENT_DOORBELL,
-            {"profile_id": RESTRICTED, "action": "ring", "stations": stations},
+            {
+                "profile_id": RESTRICTED,
+                "action": "ring",
+                "stations": stations,
+                "ring_id": ring if stations == 11 else "",
+            },
             time_fired=fired_at,
         )
     for profile_id, action, extra in [
         ("other", "ring", {}),
         (RESTRICTED, "unlock", {}),
+        *[(RESTRICTED, "push", {"ring_id": ring, "result": "sent"})] * 9,
+        (RESTRICTED, "messenger", {"ring_id": ring, "results": ["sent", "private"]}),
         (RESTRICTED, "test_ring", {"stations": 3}),
         (
             RESTRICTED,
@@ -335,9 +347,25 @@ async def test_camera_history_is_filtered_and_bounded(
     )
     assert response["success"], response
     events = response["result"]["events"]
-    assert len(events) == 10
-    assert [event["action"] for event in events] == ["push", "test_ring", *["ring"] * 8]
-    assert [event["stations"] for event in events[1:]] == [3, *range(11, 3, -1)]
+    from custom_components.chatassistant.ws.calls import _camera_history
+
+    assert await hass.async_add_executor_job(_camera_history, hass, "empty") == []
+    public = await hass.async_add_executor_job(_camera_history, hass, RESTRICTED, False)
+    assert all("snapshot" not in event for event in public)
+    assert events[12]["snapshot"] == url
+    assert events[2]["results"] == ["sent", "failed"]
+    assert len(events) == 21
+    assert [event["action"] for event in events] == [
+        "push",
+        "test_ring",
+        "messenger",
+        *["push"] * 9,
+        *["ring"] * 9,
+    ]
+    assert [event["stations"] for event in events if "stations" in event] == [
+        3,
+        *range(11, 2, -1),
+    ]
     assert events[0]["ring_id"] == "demo"
     assert events[0]["result"] == "failed"
     assert all(event["timestamp"] == fired_at for event in events)
@@ -579,3 +607,38 @@ async def test_live_eufy_encoder(hass: HomeAssistant) -> None:
         commands = [call.args[0] for call in send.await_args_list]
         assert commands.count("device.start_talkback") == 1
         assert commands[-1] == "device.stop_talkback"
+
+
+async def test_ring_link_requires_login_and_respects_expiry(
+    hass: HomeAssistant, hass_client_no_auth: Any, hass_ws_client: Any
+) -> None:
+    profile = _profile(
+        RESTRICTED, trigger={"kind": "card"}, ring_message={"link": True}
+    )
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [profile]})
+    client = await hass_client_no_auth()
+    async with client.ws_connect(
+        "/api/websocket?ca_tab=cam%3Ademo_entry&ca_ring=a"
+    ) as ws:
+        assert (await ws.receive_json())["type"] == "auth_required"
+    response = await client.get(
+        "/api/chatassistant/snapshot/door_demo.jpg?ca_tab=cam%3Ademo_entry&ca_ring=a"
+    )
+    assert response.status == 401
+
+    outside = await _card(hass_ws_client, "outside", "Outside")
+    assert (
+        await outside.cmd(
+            "chatassistant/camera_ring", station_id="outside", profile_id=RESTRICTED
+        )
+    )["success"]
+    doors = entry.runtime_data.session_manager.doorbells
+    doors._last_rings[RESTRICTED]["ring_changed_at"] -= 600
+    inside = await _card(hass_ws_client, "inside", "Inside")
+    assert (await _cameras(inside))[0]["id"] == RESTRICTED
+    denied = await inside.cmd(
+        "chatassistant/camera_unlock", station_id="inside", profile_id=RESTRICTED
+    )
+    assert denied["error"]["code"] == "not_ringing"
+    await outside.ws.close()
+    await inside.ws.close()

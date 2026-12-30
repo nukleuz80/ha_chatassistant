@@ -24,6 +24,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 3. **URL Obfuscation & Log Hygiene:**
    * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
    * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * **Optional home network access** is off by default. Home Assistant stores the exact HTTPS origins entered by administrators in integration options. The QR warning uses a local address check and normal DNS only. Each friend request checks the current list and pins the resolved addresses. Link previews get no exception. The return ping reports success or failure without the address or error details.
    * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
    * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
    * `sender_nabu_url` is omitted from friend signals and routine signaling packets (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription`, etc.).
@@ -123,3 +124,13 @@ Both participants confirm strict storage encryption for new direct-chat messages
 2. **Prefer local processing:** For transcription and AI summaries, choose local engines (e.g., Whisper + Ollama) instead of cloud providers.
 3. **Your own TURN server:** For remote calls behind CGNAT, run your own `coturn` with `turn_secret`.
 4. **Enable Home Assistant security:** Turn on `http: ip_ban_enabled: true` in Home Assistant to block brute-force attempts permanently.
+
+## Doorbell pictures
+
+Capture, chat delivery and the sign-in link are off by default for each doorbell. Record only your own entrance. Private storage keeps up to 50 doorbell pictures separately from call snapshots under the same retention period. Only administrators can view and delete pictures in ring history. Deleting a picture locally leaves delivered copies intact.
+
+Selected messengers and chats receive the text and any picture. Depending on the template, this can include the doorbell name, local time, approved form of address and a visitor statement already available from the matching door dialogue. Visitor speech requires consent to transcription. History shows outcomes in selection order without chat names or IDs.
+
+The optional link shares the external Home Assistant address and the door and ring IDs. It carries no token and grants no access. Opening the door requires sign-in, door permission and confirmation.
+
+Phone notifications go through Apple or Google. With capture enabled, the update includes a protected picture path. The Companion app needs administrator access to fetch it.

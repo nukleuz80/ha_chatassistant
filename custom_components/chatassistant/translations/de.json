@@ -17,6 +17,15 @@
     "child_push_limit_24h": "{child} hat das Sendelimit für {contact} erreicht ({limit} in 24 Stunden).",
     "child_unnamed_child": "Das Kind",
     "child_unnamed_contact": "einen Kontakt",
+    "share_log_on": "Einschalten",
+    "share_log_off": "Ausschalten",
+    "share_log_open": "Öffnen",
+    "share_log_close": "Schließen",
+    "share_log_stop": "Stoppen",
+    "share_log_invalid": "Unbekannter Befehl",
+    "share_log_ok": "{action} angefordert",
+    "share_log_failed": "{action} abgelehnt oder fehlgeschlagen",
+    "shared_unnamed": "Sensor",
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
@@ -289,6 +298,7 @@
     "push_open_call": "📹 Anruf öffnen",
     "push_parcel": "📦 Paket ablegen",
     "doorbell_name": "Türklingel",
+    "ring_default": "{doorbell} – um {time} Uhr hat es geklingelt.",
     "doorbell_rang": "Es hat geklingelt.",
     "doorbell_view": "Ansehen",
     "doorbell_open": "Tür öffnen",
@@ -356,6 +366,7 @@
     "friend_error_friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
     "friend_error_not_found": "Freund nicht gefunden",
     "friend_error_edit": "Gemeinsame Kontakte ändern nur Administratoren",
+    "friend_error_share": "Dieser Kontakt lässt sich nicht sicher freigeben. Prüfe die Verbindung zum anderen Haushalt.",
     "friend_error_remove": "Gemeinsame Kontakte entfernen nur Administratoren",
     "privacy_remote": "Remote-Verbindungen & Freunde",
     "privacy_ai": "KI-Zusammenfassung (Conversation Agent)",
@@ -627,6 +638,7 @@
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "shared_entities": "📡 Entitäten teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
@@ -662,6 +674,7 @@
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
+          "action_contacts": "🤖 Kontakte für Automationen",
           "init": "↩ Zurück"
         },
         "description": "Familiengruppe (experimentell) – Verbinde in der Karte mehrere Chats mit einer Brücke. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen."
@@ -682,6 +695,29 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "shared_entities": {
+        "title": "Entitäten teilen",
+        "description": "Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
+        "data": {
+          "friend": "Haushalt",
+          "back": "Zurück zum Menü"
+        }
+      },
+      "share_selection": {
+        "title": "Mit {friend} teilen",
+        "description": "Alle im anderen Haus sehen die Namen und Zustände von bis zu 50 Entitäten. Fenster und Bewegung können Anwesenheit verraten. Der Verlauf bleibt dort. Ohne Datum gilt die Freigabe unbefristet. Leere die erste Auswahl zum Widerrufen. Speichern beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.\n\n⚠️ Wer im anderen Haus Schaltrechte hat, kann die zusätzlich ausgewählten Geräte hier bedienen, auch während deiner Abwesenheit. Wähle nur ungefährliche Einzelgeräte. Manche Gruppen sind nicht als solche erkennbar. Türen, Garagen und Tore sind ausgeschlossen.",
+        "data": {
+          "entities": "Zustände teilen (nur ansehen)",
+          "controls": "Zusätzlich hier schalten lassen (aus der ersten Auswahl)",
+          "expose": "Empfangene Geräte für HA-Aktionen und Automationen freigeben",
+          "until": "Freigeben bis (Tagesende hier)",
+          "back": "Speichern und zurück zum Menü"
+        },
+        "data_description": {
+          "controls": "Lichter, Schalter, boolesche Helfer, Ventilatoren und Abdeckungen. Leer lassen für reines Anzeigen.",
+          "expose": "Ohne Auswahl ist die Bedienung nur im Chat möglich. Für Sprachsteuerung zusätzlich in Home Assistant freigeben."
         }
       },
       "family_alerts": {
@@ -965,6 +1001,14 @@
           "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
           "delete": "Dieses Profil löschen",
           "notify_targets": "Push aufs Handy (Companion-App)",
+          "ring_targets": "Messenger-Kontakte beim Klingeln",
+          "ring_text": "Klingelnachricht",
+          "ring_link": "Anmelde-Link zur Türansicht hinzufügen",
+          "ring_cooldown": "Pause zwischen Nachrichten in Sekunden",
+          "ring_away": "Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen",
+          "ring_start": "Nachrichten ab",
+          "ring_end": "Nachrichten bis",
+          "ring_picture": "Beim Klingeln ein Bild aufnehmen",
           "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht",
           "back": "↩ Zurück",
           "dialog_faces": "Bekannte Gesichter: Quelle",
@@ -992,6 +1036,11 @@
           "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
+          "ring_targets": "Leer lassen für keinen Versand. Text und ggf. Bild verlassen das Haus über den gewählten Messenger.",
+          "ring_text": "Platzhalter: {ring_fields}. Besucheraussage nur bei Zustimmung zur Abschrift.",
+          "ring_link": "Der Messenger erhält die externe Home-Assistant-Adresse. Ohne konfigurierte externe URL entfällt der Link. Zum Öffnen sind Anmeldung, Türberechtigung und Bestätigung erforderlich.",
+          "ring_end": "Gleiche Zeiten erlauben den ganzen Tag. Zeitfenster und Abwesenheit gelten nur für Chats.",
+          "ring_picture": "Nur den eigenen Eingang aufnehmen. Das Bild bleibt im privaten Speicher. Die Companion-App braucht zum Abruf Administratorrechte. Bei gewähltem Versand verlassen Text und Bild das Haus über Messenger oder Apple/Google.",
           "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
           "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Eigener autonomer Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
           "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
@@ -1004,6 +1053,7 @@
         "title": "Fernverbindung & Raum-Code",
         "description": "Freunde mit eigenem Home Assistant lädst du am einfachsten in der Karte ein (Freunde → Hinzufügen). Hier stellst du nur Sonderfälle ein: eine feste Verbindung zu einem Partner, einen festen Raum-Code oder einen eigenen TURN-Server.\n\nErkannte eigene Nabu-Casa-Adresse: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Freunde im Heimnetz erlauben",
           "remote_enabled": "Feste Partner-Verbindung einschalten",
           "remote_provider": "Verbindungsweg",
           "remote_name": "Name des Partners",
@@ -1012,6 +1062,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
+          "friend_origins": "Standardmäßig leer. Trage einzelne HTTPS-Adressen mit Port ein, ohne Pfad. Für Anrufe müssen beide Seiten die Adresse der jeweils anderen freigeben. Entferne den Eintrag, um den Zugriff zu sperren.",
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
@@ -1615,6 +1666,17 @@
           "restricted": "Aus: Der Benutzer kann wie bisher alles nutzen.",
           "areas": "Nichts ausgewählt: Es bleiben nur die Geräteeinstellungen."
         }
+      },
+      "action_contacts": {
+        "title": "Kontakte für Automationen",
+        "description": "Jede Freigabe gilt für den ausgewählten Chat und das verbundene Konto. Wähle die Chats nach einem Kontowechsel erneut aus. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
+        "data": {
+          "contacts": "Chats",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "contacts": "Wähle Chats verbundener Messenger aus. Gespeicherte Freigaben kannst du auch offline entfernen. Prüfe bei gleichen Namen die Chat-ID."
+        }
       }
     },
     "error": {
@@ -1671,6 +1733,7 @@
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
+      "invalid_friend_origin": "Gib nur einzelne HTTPS-Adressen ohne Pfad, Platzhalter oder Netzbereich ein.",
       "remote_https_required": "Verwende für diesen Partner HTTPS. Neue HTTP-Adressen brauchen eine lokale IP-Adresse oder eine von Tailscale.",
       "turn_invalid_server": "Gib einen TURN-Server mit gültigem Host und optionalem Port ein, z. B. turn:relay.example:3478.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
@@ -1680,6 +1743,12 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "share_control_invalid": "Wähle nur verfügbare, erlaubte Geräte aus der Zustandsfreigabe.",
+      "share_past": "Wähle heute oder einen späteren Tag.",
+      "share_invalid": "Wähle gültige Zahlen- oder Binärsensoren oder unterstützte Geräte.",
+      "share_limit": "Wähle höchstens 50 verschiedene Entitäten.",
+      "share_update": "Der Freund braucht ein Update von ChatAssistant.",
+      "share_no_friend": "Kein gemeinsamer Home-Assistant-Freund vorhanden. Öffne in der Karte „Freunde“ und wähle bei deinem eigenen Kontakt „Für alle freigeben“ oder füge einen gemeinsamen Kontakt hinzu. Nur Admins können eigene Kontakte freigeben. Raum-Codes reichen dafür nicht aus.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
@@ -1689,6 +1758,7 @@
       "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
       "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
       "dialog_translate_invalid": "Zum Übersetzen fehlen das Herstellerprofil Eufy, eine gültige WS-URL, die Seriennummer oder eine Assist-Pipeline mit STT und TTS.",
+      "ring_placeholder": "Unbekannter Platzhalter oder fehlende Klammer.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
@@ -1722,16 +1792,23 @@
       "xplora_phone_invalid": "Gib eine gültige Telefonnummer ein, zum Beispiel +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Nur Administratoren dürfen diese Verbindungen konfigurieren.",
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen.",
-      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles."
+      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles.",
+      "no_action_contacts": "Kein Messenger ist verbunden oder keiner zeigt einen Chat. Verbinde zuerst einen Messenger.",
+      "action_contacts_admin_only": "Nur Administratoren dürfen Kontakte für Automationen auswählen.",
+      "action_contacts_changed": "Die Kontakte oder die Verbindung haben sich geändert. Öffne die Auswahl erneut."
     }
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online Stationen"
       },
@@ -1788,6 +1865,9 @@
       "ringing": {
         "name": "Anruf klingelt"
       },
+      "shared_reading": {
+        "name": "{name}"
+      },
       "friend_online": {
         "name": "{name} online"
       },
@@ -1795,7 +1875,15 @@
         "name": "Festnetz verbunden"
       }
     },
+    "cover": {
+      "shared_control": {
+        "name": "{name}"
+      }
+    },
     "switch": {
+      "shared_control": {
+        "name": "{name}"
+      },
       "quiet": {
         "name": "{name} lautlos"
       }
@@ -2010,9 +2098,25 @@
         "history": "Anrufbuch, Protokolle und Statistik",
         "messenger": "Kinder-Messenger"
       }
+    },
+    "action_messenger": {
+      "options": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "signal": "Signal",
+        "matrix": "Matrix",
+        "discord": "Discord",
+        "playstation": "PlayStation"
+      }
     }
   },
   "exceptions": {
+    "share_not_exposed": {
+      "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
+    },
+    "share_command_failed": {
+      "message": "Das andere Haus hat den Befehl nicht bestätigt. Prüfe den Zustand."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },
@@ -2046,8 +2150,17 @@
     "own_code": {
       "message": "Das ist eine Einladung von diesem Home Assistant."
     },
+    "friend_dns": {
+      "message": "Der Name der Gegenstelle konnte nicht aufgelöst werden. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_private": {
+      "message": "Die private Adresse ist nicht freigegeben. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_certificate": {
+      "message": "Das HTTPS-Zertifikat der Gegenstelle konnte nicht geprüft werden."
+    },
     "unreachable": {
-      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+      "message": "Keine Antwort von der Gegenstelle. Prüfe die Verbindung und versuche es erneut."
     },
     "invite_refused": {
       "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."
@@ -2441,6 +2554,39 @@
     },
     "dream_post_tap_only": {
       "message": "Nachts öffnet sich ein Traumglas nur durch Antippen."
+    },
+    "messenger_action_empty": {
+      "message": "Gib eine Nachricht ein oder wähle ein Kamerabild."
+    },
+    "messenger_action_disabled": {
+      "message": "{messenger} ist in ChatAssistant nicht eingerichtet. Schalte es unter Einstellungen → ChatAssistant → Messenger ein."
+    },
+    "messenger_action_offline": {
+      "message": "{messenger} ist gerade nicht verbunden. Prüfe den Status in der Karte und versuche es später erneut."
+    },
+    "messenger_action_no_picture": {
+      "message": "{messenger} kann hier keine Bilder senden. Sende die Nachricht ohne Kamerabild."
+    },
+    "messenger_action_caption": {
+      "message": "Kürze die Discord-Bildunterschrift auf höchstens {limit} Zeichen."
+    },
+    "messenger_action_unknown": {
+      "message": "Wähle unter „Kontakte für Automationen“ einen freigegebenen Chat für {messenger}. Bei Matrix muss der Raum unverschlüsselt und dein Konto Mitglied sein."
+    },
+    "messenger_action_ambiguous": {
+      "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
+    },
+    "messenger_action_camera": {
+      "message": "Kein Bild empfangen. Prüfe, ob die Kamera erreichbar ist."
+    },
+    "messenger_action_picture": {
+      "message": "Das Kamerabild muss ein JPEG oder PNG innerhalb der Größengrenze sein."
+    },
+    "messenger_action_rate_limit": {
+      "message": "Aktionen können höchstens {limit} Nachrichten pro Minute senden. Prüfe die Automation auf eine Schleife und versuche es in einer Minute erneut."
+    },
+    "messenger_action_failed": {
+      "message": "Vollständig an {sent} Chats gesendet. Empfängerpositionen ab 1. Fehlgeschlagen {failed}. Teilweise gesendet {partial}. Unbestätigt {unclear}. Prüfe vor erneutem Versand den Verlauf."
     }
   },
   "services": {
@@ -2845,6 +2991,28 @@
         "push": {
           "name": "Push senden",
           "description": "Auch die Handy-Benachrichtigung schicken."
+        }
+      }
+    },
+    "send_messenger_message": {
+      "name": "Messenger-Nachricht senden",
+      "description": "Sendet Text oder ein Kamerabild an freigegebene Chats. Erlaubt für Administratoren sowie Automationen und Skripte ohne Benutzerkontext.",
+      "fields": {
+        "messenger": {
+          "name": "Messenger",
+          "description": "Der Messenger, der die Nachricht sendet."
+        },
+        "contact": {
+          "name": "Kontakt",
+          "description": "Wähle bis zu 20 Chats desselben Messengers oder gib gespeicherte Namen oder Chat-IDs ein. Gib die Chats zuerst unter „Messenger → Kontakte für Automationen“ frei."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Text. Pflicht, außer es wird ein Kamerabild gesendet."
+        },
+        "camera_entity": {
+          "name": "Kamerabild",
+          "description": "Sendet ein aktuelles JPEG oder PNG mit dem Text als Bildunterschrift. PlayStation sendet den Text getrennt."
         }
       }
     }

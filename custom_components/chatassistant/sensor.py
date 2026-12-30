@@ -32,6 +32,7 @@ from .entity import ChatAssistantEntity
 from .messenger import MessengerHub
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entities import Mirror
 
 PARALLEL_UPDATES = 0
 
@@ -51,6 +52,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up ChatAssistant sensors from a config entry."""
     manager: SessionManager = entry.runtime_data.session_manager
+    if sharing := manager.remote.sharing:
+        sharing.platforms["sensor"] = (SharedSensor, async_add_entities)
 
     entities: list[SensorEntity] = [
         ChatAssistantOnlineStationsSensor(manager, entry.entry_id),
@@ -333,3 +336,28 @@ def _caller_name(record: dict[str, Any]) -> str | None:
             name: str | None = part.get("name")
             return name
     return caller
+
+
+class SharedSensor(Mirror, SensorEntity):
+    """Numeric reading without access to the source device."""
+
+    _attr_icon = "mdi:chart-line"
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.reading.value
+        return value if isinstance(value, (float, int)) else None
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self.reading.unit
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        value = self.reading.device_class
+        return SensorDeviceClass(value) if value else None
+
+    @property
+    def state_class(self) -> SensorStateClass | None:
+        value = self.reading.state_class
+        return SensorStateClass(value) if value else None
