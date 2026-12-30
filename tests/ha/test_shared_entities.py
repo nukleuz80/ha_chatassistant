@@ -389,6 +389,8 @@ async def test_sender_timing_and_identity(
     sender.start()
 
     async def tick(seconds: int) -> None:
+        # Some HA versions dispatch state and registry callbacks on the next turn.
+        await hass.async_block_till_done()
         freezer.tick(seconds)
         async_fire_time_changed(hass)
         await hass.async_block_till_done()

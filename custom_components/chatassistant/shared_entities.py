@@ -12,7 +12,6 @@ import re
 import secrets
 from typing import TYPE_CHECKING
 
-from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.components.sensor.const import (
     DEVICE_CLASS_STATE_CLASSES,
@@ -49,7 +48,12 @@ from .messenger.base import AvailabilityLogger
 from .texts import home_text
 
 if TYPE_CHECKING:
+    from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
+
     from .runtime_data import ChatAssistantConfigEntry
+else:
+    # HA 2026.2 defines the class here. Later versions re-export it.
+    from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 
 _LOGGER = logging.getLogger(__name__)
 SHARING = "shared_entities"
