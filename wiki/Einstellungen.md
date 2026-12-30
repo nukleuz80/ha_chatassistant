@@ -243,14 +243,6 @@ Ungelesene Chats und einzelne Nachrichten lassen sich auch direkt auf dem Gerät
 
 ## 7. 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`)
 
-**Beim Klingeln ein Bild aufnehmen** ist pro Klingel ausgeschaltet. Aktiviere es nur für den eigenen Eingang. ChatAssistant wartet im Hintergrund bis zu 15 Sekunden auf ein Kamerabild oder ein seit dem Klingeln aktualisiertes Ereignisbild. In der Klingelhistorie können nur Administratoren das Vorschaubild öffnen und löschen. Für alle Klingeln zusammen bleiben bis zu 50 Bilder im privaten Speicher. Die Aufbewahrungsdauer für Schnappschüsse gilt auch hier, das Limit für Anrufbilder bleibt getrennt.
-
-**Klingelnachricht** bleibt ohne Empfänger aus. Wähle im Klingelprofil zuvor unter „Kontakte für Automationen“ freigegebene Chats. Im Text stehen `{doorbell}` für den Namen, `{time}` für die Ortszeit, `{person}` für die erkannte Anrede und `{visitor}` für die letzte bereits bekannte Aussage aus dem Türdialog mit Zustimmung zur Abschrift. Unbekannte Werte bleiben leer. Die Pause gilt je Klingel (60 Sekunden). Bei ausgewählten Personen oder Gruppen unterdrücken Anwesenheit und unbekannter Status den Versand. Gleiche Start- und Endzeiten erlauben den ganzen Tag, auch Zeitfenster über Mitternacht sind möglich.
-
-**Anmelde-Link zur Türansicht hinzufügen** ist je Klingel ausgeschaltet. Speichere zuerst ein Schloss oder ein Öffnerskript und öffne das Profil erneut. Bei freigegebenen Messenger-Kontakten kannst du den Link aktivieren. Damit erhalten der Messenger und der Chat die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Ohne externe URL bleibt die Nachricht ohne Link. Der Link enthält kein Token und erteilt keine Rechte. Nach der Anmeldung siehst du bei entsprechender Berechtigung das Livebild. Die Historie markiert das Klingeln, solange es dort steht. Auch nach Ablauf des Klingelns gelten die üblichen Regeln der Türansicht. Zum Öffnen brauchst du die Türberechtigung und musst „Tür öffnen“ bestätigen.
-
-Pro Chat geht eine Nachricht über den gewählten Messenger nach draußen, ohne Türöffner. Bei aktivierter Aufnahme wird der Text zur Bildunterschrift. Fehlt das Bild nach spätestens 15 Sekunden oder unterstützt der Dienst keine Bildunterschriften, geht nur Text raus. Die Historie zeigt die Ergebnisse in Auswahlreihenfolge. Der Handy-Push über Apple/Google kommt sofort und wird mit demselben Kennzeichen leise um das Bild ergänzt. Dafür braucht die App Administratorzugriff. Lokales Löschen entfernt keine bereits zugestellten Kopien.
-
 Richte für jede Türklingel ein Profil ein. Der Assistent kann das Klingelsignal, ein Ereignisbild und das Herstellerprofil anhand der Kamera vorschlagen.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
@@ -363,6 +355,14 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Tür aufziehen statt nur aufschließen** (`lock_open`) | Aus | Zieht die Tür bei Schlössern auf, die das können. Sonst wird nur aufgeschlossen. |
 | **Overlay schließen nach** (`timeout_s`) | 45 Sekunden | Schließt die Klingelansicht nach 10 bis 180 Sekunden. |
 | **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
+| **Beim Klingeln ein Bild aufnehmen** (`ring_picture`) | Aus | Speichert pro echtem Klingeln höchstens ein Bild, bis zu 50 für alle Klingeln zusammen. Nur den eigenen Eingang aufnehmen. [Klingelbilder und Versand](Türklingel#klingelbilder) |
+| **Messenger-Kontakte beim Klingeln** (`ring_targets`) | Keine | Wähle zuvor unter [Kontakte für Automationen](#-kontakte-für-automationen-action_contacts) freigegebene Chats. Nach einem Kontowechsel erneut freigeben und im Profil auswählen. 🌍 Der Messenger erhält Text und ggf. Bild. |
+| **Klingelnachricht** (`ring_text`) | Klingelname und Uhrzeit | Bis zu 500 Zeichen. `{doorbell}` ist der Name, `{time}` die Ortszeit, `{person}` die freigegebene Anrede und `{visitor}` die letzte bekannte Aussage mit Zustimmung zur Abschrift. Fehlende Werte bleiben leer. |
+| **Anmelde-Link zur Türansicht hinzufügen** (`ring_link`) | Aus | Erst den Türöffner speichern, dann das Profil erneut öffnen. Der Link zur Türansicht enthält kein Token. Ohne externe URL entfällt er. 🌍 Der Messenger erhält die externe Adresse und die Kennungen von Tür und Klingeln. |
+| **Pause zwischen Nachrichten in Sekunden** (`ring_cooldown`) | 60 | Gilt pro Klingel nur für Chats. 0 schaltet die Pause aus. Das gemeinsame Sendelimit für Automationen gilt weiterhin. |
+| **Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen** (`ring_away`) | Keine | Bei Anwesenheit oder unbekanntem Status eines ausgewählten Ziels entfällt der Chatversand. |
+| **Nachrichten ab** (`ring_start`) | 00:00 | Beginn des lokalen Zeitfensters für Chats. Auch über Mitternacht möglich. |
+| **Nachrichten bis** (`ring_end`) | 00:00 | Ab dieser Uhrzeit endet der Versand. Gleiche Zeiten erlauben den ganzen Tag. |
 | **Push aufs Handy (Companion-App)** (`notify_targets`) | Keine | Sendet Klingelmeldungen mit Bild an Geräte mit Companion-App, auch wenn keine HA-Seite geöffnet ist. Das Feld erscheint bei verfügbaren oder bereits gespeicherten Push-Zielen. 🌍 Die Meldung kann über einen Push-Dienst zugestellt werden. |
 | **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`) | Aus | Fügt der Push-Meldung einen Türöffner-Knopf hinzu. Benötigt ein Push-Ziel und ein Türöffner-Skript. Die Aktion gilt nur während des Klingelns, höchstens drei Minuten. iOS verlangt vorher das Entsperren. |
 | **Türassistent (experimentell)** (`dialog_mode`) | **Aus** | **Klassische KI (Station)** nutzt Mikrofon und Lautsprecher einer Station. **Autonom (Klingel)** spricht direkt über eine Eufy-Klingel. [Autonomer Türassistent](Autonomer-Türassistent) |

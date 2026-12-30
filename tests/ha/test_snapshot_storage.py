@@ -98,3 +98,21 @@ def test_independent_ring_limits(storage, monkeypatch):
     snapshots.save_door_snapshot(storage, "c" * 32, b"third")
     assert snapshots.clear_snapshots(storage) == 2
     assert other.exists()
+
+
+def test_ring_picture_removed_during_pruning(storage, monkeypatch):
+    """History deletion may win either before stat or before unlink."""
+    snapshots.save_door_snapshot(storage, "a" * 32, b"photo")
+    directory = snapshots.snapshot_dir(storage)
+    picture = next(directory.glob("door_*"))
+    os.utime(picture, (1, 1))
+
+    def concurrent_removal(self, pattern):
+        if pattern == "door_*":
+            yield self / f"door_{'b' * 32}.jpg"
+            yield picture
+            picture.unlink()
+
+    monkeypatch.setattr(Path, "glob", concurrent_removal)
+    assert snapshots.prune_snapshots(storage, 1) == 0
+    assert not picture.exists()

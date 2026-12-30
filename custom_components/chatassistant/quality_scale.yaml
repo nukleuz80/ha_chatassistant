@@ -53,6 +53,9 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_door_options.py prüft für #774 die Adminrechte, die leere
+      Empfängerliste, die Platzhalterprüfung, die Standardpause und die
+      Bindung der Linkoption an einen eingerichteten Türöffner.
       test_messenger_action.py prüft für action_contacts die Adminrechte
       beim Öffnen und Speichern, Kontowechsel im selben Modul und nach
       einem Reload sowie den Widerruf trotz einer HTML-Antwort von WAHA.
@@ -298,21 +301,8 @@ rules:
       Ablehnung des Stream-Abrufs nach Sitzungsende.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
-      Für #774 prüfen test_ring_picture.py und test_snapshot_storage.py
-      die frische Aufnahme, getrennte Speichergrenzen und den Abbruch beim
-      Entladen. Kamera und Bildentität werden asynchron abgefragt.
-      test_door_options.py und test_ring_picture.py prüfen für #774 die
-      leere Vorauswahl, Platzhalter, Zustimmung, Sperrzeit, Abwesenheit,
-      Messenger-Ausfall und die einmalige Push-Aktualisierung. Der Versand
-      nutzt die freigegebenen Kontakte und das Limit aus messenger_action.py.
-      Den optionalen Anmelde-Link prüfen dieselben Tests mit und ohne
-      externe URL. test_live_camera_tabs.py prüft Anmeldung, Türberechtigung
-      und Ablauf. ui.test.mjs prüft die Zuordnung zum Klingeln, unbekannte
-      Kennungen und die Bestätigung in der bestehenden Türansicht.
-      Für den Link erfasst Coverage.py 21 von 21 geänderten ausführbaren
-      Backend-Zeilen gegenüber 6423cacf. Vor diesem Zusatz erfasste der
-      gezielte HA-Lauf 210 von 211 neuen oder
-      geänderten ausführbaren Backend-Zeilen gegenüber c57332f9 (99,53 %).
+      test_parallel_rings_and_unload prüft für #774 den Abbruch laufender
+      Bildabfragen beim Entladen und die Trennung gleichzeitiger Klingeln.
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
       der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung
@@ -326,6 +316,10 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Einstellungen und Settings nennen für #774 alle acht Felder mit
+      Standardwerten. Türklingel und Doorbell erklären die Kontofreigabe,
+      die Bildaufbewahrung und die Bestätigung beim Öffnen. Beide
+      Datenschutzhinweise beschreiben die Datenweitergabe.
       Einstellungen und Settings erläutern die anfangs leere Kontaktliste
       für Automationen, Sichtbarkeit der Chat-IDs und Widerruf.
       Einstellungen und Settings erklären die Auswahl je Haushalt und die
@@ -415,6 +409,15 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
+      Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
+      test_snapshot_storage.py prüft getrennte Speichergrenzen und das
+      Löschen während der Bereinigung. Coverage.py erfasst in den gezielten
+      HA-Tests alle 272 geänderten ausführbaren Backend-Zeilen gegenüber
+      adf3acdc.
+      test_live_camera_tabs.py prüft den Zugriff auf Bilder, Türrechte und
+      Ablauf. ui.test.mjs prüft Vorschau, Löschen, die Zuordnung zum Klingeln
+      und den Abbruch vor dem Öffnen bei 360 px in beiden Farbschemata.
       test_action_in_script_reaches_subscribed_card prüft für #771 den Weg
       von der Kontaktfreigabe über ein HA-Skript mit Vorlage bis zum
       WebSocket der Karte. test_parallel_slow_batch und
@@ -768,6 +771,8 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      Für #774 fragt doorbell.py Kamera und Bildentität asynchron ab.
+      Bildprüfung und Dateizugriffe laufen im Executor.
       messenger_action.py verwendet die asynchronen Kamera- und
       Messenger-APIs. Die Bildprüfung mit Pillow läuft im Executor.
       Der PlayStation-Client nutzt aiohttp asynchron ohne zusätzliche Bibliothek.
@@ -800,6 +805,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      RingMessage typisiert die optionalen Klingeleinstellungen in
+      doorbell.py. Die gemeinsame Bildprüfung liefert OutgoingMedia.
       Die strikte Typprüfung erfasst auch messenger_action.py und
       config_flow_steps/action_contacts.py mit Chat und SelectOptionDict.
       messenger/playstation.py typisiert die Sitzung mit TypedDict und

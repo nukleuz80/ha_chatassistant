@@ -243,14 +243,6 @@ You can also read unread chats and individual messages aloud on the device where
 
 ## 7. 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`)
 
-**Take a picture when the doorbell rings** is off for each doorbell. Enable it only for your own entrance. ChatAssistant waits in the background for up to 15 seconds for the camera or an event image updated after the ring. Only administrators can open and delete thumbnails in ring history. Private storage holds up to 50 pictures across all doors. Snapshot retention days also apply here. Call snapshots have a separate limit.
-
-**Ring message** stays off without recipients. In the doorbell profile, select chats previously approved under Contacts for automations. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the recognised form of address and `{visitor}` for the latest available visitor statement from a door dialogue with transcription consent. Missing values are blank. The cooldown applies per doorbell (60 seconds). If people or groups are selected, presence or unknown status blocks delivery. Equal start and end times allow all day. Windows can span midnight.
-
-**Add a sign-in link to the door view** is off for each doorbell. Save a lock or opener script first, then reopen the profile. If you have approved messenger contacts, you can enable the link. This shares the external Home Assistant address and the door and ring IDs with the messenger and chat. Without an external URL the message omits the link. The link contains no token and grants no access. After sign-in, authorised users see the live picture. History highlights the ring while it is listed. The usual door view rules still apply after the ring expires. Opening the door requires door permission and confirmation in the “Open door” dialog.
-
-Each selected messenger chat receives one message without a door opener. With capture enabled, the text becomes the caption. If no picture is available within 15 seconds or the service cannot send captions, only text is sent. History lists outcomes in selection order. Phone push via Apple/Google is immediate and gets a silent picture update with the same tag. The app needs administrator access to fetch it. Local deletion cannot remove delivered copies.
-
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
 | Field | Default | Effect and prerequisites |
@@ -363,6 +355,14 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Pull the door open instead of only unlocking** (`lock_open`) | Off | Pulls the door open with locks that support it. Otherwise the lock is only unlocked. |
 | **Close overlay after** (`timeout_s`) | 45 seconds | Closes the doorbell overlay after 10 to 180 seconds. |
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
+| **Take a picture when the doorbell rings** (`ring_picture`) | Off | Saves up to one picture per real ring, up to 50 across all doorbells. Record only your own entrance. [Pictures and delivery](Doorbell#doorbell-pictures) |
+| **Messenger contacts for rings** (`ring_targets`) | None | Choose chats approved under [Contacts for automations](#-contacts-for-automations-action_contacts). After an account change, approve and select them again. 🌍 The messenger receives the text and any picture. |
+| **Ring message** (`ring_text`) | Doorbell name and time | Up to 500 characters. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the approved form of address and `{visitor}` for the last known statement with transcription consent. Missing values are blank. |
+| **Add a sign-in link to the door view** (`ring_link`) | Off | Save the opener first, then reopen the profile. The link to the door view carries no token and needs an external URL. 🌍 The messenger receives the external address and the door and ring IDs. |
+| **Seconds between messages** (`ring_cooldown`) | 60 | Applies per doorbell to chat delivery only. Set to 0 to disable the cooldown. The shared automation rate limit still applies. |
+| **Only when all selected people or groups are away** (`ring_away`) | None | If any selected person or group is home or has unknown status, chat delivery is blocked. |
+| **Send from** (`ring_start`) | 00:00 | Start of the local chat delivery window. It can span midnight. |
+| **Send until** (`ring_end`) | 00:00 | Delivery stops at this time. Equal start and end times allow all day. |
 | **Push to phones (Companion app)** (`notify_targets`) | None | Sends doorbell alerts with a picture to Companion app devices, even when no HA page is open. The field appears when push destinations are available or already saved. 🌍 A push service may deliver the alert. |
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
 | **Door assistant (experimental)** (`dialog_mode`) | **Off** | **Classic AI (station)** uses a station's microphone and speaker. **Autonomous (doorbell)** talks directly through a Eufy doorbell. [Autonomous door assistant](Autonomous-Door-Assistant) |
