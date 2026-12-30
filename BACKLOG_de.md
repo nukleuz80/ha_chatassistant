@@ -718,3 +718,6 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Messenger** | WhatsApp: ein Chat pro Person, QR-Code neu anfordern (29.12., #725, #726, #742, #756) | Karte + Integration | ✅ Erledigt `v1.0.6` |
 | **P2 – Messenger** | Signal: eigener Verlauf je Konto, klare PIN- und SMS-Fehler (29.12., #729, #737–#739) | Integration | ✅ Erledigt `v1.0.6` |
 | **P2 – Babyphone** | Kamera hängt beim Start, Stoppen nach Verbindungsabbruch (29.12., #721, #722, #741) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P1 – Marketplace** | Eigener FRITZ!Box-Zugang, keine Telefonnummern in Sensor-Attributen (30.12., #782) | Integration | ✅ Erledigt `v1.0.7` |
+| **P2 – Babyphone** | Kurze Verbindungslücken abwarten (30.12., #777) | Karte | ✅ Erledigt `v1.0.7` |
+| **P2 – Freunde** | Einladungsdialog am Handy scrollt, Code und PIN kopierbar (30.12., #779) | Karte | ✅ Erledigt `v1.0.7` |

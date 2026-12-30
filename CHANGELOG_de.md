@@ -5,6 +5,25 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.7] - 2026-12-30
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ⚠️ Bitte einmal einrichten, wenn du es nutzt
+- **FRITZ!Box-Telefonbuch:** ChatAssistant übernimmt das Passwort nicht mehr aus **FRITZ!Box Tools**. Trage Adresse, Benutzer und Kennwort der FRITZ!Box einmal unter **Konfigurieren → Telefon** ein. Unter „Reparaturen“ erinnert dich ein Hinweis daran.
+
+### 🔒 Datenschutz
+- **Telefonnummern:** Der Sensor für verpasste Anrufe nennt bei Festnetzanrufen nur noch Namen aus dem Telefonbuch. Die KI-Zusammenfassung schreibt keine Nummer mehr in Sensor und Ereignis.
+
+### 🔧 Behoben
+- **Babyphone:** Kurze Verbindungslücken werden abgewartet, statt die Verbindung neu aufzubauen. Beim Zurückkehren in die App bleibt eine gesunde Verbindung bestehen.
+- **Freunde einladen am Handy:** Der Dialog lässt sich scrollen. Code und PIN haben eigene Kopieren-Knöpfe, und der Dialog bleibt dabei offen.
+
+### 📖 Doku
+- Kontakt über Discord und Matrix verlinkt.
+
+---
+
 ## [1.0.6] - 2026-12-29
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.

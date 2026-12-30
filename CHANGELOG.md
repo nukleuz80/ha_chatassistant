@@ -5,6 +5,25 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.7] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ⚠️ Please set up once if you use it
+- **FRITZ!Box phone book:** ChatAssistant no longer takes over the password from **FRITZ!Box Tools**. Enter the FRITZ!Box address, user and password once under **Configure → Phone**. A notice under "Repairs" reminds you.
+
+### 🔒 Privacy
+- **Phone numbers:** For landline calls the missed calls sensor only names callers from the phone book. The AI summary no longer writes a number into the sensor and the event.
+
+### 🔧 Fixed
+- **Baby monitor:** Short connection gaps are waited out instead of rebuilding the connection. Returning to the app keeps a healthy connection.
+- **Inviting friends on a phone:** The dialog scrolls. Code and PIN have their own copy buttons, and the dialog stays open.
+
+### 📖 Docs
+- Discord and Matrix contact links added.
+
+---
+
 ## [1.0.6] - 2026-12-29
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.

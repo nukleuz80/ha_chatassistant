@@ -680,3 +680,6 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Messenger** | WhatsApp: one chat per person, request a new QR code (12/29, #725, #726, #742, #756) | Card + integration | ✅ Done `v1.0.6` |
 | **P2 – Messenger** | Signal: own history per account, clear PIN and SMS errors (12/29, #729, #737–#739) | Integration | ✅ Done `v1.0.6` |
 | **P2 – Baby monitor** | Camera hanging at the start, stop after a connection loss (12/29, #721, #722, #741) | Card + integration | ✅ Done `v1.0.6` |
+| **P1 – Marketplace** | Own FRITZ!Box login, no phone numbers in sensor attributes (30 Dec, #782) | Integration | ✅ Done `v1.0.7` |
+| **P2 – Baby monitor** | Wait out short connection gaps (30 Dec, #777) | Card | ✅ Done `v1.0.7` |
+| **P2 – Friends** | Invitation dialog scrolls on phones, code and PIN can be copied (30 Dec, #779) | Card | ✅ Done `v1.0.7` |
