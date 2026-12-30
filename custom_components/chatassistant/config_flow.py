@@ -24,6 +24,7 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.selector import (
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     SelectOptionDict,
@@ -35,6 +36,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 from homeassistant.util.network import is_host_valid, is_local
 
 from .app_address import APP_WAHA, async_app_url
@@ -144,6 +146,7 @@ from .messenger.telegram_user import (
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
 from .push import phone_targets
+from .shared_entities import LIMIT, SHARING, deadline, selectable, source_id, source_key
 from .tablet_wake import browser_mod_loaded
 from .telephony import async_test_app
 from .translation import normalize_language
@@ -774,7 +777,7 @@ _MENUS = {
         "finish",
     ],
     "house": [
-        "card", "reachability", "screen_share", "babyphone", "family_alerts",
+        "card", "reachability", "screen_share", "babyphone", "family_alerts", SHARING,
         "cameras",
     ],
     "notifications": ["push", "announce", "read_aloud"],
@@ -871,6 +874,7 @@ class ChatAssistantOptionsFlow(
 
     def __init__(self) -> None:
         """Initialize the flow state."""
+        self._sharing_friend = ""
         self._parent = "init"
         self._menu_texts: dict[str, str] = {}
         self._tg_login: TelegramLogin | None = None
@@ -931,6 +935,152 @@ class ChatAssistantOptionsFlow(
             data_schema = _with_back(step_id, data_schema, self.config_entry.options)
         return super().async_show_form(
             step_id=step_id, data_schema=data_schema, **kwargs
+        )
+
+    @staticmethod
+    def _sharing_admin() -> bool:
+        request = current_request.get()
+        return request is None or bool(
+            (user := request.get(KEY_HASS_USER)) and user.is_admin
+        )
+
+    async def async_step_shared_entities(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the household before displaying any existing grant."""
+        if not self._sharing_admin():
+            return self.async_abort(reason="friend_admin_only")
+        runtime = self._runtime_data()
+        friends = runtime.session_manager.friends.friends if runtime else {}
+        choices = [
+            SelectOptionDict(value=f.friend_id, label=f.name)
+            for f in friends.values()
+            if shared_friend(f)
+        ]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return self._menu("house")
+            self._sharing_friend = user_input.get("friend", "")
+            if shared_friend(friends.get(self._sharing_friend)):
+                return await self.async_step_share_selection()
+            errors["friend"] = "family_friend_required"
+        return self.async_show_form(
+            step_id=SHARING,
+            data_schema=vol.Schema(
+                {
+                    vol.Optional("friend"): SelectSelector(
+                        SelectSelectorConfig(options=choices)
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_share_selection(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save one grant, or revoke it even if the peer is unreachable."""
+        if not self._sharing_admin():
+            return self.async_abort(reason="friend_admin_only")
+        runtime = self._runtime_data()
+        manager = runtime.session_manager if runtime else None
+        fid = self._sharing_friend
+        friend = manager.friends.friends.get(fid) if manager else None
+        if not manager or not friend or not shared_friend(friend):
+            return await self.async_step_shared_entities()
+        grants = dict(self.config_entry.options.get(SHARING, {}))
+        previous = grants.get(fid, {})
+        sharing = manager.remote.sharing
+        retired = sharing.retired.get(fid, []) if sharing else []
+        selected = [
+            eid
+            for source in previous.get("sources", [])
+            if source not in retired and (eid := source_id(self.hass, source))
+        ]
+        day = previous.get("until")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            ids = user_input.get("entities", [])
+            day = user_input.get("until")
+            if not ids:
+                grants.pop(fid, None)
+                if sharing:
+                    sharing.changing_grant(fid)
+                return self._save({SHARING: grants})
+            if len(ids) > LIMIT or len(set(ids)) != len(ids):
+                errors["entities"] = "share_limit"
+            elif any(
+                eid not in selected and not selectable(self.hass, eid) for eid in ids
+            ):
+                errors["entities"] = "share_invalid"
+            try:
+                end = deadline(day)
+                if end is not None and end <= dt_util.utcnow().timestamp():
+                    errors["until"] = "share_past"
+            except (ValueError, OverflowError):
+                errors["until"] = "share_past"
+            if not errors:
+                sources = [source_key(self.hass, eid) for eid in ids]
+                result = await manager._async_post_remote(
+                    friend.url,
+                    friend.secret,
+                    SHARING,
+                    {"probe": True},
+                    8,
+                    queueable=False,
+                    quiet=True,
+                )
+                if manager.friends.friends.get(fid) is not friend or not shared_friend(
+                    friend
+                ):
+                    return await self.async_step_shared_entities()
+                if (
+                    isinstance(result, dict)
+                    and result.get("error") == "unsupported_action"
+                ):
+                    errors["base"] = "share_update"
+                elif isinstance(result, dict) and (
+                    result.get("error") == "forbidden"
+                    or result.get("status") == "unauthorized"
+                ):
+                    errors["base"] = "family_friend_required"
+                else:
+                    grants[fid] = {"sources": sources, "until": day}
+                    if retired and grants[fid] == previous:
+                        # A reselected replacement needs a reload too.
+                        grants[fid]["renewed"] = True
+                    if sharing and (grants[fid] != previous or retired):
+                        sharing.changing_grant(fid)
+                    return self._save({SHARING: grants})
+            selected = ids
+        allowed = [
+            state.entity_id
+            for state in self.hass.states.async_all(["sensor", "binary_sensor"])
+            if selectable(self.hass, state.entity_id)
+        ]
+        return self.async_show_form(
+            step_id="share_selection",
+            description_placeholders={"friend": friend.name},
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        "entities", description={"suggested_value": selected}
+                    ): EntitySelector(
+                        EntitySelectorConfig(
+                            domain=["sensor", "binary_sensor"],
+                            multiple=True,
+                            include_entities=sorted(set(allowed) | set(selected)),
+                        )
+                    ),
+                    vol.Optional(
+                        "until", description={"suggested_value": day}
+                    ): DateSelector(),
+                }
+            ),
+            errors=errors,
         )
 
     async def async_step_family_alerts(

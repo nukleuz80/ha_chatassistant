@@ -74,6 +74,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 
 ### Geschützte Speicherdateien unter `/config/.storage/`
 
+* `chatassistant.shared_entities.<entry_id>` – [Geteilte Sensoren](Freunde-und-Remote-Verbindungen#entitäten-teilen) erscheinen auf einem eigenen Gerät pro Freund. ChatAssistant speichert Beschreibungen, Fristen und den Zustellstand ohne Messwerte. Die Auswahl liegt in den Integrationsoptionen.
 * `chatassistant.friends` – Freunde (inkl. 256-Bit-Geheimnissen) & gespeicherte Raum-Freunde
 * `chatassistant.quiet` – Bekannte lokale Stationen & aktive Lautlos-Laufzeiten
 * `chatassistant.call_log` – Haushaltsweites Anrufbuch (max. 10.000 Einträge, Standard-Aufbewahrung 90 Tage)

@@ -17,6 +17,7 @@
     "child_push_limit_24h": "{child} reached the message limit for {contact} ({limit} in 24 hours).",
     "child_unnamed_child": "The child",
     "child_unnamed_contact": "a contact",
+    "shared_unnamed": "Sensor",
     "family_title": "Grandparents network (beta)",
     "family_help": "The help button was pressed in the linked household.",
     "family_smoke": "The linked household reported a smoke alarm.",
@@ -610,6 +611,7 @@
           "reachability": "🌐 Reachability on all HA pages",
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
+          "shared_entities": "📡 Share entities",
           "family_alerts": "🛟 Grandparents network (beta)",
           "cameras": "📷 Cameras",
           "tablet_wake": "🖼️ Wake wall tablets (Browser Mod)",
@@ -665,6 +667,23 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "shared_entities": {
+        "title": "Share entities",
+        "description": "Choose a shared Home Assistant friend. Both households must save the connection as shared.",
+        "data": {
+          "friend": "Household",
+          "back": "Back to menu"
+        }
+      },
+      "share_selection": {
+        "title": "Share with {friend}",
+        "description": "Everyone in the other home can see the names and readings. Windows and motion may reveal who is home. Recorded history remains there. Choose up to 50 binary or numeric sensors. Leave the date blank for no limit. Clear the selection to revoke. Saving reloads ChatAssistant and ends active calls. Never rely on these readings for safety.",
+        "data": {
+          "entities": "Sensors",
+          "until": "Share through (end of day here)",
+          "back": "Save and return to menu"
         }
       },
       "family_alerts": {
@@ -1648,6 +1667,10 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "share_past": "Choose today or a later date.",
+      "share_invalid": "Choose binary or numeric sensors with a valid name, class and unit.",
+      "share_limit": "Select at most 50 different entities.",
+      "share_update": "Your friend needs to update ChatAssistant.",
       "family_friend_required": "Select a shared Home Assistant friend.",
       "family_sensor_required": "Select at least one binary sensor to send alerts.",
       "family_duplicate": "Select different sensors for help and smoke.",
@@ -1701,6 +1724,9 @@
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online stations"
       },
@@ -1756,6 +1782,9 @@
       },
       "ringing": {
         "name": "Call ringing"
+      },
+      "shared_reading": {
+        "name": "{name}"
       },
       "friend_online": {
         "name": "{name} online"

@@ -45,6 +45,7 @@ from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
+from ..shared_entities import SHARING, SharedEntities
 from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
@@ -73,6 +74,7 @@ class RemoteLink:
     def __init__(self, mgr: SessionManager) -> None:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
+        self.sharing: SharedEntities | None = None
         self.family_alerts: FamilyAlerts | None = None
         self._media_times: dict[str, list[float]] = {}
 
@@ -202,6 +204,8 @@ class RemoteLink:
             "remote_provider": self._mgr.remote_provider,
             **payload,
         }
+        if action == SHARING:
+            body.pop("remote_provider")
         # Only legacy non-friend pairing ever falls back to sender_nabu_url on call_offer
         if (
             action == "call_offer"
@@ -727,6 +731,11 @@ class RemoteLink:
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
 
+        if action == SHARING:
+            if self.sharing is None:
+                return {"error": "unsupported_action"}
+            return await self.sharing.receive(friend, data)
+
         if action == "family_alert":
             if self.family_alerts is None:
                 return {"error": "unsupported_action"}
@@ -797,6 +806,11 @@ class RemoteLink:
         ext_presence = self._mgr._external_presence_for(friend)
 
         if action == "ping":
+            if (
+                friend and self.sharing
+                and (sender := self.sharing.senders.get(friend.friend_id))
+            ):
+                sender.ping()
             if ext_presence == PRESENCE_INVISIBLE:
                 return {"status": "offline", "availability": "hidden"}
             # Our version only goes to partners that may see us at all (v2.49.0)

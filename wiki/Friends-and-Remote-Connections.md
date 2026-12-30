@@ -66,6 +66,22 @@ Critical alerts ring even with the silent switch, a Focus or quiet hours. On an 
 
 > ⚠️ The grandparents network does not replace emergency services or a certified alarm system. If delivery fails, only the sending household sees a notice. There is no second attempt.
 
+### Share entities
+
+Going away for a week? You can let a neighbour check a leak detector or the greenhouse temperature until you return. **Nothing is shared by default.** Both homes must have Home Assistant and save each other as shared friends. Personal contacts and room codes do not qualify.
+
+1. As an administrator, open **ChatAssistant → Configure → 🏠 Intercom & card → 📡 Share entities**. Choose the household. If prompted, ask the friend to update ChatAssistant.
+2. Select up to 50 binary sensors or sensors with numeric readings. Check the display names for personal information. Text sensors and readings received from another friend are excluded.
+3. Optionally select the last day. Both homes enforce midnight after that day in the sender’s time zone, even across a restart. Leaving the date blank lets sharing continue indefinitely. Saving reloads ChatAssistant and ends active calls.
+
+**Everyone in the other home can see the readings.** Window and motion sensors may reveal whether anyone is home. The friend gets a device with the locally saved household name and enabled, read-only entities for dashboards and automations. Disable that device in Home Assistant to stop using the readings. Assist, Alexa and Google Assistant start with access off. An administrator can expose individual sensors later. An AI assistant may then read names supplied by the other home.
+
+The full list contains a short display name, current reading or unavailable status, unit, device and state classes, an opaque per-friend identifier, send time and expiry. It omits source entity IDs, device details, areas, other attributes and history. Renaming a registered source preserves its mirror ID. Removing a source or clearing the selection removes the corresponding mirrors on the next successful delivery. Revocations are retried while the friend is offline. Removing the friend or reaching the end date removes the device. Recorded history remains in the receiving home. Check automations for references to removed entities.
+
+Only the receiving home needs to be reachable for delivery. Explicitly approved home network origins work too. Binary changes normally leave within a second, at most once every five seconds. Numeric changes are grouped by minute. A full refresh runs at least every five minutes. After a restart or 15 minutes without a list, readings are unavailable until the next list. The receiver limits new registry entries to 150 per friend per UTC day to prevent repeated replacements from filling the registry.
+
+**This cannot replace an alarm system.** A lost connection can delay warnings and a compromised friend can send false readings. Never use these readings alone to unlock a door or control an alarm.
+
 ### Security
 
 * Every friendship generates its **own random 256-bit secret**, exchanged over HTTPS during code redemption (the invite code itself only carries a one-time key).
