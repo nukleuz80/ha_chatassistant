@@ -16,6 +16,9 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
+      Sender bündelt Melder für mindestens fünf Sekunden und Messwerte für
+      eine Minute. Eine vollständige Liste alle fünf Minuten gleicht Verluste
+      aus (test_sender_timing_and_identity).
       PlayStation (#764) fragt die Liste alle drei Minuten ab. Die Karte prüft
       sichtbare Chats alle 20 Sekunden. messenger/playstation.py bündelt Anfragen
       je Chat und beachtet Backoff und Retry-After bei 429 und Serverfehlern.
@@ -33,13 +36,17 @@ rules:
   common-modules:
     status: done
     comment: >-
-      Alle Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
+      Beide Spiegelplattformen verwenden Mirror in shared_entities.py für
+      Gerätezuordnung, Verfügbarkeit, Namenswechsel und Assist-Voreinstellungen.
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
       erben von ChatAssistantEntity in entity.py (gemeinsame DeviceInfo,
       _attr_has_entity_name = True und unique_id-Präfix mit entry_id;
       geprüft in tests/ha/test_common_entity.py).
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_shared_entities.py prüft Adminrechte, gemeinsame Freunde, Auswahl,
+      Enddatum, eine veraltete Gegenstelle und den Widerruf per Optionsfluss.
       test_messenger_playstation.py prüft das ab Werk ausgeschaltete Modul,
       Anmeldung, Behalten und Löschen der Sitzung sowie die Neuanmeldung.
       Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
@@ -140,11 +147,15 @@ rules:
   entity-event-setup:
     status: done
     comment: >-
-      Alle Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
+      Spiegel erhalten Aktualisierungen gesammelt über SharedEntities.
+      Der Eintrag verwaltet die Listener für Quellen und Freundschaften.
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
       registrieren Dispatcher-Listener in async_added_to_hass über self.async_on_remove().
   entity-unique-id:
     status: done
     comment: >-
+      Spiegel kombinieren Eintrag, Freund und eine je Freund abgeleitete
+      Kennung. test_lifecycle prüft Umbenennen und erneute Freigabe.
       Alle Entitäten setzen eine deterministische _attr_unique_id auf Basis von
       entry.entry_id.
   has-entity-name:
@@ -208,6 +219,9 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      SharedEntities.stop beendet beim Entladen Versand, Fristen und
+      Zustandsbeobachtung. Der Store wird vor dem Neuladen geschrieben.
+      test_restart_expiry prüft den Neuaufbau ohne alte Werte.
       PlayStationModule.async_stop beendet die Hintergrundabfrage und sperrt
       wartende Anfragen. test_messenger_playstation.py prüft den Abbau.
       Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
@@ -260,6 +274,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Einstellungen und Settings erklären die Auswahl je Haushalt und die
+      optionale Frist unter Entitäten teilen bzw. Share entities.
       Der Schritt ai erklärt die Wörterliste für Namen und Begriffe auf
       Deutsch und Englisch: Wirkung, Grenzen und was das Haus verlässt.
       test_vocabulary.py prüft Option und alle Auswertungen.
@@ -299,6 +315,8 @@ rules:
   entity-unavailable:
     status: done
     comment: >-
+      Spiegel sind vor der ersten Liste, bei nicht verfügbarem Ursprung und
+      nach 15 Minuten Funkstille unavailable (test_lifecycle, test_restart_expiry).
       binary_sensor.py meldet Freunde und Telefon vor der ersten Messung als
       unavailable. Gemessene Nichterreichbarkeit ergibt off, eine bei bestehender
       Verbindung unbekannte Telefonregistrierung unknown. Zustandswechsel und
@@ -310,6 +328,8 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      SharedEntities protokolliert Funkstille und Rückkehr ohne Namen oder
+      Werte. Der Versand verwendet AvailabilityLogger für Zustellfehler.
       test_phone_connections.py und test_phonebook_boundaries.py prüfen
       wiederholte Anmelde- und Lesefehler sowie die Rückkehr je Quelle.
       Das Protokoll enthält dabei keine Fehlertexte der Gegenstelle.
@@ -340,6 +360,11 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_shared_entities.py verbindet für #780 zwei HA-Testinstanzen über
+      die echte Empfangsansicht mit simuliertem HTTPS-Transport. Es prüft
+      öffentliche und erlaubte private Ziele sowie ungültige Listen und Fristen.
+      Der gezielte HA-Lauf deckt 622 von 636 geänderten ausführbaren
+      Python-Zeilen ab (97,8 %, Coverage.py im Abgleich mit Git).
       test_messenger_playstation.py nutzt ausschließlich nachgebildete Antworten
       für Chatverlauf, Bilder, neue Nachrichten, Tokenwechsel und Fehlerfälle
       einschließlich unklarer Sendungen ohne Wiederholung.
@@ -484,10 +509,14 @@ rules:
   devices:
     status: done
     comment: >-
+      Mirror verwendet ein eigenes Gerät je gemeinsamem Freund, sobald
+      dessen erste Freigabe eintrifft (test_two_homes).
       Entitäten nutzen DeviceInfo mit (DOMAIN, entry_id) für Hub/Telefon/Freunde.
   diagnostics:
     status: done
     comment: >-
+      Die Freigaben fehlen in der Positivliste der Diagnose. Die Spiegel
+      nutzen undurchsichtige IDs, damit die Registrierung keine Namen loggt.
       test_diagnostics.py prüft den Verbindungszustand der Telefon-App
       über die boolesche Property connected.
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
@@ -507,6 +536,8 @@ rules:
   docs-data-update:
     status: done
     comment: >-
+      Freunde und Fernverbindungen sowie Friends and Remote Connections
+      beschreiben die Aktualisierungsintervalle und den Ausfall nach 15 Minuten.
       Wiki Entitäten und Speicher / Entities and Storage erklärt WebSocket-Push,
       Freundesprüfung, Xplora-Abrufe und verzögerte Speicherung.
   docs-examples:
@@ -545,17 +576,23 @@ rules:
   dynamic-devices:
     status: done
     comment: >-
+      Die Plattformen registrieren ihre Hinzufügefunktionen bei SharedEntities.
+      Eine neue Liste erzeugt sofort das passende Gerät und seine Spiegel.
       Freunde- und Station-Entitäten werden dynamisch über Dispatcher-Signale
       hinzugefügt.
   entity-category:
     status: done
     comment: >-
+      Geteilte Messwerte und Melder sind die Hauptfunktionen des jeweiligen
+      Freundesgeräts und tragen daher keine Diagnose- oder Konfigurationskategorie.
       Online-Stationen, Freunde- und Festnetzverbindung sowie das Ende des
       Nachtlicht-Timers sind DIAGNOSTIC,
       Ruhemodus und Hub-Präsenz CONFIG. Registry-Test in test_common_entity.py.
   entity-device-class:
     status: done
     comment: >-
+      Reading.valid prüft Geräteklasse, Einheit und Zustandsklasse anhand
+      der HA-Tabellen. Klassenlose Quellen bleiben klassenlos.
       RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
       (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten,
@@ -565,6 +602,9 @@ rules:
   entity-disabled-by-default:
     status: done
     comment: >-
+      Bewusst ausgewählte Spiegel sind sofort aktiv, pro Freund auf 50
+      begrenzt und gedrosselt. Sprachassistenten bleiben zunächst ausgeschlossen.
+      test_disabled_device prüft die Deaktivierung durch den Empfänger.
       Alle sechs Geräusch-Profilsensoren sind standardmäßig aktiviert.
       Sie sind leichtgewichtig, arbeiten ohne Polling und bleiben ohne
       Sitzung verfügbar im Zustand off. Die Profilwahl ändert keine
@@ -577,6 +617,8 @@ rules:
   entity-translations:
     status: done
     comment: >-
+      shared_reading übernimmt den geprüften Anzeigenamen. Für namenlose
+      Quellen gibt es shared_unnamed in beiden Sprachen.
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
   exception-translations:
     status: done
@@ -596,6 +638,8 @@ rules:
   icon-translations:
     status: done
     comment: >-
+      SharedSensor und SharedBinarySensor verwenden feste, sprachneutrale
+      Symbole für Messwert und Schaltzustand.
       custom_components/chatassistant/icons.json definiert Entity- und Service-Icons.
   reconfiguration-flow:
     status: exempt
@@ -614,12 +658,12 @@ rules:
       Tests in test_live_friend_sensors.py, test_live_phone.py und den oben
       unter reauthentication-flow genannten Tests.
   stale-devices:
-    status: exempt
+    status: done
     comment: >-
-      entity.py ordnet alle Entitäten dem einzigen festen Hub pro Eintrag zu.
-      Stationen und Freunde haben keine eigenen Geräte. test_live_friend_sensors.py
-      prüft, dass beim Entfernen eines Freundes dessen Entität verschwindet
-      und nur der unveränderte Hub in der Geräteregistrierung bleibt.
+      SharedEntities._cleanup in shared_entities.py entfernt verwaiste
+      Spiegel und Freundesgeräte anhand des Eintrags und des eigenen Präfixes.
+      test_shared_entities.py prüft Widerruf, Ablauf mit und ohne Neustart,
+      gelöschte Freundschaften und den Erhalt des Hubs.
 
   # Platinum
   async-dependency:
@@ -634,6 +678,8 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      Freigaben laufen über RemoteLink._async_post_remote mit
+      async_get_clientsession und der Adressprüfung in async_friend_post.
       messenger/playstation.py verwendet async_create_clientsession mit
       DummyCookieJar, damit Anmelde-Cookies außerhalb der gemeinsamen Sitzung
       bleiben. Nach jeder Anfrage trennt detach die Sitzung vom HA-Connector.

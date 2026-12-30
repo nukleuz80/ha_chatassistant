@@ -66,6 +66,22 @@ Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. 
 
 > ⚠️ Das Großeltern-Netz ersetzt keinen Notruf und keine zugelassene Alarmanlage. Schlägt die Zustellung fehl, erscheint nur im sendenden Haushalt ein Hinweis. Es gibt keinen zweiten Versuch.
 
+### Entitäten teilen
+
+Du fährst eine Woche weg? Bis zu deiner Rückkehr kann ein Nachbar den Wassermelder oder die Temperatur im Gewächshaus im Blick behalten. **Ab Werk ist nichts freigegeben.** Beide Haushalte brauchen Home Assistant und müssen einander als gemeinsame Freunde speichern. Persönliche Kontakte und Raum-Codes sind ausgeschlossen.
+
+1. Öffne als Admin **ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → 📡 Entitäten teilen**. Wähle den Haushalt. Erscheint ein Update-Hinweis, muss der Freund ChatAssistant aktualisieren.
+2. Wähle bis zu 50 Binärsensoren oder Sensoren mit Zahlenwert. Prüfe, ob die Anzeigenamen private Informationen enthalten. Textsensoren und von Freunden empfangene Werte sind ausgeschlossen.
+3. Wähle bei Bedarf den letzten Tag. Beide Häuser beenden die Freigabe um Mitternacht nach diesem Tag in der Zeitzone des sendenden Hauses, auch nach einem Neustart. Ohne Datum gilt die Freigabe unbefristet. Speichern lädt ChatAssistant neu und beendet laufende Gespräche.
+
+**Alle im anderen Haus sehen die Werte.** Fenster und Bewegung können verraten, ob jemand zu Hause ist. Beim Freund erscheint ein Gerät unter dem dort gespeicherten Namen des Haushalts. Die Entitäten sind sofort aktiv und lassen sich in Dashboards und Automationen nur lesen. Wer keine Werte empfangen möchte, deaktiviert das Gerät in Home Assistant. Assist, Alexa und Google Assistant haben anfangs keinen Zugriff. Ein Admin kann einzelne Sensoren später freigeben. Ein KI-Assistent könnte dann Namen aus dem anderen Haus mitlesen.
+
+Die vollständige Liste enthält kurze Anzeigenamen, Messwerte oder den Status „nicht verfügbar“, Einheit, Geräte- und Zustandsklasse, eine eigene Kennung je Freund, Sendezeit und Ablaufdatum. Entitäts-IDs, Gerätedaten, Bereiche, weitere Attribute und der Verlauf bleiben zu Hause. Beim Umbenennen einer registrierten Quelle bleibt die ID des Spiegels erhalten. Lösche die Quelle oder leere die Auswahl und speichere, um die Freigabe zu widerrufen. Die Spiegel verschwinden bei der nächsten erfolgreichen Zustellung. Ist der Freund offline, wird der Widerruf erneut gesendet. Beim Entfernen des Freundes und am Ende der Freigabe verschwindet das Gerät. Aufgezeichnete Werte bleiben im anderen Haus. Prüfe Automationen, die entfernte Entitäten verwenden.
+
+Für die Übertragung muss nur das empfangende Haus erreichbar sein. Ausdrücklich erlaubte Heimnetz-Adressen funktionieren ebenfalls. Änderungen an Meldern gehen meist innerhalb einer Sekunde raus, höchstens alle fünf Sekunden. Messwerte werden minutenweise gebündelt. Spätestens alle fünf Minuten kommt eine vollständige Liste. Nach einem Neustart oder 15 Minuten Funkstille sind die Werte bis zur nächsten Liste nicht verfügbar. Damit ständiger Austausch von Sensoren die Registrierung nicht füllt, legt der Empfänger pro Freund und UTC-Tag höchstens 150 neue Entitäten an.
+
+**Das ersetzt keine Alarmanlage.** Bei Verbindungsproblemen können Warnungen ausbleiben. Ein kompromittiertes Haus kann falsche Werte senden. Lass Türen und Alarmanlagen nie allein von diesen Werten abhängen.
+
 ### Sicherheit bei Freunden
 
 * Jede Freundschaft erhält beim Einlösen über HTTPS ein **eigenes, zufälliges 256-Bit-Geheimnis** (der Einladungscode enthält nur den Einmal-Schlüssel).

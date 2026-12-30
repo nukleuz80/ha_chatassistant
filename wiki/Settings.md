@@ -14,7 +14,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
@@ -147,6 +147,16 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
 | **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
+
+### 📡 Share entities (`shared_entities`)
+
+[Set up or revoke sharing](Friends-and-Remote-Connections#share-entities)
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Household (`friend`) | None | Only administrators can select a shared HA friend. |
+| Sensors (`entities`) | None | Up to 50 numeric or binary sensors per friend. Everyone in the receiving home can see them. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the sensor selection to revoke sharing. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 

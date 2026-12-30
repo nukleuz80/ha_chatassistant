@@ -1,0 +1,656 @@
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    async_fire_time_changed,
+    async_test_home_assistant,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMockResponse,
+)
+from test_live_call_log import _setup
+
+from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.shared_entities import (
+    SHARING,
+    Sender,
+    deadline,
+    selectable,
+    sharing_store,
+)
+from homeassistant import loader
+from homeassistant.components.homeassistant.exposed_entities import (
+    async_expose_entity,
+    async_should_expose,
+)
+from homeassistant.components.http.const import KEY_HASS_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.http import current_request
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util, slugify
+
+URL = "https://home-b.example"
+PATH = "/api/chatassistant/remote_signal"
+SECRET = "a" * 40
+TEMP = "sensor.secret_source"
+WINDOW = "binary_sensor.secret_window"
+ATTRS = {
+    "friendly_name": "Indoor temperature",
+    "device_class": "temperature",
+    "unit_of_measurement": "°C",
+    "state_class": "measurement",
+    "private": "never sent",
+}
+BINARY = {"friendly_name": "Window", "device_class": "window"}
+ITEM = {
+    "key": "1" * 32,
+    "domain": "sensor",
+    "name": "Küche (1)",
+    "value": 21.5,
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "unit": "°C",
+}
+SNAPSHOT = {"action": SHARING, "sent_at": 1, "entities": [ITEM], "expires": None}
+
+
+def mirrors(hass: HomeAssistant) -> list[er.RegistryEntry]:
+    return [
+        e
+        for e in er.async_get(hass).entities.values()
+        if e.platform == DOMAIN and e.translation_key == "shared_reading"
+    ]
+
+
+async def form(hass: HomeAssistant, entry: Any, friend: Any) -> Any:
+    api = hass.config_entries.options
+    flow = await api.async_init(entry.entry_id)
+    key = flow["flow_id"]
+    await api.async_configure(key, {"next_step_id": "house"})
+    choices = await api.async_configure(key, {"next_step_id": SHARING})
+    assert choices["data_schema"].schema["friend"].config["options"] == [
+        {"value": friend.friend_id, "label": friend.name}
+    ]
+    error = await api.async_configure(key, {})
+    assert error["errors"]["friend"] == "family_friend_required"
+    return await api.async_configure(key, {"friend": friend.friend_id})
+
+
+@pytest.mark.parametrize("origin", [URL, "https://192.168.10.45"])
+async def test_two_homes(
+    hass: HomeAssistant,
+    hass_client_no_auth: Any,
+    aioclient_mock: Any,
+    tmp_path: Path,
+    origin: str,
+) -> None:
+    """Bridge the outgoing HTTPS mock to the other HA's actual remote view."""
+    receiver = await _setup(hass)
+    manager = receiver.runtime_data.session_manager
+    peer = manager.friends.add("Other home", "https://home-a.example", SECRET, None)
+    client = await hass_client_no_auth()
+    assert (await client.post(PATH, json=SNAPSHOT)).status == 403
+    assert (await client.post(PATH, json={**SNAPSHOT, "secret": "wrong"})).status == 401
+    assert not mirrors(hass)
+    sent = []
+
+    async def route(method: str, url: str, body: dict[str, Any]) -> Any:
+        if body["action"] != SHARING:
+            return AiohttpClientMockResponse(method, url, json={"status": "ok"})
+        response = await client.post(PATH, json=body)
+        result = await response.json()
+        sent.append((body, result))
+        return AiohttpClientMockResponse(method, url, json=result)
+
+    aioclient_mock.post(origin + PATH, side_effect=route)
+    async with async_test_home_assistant(config_dir=str(tmp_path)) as home:
+        home.data.pop(loader.DATA_CUSTOM_COMPONENTS)
+        source = await _setup(home, friend_origins=[origin])
+        sender = source.runtime_data.session_manager
+        friend = sender.friends.add("Neighbour", origin, SECRET, None)
+        sender.friends.add("Personal", origin, "p" * 40, "user")
+        sender.friends.add_room("Room", "test_room_123", None)
+        home.states.async_set(TEMP, "21.5", ATTRS)
+        home.states.async_set(WINDOW, "on", BINARY)
+        home.states.async_set("sensor.text", "private", {"friendly_name": "Text"})
+        assert not sent
+        selection = await form(home, source, friend)
+        options = selection["data_schema"].schema["entities"].config
+        assert TEMP in options["include_entities"]
+        assert "sensor.text" not in options["include_entities"]
+        today = dt_util.now().date().isoformat()
+        await home.config_entries.options.async_configure(
+            selection["flow_id"], {"entities": [TEMP, WINDOW], "until": today}
+        )
+        await home.async_block_till_done()
+        await hass.async_block_till_done()
+        assert len(sent) == 2, sent
+        body, result = sent[-1]
+        assert result == {"status": "ok"}
+        assert body["expires"] == deadline(today)
+        assert all(
+            term not in json.dumps(body)
+            for term in (TEMP, WINDOW, "never sent", "private", "home-b")
+        )
+        rows = mirrors(hass)
+        assert len(rows) == 2, rows
+        assert len({e.device_id for e in rows}) == 1
+        device = dr.async_get(hass).async_get(rows[0].device_id)
+        assert device.name == peer.name
+        assert {hass.states.get(e.entity_id).state for e in rows} == {"21.5", "on"}
+        for row in rows:
+            assert row.entity_id.endswith("_guest_" + slugify(peer.name))
+            assert not row.disabled
+            for assistant in ("conversation", "cloud.alexa", "cloud.google_assistant"):
+                assert not row.options[assistant]["should_expose"]
+        selection = await form(home, source, friend)
+        with patch.object(
+            dt_util, "utcnow", return_value=dt_util.utcnow() + timedelta(seconds=10)
+        ):
+            await home.config_entries.options.async_configure(
+                selection["flow_id"], {"entities": []}
+            )
+            await home.async_block_till_done()
+            async_fire_time_changed(home, dt_util.utcnow())
+            await home.async_block_till_done()
+            await hass.async_block_till_done()
+        assert not mirrors(hass), sent
+        assert not dr.async_get(hass).async_get(device.id)
+        assert await home.config_entries.async_unload(source.entry_id)
+        await home.async_stop()
+    assert await hass.config_entries.async_unload(receiver.entry_id)
+
+
+async def test_reject_untrusted_snapshots(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    receive = manager.async_handle_remote_signal
+    friend = manager.friends.add("Shared", URL, SECRET, None)
+    personal = manager.friends.add("Personal", URL, "other", "owner")
+    room = manager.friends.add_room("Room", "test_room_123", None)
+    for peer in (personal, room, None):
+        assert await receive(SNAPSHOT, peer) == {"error": "forbidden"}
+    for invalid in (
+        {"domain": "switch"},
+        {"domain": "binary_sensor", "value": 1, "unit": None, "state_class": None},
+        {
+            "domain": "binary_sensor",
+            "value": False,
+            "device_class": "mystery",
+            "unit": None,
+            "state_class": None,
+        },
+        {"domain": "binary_sensor", "value": True},
+        {"key": "sensor.local"},
+        {"key": "F" * 32},
+        {"device_class": "enum"},
+        {"device_class": "mystery"},
+        {"device_class": []},
+        {"device_class": None, "unit": "private text"},
+        {"device_class": None, "unit": "%", "state_class": "made up"},
+        {"unit": "V"},
+        {"name": "Invalid :"},
+        {"name": "a\n"},
+        {"name": ""},
+        {"name": "x" * 41},
+        {"name": " "},
+        {"name": "🔔"},
+        {"name": ["x"]},
+        {"value": "a private note"},
+        {"value": True},
+        {"value": 10**400},
+        {"value": 10**256},
+        {"device_class": None, "unit": "%", "state_class": "measurement_angle"},
+        {"value": float("inf")},
+        {"value": float("nan")},
+        {"state_class": "total_increasing"},
+        {"entity_id": TEMP},
+    ):
+        result = await receive({**SNAPSHOT, "entities": [{**ITEM, **invalid}]}, friend)
+        assert result == {"error": "invalid_snapshot"}, invalid
+    for invalid in (
+        {"entities": [None]},
+        {"entities": [ITEM, ITEM]},
+        {"entities": [ITEM] * 51},
+        {"entities": {}},
+        {"entities": [{"name": "x"}]},
+        {"entities": [], "command": "unlock"},
+        {"expires": True},
+        {"expires": 2**64},
+        {"entities": [{**ITEM, "name": "z" * 26000}]},
+    ):
+        assert await receive({**SNAPSHOT, **invalid}, friend) == {
+            "error": "invalid_snapshot"
+        }
+    assert await receive({**SNAPSHOT, "expires": 1}, friend) == {"error": "expired"}
+    assert not mirrors(hass)
+    assert "private note" not in caplog.text
+    manager._forget_friend(friend)
+    assert await receive(SNAPSHOT, friend) == {"error": "forbidden"}
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await receive(SNAPSHOT, personal) == {"error": "unsupported_action"}
+
+
+async def test_lifecycle(hass: HomeAssistant, aioclient_mock: Any) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Peer", URL, SECRET, None)
+    now = dt_util.utcnow()
+
+    async def push(
+        seconds: int, items: list[dict[str, Any]], end: int | None = None
+    ) -> None:
+        with patch.object(
+            dt_util, "utcnow", return_value=now + timedelta(seconds=seconds)
+        ):
+            result = await manager.async_handle_remote_signal(
+                {**SNAPSHOT, "entities": items, "expires": end, "sent_at": seconds + 1},
+                friend,
+            )
+            assert result == {"status": "ok"}
+            await hass.async_block_till_done()
+
+    await push(0, [ITEM])
+    (row,) = mirrors(hass)
+    eid = row.entity_id
+    assert not async_should_expose(hass, "conversation", eid)
+    assert not selectable(hass, eid)
+    async_expose_entity(hass, "conversation", eid, True)
+    assert await manager.async_handle_remote_signal(SNAPSHOT, friend) == {
+        "error": "rate_limited"
+    }
+    await push(5, [{**ITEM, "value": 24}])
+    assert float(hass.states.get(eid).state) == 24
+    await push(10, [{**ITEM, "name": "Renamed", "value": None}])
+    assert hass.states.get(eid).state == "unavailable"
+    assert hass.states.get(eid).attributes["friendly_name"].endswith("Renamed")
+    assert async_should_expose(hass, "conversation", eid)
+    manager.update_friend(friend, "New home", None)
+    await hass.async_block_till_done()
+    assert dr.async_get(hass).async_get(row.device_id).name == friend.name
+    await push(15, [ITEM])
+    async_fire_time_changed(hass, now + timedelta(seconds=916))
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "unavailable"
+    await push(920, [ITEM])
+    assert hass.states.get(eid).state == "21.5"
+    await push(925, [])
+    assert not mirrors(hass)
+    assert hass.states.get(eid) is None
+    with patch.object(dt_util, "utcnow", return_value=now + timedelta(seconds=930)):
+        assert await manager.async_handle_remote_signal(SNAPSHOT, friend) == {
+            "error": "out_of_order"
+        }
+    await push(930, [ITEM])
+    assert mirrors(hass)[0].entity_id == eid
+    manager._forget_friend(friend)
+    await hass.async_block_till_done()
+    assert not mirrors(hass)
+    assert (
+        len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)) == 1
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("expire_while_off", [True, False])
+async def test_restart_expiry(
+    hass: HomeAssistant, aioclient_mock: Any, expire_while_off: bool
+) -> None:
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Peer", URL, SECRET, None)
+    end = dt_util.utcnow() + timedelta(minutes=3)
+    snapshot = {**SNAPSHOT, "expires": int(end.timestamp())}
+    assert await manager.async_handle_remote_signal(snapshot, friend) == {
+        "status": "ok"
+    }
+    await hass.async_block_till_done()
+    (row,) = mirrors(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert manager.remote.sharing is None
+    with patch.object(
+        dt_util, "utcnow", return_value=end if expire_while_off else dt_util.utcnow()
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    if not expire_while_off:
+        assert hass.states.get(row.entity_id).state == "unavailable"
+        async_fire_time_changed(hass, end)
+        await hass.async_block_till_done()
+    assert not mirrors(hass)
+    assert not dr.async_get(hass).async_get(row.device_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_validation(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Neighbour", URL, SECRET, None)
+    hass.states.async_set(TEMP, "21", ATTRS)
+    choice = await form(hass, entry, friend)
+    api = hass.config_entries.options
+
+    async def submit(**values: Any) -> Any:
+        return await api.async_configure(choice["flow_id"], values)
+
+    error = await submit(entities=[TEMP], until="2000-01-01")
+    assert error["errors"] == {"until": "share_past"}
+    error = await submit(entities=[TEMP, TEMP])
+    assert error["errors"] == {"entities": "share_limit"}
+    hass.states.async_set(TEMP, "private text", ATTRS)
+    error = await submit(entities=[TEMP])
+    assert error["errors"] == {"entities": "share_invalid"}
+    hass.states.async_set(TEMP, "21", ATTRS)
+    for reason, expected in (
+        ("unsupported_action", "share_update"),
+        ("forbidden", "family_friend_required"),
+    ):
+        with patch.object(
+            manager, "_async_post_remote", return_value={"error": reason}
+        ) as send:
+            error = await submit(entities=[TEMP])
+            assert error["errors"] == {"base": expected}
+            assert send.call_args.args[3] == {"probe": True}
+    assert SHARING not in entry.options
+    manager._forget_friend(friend)
+    assert (await submit(entities=[TEMP]))["step_id"] == SHARING
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_sender_timing_and_identity(
+    hass: HomeAssistant, freezer: Any, aioclient_mock: Any
+) -> None:
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    sharing = manager.remote.sharing
+    registry = er.async_get(hass)
+    registered = registry.async_get_or_create(
+        "sensor", "demo", "one", suggested_object_id="heat"
+    )
+    eid = registered.entity_id
+    hass.states.async_set(eid, "18", ATTRS)
+    hass.states.async_set(WINDOW, "off", BINARY)
+    sender = Sender(sharing, peer, {"sources": [registered.id, WINDOW]})
+    sharing.senders[peer.friend_id] = sender
+    sender.start()
+
+    async def tick(seconds: int) -> None:
+        # Some HA versions dispatch state and registry callbacks on the next turn.
+        await hass.async_block_till_done()
+        freezer.tick(seconds)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    def lists() -> list[list[dict[str, Any]]]:
+        return [
+            data["entities"]
+            for _, _, data, _ in aioclient_mock.mock_calls
+            if data["action"] == SHARING
+        ]
+
+    await tick(1)
+    (first,) = lists()
+    key = first[0]["key"]
+    assert first[0]["value"] == 18
+    hass.states.async_set(eid, "19", ATTRS)
+    hass.states.async_set(WINDOW, "on", BINARY)
+    await tick(3)
+    assert len(lists()) == 1
+    await tick(2)
+    assert len(lists()) == 2
+    assert lists()[-1][1]["value"] is True
+    assert lists()[-1][0]["value"] == 18
+    await tick(55)
+    assert lists()[-1][0]["value"] == 19
+    assert len(lists()) == 3
+    hass.states.async_set(WINDOW, "unavailable")
+    await tick(6)
+    assert lists()[-1][1] == {**first[1], "value": None}
+    registry.async_update_entity(eid, new_entity_id="sensor.changed")
+    hass.states.async_remove(eid)
+    hass.states.async_set("sensor.changed", "20", {**ATTRS, "friendly_name": "New"})
+    hass.states.async_set(eid, "42", ATTRS)
+    await tick(61)
+    assert lists()[-1][0]["key"] == key
+    assert lists()[-1][0]["name"] == "New"
+    assert lists()[-1][0]["value"] == 20
+    registry.async_remove("sensor.changed")
+    await tick(6)
+    assert len(lists()[-1]) == 1
+    count = len(lists())
+    await tick(301)
+    assert len(lists()) == count + 1
+    await tick(65)
+    await manager.async_handle_remote_signal({"action": "ping"}, peer)
+    await tick(1)
+    assert len(lists()) == count + 2
+    manager._forget_friend(peer)
+    await tick(305)
+    assert len(lists()) == count + 2
+    assert sender.stopped
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_sender_expiry_and_retries(hass: HomeAssistant, freezer: Any) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    assert deadline("2026-03-29") - deadline("2026-03-28") == 23 * 3600
+    day = dt_util.now().date().isoformat()
+    end = dt_util.utc_from_timestamp(deadline(day))
+    freezer.move_to(end - timedelta(seconds=12))
+    assert deadline("2026-10-25") - deadline("2026-10-24") == 25 * 3600
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    sharing = manager.remote.sharing
+    hass.states.async_set(TEMP, "12", ATTRS)
+    sender = Sender(sharing, peer, {"sources": [TEMP], "until": day})
+    sharing.senders[peer.friend_id] = sender
+    sharing.outgoing.add(peer.friend_id)
+    with patch.object(
+        manager,
+        "_async_post_remote",
+        side_effect=[None, {"error": "rate_limited"}, {"status": "ok"}],
+    ) as send:
+        await sender._send()
+        assert sender.due == end
+        freezer.tick(12)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert send.call_args.args[3]["entities"] == []
+        assert send.call_args.args[3]["expires"] is None
+        assert not sender.stopped
+        freezer.tick(5)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert sender.stopped
+        assert not sharing.outgoing
+        assert send.call_args.args[3]["entities"] == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_disabled_device(hass: HomeAssistant, aioclient_mock: Any) -> None:
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    assert await manager.async_handle_remote_signal(SNAPSHOT, peer) == {"status": "ok"}
+    await hass.async_block_till_done()
+    (row,) = mirrors(hass)
+    devices = dr.async_get(hass)
+    devices.async_update_device(row.device_id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    changed = {**SNAPSHOT, "sent_at": 2, "entities": [{**ITEM, "value": 44}]}
+    assert await manager.async_handle_remote_signal(changed, peer) == {"status": "ok"}
+    await hass.async_block_till_done()
+    assert mirrors(hass)[0].disabled
+    assert not hass.states.get(row.entity_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_registry_churn_and_names(hass: HomeAssistant, freezer: Any) -> None:
+    """Bound live IDs and daily additions without touching local entities."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    hass.states.async_set(TEMP, "42", ATTRS)
+    sharing = manager.remote.sharing
+    assert await sharing.receive(peer, {**SNAPSHOT, "probe": True}) == {
+        "error": "invalid_snapshot"
+    }
+    assert await sharing.receive(peer, {**SNAPSHOT, "secret": "wrong"}) == {
+        "error": "forbidden"
+    }
+    for index in range(4):
+        items = [
+            {**ITEM, "name": f"Meter {n}", "key": f"{index * 50 + n:032x}"}
+            for n in range(50)
+        ]
+        assert await sharing.receive(
+            peer, {**SNAPSHOT, "entities": items, "sent_at": index + 1}
+        ) == {"status": "ok"}
+        await hass.async_block_till_done()
+        assert len(mirrors(hass)) == (50 if index < 3 else 0)
+        freezer.tick(6)
+    assert hass.states.get(TEMP).state == "42"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_removed_source_and_auth_failure(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    sharing = manager.remote.sharing
+    hass.states.async_set(TEMP, "7")
+    hass.states.async_set(WINDOW, "bad", BINARY)
+    assert not selectable(hass, WINDOW)
+    assert not selectable(hass, "sensor.missing")
+    assert selectable(hass, TEMP)
+    sender = Sender(sharing, peer, {"sources": [TEMP]})
+    sharing.senders[peer.friend_id] = sender
+    with patch.object(
+        manager, "_async_post_remote", return_value={"status": "ok"}
+    ) as send:
+        sender.start()
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert send.call_args.args[3]["entities"][0]["name"] == "Sensor"
+        hass.states.async_remove(TEMP)
+        hass.states.async_set(TEMP, "99", ATTRS)
+        await hass.async_block_till_done()
+        send.return_value = {"status": "unauthorized"}
+        await sender._send()
+        assert send.call_args.args[3]["entities"] == []
+        assert sender.stopped
+        sharing.changing_grant(peer.friend_id)
+        await sender._send()
+        assert send.await_count == 2
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_admin_only(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    api = hass.config_entries.options
+    menu = await api.async_init(entry.entry_id)
+    key = menu["flow_id"]
+    await api.async_configure(key, {"next_step_id": "house"})
+    selection = await form(hass, entry, peer)
+    member = {KEY_HASS_USER: SimpleNamespace(is_admin=False)}
+    token = current_request.set(member)
+    try:
+        assert (await api.async_configure(key, {"next_step_id": SHARING}))[
+            "reason"
+        ] == "friend_admin_only"
+        assert (await api.async_configure(selection["flow_id"], {}))[
+            "reason"
+        ] == "friend_admin_only"
+    finally:
+        current_request.reset(token)
+    assert SHARING not in entry.options
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_storage_and_removal(hass: HomeAssistant, aioclient_mock: Any) -> None:
+    """Never persist a live reading, never restore corrupt or orphaned lists."""
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    await manager.async_handle_remote_signal(SNAPSHOT, peer)
+    await hass.async_block_till_done()
+    key = entry.entry_id
+    assert await hass.config_entries.async_unload(key)
+    store = sharing_store(hass, key)
+    data = await store.async_load()
+    snapshot = data["received"][peer.friend_id]
+    assert snapshot["entities"][0]["value"] is None
+    data["received"]["orphan"] = snapshot
+    data["received"][peer.friend_id] = {"entities": ["bad"], "expires": None}
+    await store.async_save(data)
+    assert await hass.config_entries.async_setup(key)
+    await hass.async_block_till_done()
+    assert not mirrors(hass)
+    assert not manager.remote.sharing.received
+    await hass.config_entries.async_remove(key)
+    await hass.async_block_till_done()
+    assert await sharing_store(hass, key).async_load() is None
+
+
+async def test_offline_revocation_and_reselection(
+    hass: HomeAssistant, aioclient_mock: Any
+) -> None:
+    """Require new consent for replacements and retry revocations after reload."""
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    hass.states.async_set(TEMP, "1", ATTRS)
+
+    async def save(ids: list[str]) -> None:
+        page = await form(hass, entry, peer)
+        await hass.config_entries.options.async_configure(
+            page["flow_id"], {"entities": ids}
+        )
+        await hass.async_block_till_done()
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    await save([TEMP])
+    previous = manager.remote.sharing
+    hass.states.async_remove(TEMP)
+    hass.states.async_set(TEMP, "3", ATTRS)
+    await hass.async_block_till_done()
+    assert previous.retired[peer.friend_id] == [TEMP]
+    await save([TEMP])
+    assert manager.remote.sharing is not previous
+    assert manager.remote.sharing.senders[peer.friend_id].keys == [TEMP]
+    with patch.object(manager, "_async_post_remote", return_value=None):
+        await save([])
+        assert peer.friend_id in manager.remote.sharing.outgoing
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not manager.remote.sharing.outgoing
+    assert [
+        body for _, _, body, _ in aioclient_mock.mock_calls if body["action"] == SHARING
+    ][-1]["entities"] == []
+    assert await hass.config_entries.async_unload(entry.entry_id)

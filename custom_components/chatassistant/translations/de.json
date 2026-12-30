@@ -17,6 +17,7 @@
     "child_push_limit_24h": "{child} hat das Sendelimit für {contact} erreicht ({limit} in 24 Stunden).",
     "child_unnamed_child": "Das Kind",
     "child_unnamed_contact": "einen Kontakt",
+    "shared_unnamed": "Sensor",
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
@@ -611,6 +612,7 @@
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "shared_entities": "📡 Entitäten teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
@@ -665,6 +667,23 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "shared_entities": {
+        "title": "Entitäten teilen",
+        "description": "Wähle einen gemeinsamen Home-Assistant-Freund. Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
+        "data": {
+          "friend": "Haushalt",
+          "back": "Zurück zum Menü"
+        }
+      },
+      "share_selection": {
+        "title": "Mit {friend} teilen",
+        "description": "Alle im anderen Haus sehen Namen und Werte. Fenster und Bewegung können Anwesenheit verraten. Aufgezeichneter Verlauf bleibt dort. Wähle bis zu 50 Melder oder Zahlensensoren. Ohne Datum gilt die Freigabe unbefristet. Leere die Auswahl zum Widerrufen. Speichern lädt ChatAssistant neu und beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.",
+        "data": {
+          "entities": "Sensoren und Melder",
+          "until": "Freigeben bis (Tagesende hier)",
+          "back": "Speichern und zurück zum Menü"
         }
       },
       "family_alerts": {
@@ -1648,6 +1667,10 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "share_past": "Wähle heute oder einen späteren Tag.",
+      "share_invalid": "Wähle Melder oder Zahlensensoren mit gültigem Namen, passender Klasse und Einheit.",
+      "share_limit": "Wähle höchstens 50 verschiedene Entitäten.",
+      "share_update": "Der Freund braucht ein Update von ChatAssistant.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
@@ -1701,6 +1724,9 @@
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online Stationen"
       },
@@ -1756,6 +1782,9 @@
       },
       "ringing": {
         "name": "Anruf klingelt"
+      },
+      "shared_reading": {
+        "name": "{name}"
       },
       "friend_online": {
         "name": "{name} online"

@@ -74,6 +74,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 
 ### Protected Store Files under `/config/.storage/`
 
+* `chatassistant.shared_entities.<entry_id>` – [Shared sensors](Friends-and-Remote-Connections#share-entities) live on a separate device per friend. ChatAssistant stores descriptions, deadlines and delivery bookkeeping without readings. The selection lives in the integration options.
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
 * `chatassistant.quiet` – Known local stations & active quiet timers
 * `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
