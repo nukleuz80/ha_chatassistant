@@ -6368,7 +6368,7 @@ test('shared chat controls / mobile tiles, popup, keyboard, real state and failu
     };
     el._friends.find(friend => friend.friend_id === 'home').sensors = [
       { name: 'Lamp <1>', key: '1'.repeat(32), entity_id: 'switch.test', control: 'switch' },
-      { name: 'Blind', key: '2'.repeat(32), entity_id: 'cover.test', control: 'cover' },
+      { name: 'Blind', key: '2'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close', 'stop'] },
       { name: 'Read only', key: '3'.repeat(32), entity_id: 'binary_sensor.test' },
       { name: 'Temperature', key: '4'.repeat(32), entity_id: 'sensor.test' },
     ];
@@ -6420,4 +6420,27 @@ test('shared chat controls / mobile tiles, popup, keyboard, real state and failu
     assert.equal((await page.$$(inCard(selector + '[data-operation]:disabled'))).length, 3);
   }
   assert.deepEqual(errors, []);
+});
+
+test('shared chat controls / cover actions match the source in tiles and popup', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Shade', key: '1'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close'] },
+    ];
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const actions = async selector => {
+    await waitForCard(page, selector + ' [data-operation]');
+    return page.$$eval(inCard(selector + ' [data-operation]'), buttons => buttons.map(el => el.dataset.operation));
+  };
+  assert.deepEqual(await actions('.ca-readings'), ['open', 'close']);
+  await page.tap(inCard('.ca-readings [data-sensors]'));
+  assert.deepEqual(await actions('.ca-sensor-list'), ['open', 'close']);
 });

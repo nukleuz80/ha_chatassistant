@@ -688,7 +688,7 @@
       },
       "share_selection": {
         "title": "Mit {friend} teilen",
-        "description": "Alle im anderen Haus sehen die Namen und Zustände von bis zu 50 Entitäten. Fenster und Bewegung können Anwesenheit verraten. Der Verlauf bleibt dort. Ohne Datum gilt die Freigabe unbefristet. Leere die erste Auswahl zum Widerrufen. Speichern beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.\n\n⚠️ Wer im anderen Haus Schaltrechte hat, kann die zusätzlich ausgewählten Geräte hier bedienen, auch während deiner Abwesenheit. Wähle nur ungefährliche Geräte. Türen, Garagen und Tore sind ausgeschlossen.",
+        "description": "Alle im anderen Haus sehen die Namen und Zustände von bis zu 50 Entitäten. Fenster und Bewegung können Anwesenheit verraten. Der Verlauf bleibt dort. Ohne Datum gilt die Freigabe unbefristet. Leere die erste Auswahl zum Widerrufen. Speichern beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.\n\n⚠️ Wer im anderen Haus Schaltrechte hat, kann die zusätzlich ausgewählten Geräte hier bedienen, auch während deiner Abwesenheit. Wähle nur ungefährliche Einzelgeräte. Manche Gruppen sind nicht als solche erkennbar. Türen, Garagen und Tore sind ausgeschlossen.",
         "data": {
           "entities": "Zustände teilen (nur ansehen)",
           "controls": "Zusätzlich hier schalten lassen (aus der ersten Auswahl)",

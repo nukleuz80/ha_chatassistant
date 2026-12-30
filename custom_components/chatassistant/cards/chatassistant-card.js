@@ -26183,7 +26183,8 @@ class ChatAssistantCard extends HTMLElement {
       ? [['open', 'arrow-up', caT('Öffnen')], ['stop', 'stop', caT('Stopp')], ['close', 'arrow-down', caT('Schließen')]]
       : sensor.control === 'switch'
         ? [['on', 'power-on', caT('Einschalten')], ['off', 'power-off', caT('Ausschalten')]] : [];
-    const controls = actions.map(([op, icon, label]) => `<button type="button" class="ca-icon-btn"
+    const supported = actions.filter(([op]) => sensor.control !== 'cover' || sensor.actions?.includes(op));
+    const controls = supported.map(([op, icon, label]) => `<button type="button" class="ca-icon-btn"
       data-operation="${op}" data-key="${caEscape(sensor.key)}" data-household="${caEscape(friendId)}"
       aria-label="${caEscape(sensor.name)} · ${label}" title="${label}" ${this._readingAvailable(sensor.entity_id) ? '' : 'disabled'}>
       <ha-icon icon="mdi:${icon}"></ha-icon></button>`).join('');

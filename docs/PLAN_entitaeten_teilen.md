@@ -76,21 +76,23 @@ Wer nichts empfangen will, deaktiviert das Gerät in Home Assistant. Dafür brau
 
 ## 6. Schalten mit zwei getrennten Freigaben
 
-Im Ursprungshaus wählt ein Admin unter **Entitäten teilen** zuerst den Freund und die sichtbaren Zustände. Eine zweite, anfangs leere Auswahl mit Warnung erlaubt die Bedienung einzelner Geräte aus dieser Liste. Die Optionen enthalten dafür die stabilen Registry-Kennungen. Ein Gerät, das eine alte Entitäts-ID übernimmt, erbt keine Rechte. Für Gruppen, unregistrierte Geräte und empfangene Spiegel gibt es keine Schaltfreigabe.
+Im Ursprungshaus wählt ein Admin unter **Entitäten teilen** zuerst den Freund und die sichtbaren Zustände. Eine zweite, anfangs leere Auswahl mit Warnung erlaubt die Bedienung einzelner Geräte aus dieser Liste. Die Optionen enthalten dafür die stabilen Registry-Kennungen. Ein Gerät, das eine alte Entitäts-ID übernimmt, erbt keine Rechte. Das Formular prüft beim Speichern die Registry-Kennung jeder ausgewählten Quelle. Bei einem vorübergehenden Ausfall bleibt eine bestehende Schaltfreigabe sichtbar und widerrufbar.
+
+Unregistrierte Geräte, empfangene Spiegel und erkennbare Gruppen sind ausgeschlossen. Die Prüfung umfasst die HA-Plattform `group`, die Merkmale `is_group` und `is_hue_group`, Mitgliederlisten in `entity_id` und bei Homematic IP Cloud die Zuordnung zu einem physischen Gerät. Andere Integrationen können Gruppen ohne erkennbare Merkmale anbieten. Der Admin muss deshalb prüfen, dass jede Auswahl genau ein Gerät bedient.
 
 | Quelle | Spiegel bei Schaltfreigabe | Erlaubte Befehle |
 | --- | --- | --- |
 | `light`, `switch`, `input_boolean`, `fan` | `switch` | `on`, `off` |
-| `cover` außer `door`, `garage`, `gate` | `cover` | `open`, `close`, `stop` |
+| `cover` außer `door`, `garage`, `gate` | `cover` | Je nach gemeldeter Funktion `open`, `close`, `stop` |
 
-Im Empfangshaus erscheinen die Bedienelemente in der Liste und auf den Kacheln im Chat. Der WebSocket-Befehl `friends/control` verlangt Lese- und Schaltrechte für den lokalen Spiegel. Erst eine eigene Auswahl des empfangenden Admins unter **Entitäten teilen** erlaubt HA-Aktionen und Automationen. Sprachassistenten brauchen zusätzlich die übliche Freigabe in Home Assistant.
+Im Empfangshaus erscheinen die Bedienelemente in der Liste und auf den Kacheln im Chat. Der WebSocket-Befehl `friends/control` verlangt Lese- und Schaltrechte für den lokalen Spiegel. Für Abdeckungen überträgt das Ursprungshaus die unterstützten Aktionen. Beide Häuser prüfen die Aktion, das Ursprungshaus zusätzlich unmittelbar vor dem Dienstaufruf. Erst eine eigene Auswahl des empfangenden Admins unter **Entitäten teilen** erlaubt HA-Aktionen und Automationen. Diese Zustimmung gilt pro Freund, Schlüssel und Spiegeldomäne. Beim Wechsel zwischen Schalter und Abdeckung ist eine neue Zustimmung nötig. Sprachassistenten brauchen zusätzlich die übliche Freigabe in Home Assistant.
 
 ## 7. Prüfung im Ursprungshaus
 
-1. Die bestehende Verbindungsprüfung meldet die Unterstützung von Schaltbefehlen. Die Zustandsliste übermittelt dann die aktuelle Sitzungskennung. Die Kennung wechselt beim Neuladen und wird im Empfangshaus nur im Speicher gehalten.
+1. Die Verbindungsprüfung meldet die Unterstützung von Schaltbefehlen. Fehlt die Unterstützung, fragt der Sender nach fünf Minuten beim nächsten Versand erneut nach. Die Zustandsliste übermittelt dann die aktuelle Sitzungskennung. Die Kennung wechselt beim Neuladen und wird im Empfangshaus nur im Speicher gehalten.
 2. `shared_control` verwendet dieselbe authentifizierte Verbindung. Nur ein eindeutig zugeordneter gemeinsamer HA-Freund darf Befehle senden. Der Befehl enthält die Sitzung, einen undurchsichtigen Schlüssel, die Aktion, einen Zeitstempel und einen zufälligen Einmalwert. Fremde Entitäts-IDs und zusätzliche Dienstdaten sind ausgeschlossen.
 3. Das Ursprungshaus akzeptiert maximal 30 Sekunden Uhrabweichung und zehn neue Anfragen je Freund und Minute. Es merkt sich Einmalwerte für das gesamte Zeitfenster vor dem ersten asynchronen Dienstaufruf. Befehle kommen nie in die Warteschlange.
-4. Vor jedem Aufruf prüft das Haus die aktuelle Freigabe, Frist, Registry-Kennung, Verfügbarkeit, Domäne, Geräteklasse einschließlich ursprünglicher Klasse und die erlaubte Aktion. Der lokale Dienst erhält ausschließlich die vor Ort ermittelte Entitäts-ID. Ein Widerruf sperrt neue Befehle sofort.
+4. Vor jedem Aufruf prüft das Haus die aktuelle Freigabe, Frist, Registry-Kennung, Verfügbarkeit, Domäne, Geräteklasse einschließlich ursprünglicher Klasse und die erlaubte Aktion. Der lokale Dienst erhält ausschließlich die vor Ort ermittelte Entitäts-ID. Ein Widerruf sperrt neue Befehle sofort. Ab Beginn des Entladens bleiben Befehle bis zum erneuten Laden gesperrt, auch wenn eine Plattform beim Entladen scheitert.
 5. Das Logbuch löst die Freundeskennung beim Anzeigen zum lokalen Namen auf. Das Ereignis enthält nur die lokale Freundeskennung, die geprüfte Aktion, das Ergebnis und gegebenenfalls das lokale Ziel. Namen, Zugangsdaten und Fehlertexte fremder Dienste bleiben aus dem normalen Log.
 6. Nur die nächste Zustandsmeldung aktualisiert die Anzeige. Eine fehlende Bestätigung führt zu einem Fehlerhinweis. Nach dem Widerruf des Schaltrechts ersetzt ein Binärsensor den Schalter oder die Abdeckung, sofern die Zustandsfreigabe bestehen bleibt.
 

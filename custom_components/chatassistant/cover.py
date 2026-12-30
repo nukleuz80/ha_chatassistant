@@ -24,9 +24,10 @@ class SharedCover(ControlMirror, CoverEntity):
     """Report movement only when confirmed by the source."""
 
     _attr_icon = "mdi:window-shutter"
-    _attr_supported_features = (
-        CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE | CoverEntityFeature.STOP
-    )
+
+    @property
+    def supported_features(self) -> CoverEntityFeature:
+        return CoverEntityFeature(self.reading.cover_features)
 
     @property
     def is_closed(self) -> bool | None:

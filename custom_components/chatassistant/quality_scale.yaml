@@ -18,7 +18,8 @@ rules:
     comment: >-
       Sender bündelt Melder für mindestens fünf Sekunden und Messwerte für
       eine Minute. Eine vollständige Liste alle fünf Minuten gleicht Verluste
-      aus (test_sender_timing_and_identity).
+      aus (test_sender_timing_and_identity). test_control_peer_upgrade prüft
+      die erneute Abfrage der Schaltfunktion nach fünf Minuten.
       PlayStation (#764) fragt die Liste alle drei Minuten ab. Die Karte prüft
       sichtbare Chats alle 20 Sekunden. messenger/playstation.py bündelt Anfragen
       je Chat und beachtet Backoff und Retry-After bei 429 und Serverfehlern.
@@ -46,7 +47,10 @@ rules:
     status: done
     comment: >-
       test_control_authorization prüft die gesonderte Auswahl für Schaltrechte.
-      test_control_mirrors prüft die lokale Freigabe für HA-Aktionen.
+      test_control_mirrors und test_control_exposure_bound_to_domain prüfen
+      die lokale Freigabe pro Spiegeldomäne. test_control_stale_state_selection
+      prüft die Bindung an die Registry, test_control_offline_options den
+      Erhalt bestehender Schaltrechte bei einem Ausfall.
       test_shared_entities.py prüft Adminrechte, gemeinsame Freunde, Auswahl,
       Enddatum, eine veraltete Gegenstelle und den Widerruf per Optionsfluss.
       test_no_shared_household prüft den Hinweis ohne wählbaren Haushalt und
@@ -226,8 +230,10 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
-      SharedEntities.stop beendet beim Entladen Versand, Fristen und
-      Zustandsbeobachtung. Der Store wird vor dem Neuladen geschrieben.
+      SharedEntities.stop sperrt Befehle vor dem Entladen der Plattformen und
+      beendet Versand, Fristen und Zustandsbeobachtung. test_control_unload_window
+      und test_control_failed_unload_stays_closed prüfen die Sperre auch bei
+      Verzögerung und Fehlern. Der Store wird vor dem Neuladen geschrieben.
       test_restart_expiry prüft den Neuaufbau ohne alte Werte.
       PlayStationModule.async_stop beendet die Hintergrundabfrage und sperrt
       wartende Anfragen. test_messenger_playstation.py prüft den Abbau.
@@ -372,10 +378,13 @@ rules:
       test_control_legacy_and_revocation und test_control_round_trip in
       test_shared_entities.py die Befehle über HTTP, Freigaben, Geräteklassen,
       Einmalwerte, Drosselung, Logbuch, Widerruf und ältere Gegenstellen.
-      Die gezielten Tests decken 240 von 244 geänderten ausführbaren
-      Python-Zeilen ab (98,4 %, Coverage.py im Abgleich mit Git).
+      test_control_offline_reload prüft, dass registrierte Quellen während
+      eines Ausfalls ihren Spiegel behalten. Die gezielten Tests decken 322
+      von 325 geänderten ausführbaren Python-Zeilen der Integration ab
+      (99,1 %, Coverage.py im Abgleich mit Git gegen 70399262).
       ui.test.mjs prüft Kachel und Liste mit echten Zustandswechseln im
-      Browser-Mock, Tastatur, 44-px-Touchzielen und Fehlermeldungen.
+      Browser-Mock, Tastatur, 44-px-Touchzielen, Fehlermeldungen und den
+      tatsächlich unterstützten Aktionen der Abdeckung.
       Für #785 prüft test_chat_display in test_shared_entities.py die Sichtbarkeit,
       Leserechte, zwei Geräte, getrennte Konten, Neuladen und veraltete Listen.
       test_user_access.js und ui.test.mjs prüfen die Chat-Ansichten, Livewerte,
@@ -621,6 +630,8 @@ rules:
       SharedSwitch und SharedCover sind generische Bedienelemente ohne
       übernommene Geräteklasse. controllable prüft vor jedem Befehl die Klasse
       des Zustands sowie die ursprüngliche und die konfigurierte Registry-Klasse.
+      test_control_group_sources prüft Gruppenmerkmale. test_control_cover_features
+      prüft die unterstützten Aktionen von der Quelle bis zum Spiegel und im Chat.
       Reading.valid prüft Geräteklasse, Einheit und Zustandsklasse anhand
       der HA-Tabellen. Klassenlose Quellen bleiben klassenlos.
       RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile

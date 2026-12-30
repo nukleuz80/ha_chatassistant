@@ -688,7 +688,7 @@
       },
       "share_selection": {
         "title": "Share with {friend}",
-        "description": "Everyone in the other home can see the names and states of up to 50 entities. Windows and motion can reveal occupancy. History stays there. Leave the date blank for no limit. Clear the first selection to revoke. Saving ends active calls. Never rely on these readings for safety.\n\n⚠️ Users with control permission in the other home can operate the devices you additionally select, even while you are away. Choose only safe devices. Doors, garages and gates are excluded.",
+        "description": "Everyone in the other home can see the names and states of up to 50 entities. Windows and motion can reveal occupancy. History stays there. Leave the date blank for no limit. Clear the first selection to revoke. Saving ends active calls. Never rely on these readings for safety.\n\n⚠️ Users with control permission in the other home can operate the devices you additionally select, even while you are away. Choose only safe, individual devices. Some groups may be hard to identify. Doors, garages and gates are excluded.",
         "data": {
           "entities": "Share states (view only)",
           "controls": "Also allow control here (from the first selection)",

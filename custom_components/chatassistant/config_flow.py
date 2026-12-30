@@ -153,6 +153,7 @@ from .shared_entities import (
     ControlMirror,
     controllable,
     deadline,
+    offline_source,
     selectable,
     source_id,
     source_key,
@@ -885,7 +886,8 @@ class ChatAssistantOptionsFlow(
     def __init__(self) -> None:
         """Initialize the flow state."""
         self._sharing_friend = ""
-        self._control_sources: dict[str, str] = {}
+        self._share_sources: dict[str, str] = {}
+        self._exposure_keys: dict[str, str] = {}
         self._original_grant: Mapping[str, object] = {}
         self._parent = "init"
         self._menu_texts: dict[str, str] = {}
@@ -1027,19 +1029,25 @@ class ChatAssistantOptionsFlow(
             for state in self.hass.states.async_all(list(CONTROL_DOMAINS))
             if controllable(self.hass, state.entity_id)
         }
+        controls = []
+        if not day or (deadline(day) or 0) > dt_util.utcnow().timestamp():
+            for eid in selected:
+                source = source_key(self.hass, eid)
+                if source not in previous.get("controls", []):
+                    continue
+                if eid in available or offline_source(self.hass, eid):
+                    available[eid] = source
+                    controls.append(eid)
         incoming = {
-            key: mirror.reading.name
+            key: mirror
             for key, mirror in (sharing.mirrors.get(fid, {}) if sharing else {}).items()
             if isinstance(mirror, ControlMirror)
         }
-        controls = [
-            eid
-            for eid, source in available.items()
-            if source in previous.get("controls", []) and eid in selected
+        expose = [
+            key
+            for key, mirror in incoming.items()
+            if mirror.exposure_key in previous.get("expose", [])
         ]
-        if day and (deadline(day) or 0) <= dt_util.utcnow().timestamp():
-            controls = []
-        expose = [key for key in previous.get("expose", []) if key in incoming]
         errors: dict[str, str] = {}
         if user_input is not None:
             self._read_form(user_input)
@@ -1050,19 +1058,26 @@ class ChatAssistantOptionsFlow(
             if len(ids) > LIMIT or len(set(ids)) != len(ids):
                 errors["entities"] = "share_limit"
             elif any(
-                eid not in selected and not selectable(self.hass, eid) for eid in ids
+                self._share_sources.get(eid) != source_key(self.hass, eid)
+                or (eid not in selected and not selectable(self.hass, eid))
+                for eid in ids
             ):
                 errors["entities"] = "share_invalid"
             if len(set(controls)) != len(controls) or any(
                 eid not in ids
                 or eid not in available
-                or self._control_sources.get(eid) != available[eid]
+                or self._share_sources.get(eid) != available[eid]
                 for eid in controls
             ):
                 errors["controls"] = "share_control_invalid"
                 controls = []
-            if any(key not in incoming for key in expose):
+            if any(
+                key not in incoming
+                or self._exposure_keys.get(key) != incoming[key].exposure_key
+                for key in expose
+            ):
                 errors["expose"] = "share_control_invalid"
+                expose = []
             try:
                 end = deadline(day)
                 if end is not None and end <= dt_util.utcnow().timestamp():
@@ -1070,7 +1085,7 @@ class ChatAssistantOptionsFlow(
             except (ValueError, OverflowError):
                 errors["until"] = "share_past"
             if not errors:
-                sources = [source_key(self.hass, eid) for eid in ids]
+                sources = [self._share_sources[eid] for eid in ids]
                 result = None
                 # Revoking access never depends on a working network connection.
                 if set(sources) - set(previous.get("sources", [])):
@@ -1105,7 +1120,9 @@ class ChatAssistantOptionsFlow(
                         if controls:
                             grant["controls"] = [available[eid] for eid in controls]
                         if expose:
-                            grant["expose"] = expose
+                            grant["expose"] = [
+                                self._exposure_keys[key] for key in expose
+                            ]
                         if retired and grant == previous:
                             grant["renewed"] = True
                         grants[fid] = grant
@@ -1114,13 +1131,23 @@ class ChatAssistantOptionsFlow(
                     if sharing and (grants.get(fid) != previous or retired):
                         sharing.changing_grant(fid)
                     return self._save({SHARING: grants})
-            selected = ids
-        self._control_sources = available
+            selected = [
+                eid
+                for eid in ids
+                if self._share_sources.get(eid) == source_key(self.hass, eid)
+            ]
+        self._exposure_keys = {
+            key: mirror.exposure_key for key, mirror in incoming.items()
+        }
         allowed = [
             state.entity_id
             for state in self.hass.states.async_all(["sensor", "binary_sensor"])
             if selectable(self.hass, state.entity_id)
         ]
+        self._share_sources = {
+            eid: source_key(self.hass, eid)
+            for eid in set(allowed) | set(selected) | available.keys()
+        }
         return self.async_show_form(
             step_id="share_selection",
             description_placeholders={"friend": friend.name},
@@ -1132,9 +1159,7 @@ class ChatAssistantOptionsFlow(
                         EntitySelectorConfig(
                             domain=["sensor", "binary_sensor", *CONTROL_DOMAINS],
                             multiple=True,
-                            include_entities=sorted(
-                                set(allowed) | set(selected) | available.keys()
-                            ),
+                            include_entities=sorted(self._share_sources),
                         )
                     ),
                     vol.Optional(
@@ -1152,8 +1177,8 @@ class ChatAssistantOptionsFlow(
                         SelectSelectorConfig(
                             multiple=True,
                             options=[
-                                SelectOptionDict(value=key, label=name)
-                                for key, name in incoming.items()
+                                SelectOptionDict(value=key, label=mirror.reading.name)
+                                for key, mirror in incoming.items()
                             ],
                         )
                     ),
