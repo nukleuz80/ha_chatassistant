@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.8] - 2026-12-30
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Bilder im Chat:** Fotos erscheinen als begrenzte Vorschau statt in Originalgröße und öffnen sich per Antippen groß. Beim Nachladen bleibt die Position im Verlauf erhalten. Das gilt für Haus-, Freunde-, Anruf-, Messenger- und Xplora-Chats.
+
+---
+
 ## [1.0.7] - 2026-12-30
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

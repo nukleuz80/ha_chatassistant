@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.8] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🔧 Fixed
+- **Images in chats:** Photos appear as a bounded preview instead of their original size and open large on tap. The scroll position is kept while they load. This applies to home, friend, in-call, messenger and Xplora chats.
+
+---
+
 ## [1.0.7] - 2026-12-30
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
