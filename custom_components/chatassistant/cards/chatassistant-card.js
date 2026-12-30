@@ -29364,6 +29364,7 @@ const CA_MESSENGER_MODULES = caTable({
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: caK('Signal'), icon: '💬', color: '#3a76f0' },
   matrix: { label: caK('Matrix'), icon: '🟩', color: '#0dbd8b' },
+  facebook: { label: caK('Facebook'), icon: '💬', color: 'var(--primary-color)' },
   playstation: { label: caK('PlayStation'), icon: '🕹️', color: 'var(--primary-color)' },
   discord: { label: caK('Discord'), icon: '🎮', color: '#5865f2' },
 });
@@ -29373,6 +29374,7 @@ const CA_MESSENGER_TAB_ICONS = {
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
   matrix: 'mdi:matrix',
+  facebook: 'mdi:message-outline',
   playstation: 'mdi:gamepad-variant-outline',
   discord: 'mdi:controller',
 };
@@ -31148,7 +31150,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const canDelete = this._canDelete(m);
     const canForward = this._canForward(m);
     const canStar = this._canStar(m);
-    const canReply = this._open.kind !== 'channel' && this._open.module !== 'playstation';
+    const canReply = this._open.kind !== 'channel' && !['playstation', 'facebook'].includes(this._open.module);
     const transcript = el.querySelector('.tr-slot') && this._transcriptAction(m);
     const translate = this._translationAction(m);
     const arrival = m.media === 'voice' && this._hass?.user?.is_admin
@@ -31780,9 +31782,10 @@ class ChatAssistantMessenger extends HTMLElement {
   _uploadLimit() {
     // const.py MESSENGER_UPLOAD_MAX_BYTES, capped by Matrix media config.
     if (this._open?.module === 'playstation') return 1024 * 1024;
-    if (this._open?.module !== 'matrix') return CA_MSG_UPLOAD_MAX;
+    const module = this._open?.module;
+    if (!['matrix', 'facebook'].includes(module)) return CA_MSG_UPLOAD_MAX;
     const server = this._open.upload_max_bytes
-      || this._chats.find((chat) => chat.module === 'matrix' && chat.upload_max_bytes)?.upload_max_bytes;
+      || this._chats.find((chat) => chat.module === module && chat.upload_max_bytes)?.upload_max_bytes;
     return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
   }
 
@@ -31790,6 +31793,10 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     const error = reportError || ((text) => this._toast(text));
+    if (chat.module === 'facebook' && !file.type.startsWith('image/')) {
+      error(caT('Facebook unterstützt nur Bilder als Anhänge.'));
+      return false;
+    }
     if (chat.module === 'playstation' && (caption || !['image/jpeg', 'image/png'].includes(file.type))) {
       error(caT('Bitte wähle ein JPEG oder PNG und sende den Text separat.'));
       return false;
@@ -31874,7 +31881,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _setReply(m) {
-    if (m && this._open?.module === 'playstation') return;
+    if (m && ['playstation', 'facebook'].includes(this._open?.module)) return;
     this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? caT('Du') : (m.sender || this._open?.name || '') } : null;
     const bar = this.shadowRoot.querySelector('.reply-bar');
     bar.hidden = !this._reply;
@@ -32142,7 +32149,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
-    if (kind === 'gif' && chat.module === 'playstation') return false;
+    if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
   }
@@ -32184,7 +32191,7 @@ class ChatAssistantMessenger extends HTMLElement {
         { tool: true, name: `${caT('Übersetzen')}: ${caT('In {0} übersetzen', String(lang || '').toUpperCase())} (${caT('Experimentell')})` }) : ''}
       ${media ? option('photos', 'image-multiple', '--blue-color, #2196f3', caT('Fotos')) : ''}
       ${this._offersCamera() ? option('camera', 'camera', '--pink-color, #e91e63', caT('Kamera')) : ''}
-      ${media && this._open.module !== 'playstation' ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
+      ${media && !['playstation', 'facebook'].includes(this._open.module) ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
       ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
@@ -34166,7 +34173,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _chatAvatar(chat, withBadge = false) {
     const id = chat.avatar_id;
-    const path = ['matrix', 'signal', 'whatsapp', 'playstation'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
+    const path = ['matrix', 'signal', 'whatsapp', 'playstation', 'facebook'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
@@ -34183,6 +34190,11 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.key === 'facebook' && m.status === 'connected' && this._only === m.key) lines.push(caT('Facebook ist verbunden.'));
+      else if (m.key === 'facebook' && m.error === 'checkpoint') lines.push(caT('Öffne Facebook und bestätige die Anmeldung.'));
+      else if (m.key === 'facebook' && m.error === 'app_missing') lines.push(caT('Facebook: Installiere oder starte die Messenger-Brücke.'));
+      else if (m.key === 'facebook' && m.error === 'bridge_offline') lines.push(caT('Facebook: Die Brücke ist offline.'));
+      else if (m.key === 'facebook' && m.status === 'unauthorized') lines.push(caT('Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.'));
       else if (m.status === 'unauthorized' && m.error === 'choose_account') lines.push(caT('{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_required') lines.push(caT('{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_confirmation') lines.push(caT('{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.', name));
@@ -34208,6 +34220,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
+      // A disconnected bridge already has a translated status above.
+      if (key === 'facebook' && mod?.status !== 'connected') continue;
       // The expired QR code already explains why there are no chats
       if (mod && mod.status === 'error' && mod.error === 'qr_expired') continue;
       const label = caEscape((mod && mod.name) || key);
@@ -35100,7 +35114,7 @@ class ChatAssistantMessenger extends HTMLElement {
     let pickOnce = false;
     const pickFile = (kind) => {
       pickOnce = kind === 'once';
-      fileInput.accept = this._open?.module === 'playstation' ? 'image/jpeg,image/png' : kind === 'file' ? '' : 'image/*,video/*';
+      fileInput.accept = this._open?.module === 'facebook' ? 'image/*' : this._open?.module === 'playstation' ? 'image/jpeg,image/png' : kind === 'file' ? '' : 'image/*,video/*';
       fileInput.toggleAttribute('capture', kind === 'camera');
       fileInput.click();
     };
@@ -36267,7 +36281,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const module = this._modules.find((mod) => mod.key === this._open?.module);
     return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
       && !String(this._open.id).startsWith('import_')
-      && module.key !== 'playstation'
+      && !['playstation', 'facebook'].includes(module.key)
       && !(module.key === 'matrix' && m.reaction_allowed === false)
       && (!!m.text || !!m.media || module.capabilities?.includes('forward'));
   }
@@ -39628,6 +39642,13 @@ function caEnTexts() {
     'Telegram': 'Telegram',
     'Signal': 'Signal',
     'Matrix': 'Matrix',
+    'Facebook': 'Facebook',
+    'Facebook ist verbunden.': 'Facebook is connected.',
+    'Facebook unterstützt nur Bilder als Anhänge.': 'Facebook only supports image attachments.',
+    'Öffne Facebook und bestätige die Anmeldung.': 'Open Facebook and confirm the sign-in.',
+    'Facebook: Installiere oder starte die Messenger-Brücke.': 'Facebook: Install or start Messenger Bridge.',
+    'Facebook: Die Brücke ist offline.': 'Facebook: The bridge is offline.',
+    'Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.': 'Facebook: Signed out. Sign in again in ChatAssistant options.',
     'PlayStation': 'PlayStation',
     'Bitte wähle ein JPEG oder PNG und sende den Text separat.': 'Choose a JPEG or PNG and send the text separately.',
     'Discord': 'Discord',

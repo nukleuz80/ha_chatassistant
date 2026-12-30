@@ -68,6 +68,7 @@
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
     "menu_matrix": "Matrix",
+    "menu_facebook": "Facebook",
     "menu_playstation": "PlayStation",
     "menu_discord": "Discord",
     "menu_phone": "Festnetz",
@@ -501,6 +502,15 @@
           "matrix_token": "Zugriffstoken"
         }
       },
+      "reauth_facebook": {
+        "title": "Erneut bei Facebook anmelden",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke.",
+        "data": {
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr"
+        }
+      },
       "reauth_playstation": {
         "title": "Erneut bei PlayStation anmelden",
         "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
@@ -547,6 +557,7 @@
       "already_configured": "ChatAssistant ist bereits konfiguriert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "reauth_successful": "Neuanmeldung erfolgreich, das Modul wurde neu geladen.",
+      "facebook_disabled": "Facebook ist ausgeschaltet. Aktiviere es bei Bedarf in den Messenger-Optionen.",
       "reauth_unsupported": "Neuanmeldung wird für dieses Modul nicht unterstützt."
     },
     "error": {
@@ -566,6 +577,12 @@
       "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
       "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
+      "facebook_missing": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut.",
+      "facebook_fields": "Gib alle drei Cookie-Werte ein.",
+      "facebook_account": "Verwende das bisher verknüpfte Konto.",
+      "facebook_login": "Die Brücke hat die Anmeldung abgelehnt. Prüfe deine Sitzungswerte.",
+      "facebook_checkpoint": "Öffne Facebook und bestätige die Anmeldung. Versuche es danach erneut.",
+      "facebook_protocol": "Unerwartete Antwort der Brücke. Prüfe die App-Version.",
       "playstation_missing_token": "Gib dein NPSSO-Token ein.",
       "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
       "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
@@ -654,6 +671,7 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
+          "facebook": "📨 Facebook",
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
@@ -1339,6 +1357,18 @@
           }
         }
       },
+      "facebook": {
+        "title": "Facebook Messenger",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke. Lass beim erneuten Einschalten alle drei Felder leer, um die gespeicherte Sitzung zu verwenden. Ausschalten allein meldet dich nicht ab.",
+        "data": {
+          "messenger_facebook_enabled": "Facebook einschalten",
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr",
+          "facebook_forget": "Von der Brücke abmelden und Facebook ausschalten",
+          "back": "↩ Zurück"
+        }
+      },
       "playstation": {
         "title": "PlayStation",
         "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
@@ -1691,6 +1721,12 @@
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
       "telegram_logout_failed": "Telegram konnte die Abmeldung nicht bestätigen. Die Sitzung bleibt gespeichert. Versuche es erneut oder beende sie in Telegram unter Einstellungen → Geräte.",
       "matrix_identity_changed": "Melde dich mit Passwort oder Zugangstoken neu an, um das Matrix-Konto oder den Homeserver zu wechseln.",
+      "facebook_missing": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut.",
+      "facebook_fields": "Gib alle drei Cookie-Werte ein.",
+      "facebook_account": "Verwende das bisher verknüpfte Konto.",
+      "facebook_login": "Die Brücke hat die Anmeldung abgelehnt. Prüfe deine Sitzungswerte.",
+      "facebook_checkpoint": "Öffne Facebook und bestätige die Anmeldung. Versuche es danach erneut.",
+      "facebook_protocol": "Unerwartete Antwort der Brücke. Prüfe die App-Version.",
       "playstation_missing_token": "Gib dein NPSSO-Token ein.",
       "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
       "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
@@ -2351,6 +2387,15 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
+    },
+    "facebook_missing": {
+      "message": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut."
+    },
+    "facebook_image": {
+      "message": "Facebook unterstützt nur Bilder als Anhänge."
+    },
+    "facebook_portal": {
+      "message": "Dieser Facebook-Chat ist nicht verfügbar."
     },
     "playstation_invalid_token": {
       "message": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token."
