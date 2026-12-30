@@ -34,7 +34,6 @@ from custom_components.chatassistant.shared_entities import (
 )
 from homeassistant import loader
 from homeassistant.components.cover import CoverEntity, CoverEntityFeature
-from homeassistant.components.cover.const import DATA_COMPONENT
 from homeassistant.components.homeassistant.exposed_entities import (
     async_expose_entity,
     async_should_expose,
@@ -1544,7 +1543,7 @@ async def test_control_cover_features(
             self._attr_is_closed = True
 
     device = SimpleCover()
-    await hass.data[DATA_COMPONENT].async_add_entities([device])
+    await hass.data["cover"].async_add_entities([device])
     sender = await grant_control(hass, device.entity_id)
     manager = sender.owner.manager
     peer = sender.friend
