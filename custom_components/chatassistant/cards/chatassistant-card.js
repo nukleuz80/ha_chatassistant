@@ -1449,7 +1449,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       }
     });
     root.appendChild(back);
-    const initialFocus = content?.querySelector('button:enabled')
+    const initialFocus = content?.querySelector('button:enabled:not([data-operation])')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
     (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
   });
@@ -23177,6 +23177,10 @@ class ChatAssistantCard extends HTMLElement {
           .ca-reading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; min-width: 0; overflow-wrap: anywhere; }
           .ca-reading > span { color: var(--ca-subtext); font-weight: 500; }
           .ca-readings .ca-reading strong { margin-inline-start: auto; }
+          .ca-reading .ca-control { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 4px; }
+          .ca-control .ca-icon-btn { background: var(--ca-surface-1); color: var(--ca-primary-text); }
+          .ca-control .ca-icon-btn:disabled { opacity: .5; }
+          button.ca-reading-more { min-height: 44px; padding: 0; background: transparent; white-space: normal; text-align: start; }
           .ca-reading-more { display: flex; font-size: var(--ca-fs-xs); overflow-wrap: anywhere; align-items: center; justify-content: space-between; color: var(--ca-primary-text); }
           .ca-dialog:has(.ca-sensor-list, option[value=sensors]) { box-sizing: border-box; max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
           .ca-dialog:has(.ca-sensor-list, option[value=sensors]) .ca-dialog-actions button,
@@ -23188,7 +23192,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-sensor-row { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--ca-border); }
           .ca-sensor-row .ca-reading { flex: 1; flex-direction: column; }
           .ca-sensor-row button { flex: none; }
-          .ca-sensor-row:nth-child(3):has(button) { border-bottom: 2px solid var(--ca-primary); }
+          .ca-sensor-row:nth-child(3):has([data-step]) { border-bottom: 2px solid var(--ca-primary); }
           .ca-sensor-list [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
           .ca-row.room { border-color: rgba(168, 85, 247, 0.4); }
           .ca-row-main { flex: 1; min-width: 0; }
@@ -26169,16 +26173,60 @@ class ChatAssistantCard extends HTMLElement {
     return [state.state, state.attributes?.unit_of_measurement].filter(v => v != null && v !== '').join(' ');
   }
 
-  _readingHtml(sensor) {
+  _readingAvailable(id) {
+    const value = this._hass.states?.[id]?.state;
+    return value != null && !['unknown', 'unavailable'].includes(value);
+  }
+
+  _readingHtml(sensor, friendId) {
+    const actions = sensor.control === 'cover'
+      ? [['open', 'arrow-up', caT('Öffnen')], ['stop', 'stop', caT('Stopp')], ['close', 'arrow-down', caT('Schließen')]]
+      : sensor.control === 'switch'
+        ? [['on', 'power-on', caT('Einschalten')], ['off', 'power-off', caT('Ausschalten')]] : [];
+    const controls = actions.map(([op, icon, label]) => `<button type="button" class="ca-icon-btn"
+      data-operation="${op}" data-key="${caEscape(sensor.key)}" data-household="${caEscape(friendId)}"
+      aria-label="${caEscape(sensor.name)} · ${label}" title="${label}" ${this._readingAvailable(sensor.entity_id) ? '' : 'disabled'}>
+      <ha-icon icon="mdi:${icon}"></ha-icon></button>`).join('');
     return `<span class="ca-reading"><span>${caEscape(sensor.name)}</span>
-      <strong data-reading="${caEscape(sensor.entity_id)}">${caEscape(this._readingValue(sensor.entity_id))}</strong></span>`;
+      <strong data-reading="${caEscape(sensor.entity_id)}">${caEscape(this._readingValue(sensor.entity_id))}</strong>
+      ${controls ? `<span class="ca-control">${controls}</span>` : ''}</span>`;
+  }
+
+  _readingTile(id, sensors) {
+    const shown = sensors.slice(0, 3);
+    const rows = shown.map(sensor => this._readingHtml(sensor, id)).join('');
+    const more = `${caT('Alle Sensoren ({0})', sensors.length)} <ha-icon class="ca-i" icon="mdi:chevron-right"></ha-icon>`;
+    // Keep the popup opener separate from the individual device buttons.
+    if (shown.some(sensor => sensor.control)) {
+      return `<div class="ca-readings">${rows}
+        <button type="button" class="ca-reading-more" data-sensors="${caEscape(id)}">${more}</button></div>`;
+    }
+    return `<button type="button" class="ca-readings" data-sensors="${caEscape(id)}">
+      ${rows}<span class="ca-reading-more">${more}</span></button>`;
+  }
+
+  async _controlReading(button) {
+    const { household, key, operation } = button.dataset;
+    if (button.disabled || button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await this._hass.callWS({ type: 'chatassistant/friends/control', friend_id: household, key, operation });
+    } catch {
+      caToast(this.shadowRoot, caT('Befehl nicht bestätigt. Bitte Zustand prüfen.'), 'error');
+    } finally {
+      button.removeAttribute('aria-busy');
+    }
   }
 
   _refreshChatReadings(previous) {
-    // Update text only. Keep the dialog, keyboard focus and unsaved moves intact.
+    // Preserve keyboard focus and unsaved moves while HA reports real state.
     for (const el of this.shadowRoot.querySelectorAll('[data-reading]')) {
       const id = el.dataset.reading;
-      if (previous?.[id] !== this._hass.states?.[id]) el.textContent = this._readingValue(id);
+      if (previous?.[id] === this._hass.states?.[id]) continue;
+      el.textContent = this._readingValue(id);
+      for (const button of el.parentElement.querySelectorAll('[data-operation]')) {
+        button.disabled = !this._readingAvailable(id);
+      }
     }
   }
 
@@ -26197,7 +26245,7 @@ class ChatAssistantCard extends HTMLElement {
     const render = () => {
       list.innerHTML = rows.map((sensor, i) => `
         <div class="ca-sensor-row" data-index="${i}">
-          ${this._readingHtml(sensor)}
+          ${this._readingHtml(sensor, id)}
           ${editable ? [-1, 1].map(step => `<button type="button" class="ca-icon-btn" data-step="${step}"
             aria-label="${caEscape(sensor.name)} · ${step < 0 ? caT('Nach oben verschieben') : caT('Nach unten verschieben')}"
             ${rows[i + step] ? '' : 'disabled'}><ha-icon icon="mdi:arrow-${step < 0 ? 'up' : 'down'}"></ha-icon></button>`).join('') : ''}
@@ -26210,10 +26258,12 @@ class ChatAssistantCard extends HTMLElement {
       [rows[from], rows[to]] = [rows[to], rows[from]];
       render();
       const row = list.children[to];
-      (row.querySelector(`[data-step="${step}"]:enabled`) || row.querySelector('button:enabled')).focus();
+      (row.querySelector(`[data-step="${step}"]:enabled`) || row.querySelector('[data-step]:enabled')).focus();
       status.textContent = caT('{0} auf Position {1} von {2}', rows[to].name, to + 1, rows.length);
     };
     content.onclick = event => {
+      const control = event.target.closest('button[data-operation]');
+      if (control) return this._controlReading(control);
       const button = event.target.closest('button[data-step]');
       if (button) move(button, Number(button.dataset.step));
     };
@@ -26378,11 +26428,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? caT('Version passt nicht, Update nötig') : st.text}</div>
             ${this._friendShareButton(s)}
           </div>
-          ${this._chatTiles && sensors.length ? `
-            <button type="button" class="ca-readings" data-sensors="${this._escape(s.friend_id)}">
-              ${sensors.slice(0, 3).map(sensor => this._readingHtml(sensor)).join('')}
-              <span class="ca-reading-more">${caT('Alle Sensoren ({0})', sensors.length)} <ha-icon class="ca-i" icon="mdi:chevron-right"></ha-icon></span>
-            </button>` : ''}
+          ${this._chatTiles && sensors.length ? this._readingTile(s.friend_id, sensors) : ''}
           <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: off })}
@@ -28477,6 +28523,9 @@ class ChatAssistantCard extends HTMLElement {
           await this._saveChatDisplay({ tiles });
           container.querySelector('[data-layout][aria-pressed=true]')?.focus({ preventScroll: true });
         };
+      });
+      container.querySelectorAll('.ca-readings [data-operation]').forEach((btn) => {
+        btn.onclick = () => this._controlReading(btn);
       });
       container.querySelectorAll('[data-sensors]').forEach((btn) => {
         btn.onclick = () => this._showFriendSensors(btn.dataset.sensors, btn);
@@ -38089,6 +38138,7 @@ function caEnTexts() {
     'Kontaktansicht': 'Contact view',
     'Listenansicht': 'List view',
     'Kachelansicht': 'Tile view',
+    'Befehl nicht bestätigt. Bitte Zustand prüfen.': 'Command not confirmed. Check the state.',
     'Geteilte Sensoren': 'Shared sensors',
     'Sensoren von {0}': 'Sensors from {0}',
     'Alle Sensoren ({0})': 'All sensors ({0})',

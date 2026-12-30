@@ -6347,3 +6347,77 @@ test('shared chat sensors / chat-only access at 320px, English and revocation', 
   await page.waitForSelector(inCard('.ca-sensor-list'), { hidden: true });
   assert.equal(await page.$(inCard('[data-reading]')), null);
 });
+
+test('shared chat controls / mobile tiles, popup, keyboard, real state and failure', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    const hass = el._hass;
+    const callWS = hass.callWS.bind(hass);
+    window.commands = [];
+    hass.callWS = async msg => {
+      if (msg.type !== 'chatassistant/friends/control') return callWS(msg);
+      window.commands.push(msg);
+      if (msg.operation === 'stop') throw new Error('failed');
+    };
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Lamp <1>', key: '1'.repeat(32), entity_id: 'switch.test', control: 'switch' },
+      { name: 'Blind', key: '2'.repeat(32), entity_id: 'cover.test', control: 'cover' },
+      { name: 'Read only', key: '3'.repeat(32), entity_id: 'binary_sensor.test' },
+      { name: 'Temperature', key: '4'.repeat(32), entity_id: 'sensor.test' },
+    ];
+    el.hass = { ...hass, states: { ...hass.states, 'switch.test': { state: 'off' },
+      'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const tile = '.ca-readings ';
+  const popup = '.ca-sensor-list ';
+  const on = '[data-operation="on"]';
+  await waitForCard(page, tile + on);
+  assert.equal(await page.$eval(inCard(tile + on), el => el.getAttribute('aria-label')), 'Lamp <1> · Turn on');
+  assert.equal(await page.$(inCard('.ca-readings button button')), null);
+  const check = async selector => {
+    const targets = await page.$$eval(inCard(selector + '[data-operation]'), buttons =>
+      buttons.map(el => {
+        const { width, height, left, right } = el.getBoundingClientRect();
+        return width >= 44 && height >= 44 && left >= 0 && right <= innerWidth;
+      }));
+    assert.deepEqual(targets, Array(5).fill(true));
+  };
+  await check(tile);
+  await page.tap(inCard(tile + on));
+  assert.equal(await page.$(inCard('.ca-sensor-list')), null);
+  assert.equal(await page.$eval(inCard(tile + '[data-reading]'), el => el.textContent), 'Off');
+  await page.tap(inCard(tile + '[data-sensors]'));
+  await waitForCard(page, popup + on);
+  await check(popup);
+  const focused = () => page.$eval(card, el => el.shadowRoot.activeElement.dataset.step);
+  assert.equal(await focused(), '1');
+  await page.focus(inCard(popup + '.ca-sensor-row:nth-child(2) [data-step="-1"]'));
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(), '1');
+  await page.keyboard.press('ArrowDown');
+  await page.focus(inCard(popup + '[data-operation="stop"]'));
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-toast.error');
+  assert.match(await page.$eval(inCard('.ca-toast.error'), el => el.innerText), /not confirmed/);
+  assert.deepEqual(await page.evaluate(() => window.commands), [
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '1'.repeat(32), operation: 'on' },
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '2'.repeat(32), operation: 'stop' },
+  ]);
+  await page.$eval(card, el => {
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'switch.test': { state: 'on' },
+      'cover.test': { state: 'unavailable' } } };
+  });
+  for (const selector of [tile, popup]) {
+    assert.equal(await page.$eval(inCard(selector + '[data-reading]'), el => el.textContent), 'On');
+    assert.equal((await page.$$(inCard(selector + '[data-operation]:disabled'))).length, 3);
+  }
+  assert.deepEqual(errors, []);
+});

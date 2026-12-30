@@ -36,7 +36,7 @@ rules:
   common-modules:
     status: done
     comment: >-
-      Beide Spiegelplattformen verwenden Mirror in shared_entities.py für
+      Die vier Spiegelplattformen verwenden Mirror in shared_entities.py für
       Gerätezuordnung, Verfügbarkeit, Namenswechsel und Assist-Voreinstellungen.
       Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
       erben von ChatAssistantEntity in entity.py (gemeinsame DeviceInfo,
@@ -45,6 +45,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_control_authorization prüft die gesonderte Auswahl für Schaltrechte.
+      test_control_mirrors prüft die lokale Freigabe für HA-Aktionen.
       test_shared_entities.py prüft Adminrechte, gemeinsame Freunde, Auswahl,
       Enddatum, eine veraltete Gegenstelle und den Widerruf per Optionsfluss.
       test_no_shared_household prüft den Hinweis ohne wählbaren Haushalt und
@@ -166,7 +168,7 @@ rules:
   has-entity-name:
     status: done
     comment: >-
-      Alle Entity-Klassen in sensor.py, binary_sensor.py, select.py und
+      Alle Entity-Klassen in sensor.py, binary_sensor.py, cover.py, select.py und
       switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
       test_live_quiet.py prüft eindeutige Stationsnamen, die Sichtbarkeit des
       Benutzernamens und stabile Entitäts-IDs nach dem Neuladen.
@@ -345,6 +347,7 @@ rules:
   parallel-updates:
     status: exempt
     comment: >-
+      switch.py und cover.py setzen PARALLEL_UPDATES auf 1 für HA-Aktionen.
       Plattform-Entitäten lesen lokalen Push-Zustand (Dispatcher), keine
       parallelen Poll-Updates erforderlich.
   reauthentication-flow:
@@ -365,6 +368,14 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #786 prüfen test_control_authorization, test_control_mirrors,
+      test_control_legacy_and_revocation und test_control_round_trip in
+      test_shared_entities.py die Befehle über HTTP, Freigaben, Geräteklassen,
+      Einmalwerte, Drosselung, Logbuch, Widerruf und ältere Gegenstellen.
+      Die gezielten Tests decken 240 von 244 geänderten ausführbaren
+      Python-Zeilen ab (98,4 %, Coverage.py im Abgleich mit Git).
+      ui.test.mjs prüft Kachel und Liste mit echten Zustandswechseln im
+      Browser-Mock, Tastatur, 44-px-Touchzielen und Fehlermeldungen.
       Für #785 prüft test_chat_display in test_shared_entities.py die Sichtbarkeit,
       Leserechte, zwei Geräte, getrennte Konten, Neuladen und veraltete Listen.
       test_user_access.js und ui.test.mjs prüfen die Chat-Ansichten, Livewerte,
@@ -599,7 +610,7 @@ rules:
   entity-category:
     status: done
     comment: >-
-      Geteilte Messwerte und Melder sind die Hauptfunktionen des jeweiligen
+      Geteilte Messwerte, Melder, Schalter und Abdeckungen sind Hauptfunktionen des
       Freundesgeräts und tragen daher keine Diagnose- oder Konfigurationskategorie.
       Online-Stationen, Freunde- und Festnetzverbindung sowie das Ende des
       Nachtlicht-Timers sind DIAGNOSTIC,
@@ -607,6 +618,9 @@ rules:
   entity-device-class:
     status: done
     comment: >-
+      SharedSwitch und SharedCover sind generische Bedienelemente ohne
+      übernommene Geräteklasse. controllable prüft vor jedem Befehl die Klasse
+      des Zustands sowie die ursprüngliche und die konfigurierte Registry-Klasse.
       Reading.valid prüft Geräteklasse, Einheit und Zustandsklasse anhand
       der HA-Tabellen. Klassenlose Quellen bleiben klassenlos.
       RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
@@ -633,12 +647,14 @@ rules:
   entity-translations:
     status: done
     comment: >-
-      shared_reading übernimmt den geprüften Anzeigenamen. Für namenlose
+      shared_control und shared_reading übernehmen den geprüften Anzeigenamen. Für namenlose
       Quellen gibt es shared_unnamed in beiden Sprachen.
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
   exception-translations:
     status: done
     comment: >-
+      share_not_exposed und share_command_failed melden gesperrte bzw.
+      unbestätigte Befehle in beiden Sprachen ohne fremde Fehlertexte.
       PlayStationError verwendet übersetzte Schlüssel ohne Servertext.
       Unklare Sendungen nutzen messenger_send_unconfirmed.
       Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
@@ -654,8 +670,8 @@ rules:
   icon-translations:
     status: done
     comment: >-
-      SharedSensor und SharedBinarySensor verwenden feste, sprachneutrale
-      Symbole für Messwert und Schaltzustand.
+      SharedSensor, SharedBinarySensor, SharedSwitch und SharedCover verwenden
+      feste sprachneutrale Symbole für Messwerte, Melder und Bedienelemente.
       custom_components/chatassistant/icons.json definiert Entity- und Service-Icons.
   reconfiguration-flow:
     status: exempt
@@ -694,7 +710,7 @@ rules:
   inject-websession:
     status: done
     comment: >-
-      Freigaben laufen über RemoteLink._async_post_remote mit
+      Freigaben und Schaltbefehle laufen über RemoteLink._async_post_remote mit
       async_get_clientsession und der Adressprüfung in async_friend_post.
       messenger/playstation.py verwendet async_create_clientsession mit
       DummyCookieJar, damit Anmelde-Cookies außerhalb der gemeinsamen Sitzung

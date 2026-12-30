@@ -146,7 +146,17 @@ from .messenger.telegram_user import (
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
 from .push import phone_targets
-from .shared_entities import LIMIT, SHARING, deadline, selectable, source_id, source_key
+from .shared_entities import (
+    CONTROL_DOMAINS,
+    LIMIT,
+    SHARING,
+    ControlMirror,
+    controllable,
+    deadline,
+    selectable,
+    source_id,
+    source_key,
+)
 from .tablet_wake import browser_mod_loaded
 from .telephony import async_test_app
 from .translation import normalize_language
@@ -875,6 +885,8 @@ class ChatAssistantOptionsFlow(
     def __init__(self) -> None:
         """Initialize the flow state."""
         self._sharing_friend = ""
+        self._control_sources: dict[str, str] = {}
+        self._original_grant: Mapping[str, object] = {}
         self._parent = "init"
         self._menu_texts: dict[str, str] = {}
         self._tg_login: TelegramLogin | None = None
@@ -998,6 +1010,10 @@ class ChatAssistantOptionsFlow(
             return await self.async_step_shared_entities()
         grants = dict(self.config_entry.options.get(SHARING, {}))
         previous = grants.get(fid, {})
+        # A stale form must not undo another administrator's revocation.
+        if user_input is not None and previous != self._original_grant:
+            return await self.async_step_shared_entities()
+        self._original_grant = previous
         sharing = manager.remote.sharing
         retired = sharing.retired.get(fid, []) if sharing else []
         selected = [
@@ -1006,22 +1022,47 @@ class ChatAssistantOptionsFlow(
             if source not in retired and (eid := source_id(self.hass, source))
         ]
         day = previous.get("until")
+        available = {
+            state.entity_id: source_key(self.hass, state.entity_id)
+            for state in self.hass.states.async_all(list(CONTROL_DOMAINS))
+            if controllable(self.hass, state.entity_id)
+        }
+        incoming = {
+            key: mirror.reading.name
+            for key, mirror in (sharing.mirrors.get(fid, {}) if sharing else {}).items()
+            if isinstance(mirror, ControlMirror)
+        }
+        controls = [
+            eid
+            for eid, source in available.items()
+            if source in previous.get("controls", []) and eid in selected
+        ]
+        if day and (deadline(day) or 0) <= dt_util.utcnow().timestamp():
+            controls = []
+        expose = [key for key in previous.get("expose", []) if key in incoming]
         errors: dict[str, str] = {}
         if user_input is not None:
             self._read_form(user_input)
             ids = user_input.get("entities", [])
-            day = user_input.get("until")
-            if not ids:
-                grants.pop(fid, None)
-                if sharing:
-                    sharing.changing_grant(fid)
-                return self._save({SHARING: grants})
+            controls = user_input.get("controls", []) if ids else []
+            expose = user_input.get("expose", [])
+            day = user_input.get("until") if ids else None
             if len(ids) > LIMIT or len(set(ids)) != len(ids):
                 errors["entities"] = "share_limit"
             elif any(
                 eid not in selected and not selectable(self.hass, eid) for eid in ids
             ):
                 errors["entities"] = "share_invalid"
+            if len(set(controls)) != len(controls) or any(
+                eid not in ids
+                or eid not in available
+                or self._control_sources.get(eid) != available[eid]
+                for eid in controls
+            ):
+                errors["controls"] = "share_control_invalid"
+                controls = []
+            if any(key not in incoming for key in expose):
+                errors["expose"] = "share_control_invalid"
             try:
                 end = deadline(day)
                 if end is not None and end <= dt_util.utcnow().timestamp():
@@ -1030,17 +1071,22 @@ class ChatAssistantOptionsFlow(
                 errors["until"] = "share_past"
             if not errors:
                 sources = [source_key(self.hass, eid) for eid in ids]
-                result = await manager._async_post_remote(
-                    friend.url,
-                    friend.secret,
-                    SHARING,
-                    {"probe": True},
-                    8,
-                    queueable=False,
-                    quiet=True,
-                )
-                if manager.friends.friends.get(fid) is not friend or not shared_friend(
-                    friend
+                result = None
+                # Revoking access never depends on a working network connection.
+                if set(sources) - set(previous.get("sources", [])):
+                    result = await manager._async_post_remote(
+                        friend.url,
+                        friend.secret,
+                        SHARING,
+                        {"probe": True},
+                        8,
+                        queueable=False,
+                        quiet=True,
+                    )
+                if (
+                    manager.friends.friends.get(fid) is not friend
+                    or not shared_friend(friend)
+                    or self.config_entry.options.get(SHARING, {}) != grants
                 ):
                     return await self.async_step_shared_entities()
                 if (
@@ -1054,14 +1100,22 @@ class ChatAssistantOptionsFlow(
                 ):
                     errors["base"] = "family_friend_required"
                 else:
-                    grants[fid] = {"sources": sources, "until": day}
-                    if retired and grants[fid] == previous:
-                        # A reselected replacement needs a reload too.
-                        grants[fid]["renewed"] = True
-                    if sharing and (grants[fid] != previous or retired):
+                    if sources or expose:
+                        grant: dict[str, object] = {"sources": sources, "until": day}
+                        if controls:
+                            grant["controls"] = [available[eid] for eid in controls]
+                        if expose:
+                            grant["expose"] = expose
+                        if retired and grant == previous:
+                            grant["renewed"] = True
+                        grants[fid] = grant
+                    else:
+                        grants.pop(fid, None)
+                    if sharing and (grants.get(fid) != previous or retired):
                         sharing.changing_grant(fid)
                     return self._save({SHARING: grants})
             selected = ids
+        self._control_sources = available
         allowed = [
             state.entity_id
             for state in self.hass.states.async_all(["sensor", "binary_sensor"])
@@ -1076,9 +1130,31 @@ class ChatAssistantOptionsFlow(
                         "entities", description={"suggested_value": selected}
                     ): EntitySelector(
                         EntitySelectorConfig(
-                            domain=["sensor", "binary_sensor"],
+                            domain=["sensor", "binary_sensor", *CONTROL_DOMAINS],
                             multiple=True,
-                            include_entities=sorted(set(allowed) | set(selected)),
+                            include_entities=sorted(
+                                set(allowed) | set(selected) | available.keys()
+                            ),
+                        )
+                    ),
+                    vol.Optional(
+                        "controls", description={"suggested_value": controls}
+                    ): EntitySelector(
+                        EntitySelectorConfig(
+                            domain=list(CONTROL_DOMAINS),
+                            multiple=True,
+                            include_entities=sorted(available),
+                        )
+                    ),
+                    vol.Optional(
+                        "expose", description={"suggested_value": expose}
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            multiple=True,
+                            options=[
+                                SelectOptionDict(value=key, label=name)
+                                for key, name in incoming.items()
+                            ],
                         )
                     ),
                     vol.Optional(

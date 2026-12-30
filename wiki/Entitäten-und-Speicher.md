@@ -52,6 +52,10 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_lautlos`<br>`switch.chatassistant_hub_<station>_quiet` | Lautlos-Modus pro lokaler Station | `on` = Klingelt ohne Ton, ohne Echo-Ansage und mit stiller Push (bis zum Ausschalten; Dauer über `chatassistant.set_quiet`). Attribute: `station_id`, `until`, `connected`. Stationen, die 30 Tage nicht aktiv waren, werden bereinigt. |
 
+## Empfangene Schalter und Abdeckungen
+
+Bei einer [Schaltfreigabe](Freunde-und-Remote-Verbindungen#einen-freund-schalten-lassen) erscheinen Lichter, Schalter, boolesche Helfer und Ventilatoren als `switch`, Abdeckungen als `cover`. Für HA-Aktionen muss ein Admin die Geräte vor Ort einzeln freigeben. Die Zustände stammen vom anderen Haus. Beim Neustart sind die Spiegel bis zur ersten Aktualisierung nicht verfügbar.
+
 ## Präsenz-Auswahlliste
 
 `select.chatassistant_hub_prasenzstatus` (englischer Standard `select.chatassistant_hub_presence_mode`) setzt den Hub auf `online`, `away`, `dnd` oder `invisible`. Bei einem befristeten Status aus der Karte oder über `chatassistant.set_presence` steht die Ablaufzeit unter `until`.
@@ -74,7 +78,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 
 ### Geschützte Speicherdateien unter `/config/.storage/`
 
-* `chatassistant.shared_entities.<entry_id>` – [Geteilte Sensoren](Freunde-und-Remote-Verbindungen#entitäten-teilen) erscheinen auf einem eigenen Gerät pro Freund. ChatAssistant speichert Beschreibungen, Fristen und den Zustellstand ohne Messwerte. Die Auswahl liegt in den Integrationsoptionen.
+* `chatassistant.shared_entities.<entry_id>` – [Geteilte Entitäten](Freunde-und-Remote-Verbindungen#entitäten-teilen) erscheinen auf einem eigenen Gerät pro Freund. ChatAssistant speichert Beschreibungen, Fristen und den Zustellstand ohne Messwerte oder Befehlssitzungen. Die Auswahl liegt in den Integrationsoptionen.
 * `chatassistant.friends` – Freunde (inkl. 256-Bit-Geheimnissen) & gespeicherte Raum-Freunde
 * `chatassistant.quiet` – Bekannte lokale Stationen & aktive Lautlos-Laufzeiten
 * `chatassistant.call_log` – Haushaltsweites Anrufbuch (max. 10.000 Einträge, Standard-Aufbewahrung 90 Tage)

@@ -1,8 +1,8 @@
 # Konzept: Entitäten mit einem befreundeten Haus teilen
 
-Stand 25.12.2026 · Ideen von Jan (Brainstorm 50da83cc, Urlaubsvertretung vom 25.12.) · Ziel: 1.2.0 · noch kein Code
+Stand 30.12.2026 · Entwurf für #786 aufbauend auf #781, #783 und #785
 
-**Kurz:** Ein Haus gibt einem befreundeten Haus einzelne Messwerte und Melder frei. Dort erscheinen sie als ein Gerät mit dem Namen des Freundes. 1.2.0 kann nur ansehen, nicht steuern. Am Anfang ist nichts freigegeben.
+**Ab Werk ist nichts freigegeben.** Ein Admin kann einem gemeinsamen Freund einzelne Zustände zeigen und für ausgewählte Geräte zusätzlich die Bedienung erlauben. Die Freigabe gilt pro Freund. Das empfangende Haus entscheidet getrennt über Automationen und Sprachassistenten.
 
 ## 1. So läuft es ab
 
@@ -29,7 +29,7 @@ Es geht nur mit **gemeinsamen Freunden** des Haushalts, die ein eigenes Home Ass
 | --- | --- |
 | Anzeigename, Zustand, Einheit, Geräteklasse, Art des Messwerts (für Statistiken), zufällig wirkende Kennung, Enddatum | Entitäts-ID, Bereich, Gerät, Hersteller, Seriennummer, Standort, Benutzer, Bilder, Verlauf und alle übrigen Attribute |
 
-Erlaubt sind `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren bleiben draußen: Sie können beliebige private Inhalte enthalten, und fremder Text könnte über Assist bei einer KI landen.
+Messwerte kommen von `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren können beliebige private Inhalte enthalten und bleiben ausgeschlossen. Geräte aus Abschnitt 6 erscheinen ohne Schaltrecht als Binärsensoren. Listen mit Bedienelementen enthalten zusätzlich eine zufällige Sitzungskennung. Nur die beiden Integrationen benötigen sie.
 
 | Ereignis | Folge im anderen Haus |
 | --- | --- |
@@ -40,21 +40,21 @@ Erlaubt sind `binary_sensor` und `sensor` mit **Zahlenwert**. Textsensoren bleib
 
 Bereits aufgezeichnete Werte bleiben im Verlauf des anderen Hauses, sie lassen sich nicht zurückholen. Automationen mit verschwundenen Entitäten laufen dort ins Leere. Bei einer neuen Freigabe derselben Entität an denselben Freund kommt sie mit der alten ID zurück.
 
-**Enddatum:** Es gilt bis zum Ende des Tages im freigebenden Haus und steht in jeder Nachricht. Beide Häuser prüfen es selbst, der Empfänger merkt es sich über einen Neustart hinweg. So endet die Freigabe auch, wenn das andere Haus gerade offline ist.
+**Enddatum:** Es gilt bis zum Ende des Tages im freigebenden Haus und steht in jeder Zustandsliste. Beide Häuser prüfen es selbst, der Empfänger merkt es sich über einen Neustart hinweg. So endet die Freigabe auch, wenn das andere Haus gerade offline ist.
 
 ## 3. Verbindung und Alter der Werte
 
 **Abweichung vom Vorschlag:** `poll_signals` und der Online-Status passen hier nicht. Das Abholen gibt es nur für den alten fest eingerichteten Partner, bei Freunden wird es abgelehnt. Der Online-Status wird in der Gegenrichtung gemessen und zeigt „unsichtbare“ Häuser als offline.
 
-Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal` immer die **ganze Liste** mit einer einzigen neuen Aktion. Was nicht mehr darin steht, wird entfernt. Eine verlorene Nachricht gleicht die nächste aus.
+Das freigebende Haus schickt über `remote_signal` mit der Aktion `shared_entities` immer die **ganze Liste**. Was nicht mehr darin steht, wird entfernt. Eine verlorene Nachricht gleicht die nächste aus.
 
 | Lage | Verhalten |
 | --- | --- |
 | Normalbetrieb | Senden bei Änderung, spätestens alle 5 Minuten |
 | 15 Minuten nichts gehört | Alle Spiegel dieses Freundes sind nicht verfügbar |
 | Neustart beim Empfänger | Nicht verfügbar bis zur nächsten Liste. Sein vorhandener Ping beim Start löst sie meist sofort aus, sonst kommt sie nach höchstens 5 Minuten. |
-| Nur ein Haus erreichbar | Es zählt nur, ob der **Empfänger** von außen erreichbar ist. Ist er es nicht, kommen keine Werte an. |
-| Ältere Version drüben | Sie lehnt die Aktion ab. Nichts geht kaputt, das Formular meldet „Der Freund braucht ein Update“. |
+| Nur ein Haus erreichbar | Für Zustände muss der Empfänger erreichbar sein. Befehle brauchen auch den Rückweg. |
+| Ältere Version drüben | Unterstützt das andere Haus Zustandslisten, aber keine Schaltbefehle, erhält es weiterhin nur Zustände. Fehlt die Listenfunktion ganz, meldet das Formular den Updatebedarf. |
 
 **Rauchmelder:** Das ersetzt **kein Alarmsystem**. Fällt Strom, Internet oder ein Home Assistant aus, kommt nichts an, und das fällt erst nach bis zu 15 Minuten auf. Laute Handy-Meldungen kann das Großeltern-Netz, auch das ist kein zertifizierter Alarm.
 
@@ -66,45 +66,40 @@ Einfacher ist: Das freigebende Haus schickt über das vorhandene `remote_signal`
 
 ## 5. Sicherheit
 
-**Schlimmstenfalls** kann ein böswilliger oder übernommener Freund:
+Ein kompromittierter Freund kann falsche Werte schicken, bis zu 50 Spiegel mit irreführenden Namen anlegen und jedes ausdrücklich zur Bedienung freigegebene Gerät schalten. Deshalb nie Türen oder Alarme allein von fremden Werten abhängig machen. Nur Geräte auswählen, die sich auch bei Abwesenheit gefahrlos bedienen lassen. Auch lokale Automationen können auf eine Schalthandlung reagieren.
 
-- falsche Werte schicken, etwa „kein Wasser“. Deshalb nie Türen oder Alarme allein davon abhängig machen;
-- bis zu 50 Entitäten mit unpassenden Namen anlegen und mitlesen, was ihm freigegeben ist.
-
-Er kann **nicht** steuern, nichts weiter auslesen, sich selbst nichts freigeben und keine eigenen Entitäten des Hauses verändern.
-
-Der Empfänger prüft jede Nachricht streng: Geheimnis der Freundschaft, gemeinsamer Freund, Größe, Anzahl, nur die zwei Arten, endliche Zahlen, bekannte Geräteklassen mit passender Einheit, Namen mit höchstens 40 Zeichen, nur Buchstaben, Ziffern, Leerzeichen und `- . , ( )`. Fehlerhafte oder zu schnelle Nachrichten lehnt er ab. Namen und Werte stehen weder im Log noch in der Diagnose.
+Der Empfänger prüft die Freundschaft, Größe und Anzahl, endliche Zahlen, erlaubte Zustände, bekannte Geräteklassen und passende Einheiten. Namen dürfen höchstens 40 Zeichen aus Buchstaben, Ziffern, Leerzeichen und `- . , ( )` enthalten. Fehlerhafte oder zu schnelle Nachrichten lehnt er ab.
 
 **Assist:** Home Assistant gibt neue Temperatur-, Feuchte-, Fenster-, Tür- und Bewegungsmelder von selbst für Assist frei. Bei Spiegeln schalten wir das beim Anlegen ab, im anderen Haus kann ein Admin sie danach einzeln freigeben. Restrisiko: Auch ein kurzer Name ist fremder Text, den eine KI dann mitliest.
 
 Wer nichts empfangen will, deaktiviert das Gerät in Home Assistant. Dafür braucht es keine weitere Option.
 
-## 6. Sofort an oder erst aus?
+## 6. Schalten mit zwei getrennten Freigaben
 
-**Sofort an.** Die Quality Scale will nur seltene oder unruhige Entitäten ausgeschaltet haben. Hier hat ein Mensch jede einzeln ausgesucht, Menge und Tempo sind begrenzt. Dafür ist eine andere Regel neu zu erfüllen: Bisher gibt es nur ein Gerät (`stale-devices` ist ausgenommen), künftig müssen Geräte von Freunden sauber verschwinden.
+Im Ursprungshaus wählt ein Admin unter **Entitäten teilen** zuerst den Freund und die sichtbaren Zustände. Eine zweite, anfangs leere Auswahl mit Warnung erlaubt die Bedienung einzelner Geräte aus dieser Liste. Die Optionen enthalten dafür die stabilen Registry-Kennungen. Ein Gerät, das eine alte Entitäts-ID übernimmt, erbt keine Rechte. Für Gruppen, unregistrierte Geräte und empfangene Spiegel gibt es keine Schaltfreigabe.
 
-## 7. Aufwand
-
-| Paket | Inhalt | Dateien |
+| Quelle | Spiegel bei Schaltfreigabe | Erlaubte Befehle |
 | --- | --- | --- |
-| **1. Empfangen** | Prüfung, Gerät und Spiegel, Ablauf, Aufräumen | neu `shared_entities.py`; `session/remote_link.py`, `sensor.py`, `binary_sensor.py` |
-| **2. Freigeben** | Formular, Senden, Drosselung, Enddatum | `shared_entities.py`, `config_flow.py`, `__init__.py`, Übersetzungen |
-| **3. Abschluss** | Test mit zwei Häusern, Doku DE/EN, Quality Scale | Tests, README/Wiki, `quality_scale.yaml` |
+| `light`, `switch`, `input_boolean`, `fan` | `switch` | `on`, `off` |
+| `cover` außer `door`, `garage`, `gate` | `cover` | `open`, `close`, `stop` |
 
-- **Enddatum:** ein Feld, eine Prüfung je Haus und ein kleiner Speicher beim Empfänger, also wenig zusätzlich. Nachgerüstet würde eine ältere Version drüben das Datum nicht kennen.
-- **Tests:** kaputte Nachrichten, Entzug, Umbenennen, Ablauf (auch offline und nach Neustart), Funkstille, ältere Gegenseite, Drosselung.
-- **Kartenumbau:** keine Überschneidung, die Auswahl liegt im Optionsfluss und die Karte bleibt unverändert.
-- **Speicherort:** Die Auswahl gehört in die Optionen, nicht in den Freundesspeicher. Ältere Versionen verwerfen Freunde mit einem unbekannten Feld, ein Zurückgehen auf 1.1 könnte also Freunde kosten.
-- **Nachteil:** Speichern lädt die Integration neu, wie bei den anderen Optionen. Laufende Gespräche enden dabei.
+Im Empfangshaus erscheinen die Bedienelemente in der Liste und auf den Kacheln im Chat. Der WebSocket-Befehl `friends/control` verlangt Lese- und Schaltrechte für den lokalen Spiegel. Erst eine eigene Auswahl des empfangenden Admins unter **Entitäten teilen** erlaubt HA-Aktionen und Automationen. Sprachassistenten brauchen zusätzlich die übliche Freigabe in Home Assistant.
 
-## 8. Entscheidungen für Jan
+## 7. Prüfung im Ursprungshaus
 
-1. **Erscheinen die Entitäten beim Freund ohne Rückfrage?** Empfehlung: ja, sofort und eingeschaltet. Alternative: Der Empfänger bestätigt einmal je Freund, das ist sicherer, aber ein Schritt mehr.
-2. **„Freigeben bis“ schon in 1.2.0?** Empfehlung: ja, ein optionales Datum je Freund.
-3. **Textsensoren weglassen?** Empfehlung: ja, vorerst nur Zahlen und Melder. Dann fehlt zum Beispiel „Waschmaschine: Schleudern“.
+1. Die bestehende Verbindungsprüfung meldet die Unterstützung von Schaltbefehlen. Die Zustandsliste übermittelt dann die aktuelle Sitzungskennung. Die Kennung wechselt beim Neuladen und wird im Empfangshaus nur im Speicher gehalten.
+2. `shared_control` verwendet dieselbe authentifizierte Verbindung. Nur ein eindeutig zugeordneter gemeinsamer HA-Freund darf Befehle senden. Der Befehl enthält die Sitzung, einen undurchsichtigen Schlüssel, die Aktion, einen Zeitstempel und einen zufälligen Einmalwert. Fremde Entitäts-IDs und zusätzliche Dienstdaten sind ausgeschlossen.
+3. Das Ursprungshaus akzeptiert maximal 30 Sekunden Uhrabweichung und zehn neue Anfragen je Freund und Minute. Es merkt sich Einmalwerte für das gesamte Zeitfenster vor dem ersten asynchronen Dienstaufruf. Befehle kommen nie in die Warteschlange.
+4. Vor jedem Aufruf prüft das Haus die aktuelle Freigabe, Frist, Registry-Kennung, Verfügbarkeit, Domäne, Geräteklasse einschließlich ursprünglicher Klasse und die erlaubte Aktion. Der lokale Dienst erhält ausschließlich die vor Ort ermittelte Entitäts-ID. Ein Widerruf sperrt neue Befehle sofort.
+5. Das Logbuch löst die Freundeskennung beim Anzeigen zum lokalen Namen auf. Das Ereignis enthält nur die lokale Freundeskennung, die geprüfte Aktion, das Ergebnis und gegebenenfalls das lokale Ziel. Namen, Zugangsdaten und Fehlertexte fremder Dienste bleiben aus dem normalen Log.
+6. Nur die nächste Zustandsmeldung aktualisiert die Anzeige. Eine fehlende Bestätigung führt zu einem Fehlerhinweis. Nach dem Widerruf des Schaltrechts ersetzt ein Binärsensor den Schalter oder die Abdeckung, sofern die Zustandsfreigabe bestehen bleibt.
 
-## Ausblick (nicht in 1.2.0)
+## 8. Lebenszyklus und Tests
 
-- **Steuern** von Licht, Rollläden und Bewässerung, einzeln freigegeben, mit Prüfung und Logbuch im eigenen Haus.
-- Schlösser, Tore und Alarmanlagen, wenn überhaupt, nur mit Bestätigung im eigenen Haus. Kamerabilder und fertige Vorlagen („Oma“, „Urlaub“).
+Die Auswahl liegt in den Integrationsoptionen. Der private Speicher für Zustandslisten enthält Metadaten ohne Messwerte. Beim Neustart sind die Spiegel bis zur ersten neuen Liste nicht verfügbar. Das Speichern der Optionen lädt die Integration neu und beendet laufende Gespräche.
+
+`test_shared_entities.py` prüft die Verbindung über die HA-Empfangsansicht, Schaltrechte, abgelehnte Anfragen, Wiederholungen, Drosselung, Geräteklassenwechsel, Umbenennen, Ablauf und Widerruf. `ui.test.mjs` prüft Bedienelemente, Tastatur, Fehlermeldung und Zustandsrückmeldung.
+
+## Ausblick
+
 - **Dateien** zwischen zwei Häusern (Brainstorm 2241d1ca): eigenes Thema über dieselbe Freundschaft, der Empfänger bestätigt jede Datei.

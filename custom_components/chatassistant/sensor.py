@@ -345,7 +345,8 @@ class SharedSensor(Mirror, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        return self.reading.value
+        value = self.reading.value
+        return value if isinstance(value, (float, int)) else None
 
     @property
     def native_unit_of_measurement(self) -> str | None:

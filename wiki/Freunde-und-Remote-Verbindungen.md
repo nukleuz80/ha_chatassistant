@@ -79,10 +79,10 @@ Du fährst eine Woche weg? Bis zu deiner Rückkehr kann ein Nachbar den Wasserme
 Fehlt die Haushaltsauswahl, [gib deinen persönlichen HA-Freund frei](#einen-persönlichen-freund-freigeben) oder füge einen gemeinsamen HA-Freund hinzu. Jeder Haushalt erledigt das für sich. Die Kontaktfreigabe allein überträgt keine Messwerte.
 
 1. Öffne als Admin **ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → 📡 Entitäten teilen**. Wähle den Haushalt. Erscheint ein Update-Hinweis, muss der Freund ChatAssistant aktualisieren.
-2. Wähle bis zu 50 Binärsensoren oder Sensoren mit Zahlenwert. Prüfe, ob die Anzeigenamen private Informationen enthalten. Textsensoren und von Freunden empfangene Werte sind ausgeschlossen.
+2. Wähle bis zu 50 Binärsensoren, Zahlensensoren oder die unten genannten Geräte. Prüfe, ob die Anzeigenamen private Informationen enthalten. Textsensoren und von Freunden empfangene Werte sind ausgeschlossen.
 3. Wähle bei Bedarf den letzten Tag. Beide Häuser beenden die Freigabe um Mitternacht nach diesem Tag in der Zeitzone des sendenden Hauses, auch nach einem Neustart. Ohne Datum gilt die Freigabe unbefristet. Speichern lädt ChatAssistant neu und beendet laufende Gespräche.
 
-**Alle im anderen Haus sehen die Werte.** Fenster und Bewegung können verraten, ob jemand zu Hause ist. Beim Freund erscheint ein Gerät unter dem dort gespeicherten Namen des Haushalts. Die Entitäten sind sofort aktiv und lassen sich in Dashboards und Automationen nur lesen. Wer keine Werte empfangen möchte, deaktiviert das Gerät in Home Assistant. Assist, Alexa und Google Assistant haben anfangs keinen Zugriff. Ein Admin kann einzelne Sensoren später freigeben. Ein KI-Assistent könnte dann Namen aus dem anderen Haus mitlesen.
+**Alle im anderen Haus sehen die Werte.** Fenster und Bewegung können verraten, ob jemand zu Hause ist. Beim Freund erscheint ein Gerät unter dem dort gespeicherten Namen des Haushalts. Die Entitäten sind sofort aktiv. Zunächst lassen sich nur ihre Zustände lesen. Wer keine Werte empfangen möchte, deaktiviert das Gerät in Home Assistant. Assist, Alexa und Google Assistant haben anfangs keinen Zugriff. Ein Admin kann einzelne Sensoren später freigeben. Ein KI-Assistent könnte dann Namen aus dem anderen Haus mitlesen.
 
 Die vollständige Liste enthält kurze Anzeigenamen, Messwerte oder den Status „nicht verfügbar“, Einheit, Geräte- und Zustandsklasse, eine eigene Kennung je Freund, Sendezeit und Ablaufdatum. Entitäts-IDs, Gerätedaten, Bereiche, weitere Attribute und der Verlauf bleiben zu Hause. Beim Umbenennen einer registrierten Quelle bleibt die ID des Spiegels erhalten. Lösche die Quelle oder leere die Auswahl und speichere, um die Freigabe zu widerrufen. Die Spiegel verschwinden bei der nächsten erfolgreichen Zustellung. Ist der Freund offline, wird der Widerruf erneut gesendet. Beim Entfernen des Freundes und am Ende der Freigabe verschwindet das Gerät. Aufgezeichnete Werte bleiben im anderen Haus. Prüfe Automationen, die entfernte Entitäten verwenden.
 
@@ -95,10 +95,19 @@ Für die Übertragung muss nur das empfangende Haus erreichbar sein. Ausdrückli
 Im Reiter **Chat** wechselst du neben **Stationen** zwischen **Listenansicht** und **Kachelansicht**. Das gilt auch für die Freunde darunter. Home Assistant merkt sich die Ansicht und die Reihenfolge der Sensoren für dein Konto auf allen Geräten.
 
 * **Liste** – Öffne beim Freund **Mehr → Geteilte Sensoren → Weiter**. Auf dem Handy öffnest du zuerst mit **⋮** die Aktionen und kannst dort auch direkt auf das Messinstrument tippen.
-* **Kacheln** – Bis zu drei Werte stehen direkt auf der Kachel. Tippe auf die Werte, um alle Sensoren dieses Freundes zu sehen.
+* **Kacheln** – Bis zu drei Werte stehen direkt auf der Kachel. Tippe auf **Alle Sensoren**, um alle Werte und Bedienelemente dieses Freundes zu sehen.
 * **Reihenfolge** – Bei mehr als drei Sensoren verschiebst du sie mit den Pfeilknöpfen oder den Pfeiltasten ↑ und ↓. Wähle **Speichern**. Die ersten drei stehen jetzt auf deiner Kachel. Anfangs sind die Sensoren nach Namen sortiert. Neue kommen ans Ende, entfernte fallen weg.
 
-Die Werte aktualisieren sich auch im offenen Fenster. Du siehst nur empfangene Sensoren, die du lesen darfst. Schalten ist hier nicht möglich. Fehlende Messwerte erscheinen als **Nicht verfügbar**. Ohne empfangene Sensoren entfällt der Menüpunkt.
+Die Werte aktualisieren sich auch im offenen Fenster. Du siehst nur empfangene Sensoren, die du lesen darfst. Fehlende Messwerte erscheinen als **Nicht verfügbar**. Ohne empfangene Sensoren entfällt der Menüpunkt.
+
+### Einen Freund schalten lassen
+
+1. Wähle unter **Entitäten teilen → Zustände teilen** ein Gerät aus. Wähle es unter **Zusätzlich hier schalten lassen** für genau diesen Haushalt erneut aus. Bleibt das zweite Feld leer, ist nur der Zustand sichtbar. Gib nur Geräte frei, die sich auch bei Abwesenheit gefahrlos bedienen lassen.
+2. Registrierte Lichter, Schalter, boolesche Helfer und Ventilatoren lassen sich **ein- und ausschalten**, Abdeckungen **öffnen, stoppen und schließen**. Türen, Garagen, Tore, Schlösser, Alarmanlagen, Skripte, Szenen, Tasten, Gruppen und empfangene Spiegel sind ausgeschlossen. Beide Häuser brauchen die Schaltfunktion und eine Verbindung in beide Richtungen. Ältere Versionen mit Entitätsfreigabe erhalten nur Zustände.
+3. Öffne im empfangenden Haus **Geteilte Sensoren** oder nutze eine Kachel. Wer Lese- und Schaltrechte hat, kann das Gerät bedienen. Schalter und Abdeckungen zeigen den zuletzt gemeldeten Zustand. Fehlt die Bestätigung, prüfe das Gerät vor einem neuen Versuch. Auch bei einer Zeitüberschreitung kann es sich bewegt haben.
+4. Für HA-Aktionen und Automationen wählt ein Admin im empfangenden Haus unter **Entitäten teilen** den Freund und gibt die empfangenen Geräte dafür einzeln frei. Für Sprachsteuerung muss er den jeweiligen Schalter oder die Abdeckung zusätzlich in Home Assistant für den Sprachassistenten freigeben.
+
+**Schaltrecht widerrufen** – Leere die zweite Auswahl und speichere. Das freigebende Haus lehnt neue Befehle sofort ab, auch wenn die Knöpfe drüben noch zu sehen sind. Die nächste zugestellte Liste ersetzt die Bedienelemente durch Binärsensoren. Prüfe danach Dashboards und Automationen. Das Logbuch im freigebenden Haus zeigt Anfragen unter dem dort gespeicherten Freundesnamen. Pro Freund sind höchstens zehn neue Anfragen pro Minute erlaubt. Die Uhren beider Häuser dürfen höchstens 30 Sekunden voneinander abweichen.
 
 ### Sicherheit bei Freunden
 

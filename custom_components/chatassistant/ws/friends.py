@@ -19,7 +19,7 @@ from ..const import FRIEND_VISIBILITIES
 from ..error_text import async_error_text
 from ..friend_manager import invite_warning
 from ..friends import ROOM_ID_RE, invite_qr
-from ..shared_entities import LIMIT
+from ..shared_entities import LIMIT, ControlMirror
 from ..texts import home_text
 from .common import _get_manager, _require_station
 
@@ -370,3 +370,36 @@ async def ws_conference_decline_friend(
         connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     connection.send_result(msg["id"], {"declined": manager.fconf.decline(msg["station_id"], friend)})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/control",
+        vol.Required("friend_id"): str,
+        vol.Required("key"): vol.All(str, vol.Length(min=32, max=32)),
+        vol.Required("operation"): vol.In(["on", "off", "open", "close", "stop"]),
+    }
+)
+@ws_decorators.async_response
+async def ws_friends_control(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Manual Chat controls still require HA read and control permissions."""
+    manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if sharing and friend:
+        mirror = sharing.mirrors.get(friend.friend_id, {}).get(msg["key"])
+        if isinstance(mirror, ControlMirror):
+            try:
+                await mirror.command(msg["operation"], connection.user)
+            except HomeAssistantError as err:
+                connection.send_error(
+                    msg["id"], "control_failed", await async_error_text(hass, err)
+                )
+            else:
+                connection.send_result(msg["id"])
+            return
+    connection.send_error(
+        msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+    )

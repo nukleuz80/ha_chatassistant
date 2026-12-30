@@ -20,9 +20,13 @@ from test_live_friends import _other_user_card
 from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.logbook import async_describe_events
 from custom_components.chatassistant.shared_entities import (
+    CONTROL,
+    EVENT_CONTROL,
     SHARING,
     Sender,
+    controllable,
     deadline,
     selectable,
     sharing_store,
@@ -33,7 +37,8 @@ from homeassistant.components.homeassistant.exposed_entities import (
     async_should_expose,
 )
 from homeassistant.components.http.const import KEY_HASS_USER
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.http import current_request
 from homeassistant.setup import async_setup_component
@@ -783,4 +788,432 @@ async def test_chat_display(
     await send(5, [])
     assert await read(second) == []
     assert fid not in manager.remote.sharing.orders
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def actuator(hass: HomeAssistant, domain: str, name: str) -> str:
+    row = er.async_get(hass).async_get_or_create(
+        domain, "demo", name, suggested_object_id=name
+    )
+    hass.states.async_set(
+        row.entity_id,
+        "closed" if domain == "cover" else "off",
+        {"friendly_name": name, "private": "never sent"},
+    )
+    return row.entity_id
+
+
+async def test_control_authorization(
+    hass: HomeAssistant,
+    hass_client_no_auth: Any,
+    aioclient_mock: Any,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Exercise the real HTTP view, options reload and the local service boundary."""
+    aioclient_mock.post(URL + PATH, json={"status": "ok", "control": "v1"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Private alias", URL, SECRET, None)
+    fid = peer.friend_id
+    manager.friends.add("Personal", URL, "b" * 40, "owner")
+    client = await hass_client_no_auth()
+    registry = er.async_get(hass)
+    lamp = actuator(hass, "light", "lamp")
+    blind = actuator(hass, "cover", "blind")
+    view = actuator(hass, "switch", "view")
+    for domain in ("lock", "alarm_control_panel", "script", "scene", "button"):
+        eid = actuator(hass, domain, "excluded")
+        assert not controllable(hass, eid)
+        assert not selectable(hass, eid)
+    hass.states.async_set("switch.unregistered", "off")
+    assert not controllable(hass, "switch.unregistered")
+    for device_class in ("door", "garage", "gate"):
+        eid = actuator(hass, "cover", device_class)
+        hass.states.async_set(eid, "closed", {"device_class": device_class})
+        assert not selectable(hass, eid)
+        assert not controllable(hass, eid)
+    page = await form(hass, entry, peer)
+    options = page["data_schema"].schema
+    assert set(options["controls"].config["include_entities"]) == {lamp, blind, view}
+    save = hass.config_entries.options.async_configure
+    error = await save(page["flow_id"], {"entities": [view], "controls": [lamp]})
+    assert error["errors"] == {"controls": "share_control_invalid"}
+    await save(
+        page["flow_id"],
+        {
+            "entities": [lamp, blind, view],
+            "controls": [lamp, blind],
+            "until": dt_util.now().date().isoformat(),
+        },
+    )
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    sharing = manager.remote.sharing
+    peer = manager.friends.friends[fid]
+    sender = sharing.senders[fid]
+    sent = [body for _, _, body, _ in aioclient_mock.mock_calls if "entities" in body][
+        -1
+    ]
+    assert all(
+        term not in json.dumps(sent) for term in (lamp, blind, view, "never sent")
+    )
+    rows = {r["name"]: r for r in sent["entities"]}
+    assert rows["view"]["domain"] == "binary_sensor"
+    assert rows["lamp"]["domain"] == "switch"
+    assert rows["blind"]["domain"] == "cover"
+    calls = []
+    audit = []
+    descriptions = {}
+    async_describe_events(hass, lambda _, event, fn: descriptions.setdefault(event, fn))
+    hass.bus.async_listen(EVENT_CONTROL, callback(lambda event: audit.append(event)))
+
+    async def perform(call: ServiceCall) -> None:
+        calls.append((call.domain, call.service, dict(call.data)))
+        if call.service == "turn_off":
+            raise HomeAssistantError("private failure")
+
+    for domain, action in (
+        ("light", "turn_on"),
+        ("light", "turn_off"),
+        ("cover", "open_cover"),
+    ):
+        hass.services.async_register(domain, action, perform)
+
+    def command(n: int, name: str = "lamp", **changes: object) -> dict[str, object]:
+        return {
+            "action": CONTROL,
+            "secret": SECRET,
+            "session": sent["session"],
+            "key": rows[name]["key"],
+            "operation": "on",
+            "nonce": f"{n:032x}",
+            "sent_at": int(dt_util.utcnow().timestamp() * 1000),
+            **changes,
+        }
+
+    async def send(body: dict[str, object]) -> dict[str, str]:
+        response = await client.post(PATH, json=body)
+        return await response.json()
+
+    assert (await client.post(PATH, json=command(1, secret="wrong"))).status == 401
+    assert await send(command(1, secret="b" * 40)) == {"error": "forbidden"}
+    unknown = SimpleNamespace(friend_id="missing", owner=None, kind="ha", secret=SECRET)
+    assert await sharing.receive(unknown, command(1)) == {"error": "forbidden"}
+    for change in (
+        {"session": "bad"},
+        {"sent_at": 1},
+        {"nonce": []},
+        {"key": lamp},
+        {"entity_id": lamp},
+        {"data": {"brightness": 50}},
+        {"operation": []},
+        {"secret": "wrong"},
+    ):
+        assert await sharing.receive(peer, command(1, **change)) == {
+            "error": "forbidden"
+        }
+    assert await send(command(1, "view")) == {"error": "forbidden"}
+    assert await send(command(2, operation="toggle")) == {"error": "forbidden"}
+    assert await send(command(3, "blind")) == {"error": "forbidden"}
+    assert await send(command(4, key="f" * 32)) == {"error": "forbidden"}
+    assert not calls
+    assert await send(command(5)) == {"status": "ok"}
+    assert await send(command(5)) == {"error": "replay"}
+    assert calls == [("light", "turn_on", {"entity_id": lamp})]
+    assert await send(command(6, "blind", operation="open")) == {"status": "ok"}
+    assert calls[-1] == ("cover", "open_cover", {"entity_id": blind})
+    hass.states.async_set(blind, "closed", {"device_class": "garage"})
+    assert await send(command(7, "blind", operation="open")) == {"error": "forbidden"}
+    hass.states.async_set(blind, "closed", {"device_class": "blind"})
+    registry.async_update_entity(blind, original_device_class="door")
+    assert await send(command(8, "blind", operation="open")) == {"error": "forbidden"}
+    assert await send(command(9, operation="off")) == {"error": "failed"}
+    assert await send(command(10)) == {"status": "ok"}
+    assert await send(command(11)) == {"error": "rate_limited"}
+    assert len(calls) == 4
+    await hass.async_block_till_done()
+    assert len(audit) == 19
+    assert all(
+        SECRET not in str(e.data) and peer.name not in str(e.data) for e in audit
+    )
+    describe = descriptions[EVENT_CONTROL]
+    log = describe(audit[-2])
+    assert log["name"] == peer.name and log["entity_id"] == lamp
+    assert "Turn on" in log["message"]
+    assert "failed" in describe(audit[-1])["message"]
+    assert "private failure" not in caplog.text
+    for record in caplog.records:
+        if record.name.startswith("custom_components.chatassistant"):
+            assert peer.name not in record.message and SECRET not in record.message
+    freezer.tick(61)
+    assert await send(command(12)) == {"status": "ok"}
+    registry.async_update_entity(lamp, new_entity_id="light.renamed")
+    hass.states.async_set("light.renamed", "off")
+    hass.states.async_set(lamp, "off")
+    assert await send(command(13)) == {"status": "ok"}
+    assert calls[-1][-1] == {"entity_id": "light.renamed"}
+    registry.async_remove("light.renamed")
+    assert await send(command(14)) == {"error": "forbidden"}
+    freezer.move_to(dt_util.utc_from_timestamp(sender.expires))
+    assert await send(command(15)) == {"error": "forbidden"}
+    sharing.changing_grant(fid)
+    assert await send(command(16)) == {"error": "forbidden"}
+    assert len(calls) == 6
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_control_mirrors(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    aioclient_mock: Any,
+    freezer: Any,
+) -> None:
+    """Chat is manual. HA service access requires local opt-in and live state."""
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    admin = await _card(hass_ws_client, "st_manual", "Tablet")
+    reader = await _other_user_card(
+        hass, hass_ws_client, hass_read_only_access_token, "st_read"
+    )
+    friend = manager.friends.add("Peer", URL, SECRET, None)
+    fid = friend.friend_id
+    one, two = "1" * 32, "2" * 32
+    lamp = {
+        **ITEM,
+        "domain": "switch",
+        "unit": None,
+        "device_class": None,
+        "state_class": None,
+        "value": False,
+    }
+    blind = {**lamp, "key": two, "domain": "cover", "name": "Blind", "value": "opening"}
+    snapshot = {**SNAPSHOT, "session": "3" * 32, "entities": [lamp, blind]}
+    receive = manager.async_handle_remote_signal
+    for malformed in (
+        {"session": None},
+        {"entities": [{**lamp, "value": 1}]},
+        {"entities": [{**blind, "value": "bad"}]},
+        {"entities": [ITEM]},
+    ):
+        assert await receive({**snapshot, **malformed}, friend) == {
+            "error": "invalid_snapshot"
+        }
+    assert await receive(snapshot, friend) == {"status": "ok"}
+    await hass.async_block_till_done()
+    directory = "chatassistant/friends/list"
+    command = "chatassistant/friends/control"
+    rows = (await admin.cmd(directory))["result"]["friends"][0]["sensors"]
+    assert {s["control"] for s in rows} == {"cover", "switch"}
+    assert "session" not in str(rows)
+    assert all(
+        "control" not in s
+        for s in (await reader.cmd(directory))["result"]["friends"][0]["sensors"]
+    )
+    ids = {s["control"]: s["entity_id"] for s in rows}
+    for eid in ids.values():
+        assert not selectable(hass, eid)
+        assert (
+            not er.async_get(hass)
+            .async_get(eid)
+            .options["conversation"]["should_expose"]
+        )
+    assert hass.states.get(ids["cover"]).state == "opening"
+    assert hass.states.get(ids["switch"]).state == "off"
+
+    async def service(domain: str, name: str) -> None:
+        await hass.services.async_call(
+            domain, name, {"entity_id": ids[domain]}, blocking=True
+        )
+
+    with pytest.raises(HomeAssistantError) as err:
+        await service("switch", "turn_on")
+    assert err.value.translation_key == "share_not_exposed"
+    with patch.object(
+        manager, "_async_post_remote", return_value={"status": "ok"}
+    ) as post:
+        for card, key, op in (
+            (reader, one, "on"),
+            (admin, one, "open"),
+            (admin, "4" * 32, "off"),
+        ):
+            assert not (await card.cmd(command, friend_id=fid, key=key, operation=op))[
+                "success"
+            ]
+        post.assert_not_awaited()
+        assert (await admin.cmd(command, friend_id=fid, key=one, operation="on"))[
+            "success"
+        ]
+        assert post.call_args.args[2] == CONTROL
+        body = post.call_args.args[3]
+        assert set(body) == {"key", "operation", "nonce", "sent_at", "session"}
+        assert body["key"] == one and body["session"] == snapshot["session"]
+        assert post.call_args.kwargs == {"queueable": False, "quiet": True}
+        assert hass.states.get(ids["switch"]).state == "off"
+        post.return_value = {"error": "forbidden"}
+        assert not (await admin.cmd(command, friend_id=fid, key=two, operation="stop"))[
+            "success"
+        ]
+    page = await form(hass, entry, friend)
+    await hass.config_entries.options.async_configure(
+        page["flow_id"], {"expose": [one, two]}
+    )
+    await hass.async_block_till_done()
+    peer = manager.friends.friends[fid]
+    assert hass.states.get(ids["switch"]).state == "unavailable"
+    assert not manager.remote.sharing.sessions
+    reading = {
+        **snapshot,
+        "sent_at": 2,
+        "entities": [{**lamp, "value": True}, {**blind, "value": "closed"}],
+    }
+    assert await receive(reading, peer) == {"status": "ok"}
+    await hass.async_block_till_done()
+    assert hass.states.get(ids["switch"]).state == "on"
+    assert hass.states.get(ids["cover"]).state == "closed"
+    with patch.object(
+        manager, "_async_post_remote", return_value={"status": "ok"}
+    ) as post:
+        for name in ("open_cover", "stop_cover", "close_cover"):
+            await service("cover", name)
+        for name in ("turn_off", "turn_on"):
+            await service("switch", name)
+        assert [c.args[3]["operation"] for c in post.await_args_list] == [
+            "open",
+            "stop",
+            "close",
+            "off",
+            "on",
+        ]
+        assert len({c.args[3]["nonce"] for c in post.await_args_list}) == 5
+        post.return_value = None
+        with pytest.raises(HomeAssistantError) as err:
+            await service("switch", "turn_off")
+        assert err.value.translation_key == "share_command_failed"
+        assert hass.states.get(ids["switch"]).state == "on"
+    freezer.tick(6)
+    assert await receive({**SNAPSHOT, "sent_at": 3, "entities": []}, peer) == {
+        "status": "ok"
+    }
+    await hass.async_block_till_done()
+    assert not any(hass.states.get(eid) for eid in ids.values())
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_control_legacy_and_revocation(
+    hass: HomeAssistant, aioclient_mock: Any
+) -> None:
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Peer", URL, SECRET, None)
+    fid = friend.friend_id
+    ids = [
+        actuator(hass, domain, "demo") for domain in ("input_boolean", "fan", "cover")
+    ]
+    page = await form(hass, entry, friend)
+    await hass.config_entries.options.async_configure(
+        page["flow_id"], {"entities": ids, "controls": ids}
+    )
+    await hass.async_block_till_done()
+    sender = manager.remote.sharing.senders[fid]
+    await sender._send()
+    assert sender.supported is False
+    assert {r.domain for r in sender.cache.values()} == {"binary_sensor"}
+    assert "session" not in aioclient_mock.mock_calls[-1][2]
+    sender.supported = True
+    with patch.object(
+        manager, "_async_post_remote", return_value={"error": "invalid_snapshot"}
+    ):
+        await sender._send()
+    assert sender.supported is False and not sender.cache
+    page = await form(hass, entry, manager.friends.friends[fid])
+    with patch.object(manager, "_async_post_remote", return_value=None):
+        await hass.config_entries.options.async_configure(
+            page["flow_id"], {"entities": ids}
+        )
+        assert sender.stopped
+        await hass.async_block_till_done()
+    assert not manager.remote.sharing.senders[fid].controls
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_control_round_trip(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_client_no_auth: Any,
+    aioclient_mock: Any,
+    freezer: Any,
+) -> None:
+    """Loop HTTPS back through the HA view for both directions of the protocol."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    fid = peer.friend_id
+    client = await hass_client_no_auth()
+    commands = []
+
+    async def route(
+        method: str, url: str, body: dict[str, object]
+    ) -> AiohttpClientMockResponse:
+        if body["action"] == CONTROL:
+            commands.append(body)
+        result = await client.post(PATH, json=body)
+        return AiohttpClientMockResponse(method, url, json=await result.json())
+
+    aioclient_mock.post(URL + PATH, side_effect=route)
+    fan = actuator(hass, "fan", "test_fan")
+    calls = []
+
+    async def turn_on(call: ServiceCall) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("fan", "turn_on", turn_on)
+    api = hass.config_entries.options
+    page = await form(hass, entry, peer)
+    await api.async_configure(page["flow_id"], {"entities": [fan], "controls": [fan]})
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    card = await _card(hass_ws_client, "st_control", "Tablet")
+    result = await card.cmd("chatassistant/friends/list")
+    row = result["result"]["friends"][0]["sensors"][0]
+    assert row["control"] == "switch"
+    assert (
+        await card.cmd(
+            "chatassistant/friends/control",
+            friend_id=fid,
+            key=row["key"],
+            operation="on",
+        )
+    )["success"]
+    assert calls == [{"entity_id": fan}]
+    assert fan not in json.dumps(commands)
+    assert hass.states.get(row["entity_id"]).state == "off"
+    hass.states.async_set(fan, "on")
+    await hass.async_block_till_done()
+    freezer.tick(6)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(row["entity_id"]).state == "on"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    # A session-bound nonce remains unusable even after the replay cache resets.
+    old = await client.post(PATH, json=commands[0])
+    assert await old.json() == {"error": "forbidden"}
+    peer = manager.friends.friends[fid]
+    page = await form(hass, entry, peer)
+    field = next(k for k in page["data_schema"].schema if k == "controls")
+    assert field.description["suggested_value"] == [fan]
+    freezer.tick(6)
+    await api.async_configure(page["flow_id"], {"entities": [fan]})
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(row["entity_id"]) is None
+    assert mirrors(hass)[0].domain == "binary_sensor"
+    assert calls == [{"entity_id": fan}]
     assert await hass.config_entries.async_unload(entry.entry_id)

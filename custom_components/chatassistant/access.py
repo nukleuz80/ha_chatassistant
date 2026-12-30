@@ -84,7 +84,7 @@ def _commands() -> dict[str, frozenset[str]]:
         # chat_message is narrowed further by the state of the sending station
         (
             frozenset({CHAT, CALLS}),
-            "chat_message friends/list friends/display ping_remote",
+            "chat_message friends/list friends/display friends/control ping_remote",
         ),
         (
             frozenset({PHONE}),

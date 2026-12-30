@@ -79,10 +79,10 @@ Going away for a week? You can let a neighbour check a leak detector or the gree
 If the household selector is missing, [share your personal HA friend](#share-a-personal-friend) or add a shared HA friend. Each household must do this separately. Sharing the contact alone sends no readings.
 
 1. As an administrator, open **ChatAssistant → Configure → 🏠 Intercom & card → 📡 Share entities**. Choose the household. If prompted, ask the friend to update ChatAssistant.
-2. Select up to 50 binary sensors or sensors with numeric readings. Check the display names for personal information. Text sensors and readings received from another friend are excluded.
+2. Select up to 50 binary sensors, numeric sensors or devices listed below. Check the display names for personal information. Text sensors and readings received from another friend are excluded.
 3. Optionally select the last day. Both homes enforce midnight after that day in the sender’s time zone, even across a restart. Leaving the date blank lets sharing continue indefinitely. Saving reloads ChatAssistant and ends active calls.
 
-**Everyone in the other home can see the readings.** Window and motion sensors may reveal whether anyone is home. The friend gets a device with the locally saved household name and enabled, read-only entities for dashboards and automations. Disable that device in Home Assistant to stop using the readings. Assist, Alexa and Google Assistant start with access off. An administrator can expose individual sensors later. An AI assistant may then read names supplied by the other home.
+**Everyone in the other home can see the readings.** Window and motion sensors may reveal whether anyone is home. The friend gets a device with the locally saved household name and enabled entities. Sharing starts with read-only access. Disable that device in Home Assistant to stop using the readings. Assist, Alexa and Google Assistant start with access off. An administrator can expose individual sensors later. An AI assistant may then read names supplied by the other home.
 
 The full list contains a short display name, current reading or unavailable status, unit, device and state classes, an opaque per-friend identifier, send time and expiry. It omits source entity IDs, device details, areas, other attributes and history. Renaming a registered source preserves its mirror ID. Removing a source or clearing the selection removes the corresponding mirrors on the next successful delivery. Revocations are retried while the friend is offline. Removing the friend or reaching the end date removes the device. Recorded history remains in the receiving home. Check automations for references to removed entities.
 
@@ -95,10 +95,19 @@ Only the receiving home needs to be reachable for delivery. Explicitly approved 
 On the **Chat** tab, choose **List view** or **Tile view** next to **Stations**. The choice also applies to the friends below. Home Assistant remembers your view and sensor order for your account across devices.
 
 * **List** – Open **More → Shared sensors → Next** for a friend. On a phone, tap **⋮** to expand the actions first. You can also tap the gauge there to go straight to the readings.
-* **Tiles** – Each tile shows up to three live readings. Tap the readings to see all sensors from that friend.
+* **Tiles** – Each tile shows up to three live readings. Tap **All sensors** to see every reading and control from that friend.
 * **Order** – With more than three sensors, use the arrow buttons or the ↑ and ↓ keys to move them. Select **Save** to show the first three on your tile. Sensors start in name order. New sensors go at the end and removed sensors disappear.
 
-Values keep updating while the dialog is open. Only incoming sensors you have permission to read appear here. They are read-only. Missing readings show **Unavailable**. Friends without shared sensors have no sensor menu entry.
+Values keep updating while the dialog is open. Only incoming sensors you have permission to read appear here. Missing readings show **Unavailable**. Friends without shared sensors have no sensor menu entry.
+
+### Let a friend control a device
+
+1. In **Share entities**, select a device under **Share states**. Then select it again under **Also allow control** for this one household. Leave the second field empty to share only the state. Only choose equipment that is safe to operate when nobody is there.
+2. Registered lights, switches, input booleans and fans support **on/off**. Covers support **open/stop/close**. Doors, garages, gates, locks, alarm panels, scripts, scenes, buttons, groups and incoming mirrors are excluded. Both homes need the control feature and a working connection in both directions. Older versions with sharing support receive read-only states.
+3. In the receiving home, open **Shared sensors** or use a tile. People with read and control permission can operate the device. The switch or cover shows the last reported state. If confirmation fails, check the device before trying again. A timeout can occur even if the device moved.
+4. To allow HA actions or automations, a receiving administrator must choose the friend under **Share entities** and explicitly select the incoming devices under **Allow HA actions and automations**. For voice control, also expose the corresponding switch or cover to the assistant in Home Assistant.
+
+**Revoke control** by clearing the second selection and saving. The sharing home immediately rejects new commands, even while the other home still shows the controls. The next delivered list replaces each control with a binary sensor. Check dashboards and automations after a change of entity type. The sharing home records requests in its logbook under the local friend name. It accepts up to ten fresh requests per minute per friend. Keep both clocks synchronized within 30 seconds.
 
 ### Security
 

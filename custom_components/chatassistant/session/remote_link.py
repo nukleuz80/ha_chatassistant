@@ -45,7 +45,7 @@ from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
-from ..shared_entities import SHARING, SharedEntities
+from ..shared_entities import CONTROL, SHARING, SharedEntities
 from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
@@ -204,7 +204,7 @@ class RemoteLink:
             "remote_provider": self._mgr.remote_provider,
             **payload,
         }
-        if action == SHARING:
+        if action in (SHARING, CONTROL):
             body.pop("remote_provider")
         # Only legacy non-friend pairing ever falls back to sender_nabu_url on call_offer
         if (
@@ -731,7 +731,7 @@ class RemoteLink:
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
 
-        if action == SHARING:
+        if action in (SHARING, CONTROL):
             if self.sharing is None:
                 return {"error": "unsupported_action"}
             return await self.sharing.receive(friend, data)
