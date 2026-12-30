@@ -149,6 +149,9 @@ rules:
   entity-event-setup:
     status: done
     comment: >-
+      Die Chat-Karte nutzt für Messwerte die vorhandenen HA-Zustände.
+      SharedEntities._mirror_changed aktualisiert die Zuordnung bei Änderung
+      der Entitäts-ID oder Deaktivierung. async_on_unload löst den Listener.
       Spiegel erhalten Aktualisierungen gesammelt über SharedEntities.
       Der Eintrag verwaltet die Listener für Quellen und Freundschaften.
       Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
@@ -362,6 +365,12 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #785 prüft test_chat_display in test_shared_entities.py die Sichtbarkeit,
+      Leserechte, zwei Geräte, getrennte Konten, Neuladen und veraltete Listen.
+      test_user_access.js und ui.test.mjs prüfen die Chat-Ansichten, Livewerte,
+      nicht verfügbare Sensoren und die Bedienung mit Touch und Tastatur.
+      Der gezielte HA-Lauf deckt 74 von 75 geänderten ausführbaren
+      Python-Zeilen ab (98,7 %, Coverage.py im Abgleich mit Git).
       test_live_friends.py prüft für #783 Eigentum und Adminrechte sowie
       unveränderte Zugriffsrechte auf Chats, Anruflisten und Gesprächsprotokolle.
       Bei mehrdeutiger Zuordnung des Verbindungsschlüssels scheitert die Freigabe.

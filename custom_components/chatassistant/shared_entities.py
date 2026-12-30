@@ -12,6 +12,7 @@ import re
 import secrets
 from typing import TYPE_CHECKING
 
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.components.sensor.const import (
     DEVICE_CLASS_STATE_CLASSES,
@@ -48,6 +49,7 @@ from .messenger.base import AvailabilityLogger
 from .texts import home_text
 
 if TYPE_CHECKING:
+    from homeassistant.auth.models import User
     from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 
     from .runtime_data import ChatAssistantConfigEntry
@@ -297,6 +299,8 @@ class SharedEntities:
         self.store = sharing_store(hass, entry.entry_id)
         self.salt = ""
         self.received: dict[str, dict[str, object]] = {}
+        self.tile_users: set[str] = set()
+        self.orders: dict[str, dict[str, list[str]]] = {}
         self.outgoing: set[str] = set()
         self.latest: dict[str, int] = {}
         self.additions: dict[str, list[int]] = {}
@@ -313,6 +317,8 @@ class SharedEntities:
         data = await self.store.async_load() or {}
         self.salt = data.get("salt") or secrets.token_hex(32)
         self.received = data.get("received", {})
+        self.tile_users = set(data.get("tile_users", []))
+        self.orders = data.get("orders", {})
         self.outgoing = set(data.get("outgoing", []))
         self.latest = data.get("latest", {})
         self.additions = data.get("additions", {})
@@ -325,6 +331,8 @@ class SharedEntities:
             lambda: {
                 "salt": self.salt,
                 "received": self.received,
+                "tile_users": sorted(self.tile_users),
+                "orders": self.orders,
                 "outgoing": sorted(self.outgoing),
                 "latest": self.latest,
                 "additions": self.additions,
@@ -332,6 +340,49 @@ class SharedEntities:
             },
             1,
         )
+
+    def chat_sensors(self, friend: Friend, user: User) -> list[dict[str, str]]:
+        """Resolve only incoming mirrors. HA supplies their live, formatted states."""
+        if not shared_friend(friend):
+            return []
+        fid = friend.friend_id
+        mirrors = self.mirrors.get(fid, {})
+        order = self.orders.get(fid, {}).get(user.id, [])
+        registry = er.async_get(self.hass)
+        result = []
+        for key in dict.fromkeys([*order, *mirrors]):
+            if not (mirror := mirrors.get(key)):
+                continue
+            entity_id = registry.async_get_entity_id(
+                mirror.reading.domain, DOMAIN, f"{self.prefix}{fid}_{key}"
+            )
+            if (
+                entity_id
+                and (item := registry.async_get(entity_id))
+                and not item.disabled
+                and user.permissions.check_entity(item.entity_id, POLICY_READ)
+            ):
+                result.append(
+                    {"key": key, "name": mirror.reading.name, "entity_id": entity_id}
+                )
+        return result
+
+    def set_tiles(self, user_id: str, enabled: bool) -> None:
+        """Remember the viewing user's contact layout across devices."""
+        if enabled:
+            self.tile_users.add(user_id)
+        else:
+            self.tile_users.discard(user_id)
+        self._save()
+
+    def set_order(self, friend: Friend, user: User, order: list[str]) -> bool:
+        """Reject stale lists and keys belonging to other contacts or hidden sensors."""
+        keys = {item["key"] for item in self.chat_sensors(friend, user)}
+        if len(keys) <= 3 or len(order) != len(keys) or set(order) != keys:
+            return False
+        self.orders.setdefault(friend.friend_id, {})[user.id] = order
+        self._save()
+        return True
 
     async def async_start(self) -> None:
         """Rebuild unavailable mirrors only after both platforms have registered."""
@@ -341,8 +392,7 @@ class SharedEntities:
                 expires, readings = _parse(snapshot)
             except (TypeError, ValueError, OverflowError, RecursionError):
                 _LOGGER.warning("Discarded invalid shared sensor metadata")
-                self.received.pop(fid)
-                self._save()
+                self._drop(fid)
                 continue
             if (
                 friend
@@ -353,12 +403,16 @@ class SharedEntities:
                     friend, expires, [replace(r, value=None) for r in readings]
                 )
             else:
-                self.received.pop(fid)
-                self._save()
+                self._drop(fid)
         self._cleanup()
         self.entry.async_on_unload(
             async_dispatcher_connect(
                 self.hass, SIGNAL_FRIENDS_UPDATED, self._friends_changed
+            )
+        )
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._mirror_changed
             )
         )
         settings = self.entry.options.get(SHARING, {})
@@ -399,6 +453,18 @@ class SharedEntities:
             sender.stop()
         if self.retired.pop(fid, None):
             self._save()
+
+    @callback
+    def _mirror_changed(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        """Invalidate card mappings on a local rename or a change of visibility."""
+        data = event.data
+        if data["action"] != "update" or (
+            "old_entity_id" not in data and "disabled_by" not in data["changes"]
+        ):
+            return
+        item = er.async_get(self.hass).async_get(data["entity_id"])
+        if item and item.platform == DOMAIN and item.unique_id.startswith(self.prefix):
+            self.manager.notify_friends_changed()
 
     @callback
     def _friends_changed(self) -> None:
@@ -447,6 +513,7 @@ class SharedEntities:
         if cancel := self.timers.pop(fid, None):
             cancel()
         self.mirrors.pop(fid, None)
+        self.orders.pop(fid, None)
         self.received.pop(fid, None)
         self._save()
 
@@ -465,6 +532,7 @@ class SharedEntities:
             if expires is not None and now.timestamp() >= expires:
                 self._drop(fid)
                 self._cleanup()
+                self.manager.notify_friends_changed()
             else:
                 self.last.pop(fid, None)
                 _LOGGER.info(
@@ -527,6 +595,9 @@ class SharedEntities:
             if previous is not self.received.get(fid):
                 self._cleanup()
                 await self.store.async_flush()
+                # Only membership or metadata changed. Value updates travel
+                # via HA states and never require a directory refresh.
+                self.manager.notify_friends_changed()
         if recovered and readings:
             _LOGGER.info("Shared sensors receiving updates again")
         return {"status": "ok"}
@@ -560,6 +631,13 @@ class SharedEntities:
         old = self.mirrors.get(fid, {})
         current: dict[str, Mirror] = {}
         metadata = []
+        # Preserve the first-seen order across snapshots and restarts. Append
+        # each new batch by name, breaking ties with the opaque source key.
+        if self.ready:
+            rank = {key: i for i, key in enumerate(old)}
+            readings.sort(
+                key=lambda r: (rank.get(r.key, len(old)), r.name.casefold(), r.key)
+            )
         for reading in readings:
             blank = replace(reading, value=None)
             metadata.append(asdict(blank))
@@ -586,6 +664,8 @@ class SharedEntities:
         self.mirrors[fid] = current
         snapshot: dict[str, object] = {"expires": expires, "entities": metadata}
         if self.received.get(fid) != snapshot:
+            for uid, order in self.orders.get(fid, {}).items():
+                self.orders[fid][uid] = [key for key in order if key in current]
             self.received[fid] = snapshot
             self._save()
         self._schedule(fid, expires)

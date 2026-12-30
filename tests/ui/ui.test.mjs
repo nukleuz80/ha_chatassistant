@@ -138,6 +138,8 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   });
   const sceneQuery = {
     'report-logs': '&cameras&phone',
+    'chat-tiles': '&shared_sensors&xplora_viewer&areas=chat,calls',
+    'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
     messenger: '&messengers', reactions: '&messengers&reactions',
@@ -6233,4 +6235,115 @@ test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) =>
   assert.match(await page.$eval(inDock('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
   await page.$eval(inDock('#doorbellClose'), (el) => el.click());
   await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
+});
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`shared chat sensors / ${size} / ${theme}`, async (t) => {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await openMock(page, theme, viewport, 'chat-tiles');
+      const mobile = size === 'mobile';
+      const press = async selector => {
+        const target = inCard(selector);
+        await page.waitForSelector(target, { visible: true });
+        const box = await page.$eval(target, el => {
+          const { width, height, left, right } = el.getBoundingClientRect();
+          return { width, height, left, right };
+        });
+        assert.ok(box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= viewport.width,
+          selector + JSON.stringify(box));
+        await (mobile ? page.tap(target) : page.click(target));
+      };
+      const shot = async name => {
+        assert.ok(await page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+          && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-dialog, .ca-sensor-list')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1)));
+        if (process.env.CA_UI_SHOTS) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: join(process.env.CA_UI_SHOTS, `chat-${name}-${size}-${theme}.png`), fullPage: true });
+        }
+      };
+      const values = selector => page.$$eval(inCard(selector + ' [data-reading]'), els => els.map(el => el.textContent));
+      const popup = '.ca-sensor-list';
+      const tile = '.ca-readings';
+      const cancel = '.ca-dialog [data-act=cancel]';
+      const save = '.ca-dialog [data-act=ok]';
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      if (mobile) await press('[data-row-more=friend_home]');
+      await shot('list');
+      await press('[data-friend-menu=home]');
+      await page.select(inCard('.ca-dialog select'), 'sensors');
+      await press(save);
+      await waitForCard(page, popup);
+      assert.deepEqual(await values(popup), ['21 °C', '45 %', 'Aus', 'Nicht verfügbar']);
+      await press(cancel);
+      if (mobile) await press('[data-row-more=friend_home]');
+      await press('[data-layout=tiles]');
+      await waitForCard(page, tile);
+      assert.equal((await page.$$(inCard(tile))).length, 1);
+      assert.deepEqual(await values(tile), ['21 °C', '45 %', 'Aus']);
+      await shot('tiles');
+      await press(tile);
+      await shot('popup');
+      await press('.ca-sensor-row:nth-child(4) [data-step="-1"]');
+      await page.keyboard.press('ArrowUp');
+      await page.$eval(card, el => {
+        const hass = el.hass || el._hass;
+        el.hass = { ...hass, states: { ...hass.states, 'sensor.ui_demo_temperature': { state: '22', attributes: { unit_of_measurement: '°C' } } } };
+      });
+      assert.deepEqual(await values(popup), ['22 °C', 'Nicht verfügbar', '45 %', 'Aus']);
+      assert.deepEqual(await values(tile), ['22 °C', '45 %', 'Aus']);
+      assert.equal(await page.$eval(card, el => el.shadowRoot.activeElement.closest('[data-index]').dataset.index), '1');
+      await press(save);
+      await page.waitForFunction(() => {
+        const root = document.querySelector('chatassistant-card').shadowRoot;
+        return root.activeElement === root.querySelector('.ca-readings')
+          && root.activeElement?.innerText.includes('Wassertank');
+      });
+      await page.reload();
+      await waitForCard(page, tile);
+      assert.deepEqual(await values(tile), ['21 °C', 'Nicht verfügbar', '45 %']);
+      await press(tile);
+      await page.evaluate(() => window.uiMock.clearSensors());
+      await page.waitForSelector(inCard(popup), { hidden: true });
+      await page.waitForSelector(inCard(tile), { hidden: true });
+      await press('[data-layout=list]');
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+
+test('shared chat sensors / chat-only access at 320px, English and revocation', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  const action = inCard('[data-sensors=home]');
+  await page.tap(inCard('[data-row-more=friend_home]'));
+  await page.waitForSelector(action, { visible: true });
+  assert.equal(await page.$(inCard('[data-friend-menu]')), null);
+  assert.equal(await page.$eval(action, el => el.title), 'Shared sensors');
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  assert.equal(await page.$(inCard('[data-step]')), null);
+  assert.match(await page.$eval(inCard('.ca-sensor-list'), el => el.innerText), /Unavailable/);
+  const fits = () => page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+    && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-readings, .ca-dialog, .ca-sensor-list')]
+      .every(node => node.scrollWidth <= node.clientWidth + 1));
+  assert.ok(await fits());
+  await page.keyboard.press('Escape');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  assert.ok(await fits());
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  await page.evaluate(() => window.uiMock.setAreas(['babyphone']));
+  await page.waitForSelector(inCard('.ca-sensor-list'), { hidden: true });
+  assert.equal(await page.$(inCard('[data-reading]')), null);
 });

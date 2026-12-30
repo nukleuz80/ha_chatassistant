@@ -90,6 +90,16 @@ Only the receiving home needs to be reachable for delivery. Explicitly approved 
 
 **This cannot replace an alarm system.** A lost connection can delay warnings and a compromised friend can send false readings. Never use these readings alone to unlock a door or control an alarm.
 
+### View shared sensors in Chat
+
+On the **Chat** tab, choose **List view** or **Tile view** next to **Stations**. The choice also applies to the friends below. Home Assistant remembers your view and sensor order for your account across devices.
+
+* **List** – Open **More → Shared sensors → Next** for a friend. On a phone, tap **⋮** to expand the actions first. You can also tap the gauge there to go straight to the readings.
+* **Tiles** – Each tile shows up to three live readings. Tap the readings to see all sensors from that friend.
+* **Order** – With more than three sensors, use the arrow buttons or the ↑ and ↓ keys to move them. Select **Save** to show the first three on your tile. Sensors start in name order. New sensors go at the end and removed sensors disappear.
+
+Values keep updating while the dialog is open. Only incoming sensors you have permission to read appear here. They are read-only. Missing readings show **Unavailable**. Friends without shared sensors have no sensor menu entry.
+
 ### Security
 
 * Every friendship generates its **own random 256-bit secret**, exchanged over HTTPS during code redemption (the invite code itself only carries a one-time key).

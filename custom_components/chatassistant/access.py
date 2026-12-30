@@ -82,7 +82,10 @@ def _commands() -> dict[str, frozenset[str]]:
             " transcript_consent transcription"),
         ),
         # chat_message is narrowed further by the state of the sending station
-        (frozenset({CHAT, CALLS}), "chat_message friends/list ping_remote"),
+        (
+            frozenset({CHAT, CALLS}),
+            "chat_message friends/list friends/display ping_remote",
+        ),
         (
             frozenset({PHONE}),
             ("phone/config phone/contacts phone/dialing phone/answered phone/hold"

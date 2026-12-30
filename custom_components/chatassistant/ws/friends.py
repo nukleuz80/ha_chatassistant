@@ -19,6 +19,7 @@ from ..const import FRIEND_VISIBILITIES
 from ..error_text import async_error_text
 from ..friend_manager import invite_warning
 from ..friends import ROOM_ID_RE, invite_qr
+from ..shared_entities import LIMIT
 from ..texts import home_text
 from .common import _get_manager, _require_station
 
@@ -60,14 +61,65 @@ def ws_friends_list(
 ) -> None:
     """Shared friends and the user's own."""
     manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    user = connection.user
+    friends = []
+    for friend in manager.friends.visible(user.id):
+        item = friend.public()
+        if sharing and (sensors := sharing.chat_sensors(friend, user)):
+            item["sensors"] = sensors
+        friends.append(item)
     connection.send_result(
         msg["id"],
         {
-            "friends": [f.public() for f in manager.friends.visible(connection.user.id)],
+            "friends": friends,
+            "tiles": bool(sharing and user.id in sharing.tile_users),
             "can_invite": bool(manager.get_my_nabu_url()),
             "is_admin": connection.user.is_admin,
         },
     )
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/display",
+        vol.Optional("tiles"): bool,
+        vol.Optional("friend_id"): str,
+        vol.Optional("order"): vol.All(
+            vol.Length(max=LIMIT), [vol.All(str, vol.Length(min=32, max=32))]
+        ),
+    }
+)
+@callback
+def ws_friends_display(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save only this viewer's layout or a complete order for one visible friend."""
+    manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    user = connection.user
+    if sharing and "tiles" in msg and "friend_id" not in msg and "order" not in msg:
+        sharing.set_tiles(user.id, msg["tiles"])
+    elif (
+        not sharing
+        or "tiles" in msg
+        or "order" not in msg
+        or not (friend := manager.friend_for_user(msg.get("friend_id", ""), user.id))
+        or not sharing.set_order(friend, user, msg["order"])
+    ):
+        connection.send_error(
+            msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+        )
+        return
+    # Devices already showing this account should pick up the change too.
+    for sid, station in manager._stations.items():
+        if (
+            not station.is_remote
+            and station.user_id == user.id
+            and station.connection is not connection
+        ):
+            manager.send_to_station(sid, {"event_type": "friends_changed"})
+    connection.send_result(msg["id"])
 
 
 @ws_decorators.websocket_command(

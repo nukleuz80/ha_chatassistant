@@ -90,6 +90,16 @@ Für die Übertragung muss nur das empfangende Haus erreichbar sein. Ausdrückli
 
 **Das ersetzt keine Alarmanlage.** Bei Verbindungsproblemen können Warnungen ausbleiben. Ein kompromittiertes Haus kann falsche Werte senden. Lass Türen und Alarmanlagen nie allein von diesen Werten abhängen.
 
+### Geteilte Sensoren im Chat ansehen
+
+Im Reiter **Chat** wechselst du neben **Stationen** zwischen **Listenansicht** und **Kachelansicht**. Das gilt auch für die Freunde darunter. Home Assistant merkt sich die Ansicht und die Reihenfolge der Sensoren für dein Konto auf allen Geräten.
+
+* **Liste** – Öffne beim Freund **Mehr → Geteilte Sensoren → Weiter**. Auf dem Handy öffnest du zuerst mit **⋮** die Aktionen und kannst dort auch direkt auf das Messinstrument tippen.
+* **Kacheln** – Bis zu drei Werte stehen direkt auf der Kachel. Tippe auf die Werte, um alle Sensoren dieses Freundes zu sehen.
+* **Reihenfolge** – Bei mehr als drei Sensoren verschiebst du sie mit den Pfeilknöpfen oder den Pfeiltasten ↑ und ↓. Wähle **Speichern**. Die ersten drei stehen jetzt auf deiner Kachel. Anfangs sind die Sensoren nach Namen sortiert. Neue kommen ans Ende, entfernte fallen weg.
+
+Die Werte aktualisieren sich auch im offenen Fenster. Du siehst nur empfangene Sensoren, die du lesen darfst. Schalten ist hier nicht möglich. Fehlende Messwerte erscheinen als **Nicht verfügbar**. Ohne empfangene Sensoren entfällt der Menüpunkt.
+
 ### Sicherheit bei Freunden
 
 * Jede Freundschaft erhält beim Einlösen über HTTPS ein **eigenes, zufälliges 256-Bit-Geheimnis** (der Einladungscode enthält nur den Einmal-Schlüssel).

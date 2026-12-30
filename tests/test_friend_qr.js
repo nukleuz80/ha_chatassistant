@@ -71,7 +71,7 @@ test('both languages explain invitation failures without request details', () =>
 function friendActions({ admin = true, shared = false, room = false, calls = true, answers = [] } = {}) {
   const dialogs = [], requests = [];
   const friend = { friend_id: 'peer', name: 'Test <Home>', shared };
-  const names = ['_canShareFriend', '_friendShareButton', 'async _friendMenu'];
+  const names = ['_friendSensors', '_canShareFriend', '_friendShareButton', 'async _friendMenu'];
   const source = names.map(name => {
     const start = card.indexOf('  ' + name + '(');
     return card.slice(start, card.indexOf('\n  }', start) + 4);

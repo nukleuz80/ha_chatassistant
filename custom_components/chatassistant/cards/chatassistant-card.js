@@ -6954,7 +6954,7 @@ const CA_SHARED_PROPS = [
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
   '_messengerTabs', '_openedMessengerLink', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
   '_iceTimer', '_dndTimer', '_modulesReady',
-  '_stations', '_friends', '_friendsLoaded', '_userMutes',
+  '_stations', '_friends', '_friendsRequest', '_chatTiles', '_sensorDialog', '_userMutes',
   '_call', '_pendingOffer', '_remoteStream',
   '_doorbell',
   '_isConference', '_conferenceId', '_confHost', '_isConfHost', '_confPeers',
@@ -7048,7 +7048,7 @@ function caMakeInitialState() {
     _modulesReady: false,
     _stations: [],
     _friends: [],
-    _friendsLoaded: false,
+    _chatTiles: false,
     _userMutes: { contacts: {}, chats: {} },
     _call: null,
     _doorbell: null,
@@ -7306,6 +7306,7 @@ class CaStationTabs {
       return;
     }
     if (message.type === 'ring') this._showMirror(message.ring, message.sender);
+    if (message.type === 'friends') this.rt.engine._onSignalingEvent({ event_type: 'friends_changed' });
     if (message.type === 'stations') {
       this.rt.engine._onSignalingEvent(message.event);
     }
@@ -7744,7 +7745,11 @@ class ChatAssistantRuntime {
       }
       return;
     }
+    const previous = this.state._hass?.states;
     this.state._hass = hass;
+    if ((this.state._chatTiles || this.state._sensorDialog) && previous !== hass.states) {
+      this.broadcastUi('_refreshChatReadings', previous);
+    }
     if (user && !known) {
       this.state._callHistoryUser = user;
       this.state._callHistory = caLoadCallHistory(user);
@@ -7858,6 +7863,11 @@ class ChatAssistantRuntime {
     if (!caMay(hass, 'messenger')) engine._stopMessenger();
     if (!caMay(hass, 'cameras')) this.dock?.closeDoorbell();
     if (!caMay(hass, 'chat')) this.broadcastUi('_leaveDirectChat');
+    if (!caMay(hass, 'chat', 'calls')) {
+      this.state._friendsRequest = null;
+      this.state._friends = [];
+      this.state._sensorDialog?.close();
+    }
     if (!caMay(hass, 'history')) {
       this.state._transcripts = [];
       this.state._callLog = null;
@@ -15947,6 +15957,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this.shadowRoot.querySelector('.ca-sensor-list')) this._sensorDialog?.close();
     this._cancelNavDrag?.();
     clearTimeout(this._txSearchTimer);
     if (this._hass) caSignedUrls(this._hass).unwatch(this._onSnapshotUrlsReset);
@@ -16822,6 +16833,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'friends_changed':
+        if (this._rt?.tabs?.leader) this._rt.tabs.post('friends', {});
         if (this._rt?.uiCards().length) this._loadFriends();
         break;
 
@@ -23140,6 +23152,44 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-1);
             border: 1px solid var(--ca-border);
           }
+          .ca-contact-layout { display: flex; padding: 2px; background: var(--ca-surface-1); border-radius: var(--ca-r-full); }
+          .ca-contact-layout button, .ca-contacts .ca-icon-btn, .ca-sensor-row button {
+            width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
+          }
+          .ca-contact-layout button { background: transparent; color: var(--ca-subtext); }
+          .ca-contact-layout [aria-pressed=true] { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
+          .ca-list.ca-contact-tiles {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-items: start;
+          }
+          .ca-contact-tiles .ca-empty { grid-column: 1 / -1; }
+          .ca-contact-tiles .ca-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 8px; padding: 12px; }
+          .ca-contact-tiles .ca-row-name { white-space: normal; overflow-wrap: anywhere; flex-wrap: wrap; }
+          .ca-contact-tiles .ca-row-actions { grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; }
+          @container (max-width: 520px) {
+            .ca-list.ca-contact-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); }
+            .ca-contact-tiles .ca-row-actions.collapsible:not(.open) > [data-chat] { display: inline-flex; }
+          }
+          .ca-readings {
+            grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 8px; min-height: 44px;
+            padding: 10px; background: var(--ca-bg); color: var(--ca-text); border-radius: var(--ca-r-sm);
+            font-size: var(--ca-fs-sm); text-align: start; white-space: normal;
+          }
+          .ca-reading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; min-width: 0; overflow-wrap: anywhere; }
+          .ca-reading > span { color: var(--ca-subtext); font-weight: 500; }
+          .ca-readings .ca-reading strong { margin-inline-start: auto; }
+          .ca-reading-more { display: flex; font-size: var(--ca-fs-xs); overflow-wrap: anywhere; align-items: center; justify-content: space-between; color: var(--ca-primary-text); }
+          .ca-dialog:has(.ca-sensor-list, option[value=sensors]) { box-sizing: border-box; max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
+          .ca-dialog:has(.ca-sensor-list, option[value=sensors]) .ca-dialog-actions button,
+          .ca-dialog:has(option[value=sensors]) select { min-width: 0; min-height: 44px; }
+          @container (min-width: 521px) {
+            .ca-contacts .ca-sensor-shortcut { display: none; }
+          }
+          .ca-sensor-list { overflow: auto; }
+          .ca-sensor-row { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--ca-border); }
+          .ca-sensor-row .ca-reading { flex: 1; flex-direction: column; }
+          .ca-sensor-row button { flex: none; }
+          .ca-sensor-row:nth-child(3):has(button) { border-bottom: 2px solid var(--ca-primary); }
+          .ca-sensor-list [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
           .ca-row.room { border-color: rgba(168, 85, 247, 0.4); }
           .ca-row-main { flex: 1; min-width: 0; }
           .ca-row-name { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -25936,8 +25986,14 @@ class ChatAssistantCard extends HTMLElement {
           </button>
         ` : ''}
       </div>
-      ${contacts ? `<div class="ca-section-title"><span>${caT('Stationen')}</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
-      <div class="ca-list">
+      ${contacts ? `<div class="ca-section-title">
+        <span>${caT('Stationen')} · ${plain.length + (roomPartner ? 1 : 0)}</span>
+        <span class="ca-contact-layout" role="group" aria-label="${caT('Kontaktansicht')}">
+          <button type="button" data-layout="list" aria-pressed="${!this._chatTiles}" title="${caT('Listenansicht')}" aria-label="${caT('Listenansicht')}"><ha-icon icon="mdi:format-list-bulleted"></ha-icon></button>
+          <button type="button" data-layout="tiles" aria-pressed="${!!this._chatTiles}" title="${caT('Kachelansicht')}" aria-label="${caT('Kachelansicht')}"><ha-icon icon="mdi:view-grid-outline"></ha-icon></button>
+        </span>
+      </div>
+      <div class="ca-list ca-contacts${this._chatTiles ? ' ca-contact-tiles' : ''}">
         ${roomPartner}
         ${plain.length === 0 && !roomPartner ? `
           <div class="ca-empty"><ha-icon icon="mdi:tablet-cellphone"></ha-icon>
@@ -26072,18 +26128,117 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _roomFriends() {
-    return (this._friendList || []).filter((f) => f.kind === 'room');
+    return (this._friends || []).filter((f) => f.kind === 'room');
+  }
+
+  _friendSensors(id) {
+    return this._friends?.find(f => f.friend_id === id)?.sensors || [];
   }
 
   async _loadFriends() {
     if (!this._may('chat', 'calls')) return;
+    const request = this._friendsRequest = this._hass.callWS({ type: 'chatassistant/friends/list' });
+    const res = await request.catch(() => null);
+    if (this._friendsRequest !== request || !this._may('chat', 'calls')) return;
+    this._friendsRequest = null;
+    this._friends = res?.friends || [];
+    if (res) this._chatTiles = res.tiles === true;
+    const dialog = this._sensorDialog;
+    if (dialog && JSON.stringify(this._friendSensors(dialog.id)) !== dialog.snapshot) dialog.close();
+    if (!this._call && !this._directChat && this._currentTab === 'stations') this._queueView();
+  }
+
+  async _saveChatDisplay(change) {
     try {
-      const res = await this._hass.callWS({ type: 'chatassistant/friends/list' });
-      this._friendList = res.friends || [];
-    } catch (err) {
-      this._friendList = [];
+      await this._hass.callWS({ type: 'chatassistant/friends/display', ...change });
+      if (this._rt?.tabs?.leader) this._rt.tabs.post('friends', {});
+    } catch {
+      caToast(this.shadowRoot, caT('Speichern fehlgeschlagen.'), 'error');
     }
-    if (!this._call && this._currentTab === 'stations') this._queueView();
+    await this._loadFriends();
+    // Wait for the queued redraw before returning focus to the new control.
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+
+  _readingValue(id) {
+    const state = this._hass.states?.[id];
+    if (!state || ['unknown', 'unavailable'].includes(state.state)) return caT('Nicht verfügbar');
+    if (this._hass.formatEntityState) return this._hass.formatEntityState(state);
+    if (state.state === 'on') return caT('An');
+    if (state.state === 'off') return caT('Aus');
+    return [state.state, state.attributes?.unit_of_measurement].filter(v => v != null && v !== '').join(' ');
+  }
+
+  _readingHtml(sensor) {
+    return `<span class="ca-reading"><span>${caEscape(sensor.name)}</span>
+      <strong data-reading="${caEscape(sensor.entity_id)}">${caEscape(this._readingValue(sensor.entity_id))}</strong></span>`;
+  }
+
+  _refreshChatReadings(previous) {
+    // Update text only. Keep the dialog, keyboard focus and unsaved moves intact.
+    for (const el of this.shadowRoot.querySelectorAll('[data-reading]')) {
+      const id = el.dataset.reading;
+      if (previous?.[id] !== this._hass.states?.[id]) el.textContent = this._readingValue(id);
+    }
+  }
+
+  async _showFriendSensors(id, opener) {
+    const sensors = this._friendSensors(id);
+    const station = this._stations.find(s => s.friend_id === id);
+    if (!station || !sensors.length || this._sensorDialog) return;
+    const editable = sensors.length > 3;
+    const content = document.createElement('section');
+    content.className = 'ca-sensor-list';
+    const rows = [...sensors];
+    const list = document.createElement('div');
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    content.append(list, status);
+    const render = () => {
+      list.innerHTML = rows.map((sensor, i) => `
+        <div class="ca-sensor-row" data-index="${i}">
+          ${this._readingHtml(sensor)}
+          ${editable ? [-1, 1].map(step => `<button type="button" class="ca-icon-btn" data-step="${step}"
+            aria-label="${caEscape(sensor.name)} · ${step < 0 ? caT('Nach oben verschieben') : caT('Nach unten verschieben')}"
+            ${rows[i + step] ? '' : 'disabled'}><ha-icon icon="mdi:arrow-${step < 0 ? 'up' : 'down'}"></ha-icon></button>`).join('') : ''}
+        </div>`).join('');
+    };
+    const move = (button, step) => {
+      const from = Number(button.closest('[data-index]').dataset.index);
+      const to = from + step;
+      if (!rows[to]) return;
+      [rows[from], rows[to]] = [rows[to], rows[from]];
+      render();
+      const row = list.children[to];
+      (row.querySelector(`[data-step="${step}"]:enabled`) || row.querySelector('button:enabled')).focus();
+      status.textContent = caT('{0} auf Position {1} von {2}', rows[to].name, to + 1, rows.length);
+    };
+    content.onclick = event => {
+      const button = event.target.closest('button[data-step]');
+      if (button) move(button, Number(button.dataset.step));
+    };
+    content.onkeydown = event => {
+      if (!event.target.matches('[data-step]') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      move(event.target, event.key === 'ArrowUp' ? -1 : 1);
+    };
+    render();
+    this._sensorDialog = {
+      id, snapshot: JSON.stringify(sensors),
+      close: () => content.closest('.ca-dialog-backdrop')?.click(),
+    };
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Sensoren von {0}', station.name), content,
+      message: editable ? caT('Die ersten drei Sensoren erscheinen auf der Kachel.') : '',
+      confirmText: editable ? caT('Speichern') : caT('Schließen'),
+      cancelText: editable ? caT('Abbrechen') : '',
+    });
+    this._sensorDialog = null;
+    if (ok && rows.some((sensor, i) => sensor !== sensors[i])) {
+      await this._saveChatDisplay({ friend_id: id, order: rows.map(sensor => sensor.key) });
+    }
+    const selector = opener?.hasAttribute('data-friend-menu') ? 'data-friend-menu' : 'data-sensors';
+    this.shadowRoot.querySelector(`[${selector}="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
 
   _roomFriendHtml(f) {
@@ -26213,6 +26368,7 @@ class ChatAssistantCard extends HTMLElement {
       const crit = Boolean(ver && ver.level === 'critical');
       const off = s.status !== 'idle' || !s.online || crit;
       const name = this._escape(s.name);
+      const sensors = this._friendSensors(s.friend_id);
       const muted = this._isContactMuted(s.station_id);
       return `
         <div class="ca-row">
@@ -26222,17 +26378,23 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? caT('Version passt nicht, Update nötig') : st.text}</div>
             ${this._friendShareButton(s)}
           </div>
+          ${this._chatTiles && sensors.length ? `
+            <button type="button" class="ca-readings" data-sensors="${this._escape(s.friend_id)}">
+              ${sensors.slice(0, 3).map(sensor => this._readingHtml(sensor)).join('')}
+              <span class="ca-reading-more">${caT('Alle Sensoren ({0})', sensors.length)} <ha-icon class="ca-i" icon="mdi:chevron-right"></ha-icon></span>
+            </button>` : ''}
           <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: off })}
             ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: off })}
+            ${!this._chatTiles && sensors.length ? `<button type="button" class="ca-icon-btn ${this._may('calls') ? 'ca-sensor-shortcut' : ''}" data-sensors="${this._escape(s.friend_id)}" title="${caT('Geteilte Sensoren')}" aria-label="${caT('Sensoren von {0}', name)}"><ha-icon icon="mdi:gauge"></ha-icon></button>` : ''}
             ${!this._may('calls') ? '' : `<button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="${caT('Mehr')}" aria-label="${caT('Mehr zu {0}', name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>`}
           </div>
         </div>`;
     }).join('');
     return `
       <div class="ca-section-title"><span>${caT('Freunde')}</span>${this._may('calls') ? `<button class="ca-link" id="btnAddFriend"><ha-icon class="ca-i" icon="mdi:account-plus-outline"></ha-icon> ${caT('Hinzufügen')}</button>` : ''}</div>
-      <div class="ca-list">
+      <div class="ca-list ca-contacts${this._chatTiles ? ' ca-contact-tiles' : ''}">
         ${rows || `<div class="ca-empty"><ha-icon icon="mdi:account-heart-outline"></ha-icon>
           <div>${caT('Noch keine Freunde.')}</div>
           <small>${caT('Lade jemanden mit einem eigenen Home Assistant und ChatAssistant ein. Danach reicht ein Tipp zum Anrufen.')}</small></div>`}
@@ -26336,18 +26498,20 @@ class ChatAssistantCard extends HTMLElement {
     return `<button type="button" class="ca-link" data-friend-share="${this._escape(friend.friend_id)}" aria-label="${caT('{0} für alle freigeben', this._escape(friend.name))}">${caT('Für alle freigeben')}</button>`;
   }
 
-  async _friendMenu(friendId, share = false) {
+  async _friendMenu(friendId, share = false, opener = null) {
     const root = this.shadowRoot;
     const room = this._roomFriends().find((f) => f.friend_id === friendId);
     const st = this._stations.find((s) => s.friend_id === friendId) || (room && { name: room.name, device_name: room.name, shared: room.shared });
     if (!st) return;
     const options = [{ value: 'rename', label: caT('Umbenennen') }];
+    if (!room && this._friendSensors(friendId).length) options.unshift({ value: 'sensors', label: caT('Geteilte Sensoren') });
     if (this._canShareFriend(st)) options.push({ value: 'share', label: caT('In gemeinsame Kontakte verschieben') });
     if (!room) options.push({ value: 'visibility', label: caT('Online-Status für diesen Freund') });
     if (st.station_id || (!room && friendId)) options.push({ value: 'mute', label: caT('🔕 Stummschalten / Benachrichtigungen') });
     options.push({ value: 'remove', label: caT('Entfernen') });
     const act = share ? 'share' : await caDialog(root, { title: st.name, message: this._friendProblem(st), confirmText: caT('Weiter'), options });
     if (!act) return;
+    if (act === 'sensors') return this._showFriendSensors(friendId, opener);
     try {
       if (act === 'rename') {
         const name = await caDialog(root, { title: caT('Umbenennen'), confirmText: caT('Speichern'), input: { value: st.device_name || st.name } });
@@ -28306,8 +28470,19 @@ class ChatAssistantCard extends HTMLElement {
       container.querySelectorAll('[data-room-call]').forEach((btn) => {
         btn.onclick = () => this._startCall('room_partner', this._roomName || btn.dataset.name, btn.dataset.roomCall);
       });
+      container.querySelectorAll('[data-layout]').forEach((btn) => {
+        btn.onclick = async () => {
+          const tiles = btn.dataset.layout === 'tiles';
+          if (tiles === this._chatTiles) return;
+          await this._saveChatDisplay({ tiles });
+          container.querySelector('[data-layout][aria-pressed=true]')?.focus({ preventScroll: true });
+        };
+      });
+      container.querySelectorAll('[data-sensors]').forEach((btn) => {
+        btn.onclick = () => this._showFriendSensors(btn.dataset.sensors, btn);
+      });
       container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
-        btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
+        btn.onclick = () => this._friendMenu(btn.dataset.friendMenu, false, btn);
       });
       container.querySelectorAll('[data-friend-share]').forEach((btn) => {
         btn.onclick = () => this._friendMenu(btn.dataset.friendShare, true);
@@ -37911,6 +38086,13 @@ function caEnTexts() {
     'Wiederkehrend': 'Recurring',
     'Einmalig': 'Once',
     'Gültig bis einschließlich': 'Valid through',
+    'Kontaktansicht': 'Contact view',
+    'Listenansicht': 'List view',
+    'Kachelansicht': 'Tile view',
+    'Geteilte Sensoren': 'Shared sensors',
+    'Sensoren von {0}': 'Sensors from {0}',
+    'Alle Sensoren ({0})': 'All sensors ({0})',
+    'Die ersten drei Sensoren erscheinen auf der Kachel.': 'The first three sensors appear on the tile.',
     'Nach oben verschieben': 'Move up',
     'Nach unten verschieben': 'Move down',
     'Testabspielen': 'Test playback',

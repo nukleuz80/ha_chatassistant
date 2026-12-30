@@ -16,6 +16,8 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 from test_live_call_log import _setup
+from test_live_friends import _other_user_card
+from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.shared_entities import (
@@ -674,4 +676,111 @@ async def test_offline_revocation_and_reselection(
     assert [
         body for _, _, body, _ in aioclient_mock.mock_calls if body["action"] == SHARING
     ][-1]["entities"] == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_chat_display(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_read_only_access_token: str,
+    aioclient_mock: Any,
+) -> None:
+    """Only incoming, visible mirrors are orderable, independently per viewer."""
+    aioclient_mock.post(URL + PATH, json={"status": "ok"})
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    admin = await _card(hass_ws_client, "st_viewer", "Tablet")
+    other = await _other_user_card(
+        hass, hass_ws_client, hass_read_only_access_token, "st_b"
+    )
+    peer = manager.friends.add("Peer", URL, SECRET, None)
+    private = manager.friends.add("Hidden", URL, "private", "different_user")
+    fid = peer.friend_id
+    display = "chatassistant/friends/display"
+    directory = "chatassistant/friends/list"
+    keys = [str(n) * 32 for n in range(1, 6)]
+
+    async def send(seq: int, numbers: list[int]) -> None:
+        items = [
+            {**ITEM, "key": keys[n], "name": f"Room {n}", "value": seq} for n in numbers
+        ]
+        snapshot = {**SNAPSHOT, "sent_at": seq, "entities": items}
+        now = dt_util.utcnow() + timedelta(seconds=seq * 10)
+        with patch.object(dt_util, "utcnow", return_value=now):
+            assert await manager.async_handle_remote_signal(snapshot, peer) == {
+                "status": "ok"
+            }
+        await hass.async_block_till_done()
+
+    async def read(card: Card, tiles: bool = False) -> list[str]:
+        result = (await card.cmd(directory))["result"]
+        assert result["tiles"] is tiles
+        (friend,) = result["friends"]
+        assert friend["friend_id"] == fid
+        sensors = friend.get("sensors", [])
+        for sensor in sensors:
+            assert set(sensor) == {"name", "key", "entity_id"}
+            assert hass.states.get(sensor["entity_id"]) is not None
+        return [s["key"] for s in sensors]
+
+    assert await read(admin) == []
+    await send(1, [2, 1, 3, 0])
+    assert await read(admin) == keys[:4]
+    assert len(admin.of("friends_changed")) == 1
+    await send(2, [3, 1, 2, 0])
+    assert await read(admin) == keys[:4]
+    assert len(admin.of("friends_changed")) == 1
+    order = keys[:4][::-1]
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert await read(admin) == []
+        assert not (await admin.cmd(display, friend_id=fid, order=order))["success"]
+    for bad in (
+        {"order": order, "friend_id": private.friend_id},
+        {"order": order, "friend_id": "missing"},
+        {"order": keys[1:], "friend_id": fid},
+        {"order": [keys[0]] * 4, "friend_id": fid},
+        {"tiles": True, "user_id": "someone_else"},
+        {"tiles": True, "friend_id": fid},
+        {},
+    ):
+        assert not (await admin.cmd(display, **bad))["success"]
+    tablet = await _other_user_card(
+        hass, hass_ws_client, hass_read_only_access_token, "st_tablet"
+    )
+    assert (await other.cmd(display, tiles=True))["success"]
+    assert (await other.cmd(display, friend_id=fid, order=order))["success"]
+    assert await read(admin) == keys[:4]
+    assert await read(other, True) == order
+    assert await read(tablet, True) == order
+    assert len(tablet.of("friends_changed")) == 2
+    assert len(admin.of("friends_changed")) == 1
+    registry = er.async_get(hass)
+    original = mirrors(hass)[0].entity_id
+    registry.async_update_entity(original, new_entity_id="sensor.renamed_mirror")
+    await hass.async_block_till_done()
+    hass.states.async_set(original, "123")
+    info = (await other.cmd(directory))["result"]["friends"][0]["sensors"]
+    assert {s["entity_id"] for s in info} == {item.entity_id for item in mirrors(hass)}
+    assert original not in {s["entity_id"] for s in info}
+    assert len(other.of("friends_changed")) == 2
+    await send(3, [4, 3, 1, 0])
+    expected = [keys[i] for i in (3, 1, 0, 4)]
+    assert await read(other, True) == expected
+    assert not (await other.cmd(display, friend_id=fid, order=order))["success"]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    second = await _other_user_card(
+        hass, hass_ws_client, hass_read_only_access_token, "st_c"
+    )
+    assert await read(second, True) == expected
+    assert await read(admin) == [keys[i] for i in (0, 1, 3, 4)]
+    assert (await second.cmd(display, tiles=False))["success"]
+    manager = entry.runtime_data.session_manager
+    peer = manager.friends.friends[fid]
+    await send(4, [0, 1, 3])
+    assert not (await second.cmd(display, friend_id=fid, order=expected[:3]))["success"]
+    await send(5, [])
+    assert await read(second) == []
+    assert fid not in manager.remote.sharing.orders
     assert await hass.config_entries.async_unload(entry.entry_id)

@@ -128,3 +128,45 @@ test('a change ends the services of the card and starts them again', () => {
   runtime.setAreas(null);
   assert.deepEqual(events, ['load', '_updateView']);
 });
+
+test('chat-only users open readings directly, unrelated stations have no sensor controls', () => {
+  const item = card(page(), ['chat']);
+  const peer = { station_id: 'friend_home', friend_id: 'home', shared: true, name: 'Home', online: true, status: 'idle' };
+  const display = () => item._startTabHtml(item._stations);
+  item._stations.push(peer, { ...peer, station_id: 'friend_next', friend_id: 'next' });
+  assert.doesNotMatch(display(), /data-sensors=|data-reading=/);
+  item._friends = [{ friend_id: 'home', sensors: ['heat', 'door', 'lamp', 'air'].map(name =>
+    ({ name, entity_id: 'sensor.' + name })) }];
+  item._hass.states = {
+    'sensor.heat': { state: '0', attributes: { unit_of_measurement: '°C' } },
+    'sensor.door': { state: 'unknown' },
+  };
+  const list = display();
+  assert.match(list, /data-sensors="home"/);
+  assert.doesNotMatch(list, /data-friend-menu=|data-reading=|data-sensors="next"/);
+  item._chatTiles = true;
+  const tiles = display();
+  assert.equal((tiles.match(/data-sensors=/g) || []).length, 1);
+  assert.deepEqual([...tiles.matchAll(/data-reading="([^"]+)">([^<]+)/g)].map(m => m.slice(1)), [
+    ['sensor.heat', '0 °C'], ['sensor.door', 'Nicht verfügbar'], ['sensor.lamp', 'Nicht verfügbar'],
+  ]);
+  assert.doesNotMatch(tiles, /data-sensors="next"|sensor.air|data-audio=|data-video=/);
+  item._hass.formatEntityState = () => '<0,1 °C';
+  assert.match(display(), /&lt;0,1 °C/);
+  assert.doesNotMatch(card(page(), ['babyphone'])._startTabHtml([]), /data-layout=/);
+});
+
+test('out-of-order friend lists cannot bring back revoked sensors or overwrite the chosen view', async () => {
+  const item = card(page(), ['calls']);
+  const replies = [];
+  item._queueView = () => {};
+  item._hass.callWS = () => new Promise(resolve => replies.push(resolve));
+  const pending = item._loadFriends();
+  const recent = item._loadFriends();
+  replies[1]({ tiles: true, friends: [] });
+  await recent;
+  replies[0]({ tiles: false, friends: [{ friend_id: 'old', sensors: [{ name: 'Old' }] }] });
+  await pending;
+  assert.equal(item._chatTiles, true);
+  assert.equal(item._friendSensors('old').length, 0);
+});
