@@ -810,10 +810,14 @@ const CA_UI_CSS = `
   @keyframes ca-toast-in { from { opacity: 0; transform: translateY(8px); } }
   /* Über dem Klingel-Pop-up (10002), sonst liegt „Tür öffnen?“ unsichtbar darunter. */
   .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center;
-    justify-content: center; background: rgba(0,0,0,.5); padding: 16px; }
+    justify-content: center; background: rgba(0,0,0,.5);
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
   .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
     color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
-    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px; }
+    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px;
+    box-sizing: border-box; max-height: 100%; overflow: auto; overscroll-behavior: contain; }
+  /* A tall dialog scrolls as a whole instead of squeezing its parts. */
+  .ca-dialog > * { flex-shrink: 0; }
   .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
   .ca-dialog p { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-dialog input, .ca-dialog select, .ca-dialog textarea { width: 100%; box-sizing: border-box; padding: 10px 12px;
@@ -841,6 +845,12 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+  .ca-dialog-pre, .ca-invite-pin { -webkit-user-select: text; user-select: text; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-pre { max-height: 18vh; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-img { max-height: 40vh; }
+  .ca-invite-share { display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: var(--ca-fs-sm); }
+  .ca-invite-pin { font-size: 1.5rem; letter-spacing: 2px; }
+  .ca-dialog .ca-invite-share button { min-height: 44px; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -1411,7 +1421,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     root.appendChild(back);
     const initialFocus = content?.querySelector('button:enabled')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
-    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
+    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm))
+      .focus({ preventScroll: true });
   });
 }
 
@@ -24036,18 +24047,43 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (what === 'invite') {
         const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared, card_path: window.location.pathname });
-        const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
-        const copy = await caDialog(root, {
+        // Code and PIN are shown only here, so copying must not close the dialog.
+        const share = document.createElement('div');
+        share.className = 'ca-invite-share';
+        const copyButton = (label, value) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ca-btn-filled';
+          button.textContent = label;
+          button.onclick = async () => {
+            const ok = await caCopyText(value);
+            button.textContent = ok ? caT('Kopiert.') : label;
+            if (ok) setTimeout(() => { button.textContent = label; }, 2500);
+            else await caCopy(root, value, label);
+          };
+          share.appendChild(button);
+        };
+        copyButton(caT('Code kopieren'), res.code);
+        if (res.pin) {
+          const hint = document.createElement('div');
+          hint.textContent = caT('Einmal-PIN (am besten getrennt mitteilen)');
+          const pin = document.createElement('strong');
+          pin.className = 'ca-invite-pin';
+          pin.textContent = res.pin;
+          share.append(hint, pin);
+          copyButton(caT('PIN kopieren'), res.pin);
+        }
+        await caDialog(root, {
           title: caT('Einladungscode'),
           message: (res.qr
             ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
-            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
+            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')),
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
           pre: res.code,
-          confirmText: caT('Code kopieren'),
-          cancelText: caT('Schließen'),
+          content: share,
+          confirmText: caT('Fertig'),
+          cancelText: null,
         });
-        if (copy) await caCopy(root, res.code, caT('Einladungscode'));
       } else {
         let pin;
         if (code.startsWith('CAF2.')) {
@@ -35415,7 +35451,8 @@ function caEnTexts() {
     'Einer von euch erstellt einen Einladungscode, der andere gibt ihn ein. Der Code gilt 24 Stunden und nur einmal.': 'One of you creates an invitation code, the other enters it. The code is valid for 24 hours and only once.',
     'Einladungscode erstellen': 'Create invitation code',
     'Einladungscode eingeben': 'Enter invitation code',
-    '\n\nEinmal-PIN (am besten getrennt mitteilen): {0}': '\n\nOne-time PIN (best shared separately): {0}',
+    'Einmal-PIN (am besten getrennt mitteilen)': 'One-time PIN (best shared separately)',
+    'PIN kopieren': 'Copy PIN',
     'Einladungscode': 'Invitation code',
     'Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.': 'Your friend scans the QR code in their own card under Friends → Add. If an external HA URL is configured, it is visible in the QR code. You can also copy and send the code.',
     'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.': 'Send this code to your friend (for example by messenger). They enter it in their ChatAssistant card under Friends → Add → “Enter invitation code”.',
