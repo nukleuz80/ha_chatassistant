@@ -843,7 +843,18 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
   .ca-dialog:has(.ca-upload-meter) { max-height: 90dvh; overflow: auto; overflow-wrap: anywhere; }
   .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
+  /* Reserve the same space before signing, decoding and displaying a chat picture. */
+  .ca-chat-photo, .chat-video, .msg video.video {
+    display: block; width: 280px; max-width: 100%; height: 192px;
+    margin: 2px 0 4px; padding: 0; border: 0; border-radius: var(--ca-r-sm); object-fit: scale-down;
+  }
+  .ca-chat-photo { display: flex; align-items: center; justify-content: center; background: transparent; cursor: zoom-in; }
+  .ca-chat-photo:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .ca-chat-photo img { flex: none; max-width: 100%; max-height: 100%; border-radius: inherit; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
+  .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) { box-sizing: border-box; max-height: 100%; }
+  .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) .ca-dialog-img { flex-shrink: 1; min-height: 0; }
+  .ca-dialog:has(.ca-dialog-img) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
   .ca-dialog-pre, .ca-invite-pin { -webkit-user-select: text; user-select: text; }
   .ca-dialog:has(.ca-invite-share) .ca-dialog-pre { max-height: 18vh; }
@@ -1295,6 +1306,13 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
   return toast;
 }
 
+async function caShowChatPhoto(root, button) {
+  const image = button.querySelector('img')?.src;
+  if (!image) return;
+  await caDialog(root, { title: caT('Foto'), image, confirmText: caT('Schließen'), cancelText: '' });
+  button.focus({ preventScroll: true });
+}
+
 /**
  * Modal dialog. Resolves with true/false (confirm), the entered text or the
  * chosen value (prompt with input/options), or null when cancelled.
@@ -1398,7 +1416,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       if (act === confirm && onConfirm) onConfirm(field.value);
       else if (act) finish(act.dataset.act === 'ok');
     });
-    const trapFocus = input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
+    const trapFocus = image || input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
         if (trapFocus) ev.stopPropagation();
@@ -6007,7 +6025,11 @@ class ChatOverlay {
     const dur = md.duration ? ` · ${Math.floor(md.duration / 60)}:${String(Math.round(md.duration % 60)).padStart(2, '0')}` : '';
     const meta = `<div class="chat-media-meta">${label}${dur}${md.size ? ` · ${caMsgSize(md.size)}` : ''}</div>`;
     if (md.error || md.until <= Date.now()) return `${meta}<div class="chat-media-note">${caT('Nicht mehr verfügbar')}</div>`;
-    if (!src) return `${meta}<div class="chat-media-note">${m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …')}</div>`;
+    if (!src) {
+      const note = m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …');
+      if (md.kind !== 'video') return `${meta}<div class="chat-media-note">${note}</div>`;
+      return `${meta}<div class="chat-video chat-media-note">${note}</div><span class="chat-dl">${caT('Herunterladen')}</span>`;
+    }
     const name = md.name || (md.kind === 'video' ? 'video' : caT('sprachnachricht'));
     const player = md.kind === 'video'
       ? `<video class="chat-video" data-key="${m.key}" controls playsinline preload="metadata" src="${this._escape(src)}"></video>`
@@ -6017,6 +6039,8 @@ class ChatOverlay {
 
   renderMessages(listElement) {
     if (!listElement) return;
+    const previousTop = listElement.scrollTop;
+    const atEnd = listElement.scrollHeight - previousTop - listElement.clientHeight < 2;
     // Re-rendering replaces the players: keep a running one going (v2.12.0)
     const playing = new Map();
     listElement.querySelectorAll('audio[data-key], video[data-key]').forEach((el) => {
@@ -6044,6 +6068,7 @@ class ChatOverlay {
         badge = '<span class="ca-msg-badge ca-badge-system"><ha-icon class="ca-i" icon="mdi:home-assistant"></ha-icon> System</span>';
       }
       const hasMenu = Boolean(this.onAction);
+      const image = caSafeImageSrc(m.image);
       const quotedMessage = m.reply?.mid ? messagesById.get(m.reply.mid) : null;
       const quoteAuthor = (quotedMessage && !quotedMessage.isMe && quotedMessage.senderName) || m.reply?.name || '';
       const quote = m.reply
@@ -6060,7 +6085,7 @@ class ChatOverlay {
           ${m.deleted ? `<div class="chat-text chat-deleted"><ha-icon class="ca-i" icon="mdi:cancel"></ha-icon> ${m.isMe ? caT('Du hast diese Nachricht gelöscht') : caT('Diese Nachricht wurde gelöscht')}</div>` : ''}
           ${quote}
           ${m.text ? `<div class="chat-text">${this._escape(caChatDisplayText(m))}</div>` : ''}
-          ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" role="button" tabindex="0" />` : ''}
+          ${image ? `<button type="button" class="ca-chat-photo" aria-haspopup="dialog"><img class="chat-img" src="${this._escape(image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" /></button>` : ''}
           ${m.media ? this._mediaHtml(m) : ''}
           ${m.failed ? `<div class="chat-failed">${caT('Nicht zugestellt')}</div>` : ''}
           ${this._reactionsHtml(m)}
@@ -6076,13 +6101,7 @@ class ChatOverlay {
       } else el.currentTime = state.t;
       if (state.on) el.play().catch(() => {});
     });
-    listElement.scrollTop = listElement.scrollHeight;
-    // Photos get their height only once loaded: scroll again then (v2.11.42)
-    listElement.querySelectorAll('img.chat-img').forEach((img) => {
-      if (!img.complete) {
-        img.addEventListener('load', () => { listElement.scrollTop = listElement.scrollHeight; }, { once: true });
-      }
-    });
+    listElement.scrollTop = atEnd ? listElement.scrollHeight : previousTop;
     if (!listElement._caReactBound) {
       // Message menu like WhatsApp (v2.51.0): long press, right click or the
       // small arrow; reactions on top, actions below
@@ -6092,7 +6111,7 @@ class ChatOverlay {
       listElement.addEventListener('pointerdown', (ev) => {
         if (ev.pointerType === 'mouse' || !this.onAction) return;
         const bubble = ev.target.closest && ev.target.closest('.chat-bubble[data-key]');
-        if (!bubble || ev.target.closest('audio, video, a, button')) return;
+        if (!bubble || ev.target.closest('audio, video, a, button:not(.ca-chat-photo)')) return;
         cancelPress();
         press = {
           x: ev.clientX,
@@ -6162,6 +6181,8 @@ class ChatOverlay {
           return;
         }
         if (old && !(t.closest && t.closest('.chat-menu'))) old.remove();
+        const photo = t.closest && t.closest('.ca-chat-photo');
+        if (photo) caShowChatPhoto(listElement.getRootNode(), photo);
       });
       listElement.addEventListener('keydown', (ev) => {
         if (ev.key === 'Escape') {
@@ -6169,18 +6190,6 @@ class ChatOverlay {
           if (old) old.remove();
         }
       });
-    }
-    if (!listElement._caZoomBound) {
-      listElement._caZoomBound = true;
-      const zoom = (ev) => {
-        const img = ev.target.closest && ev.target.closest('img.chat-img');
-        if (!img) return;
-        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
-        ev.preventDefault();
-        caDialog(listElement.getRootNode(), { title: caT('Foto'), image: img.getAttribute('src'), confirmText: caT('Schließen'), cancelText: '' });
-      };
-      listElement.addEventListener('click', zoom);
-      listElement.addEventListener('keydown', zoom);
     }
   }
 
@@ -20512,8 +20521,9 @@ class ChatAssistantCard extends HTMLElement {
             color: var(--ca-amber);
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
-          .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; cursor: zoom-in; display: block; }
-          .chat-video { width: 100%; max-height: 260px; border-radius: var(--ca-r-sm); margin-top: 4px; display: block; background: #000; }
+          video.chat-video { background: #000; }
+          .chat-video.chat-media-note { display: grid; place-items: center; }
+          .chat-video.chat-media-note + .chat-dl { visibility: hidden; }
           .chat-audio { width: 100%; min-width: 200px; height: 40px; margin-top: 4px; display: block; }
           .chat-media-meta { font-size: 0.78rem; opacity: 0.85; margin-top: 2px; }
           .chat-media-note { font-size: 0.82rem; font-style: italic; opacity: 0.8; margin-top: 4px; }
@@ -20556,7 +20566,6 @@ class ChatAssistantCard extends HTMLElement {
           .chat-plus-menu button:hover { background: rgba(255, 255, 255, 0.08); }
           .chat-plus-menu ha-icon { color: var(--ca-primary, var(--primary-color)); }
           #btnVoice .rec-clock { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-          .chat-img:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
 
           .chat-bottom {
@@ -22666,6 +22675,7 @@ class ChatAssistantCard extends HTMLElement {
     const arrivalClip = this._arrivalClip;
     this._arrivalClip = null;
     const ready = this._xploraChat.configure({
+      showPhoto: (button) => caShowChatPhoto(this.shadowRoot, button),
       callWS: (command) => {
         if (this._hass?.user?.id !== owner || this._hass?.connection !== connection) {
           return Promise.reject(new Error('unauthorized'));
@@ -30757,13 +30767,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const path = el.dataset.media || el._caPath;
     if (!path || !this._hass) return;
     el._caPath = path; // the chat list drops data-media
-    // Pictures arrive after the first scroll; stay at the end if we were there
     const avatar = el.classList.contains('chat-avatar-photo');
-    if (!avatar) {
-      el.addEventListener(el.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', () => {
-        if (this._stick && !this._jumped) this._scrollEnd();
-      }, { once: true });
-    }
     el.onerror = () => {
       this._mediaUrls.delete(path);
       if (avatar) { el.remove(); return; }
@@ -30771,6 +30775,12 @@ class ChatAssistantMessenger extends HTMLElement {
       note.className = 'media';
       note.textContent = el.classList.contains('msg-gif') ? caT('GIF nicht verfügbar')
         : el.classList.contains('msg-sticker') ? caT('Sticker nicht verfügbar') : caT('📷 Foto nicht verfügbar');
+      const preview = el.closest('.ca-chat-photo');
+      if (preview) {
+        preview.disabled = true;
+        preview.removeAttribute('aria-haspopup');
+      }
+      if (el.classList.contains('msg-gif')) note.classList.add('msg-gif');
       el.replaceWith(note);
     };
     try {
@@ -30933,8 +30943,12 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
         .msg.mentioned-me { border-left: 3px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #2a2a2a)); }
         .msg.sticker-message { background: transparent; box-shadow: none; }
-        .msg img.photo.msg-sticker { max-width: min(100%, 160px); max-height: 160px; object-fit: contain; }
-        .msg video.msg-gif { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); }
+        .msg.sticker-message .ca-chat-photo { width: 80px; height: 80px; background: rgba(127,127,127,.15); }
+        .msg video.msg-gif, .msg .media.msg-gif, .msg .ca-chat-photo:has(.msg-gif) {
+          width: 120px; max-width: 100%; height: 72px; margin: 0; border-radius: var(--ca-r-sm);
+        }
+        .msg video.msg-gif { display: block; object-fit: scale-down; }
+        .msg .ca-chat-photo:disabled { color: inherit; cursor: default; }
         .msg .sticker-download { min-height: 48px; }
         .msg-contact strong, .msg-contact li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
         .msg-contact ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
@@ -30998,8 +31012,6 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; }
         .msg .meta .read { color: var(--ca-primary-text, var(--primary-color)); }
         .msg a { color: var(--ca-primary-text, var(--primary-color)); }
-        .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; min-height: 60px; min-width: 80px;
-          background: rgba(127,127,127,.15); cursor: zoom-in; }
         .msg .media { font-size: var(--ca-fs-sm); color: var(--ca-sub, var(--secondary-text-color)); }
         .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
           border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
@@ -31087,10 +31099,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .album .msg { box-sizing: border-box; min-width: 0; max-width: none; padding: 5px; align-self: stretch; }
         .album .msg:not(.out) { margin-right: 44px; }
         .album .msg.out { margin-left: 44px; }
-        .album-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; min-width: 44px; min-height: 44px; max-width: 100%; }
-        .album .album-photo, .album .msg img.photo { width: 100%; }
-        .album .msg img.photo { aspect-ratio: 1; object-fit: cover; min-width: 44px; }
-        .album .msg:focus-visible, .album button:focus-visible, .album-photo:focus-visible { outline: 2px solid var(--primary-color); }
+        .album .album-photo { width: 100%; height: auto; aspect-ratio: 1; min-height: 44px; }
+        .album .msg:focus-visible, .album button:focus-visible { outline: 2px solid var(--primary-color); }
         .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
         .msg-menu[hidden] { display: none; }
         .msg-menu-box { position: absolute; max-width: calc(100% - 24px); display: flex; flex-direction: column; min-width: 190px; padding: 6px; border-radius: var(--ca-r-md);
@@ -31138,7 +31148,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--ca-sub, var(--secondary-text-color)); }
         .msg .transcript.error { color: var(--error-color, #db4437); display: flex; align-items: center; gap: 6px; }
         .msg audio.audio { display: block; width: min(280px, 62vw, 100%); height: 44px; margin: 2px 0 4px; }
-        .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; background: #000; }
+        .msg video.video { background: #000; }
         .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           color: inherit; text-decoration: none; cursor: pointer; }
         .msg a.file small { color: var(--ca-sub, var(--secondary-text-color)); }
@@ -31723,8 +31733,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       const actions = ev.target.closest('.msg-actions');
       if (actions) { this._openMsgMenu(actions.closest('.msg'), actions); return; }
-      const img = ev.target.closest('img.photo') || ev.target.closest('.album-photo')?.querySelector('img');
-      if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
+      const photo = ev.target.closest('.ca-chat-photo');
+      if (photo) { caShowChatPhoto(this.shadowRoot, photo); return; }
       const quote = ev.target.closest('.quote');
       if (quote) { this._scrollToMessage(quote.dataset.reply); return; }
       const play = ev.target.closest('button.play');
@@ -32603,18 +32613,20 @@ class ChatAssistantMessenger extends HTMLElement {
   _mediaHtml(m) {
     if (!m.media) return '';
     const path = caEscape(this._mediaPath(m));
+    const photo = (extra, label) => `<button type="button" class="ca-chat-photo${m.album_id ? ' album-photo' : ''}" aria-haspopup="dialog">
+      <img class="photo${extra}" alt="${label}" loading="lazy" data-media="${path}"></button>`;
     const mime = m.file?.mime || '';
     if (m.kind === 'gif' || mime === 'image/gif') {
       const label = caT('GIF');
       if (mime !== 'image/gif' && (m.media === 'video' || mime.startsWith('video/'))) {
         return `<video class="msg-gif" data-media="${path}" aria-label="${label}" autoplay muted loop playsinline controls disablepictureinpicture></video>`;
       }
-      return `<img class="photo msg-gif" alt="${label}" loading="lazy" data-media="${path}">`;
+      return photo(' msg-gif', label);
     }
     const sticker = m.kind === 'sticker' || m.media === 'sticker';
     const tgs = sticker && (mime === 'application/x-tgsticker' || /\.tgs$/i.test(m.file?.name || ''));
     if (!tgs && (m.media === 'photo' || sticker)) {
-      return `<img class="photo${sticker ? ' msg-sticker' : ''}" alt="${sticker ? caT('Sticker') : caT('Foto')}" loading="lazy" data-media="${path}">`;
+      return photo(sticker ? ' msg-sticker' : '', sticker ? caT('Sticker') : caT('Foto'));
     }
     // Inside the bubble the MDI icons speak; the emoji stay for text previews
     const label = (CA_MSG_MEDIA_LABELS[m.media] || caT('📎 Anhang')).replace(/^\S+\s/, '');
@@ -33173,7 +33185,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
-          ${albumId ? `<button type="button" class="album-photo">${media}</button>` : media}
+          ${media}
           ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
           <span class="msg-text"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>
