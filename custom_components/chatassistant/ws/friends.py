@@ -17,6 +17,7 @@ from homeassistant.helpers import config_validation as cv
 
 from ..const import FRIEND_VISIBILITIES
 from ..error_text import async_error_text
+from ..friend_manager import invite_warning
 from ..friends import ROOM_ID_RE, invite_qr
 from ..texts import home_text
 from .common import _get_manager, _require_station
@@ -95,6 +96,7 @@ async def ws_friends_invite(
             await async_error_text(hass, err),
         )
         return
+    result["warning"] = await invite_warning(hass, manager.friend_invite_address())
     payload = result["code"]
     path = msg.get("card_path", "")
     external = hass.config.external_url

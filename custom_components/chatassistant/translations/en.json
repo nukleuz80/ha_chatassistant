@@ -987,6 +987,7 @@
         "title": "Remote connection & room code",
         "description": "The easiest way to add friends with their own Home Assistant is the card (Friends → Add). Here you only set special cases: a fixed connection to a partner, a fixed room code or your own TURN server.\n\nDetected own Nabu Casa address: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Allow friends in the home network",
           "remote_enabled": "Turn on fixed partner connection",
           "remote_provider": "Connection type",
           "remote_name": "Partner name",
@@ -995,6 +996,7 @@
           "back": "↩ Back"
         },
         "data_description": {
+          "friend_origins": "Empty by default. Enter individual HTTPS addresses with port and no path. For calls, both sides must allow each other’s address. Remove an entry to revoke access.",
           "remote_enabled": "Only needed for a fixed connection without an invite code.",
           "remote_provider": "How the partner's Home Assistant is reachable from outside.",
           "remote_name": "e.g. “Alex”. Shown in the station list.",
@@ -1636,6 +1638,7 @@
       "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
       "discord_cannot_connect": "Discord cannot be reached.",
       "remote_invalid_url": "The remote URL must use http or https with a valid host.",
+      "invalid_friend_origin": "Enter individual HTTPS origins without paths, wildcards or network ranges.",
       "remote_https_required": "Use HTTPS for this partner. New HTTP addresses must use a local or Tailscale IP address.",
       "turn_invalid_server": "Enter a TURN server with a valid host and optional port, for example turn:relay.example:3478.",
       "phone_secret_short": "The secret needs at least 16 characters.",
@@ -1687,6 +1690,7 @@
       "xplora_phone_invalid": "Enter a valid phone number, for example +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Only administrators can configure these connections.",
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
@@ -2011,8 +2015,17 @@
     "own_code": {
       "message": "This invitation came from your own Home Assistant instance."
     },
+    "friend_dns": {
+      "message": "The other home’s name could not be resolved. Use a room code or set an external HTTPS address on the inviting side."
+    },
+    "friend_private": {
+      "message": "The private address is blocked. Use a room code or set an external HTTPS address on the inviting side."
+    },
+    "friend_certificate": {
+      "message": "The other home’s HTTPS certificate could not be verified."
+    },
     "unreachable": {
-      "message": "The other Home Assistant instance is currently unreachable."
+      "message": "No response from the other home. Check the connection and try again."
     },
     "invite_refused": {
       "message": "The invitation has expired or has already been used."

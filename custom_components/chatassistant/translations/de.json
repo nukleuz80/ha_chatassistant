@@ -987,6 +987,7 @@
         "title": "Fernverbindung & Raum-Code",
         "description": "Freunde mit eigenem Home Assistant lädst du am einfachsten in der Karte ein (Freunde → Hinzufügen). Hier stellst du nur Sonderfälle ein: eine feste Verbindung zu einem Partner, einen festen Raum-Code oder einen eigenen TURN-Server.\n\nErkannte eigene Nabu-Casa-Adresse: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Freunde im Heimnetz erlauben",
           "remote_enabled": "Feste Partner-Verbindung einschalten",
           "remote_provider": "Verbindungsweg",
           "remote_name": "Name des Partners",
@@ -995,6 +996,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
+          "friend_origins": "Standardmäßig leer. Trage einzelne HTTPS-Adressen mit Port ein, ohne Pfad. Für Anrufe müssen beide Seiten die Adresse der jeweils anderen freigeben. Entferne den Eintrag, um den Zugriff zu sperren.",
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
@@ -1636,6 +1638,7 @@
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
+      "invalid_friend_origin": "Gib nur einzelne HTTPS-Adressen ohne Pfad, Platzhalter oder Netzbereich ein.",
       "remote_https_required": "Verwende für diesen Partner HTTPS. Neue HTTP-Adressen brauchen eine lokale IP-Adresse oder eine von Tailscale.",
       "turn_invalid_server": "Gib einen TURN-Server mit gültigem Host und optionalem Port ein, z. B. turn:relay.example:3478.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
@@ -1687,6 +1690,7 @@
       "xplora_phone_invalid": "Gib eine gültige Telefonnummer ein, zum Beispiel +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Nur Administratoren dürfen diese Verbindungen konfigurieren.",
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
@@ -2011,8 +2015,17 @@
     "own_code": {
       "message": "Das ist eine Einladung von diesem Home Assistant."
     },
+    "friend_dns": {
+      "message": "Der Name der Gegenstelle konnte nicht aufgelöst werden. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_private": {
+      "message": "Die private Adresse ist nicht freigegeben. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_certificate": {
+      "message": "Das HTTPS-Zertifikat der Gegenstelle konnte nicht geprüft werden."
+    },
     "unreachable": {
-      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+      "message": "Keine Antwort von der Gegenstelle. Prüfe die Verbindung und versuche es erneut."
     },
     "invite_refused": {
       "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."

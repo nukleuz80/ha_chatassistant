@@ -36,13 +36,12 @@ from .friends import (
 )
 from .link_preview import (
     LinkPreviewError,
-    _SSRFPinnedResolver,
-    _validate_and_pin_url,
+    _build_resolve_results,
+    _unwrap_ip,
     is_public_ip,
 )
 from .messenger.base import AvailabilityLogger
 from .models import StationInfo
-from .privacy import redact_sensitive_text
 from .versioning import peer_version_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,14 +50,50 @@ _LOGGER = logging.getLogger(__name__)
 REPAIR_FRIEND_URL = "friend_external_url"
 
 
-def _friend_request_url(value: Any) -> str | None:
-    """Accept HTTPS base URLs with a public IP or fully qualified host name."""
+CONF_FRIEND_ORIGINS = "friend_origins"
+_HOME_NETWORKS = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"
+    )
+)
+_METADATA = {"100.100.100.200", "fd00:ec2::254", "168.63.129.16"}
+
+
+def _permitted_ip(address: str, private: bool) -> bool:
+    """Only add LAN, carrier NAT and unique local unicast to public targets."""
+    ip = _unwrap_ip(address)
+    return str(ip) not in _METADATA and (
+        is_public_ip(str(ip)) or (private and any(ip in net for net in _HOME_NETWORKS))
+    )
+
+
+def friend_origin(value: object) -> str | None:
+    """Canonical HTTPS origin for an explicit grant, never a URL pattern."""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"https://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]{1,5})?/?", value
+    ):
+        return None
+    return _friend_request_url(value, private=True)
+
+
+def _allows_private(hass: HomeAssistant, origin: str) -> bool:
+    """Read current grants for each request, including queued signals."""
+    entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    if entry is None:
+        return False
+    grants = entry.options.get(CONF_FRIEND_ORIGINS)
+    return isinstance(grants, list) and origin in grants
+
+
+def _friend_request_url(value: object, *, private: bool = False) -> str | None:
+    """Accept HTTPS URLs with a permitted IP or fully qualified host name."""
     url = clean_url(value)
     if not url or not url.startswith("https://"):
         return None
     try:
         parsed = URL(url)
-        host = (parsed.raw_host or "").rstrip(".")
+        host = (parsed.raw_host or "").removesuffix(".")
         if parsed.user is not None or not parsed.port or "%" in host:
             return None
         try:
@@ -67,7 +102,11 @@ def _friend_request_url(value: Any) -> str | None:
             labels = host.split(".")
             if (
                 len(labels) < 2
-                or labels[-1] in {"localhost", "local", "internal", "lan", "home", "arpa"}
+                or labels[-1] == "localhost"
+                or (
+                    not private
+                    and labels[-1] in {"local", "internal", "lan", "home", "arpa"}
+                )
                 or not labels[-1][0:1].isalpha()
                 or any(
                     not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
@@ -76,25 +115,67 @@ def _friend_request_url(value: Any) -> str | None:
             ):
                 return None
         else:
-            if not is_public_ip(host):
+            if not _permitted_ip(host, private):
                 return None
         return str(parsed.with_host(host))
     except ValueError:
         return None
 
 
-async def _async_friend_addresses(hass: HomeAssistant, url: URL) -> list[str]:
-    """Resolve once per request and return only the validated destinations."""
+async def _lookup(hass: HomeAssistant, url: URL) -> list[str]:
+    """Resolve once, without contacting the target."""
     host = url.raw_host
     if not host or not url.port:
         raise LinkPreviewError("invalid_url")
-    resolver = _SSRFPinnedResolver()
     try:
-        await _validate_and_pin_url(hass, str(url), resolver=resolver)
-        records = await resolver.resolve(host, url.port, socket.AF_UNSPEC)
-        return [record["host"] for record in records]
-    finally:
-        await resolver.close()
+        return [str(ipaddress.ip_address(host))]
+    except ValueError:
+        pass
+    try:
+        infos = await hass.async_add_executor_job(
+            socket.getaddrinfo, host, url.port, 0, socket.SOCK_STREAM
+        )
+    except TimeoutError:
+        raise
+    except OSError as err:
+        raise LinkPreviewError("dns_failed") from err
+    ips, _ = _build_resolve_results(host, url.port, infos)
+    if not ips:
+        raise LinkPreviewError("dns_failed")
+    return ips
+
+
+async def _async_friend_addresses(hass: HomeAssistant, url: URL) -> list[str]:
+    """Pin every result to its numeric address and fail closed on mixed answers."""
+    addresses = await _lookup(hass, url)
+    private = _allows_private(hass, str(url.origin()))
+    if not all(_permitted_ip(ip, private) for ip in addresses):
+        raise LinkPreviewError("blocked_address")
+    return [str(ipaddress.ip_address(ip)) for ip in addresses]
+
+
+async def invite_warning(hass: HomeAssistant, address: str) -> str:
+    """Check only the inviting household's own address."""
+    if not address.startswith("https://"):
+        return "missing"
+    try:
+        url = URL(address)
+        if (url.raw_host or "").rstrip(".").endswith((".ts.net", ".tailnet")):
+            return "private"
+        async with asyncio.timeout(2):
+            ips = await _lookup(hass, url)
+        return "" if all(is_public_ip(ip) for ip in ips) else "private"
+    except (LinkPreviewError, RuntimeError, TimeoutError, ValueError):
+        return "dns"
+
+
+def friend_failure(err: Exception) -> str:
+    """Return a fixed reason without exposing any request details."""
+    if isinstance(err, LinkPreviewError):
+        return "friend_dns" if str(err) == "dns_failed" else "friend_private"
+    if isinstance(err, aiohttp.ClientSSLError):
+        return "friend_certificate"
+    return "unreachable"
 
 
 @asynccontextmanager
@@ -106,11 +187,15 @@ async def async_friend_post(
     json: dict[str, Any],
     timeout: aiohttp.ClientTimeout,
     headers: dict[str, str] | None = None,
+    friend_request: bool = True,
 ) -> AsyncIterator[aiohttp.ClientResponse]:
     """Send only to freshly checked addresses, preserving the HTTPS hostname."""
-    checked = _friend_request_url(base)
+    checked = _friend_request_url(base, private=friend_request)
     if not checked:
         raise LinkPreviewError("invalid_url")
+    origin = str(URL(checked).origin())
+    if not _friend_request_url(base) and not _allows_private(hass, origin):
+        raise LinkPreviewError("blocked_address")
     url = URL(f"{checked}/api/chatassistant/remote_signal")
     # _friend_request_url already requires a host.
     request_headers = {
@@ -120,7 +205,14 @@ async def async_friend_post(
     }
     async with asyncio.timeout(timeout.total), AsyncExitStack() as stack:
         addresses = await _async_friend_addresses(hass, url)
+        if not friend_request and not all(is_public_ip(ip) for ip in addresses):
+            raise LinkPreviewError("blocked_address")
         for index, address in enumerate(addresses):
+            # A preceding connection attempt may have outlived the grant.
+            if index and not _permitted_ip(
+                address, friend_request and _allows_private(hass, origin)
+            ):
+                raise LinkPreviewError("blocked_address")
             try:
                 response = await stack.enter_async_context(
                     session.post(
@@ -239,7 +331,9 @@ class FriendsMixin(_FriendsBase):
         """Remove the warning when resolved or unloaded."""
         ir.async_delete_issue(self.hass, DOMAIN, REPAIR_FRIEND_URL)
 
-    async def _async_ping_friends(self, _now: Any = None) -> None:
+    async def _async_ping_friends(
+        self, _now: Any = None, *, callback_friend: Friend | None = None
+    ) -> None:
         """Ask every friend at once whether it is reachable."""
         # Cloud and HA external URLs can change without an entry reload.
         if _now is not None and self._friend_ping_unsub is not None:
@@ -248,13 +342,16 @@ class FriendsMixin(_FriendsBase):
             f
             for f in self.friends.friends.values()
             if f.kind == "ha" and f.friend_id not in self._refused_friends
+            and (callback_friend is None or f is callback_friend)
         ]
         if not friends:
             return
         results = await asyncio.gather(
             *(
                 self._async_post_remote(
-                    f.url, f.secret, "ping", {"sender_id": "system"}, 8,
+                    f.url, f.secret, "ping",
+                    {"sender_id": "system", "check_return": callback_friend is None},
+                    8 if callback_friend else 18,
                     queueable=False, quiet=True,
                 )
                 for f in friends
@@ -275,6 +372,18 @@ class FriendsMixin(_FriendsBase):
             if station is None:
                 continue
             online = bool(res and res.get("status") == "ok")
+            reason = None
+            if online and res and res.get("return_ok") is False:
+                online = False
+                reason = "friend_return"
+            elif not online:
+                failure = (res or {}).get("failure")
+                reason = failure if failure in (
+                    "friend_dns", "friend_private", "friend_certificate"
+                ) else "unreachable"
+            if station.friend_error != reason:
+                station.friend_error = reason
+                changed = True
             tracker = avail_map.setdefault(
                 friend.friend_id,
                 AvailabilityLogger(_LOGGER, f"Friend {friend.name or friend.friend_id}"),
@@ -282,7 +391,7 @@ class FriendsMixin(_FriendsBase):
             if online:
                 tracker.set_available()
             else:
-                tracker.set_unavailable(str((res or {}).get("status") or "unreachable"))
+                tracker.set_unavailable(reason or "unreachable")
             avail = "offline"
             if online and res is not None:
                 station.last_seen = time.time()
@@ -316,14 +425,15 @@ class FriendsMixin(_FriendsBase):
         station.features = info["features"]
         return True
 
-    def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
+    def friend_invite_address(self) -> str:
+        """Use only the address configured for sharing with other homes."""
+        return clean_url(self.get_my_nabu_url()) or ""
+
+    def create_friend_invite(
+        self, user_id: str | None, shared: bool, my_name: str
+    ) -> dict[str, Any]:
         """One-time PIN-encrypted CAF2 invite code, valid for INVITE_TTL."""
-        url = clean_url(self.get_my_nabu_url())
-        if not url:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="no_external_url",
-            )
+        url = self.friend_invite_address()
         token = self.friends.create_invite(None if shared else user_id)
         pin = generate_invite_pin()
         code = encode_invite_v2(url, token, clean_name(my_name, "Home Assistant"), pin)
@@ -351,7 +461,7 @@ class FriendsMixin(_FriendsBase):
                 translation_domain=DOMAIN,
                 translation_key="invalid_code",
             )
-        my_url = clean_url(self.get_my_nabu_url())
+        my_url = self.friend_invite_address()
         if not my_url:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -379,14 +489,15 @@ class FriendsMixin(_FriendsBase):
             ) as resp:
                 if resp.status == 200:
                     result = await resp.json()
+                elif resp.status != 401:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN, translation_key="unreachable"
+                    )
         except (aiohttp.ClientError, LinkPreviewError, TimeoutError, ValueError) as err:
-            _LOGGER.warning(
-                "Friend invite could not be redeemed: %s",
-                redact_sensitive_text(err, url=invite["url"]) or type(err).__name__,
-            )
+            _LOGGER.warning("Friend invite could not be redeemed: %s", friend_failure(err))
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="unreachable",
+                translation_key=friend_failure(err),
             ) from None
         secret = result.get("secret") if isinstance(result, dict) else None
         if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
@@ -411,11 +522,14 @@ class FriendsMixin(_FriendsBase):
     def handle_friend_request(self, data: dict[str, Any]) -> dict[str, Any] | None:
         """The other side redeems our invite: answer with the friendship secret."""
         token = data.get("token")
-        url = _friend_request_url(data.get("url"))
+        origin = friend_origin(data.get("url"))
+        url = _friend_request_url(
+            data.get("url"), private=bool(origin and _allows_private(self.hass, origin))
+        )
         if not isinstance(token, str) or not url:
             return None
         if any(
-            friend.kind == "ha" and _friend_request_url(friend.url) == url
+            friend.kind == "ha" and _friend_request_url(friend.url, private=True) == url
             for friend in self.friends.friends.values()
         ):
             return None
@@ -429,9 +543,6 @@ class FriendsMixin(_FriendsBase):
             return None
         self.sync_friend_stations()
         station = self._stations.get(friend.station_id)
-        if station:
-            station.online = True
-            station.last_seen = time.time()
         for local in self._stations.values():
             if not local.is_remote and station and station.visible_to(local.user_id):
                 self.send_to_station(
