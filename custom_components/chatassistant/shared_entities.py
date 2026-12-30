@@ -38,7 +38,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
 )
 from homeassistant.helpers.start import async_at_started
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 
 from .const import DOMAIN, SIGNAL_FRIENDS_UPDATED
 from .family_alerts import shared_friend
@@ -243,9 +243,10 @@ class Mirror(Entity):
             identifiers={(DOMAIN, device)}, name=friend.name
         )
         self._attr_unique_id = f"{device}_{reading.key}"
-        # The registry logs new IDs. Keep both household and sensor names out.
+        # Readable ID from the source name and the friend. HA keeps it afterwards
+        # and numbers a second sensor of the same name.
         self.entity_id = (
-            f"{reading.domain}.chatassistant_shared_{friend.friend_id}_{reading.key}"
+            f"{reading.domain}.{slugify(reading.name)}_guest_{slugify(friend.name)}"
         )
         self._attr_translation_placeholders = {"name": reading.name}
         self.reading = reading
