@@ -237,16 +237,15 @@ Sends text, a camera picture or both to approved chats. Automations and scripts 
 | Field | Required | Description |
 | :--- | :--- | :--- |
 | `messenger` | yes | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` or `playstation` |
-| `contact` | yes | One or more chats, by saved name or by chat ID. A chat ID wins over a name; names ignore upper and lower case. |
-| `message` | yes, unless a picture is sent | Text; templates work as in every action |
-| `camera_entity` | no | Takes a picture of this camera and sends it with the text as caption |
+| `contact` | yes | 1–20 approved chats. Pick from the list or enter a saved name or chat ID. IDs take precedence. Enter names with the same punctuation and emoji. Letter case is ignored. For a name that looks like a chat ID, use the picker. |
+| `message` | unless sending a picture | Up to 4,096 characters, including the rendered result of any template |
+| `camera_entity` | no | Current JPEG or PNG snapshot up to 5 MiB, subject to the messenger’s own limit |
 
-- **Approved contacts** must be selected by an administrator under *Configure → 💬 Messengers → 🤖 Contacts for automations*. This also applies to typed names and IDs. An empty list blocks sending. Matrix invitations are excluded. All signed-in users can see approved names and IDs in the action editor.
-- **Nothing is guessed:** an unknown or ambiguous name, a messenger that is off or not connected, an empty message or an unusable picture stops the action before anything is sent.
-- **Delivery errors** identify recipients by position in the input list, starting at 1. Each chat receives the message once. Other recipients are still attempted. Check the chat before resending after partial or unconfirmed delivery.
-- **PlayStation** sends the picture and the text as two messages.
-- **Rate limit** of 20 messages per rolling minute across all calls. Each Discord text part counts separately. Discord captions may contain at most 2,000 characters.
-- **Privacy** Home Assistant includes action inputs in its internal service call event, even when the action is refused.
+- **Approve recipients first** under [Contacts for automations](Settings#-contacts-for-automations-action_contacts). Sending is off by default. All signed-in users can see approved names and IDs. The editor saves each choice as `messenger:chat_id`. It must match the selected messenger. Manually entered recipients need the same approval.
+- **Before sending**, the action checks all recipients and obtains the picture once. Ambiguous names, an unavailable messenger, missing text and picture, or an invalid snapshot stop the whole batch. Matrix requires a joined room confirmed to be unencrypted.
+- The action skips **duplicate recipients** and continues after individual failures. Errors identify failed, partially sent or unconfirmed deliveries by their position in the input list, starting at 1. Check delivery before resending. The action never retries an uncertain send.
+- The **rate limit** allows 20 delivery attempts per rolling minute across all calls. Each Discord text part counts separately. Discord captions are limited to 2,000 characters. PlayStation accepts pictures up to 1 MiB and sends the text separately.
+- The **internal service call event** contains only the messenger as input. The action keeps the message, recipient and camera out of background service error logs. Automation definitions and traces may still contain private data. Python callers should pass a fresh data dictionary for each call because validation removes the private fields in place.
 
 ```yaml
 action: chatassistant.send_messenger_message
@@ -257,7 +256,7 @@ data:
 response_variable: sent
 ```
 
-The optional response lists `messenger`, `chat_id` and `message_id` per chat under `messages`. Ready automations: [Automations and Examples](Automations-and-Examples#8-washing-machine-done-as-a-messenger-message).
+The optional response lists `messenger`, `chat_id` and `message_id` per chat under `messages`. The ID refers to the last part with an ID and is empty if the messenger returned none. Open cards display each part with an ID immediately. See [Automations and Examples](Automations-and-Examples#8-washing-machine-done-as-a-messenger-message).
 
 ### `chatassistant.send_broadcast_message`
 

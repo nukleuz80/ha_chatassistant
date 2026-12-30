@@ -227,6 +227,21 @@ const stations = [
   station(peerId, peerName, { public_key: peerPublicKey }),
   station('ui_demo_studio', 'Demo-Atelier', { presence: 'away' }),
 ];
+const sharedSensors = [
+  { key: 'a', name: 'Garten', entity_id: 'sensor.ui_demo_temperature' },
+  { key: 'b', name: 'Luftfeuchte', entity_id: 'sensor.ui_demo_humidity' },
+  { key: 'c', name: 'Fenster', entity_id: 'binary_sensor.ui_demo_window' },
+  { key: 'd', name: 'Wassertank', entity_id: 'sensor.ui_demo_tank' },
+];
+if (params.has('shared_sensors')) {
+  if (params.get('shared_sensors') === 'few') {
+    sharedSensors.shift();
+    sharedSensors[0].name = 'GreenhouseTemperatureAndHumidityReadings';
+  }
+  stations.pop();
+  stations.push(station('friend_home', 'Demo-Garten', { is_remote: true, friend_id: 'home', shared: true }),
+    station('friend_other', 'Demo-Hof', { is_remote: true, friend_id: 'other', shared: true }));
+}
 const doorbell = {
   id: 'demo_front', kind: 'doorbell', name: 'Haustür', camera_entity: 'camera.demo_front',
   image_entity: 'image.demo_ring', stream: 'demo_front', has_unlock: true, can_talk: true,
@@ -356,6 +371,17 @@ async function callWS(message) {
     }
   }
   switch (message.type) {
+    case 'chatassistant/friends/list': {
+      if (!params.has('shared_sensors')) return { friends: [] };
+      const { tiles, order } = JSON.parse(localStorage.getItem('mockDisplay') || '{}');
+      const sensors = order ? order.map(key => sharedSensors.find(s => s.key === key)).filter(Boolean) : sharedSensors;
+      return { tiles, friends: [{ friend_id: 'home', sensors }, { friend_id: 'other' }] };
+    }
+    case 'chatassistant/friends/display':
+      localStorage.setItem('mockDisplay', JSON.stringify({
+        ...JSON.parse(localStorage.getItem('mockDisplay') || '{}'), ...message,
+      }));
+      return null;
     case 'chatassistant/privacy/overview':
       return { global_reachability: globalReachability };
     case 'frontend/get_user_data': {
@@ -750,6 +776,10 @@ const hass = {
     },
   }),
 };
+if (params.has('shared_sensors')) {
+  hass.states['binary_sensor.ui_demo_window'] = { state: 'off' };
+  hass.states['sensor.ui_demo_tank'] = { state: 'unavailable' };
+}
 if (parityEnabled) {
   hass.fetchWithAuth = async (path, { body }) => {
     parityCommands.push({ path, fields: [...body.keys()] });
@@ -814,6 +844,10 @@ if (params.has('no_card')) {
 }
 
 window.uiMock = {
+  clearSensors() {
+    sharedSensors.length = 0;
+    emit({ event_type: 'friends_changed' });
+  },
   parityCommands,
   emitMessenger(event) { subscriptions.get('chatassistant/messenger/subscribe')(event); },
   doorStatus: [],

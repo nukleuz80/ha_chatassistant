@@ -14,7 +14,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📡 Entitäten teilen (`shared_entities`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) · 🤖 Kontakte für Automationen (`action_contacts`, siehe [Dienste und Ereignisse](Dienste-und-Ereignisse#chatassistantsend_messenger_message)) |
@@ -147,6 +147,18 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | **Alarm auf Echo ansagen** (`announce`) | Aus | 🌍 Alexa nennt die Alarmart ohne Namen. |
 | **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
 | **Hilfe-Knopf (Binärsensor)** (`help`), **Rauchmelder (Binärsensor)** (`smoke`) | Keiner | Je ein `binary_sensor`. |
+
+### 📡 Entitäten teilen (`shared_entities`)
+
+[Freigabe einrichten und widerrufen](Freunde-und-Remote-Verbindungen#entitäten-teilen)
+
+| Feld | Standard | Wirkung |
+| --- | --- | --- |
+| Haushalt (`friend`) | Keiner | Nur Admins können einen gemeinsamen HA-Freund wählen. |
+| Zustände teilen (`entities`) | Keine | Bis zu 50 Zahlenwerte, Melder oder unterstützte Geräte pro Freund. Alle im anderen Haushalt können die Zustände sehen. |
+| Zusätzlich hier schalten lassen (`controls`) | Keine | Wähle einzelne Geräte erneut aus, damit dieser Haushalt sie bedienen kann. Leere das Feld, um nur noch die Zustände zu teilen. |
+| Empfangene Geräte für HA-Aktionen und Automationen freigeben (`expose`) | Keine | Wähle im empfangenden Haus die Geräte für die Nutzung außerhalb des Chats. Sprachassistenten brauchen zusätzlich eine Freigabe in Home Assistant. |
+| Freigeben bis (`until`) | Leer | Optionaler letzter Tag in deiner Zeitzone. Eine leere Auswahl beendet die Freigabe. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
@@ -566,6 +578,14 @@ Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit a
 | **Home-Assistant-Benutzer** (`users`) | Keine zusätzliche Freigabe | Gibt den Chat der gewählten Uhr für ausgewählte aktive, nicht systemgenerierte Benutzer ohne Administratorrechte frei. Eine leere Auswahl hebt zusätzliche Freigaben für diese Uhr auf. |
 | **Telefonnummer der Uhr** (`phone`) | Leer | Unter **Anrufen** im Uhrenchat erscheint diese Nummer. Lass das Feld leer, wenn du die Uhr nicht anrufen möchtest. |
 
+### 🤖 Kontakte für Automationen (`action_contacts`)
+
+Ab Werk kann die [Messenger-Aktion](Dienste-und-Ereignisse#chatassistantsend_messenger_message) niemandem schreiben. Öffne als Administrator **Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen**, wähle Chats aus und speichere. Prüfe vor der Freigabe den Messenger und die Chat-ID. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs im Aktionseditor.
+
+Jede Freigabe ist über einen lokalen Fingerabdruck an das verbundene Konto gebunden. Wähle die Chats nach einem Kontowechsel oder bei älteren Freigaben ohne Fingerabdruck erneut aus, während der Messenger verbunden ist. Bis das Konto zur Freigabe passt, bleibt der Versand gesperrt.
+
+Die Liste bietet bis zu 200 aktuelle Chats je verbundenem Messenger an. Gespeicherte Einträge bleiben auch offline verfügbar. Entferne die Auswahl eines Chats und speichere, um die Freigabe zu widerrufen. Eine leere Auswahl sperrt den gesamten Versand über diese Aktion. Für Sprachbefehle gelten eigene Einstellungen.
+
 ## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
 
 Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an. Richte zuerst die App mit der FRITZ!Box-Anmeldung ein. [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox)
@@ -602,6 +622,7 @@ Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. 
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
+| **Freunde im Heimnetz erlauben** (`friend_origins`) | Leer (aus) | Nur für Administratoren. Pro Eintrag ein HTTPS-Host mit Port (Standard 443). Beide Seiten müssen einander freigeben. Pfade, HTTP, Platzhalter und Netze sind unzulässig. Nur Freundesanfragen und Signale zwischen Freunden nutzen diese Freigaben. |
 | **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
 | **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
 | **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |

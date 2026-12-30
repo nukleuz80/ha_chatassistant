@@ -1690,14 +1690,14 @@ async def _ring_picture(
 
                 picture = await event_image(hass, entity, timeout=RING_TIMEOUT)
                 return await async_validate_picture(
-                    hass, entity, picture.content, picture.content_type
+                    hass, picture.content, picture.content_type
                 )
             else:
                 from homeassistant.components.camera import async_get_image
 
                 live = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
             return await async_validate_picture(
-                hass, entity, live.content, live.content_type
+                hass, live.content, live.content_type
             )
         except Exception as err:  # noqa: BLE001 - third-party camera providers
             _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)

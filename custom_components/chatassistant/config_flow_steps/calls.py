@@ -73,7 +73,7 @@ from ..doorbell import (
     door_telegram,
     migrate_legacy_doorbell,
 )
-from ..messenger_action import MESSENGERS, chosen_contacts
+from ..messenger_action import chosen_contacts
 from ..tablet_wake import CONF_TABLET_WAKE, browser_mod_loaded, browser_options
 from ..texts import preset
 from ..transcripts import _private_analysis_logs
@@ -925,10 +925,7 @@ class CallsOptionsMixin(_OptionsBase):
         model = DoorbellProfile.from_dict(profile)
         ring = model.ring_message
         contacts: list[SelectOptionDict] = [
-            {
-                "value": f"{key}:{chat.chat_id}",
-                "label": f"{MESSENGERS[key]} · {chat.name}",
-            }
+            chat.option(key)
             for key, chat in chosen_contacts(self.config_entry.options)
         ]
         allowed = {contact["value"] for contact in contacts}

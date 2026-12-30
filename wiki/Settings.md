@@ -14,7 +14,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) · 🤖 Contacts for automations (`action_contacts`, see [Services and Events](Services-and-Events#chatassistantsend_messenger_message)) |
@@ -147,6 +147,18 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
 | **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
+
+### 📡 Share entities (`shared_entities`)
+
+[Set up or revoke sharing](Friends-and-Remote-Connections#share-entities)
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Household (`friend`) | None | Only administrators can select a shared HA friend. |
+| Share states (`entities`) | None | Up to 50 numeric sensors, binary sensors or supported devices per friend. Everyone in the receiving home can see their states. |
+| Also allow control (`controls`) | None | Select individual devices again to allow this household to switch them. Clear this field to keep sharing states only. |
+| Allow HA actions and automations (`expose`) | None | In the receiving home, select incoming controls for use outside Chat. Voice assistants also require exposure in Home Assistant. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the shared states selection to revoke sharing. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -566,6 +578,14 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
 | **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
 
+### 🤖 Contacts for automations (`action_contacts`)
+
+By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
+
+Approvals are bound to the connected account using a local fingerprint. After switching accounts or upgrading from a version that saved approvals without a fingerprint, select the chats again while connected. Sending stays blocked until the account matches.
+
+The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
+
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
 The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone. First configure the app with your FRITZ!Box login. [Landline via FRITZ!Box](Landline-via-FRITZBox)
@@ -602,6 +622,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
+| **Allow friends in the home network** (`friend_origins`) | Empty (off) | Admins only. Enter one HTTPS host per entry, with port (default 443). Both sides must allow each other. Paths, HTTP, wildcards and networks are refused. Only friend requests can use these grants. |
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |

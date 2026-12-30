@@ -20,6 +20,7 @@ from ..const import (
     TELEGRAM_SESSION_STORE_VERSION,
 )
 from ..texts import home_text
+from . import check_action_allowed
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
@@ -1204,6 +1205,7 @@ class TelegramUserModule(MessengerModule):
                     )
             if entities:
                 formatting = entities
+        check_action_allowed()
         msg = await client.send_message(
             entity,
             text,
@@ -1985,6 +1987,7 @@ class TelegramUserModule(MessengerModule):
             if not media.filename.lower().endswith(".gif"):
                 upload.name = "animation.gif"
             attributes = [DocumentAttributeAnimated()]
+        check_action_allowed()
         msg = await client.send_file(
             entity,
             upload,
