@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict, defaultdict, deque
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 import logging
 from math import ceil
@@ -68,6 +70,19 @@ from .read_markers import ReadMarkers
 from .unread import UnreadCounter
 
 _LOGGER = logging.getLogger(__name__)
+
+# Only set during one automation send. Providers that await an upload or
+# backoff must recheck the grant before issuing another request.
+ACTION_ALLOWED: ContextVar[Callable[[], bool] | None] = ContextVar(
+    "chatassistant_action_allowed", default=None
+)
+
+
+def check_action_allowed() -> None:
+    """Stop a multi-step send if its approval expired while waiting."""
+    if (allowed := ACTION_ALLOWED.get()) is not None and not allowed():
+        raise MessengerError("Automation approval expired")
+
 
 ACTIVITY_CACHE = 512
 TYPING_INTERVAL = 4
@@ -319,6 +334,10 @@ class MessengerHub:
     def chat_reference(self, module: str, chat_id: str) -> str:
         """Name a chat in links without its number, address or account."""
         return self._cipher.fingerprint(f"{module}:chat:{chat_id}")
+
+    def action_account(self, module: MessengerModule) -> str:
+        """Bind approvals to the same local account marks used by the card."""
+        return ".".join(self._account_marks(module).get("account", []))
 
     def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
         """Let the card notice another account without telling it the IDs."""
@@ -1000,7 +1019,7 @@ class MessengerHub:
         try:
             await self._cipher.async_load()
         except (HomeAssistantError, OSError) as err:
-            # Only the card's notice of another account needs the key
+            # Without the key there are no account marks or automation grants.
             _LOGGER.warning("Could not read the local key: %s", type(err).__name__)
         if self._start_tasks or self.modules:
             await self.async_stop()

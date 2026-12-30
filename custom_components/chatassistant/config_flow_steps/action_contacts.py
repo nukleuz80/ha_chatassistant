@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import logging
 from typing import TYPE_CHECKING
 
@@ -36,9 +37,16 @@ _LOGGER = logging.getLogger(__name__)
 
 async def _list_contacts(module: MessengerModule) -> list[Chat]:
     """One unavailable messenger must not hide the other accounts."""
+    # A malformed gateway response must not block removal of saved grants.
+    errors: tuple[type[Exception], ...] = (
+        *module_errors(module.key),
+        AttributeError,
+        TypeError,
+        KeyError,
+    )
     try:
         return await async_list_chats(module)
-    except module_errors(module.key) as err:
+    except errors as err:
         _LOGGER.debug("Chats of %s unavailable (%s)", module.key, type(err).__name__)
         return []
 
@@ -48,7 +56,20 @@ class ActionContactsOptionsMixin(_OptionsBase):
 
     _source_runtime: object = None
     _source_contacts: object = None
+    _source_accounts: dict[str, str] | None = None
     _offered: dict[str, tuple[str, Chat]] | None = None
+
+    def _accounts(self) -> dict[str, str]:
+        """Snapshot identities before listing, and again before saving."""
+        runtime = self._runtime_data()
+        if runtime is None:
+            return {}
+        hub = runtime.messenger_hub
+        return {
+            key: hub.action_account(module)
+            for key, module in hub.modules.items()
+            if key in MESSENGERS
+        }
 
     async def _action_chats(self) -> dict[str, tuple[str, Chat]]:
         """Chosen chats first, then those of the connected messengers."""
@@ -60,17 +81,21 @@ class ActionContactsOptionsMixin(_OptionsBase):
         if runtime is None:
             return chats
         modules = runtime.messenger_hub.modules
+        accounts = self._source_accounts or {}
         connected = [
             module
             for module in modules.values()
-            if module.key in MESSENGERS and module.status == STATUS_CONNECTED
+            if accounts.get(module.key) and module.status == STATUS_CONNECTED
         ]
         lists = await asyncio.gather(*(_list_contacts(m) for m in connected))
         for module, listed in zip(connected, lists, strict=True):
             if modules.get(module.key) is not module:
                 return {}
             for chat in listed:
-                chats.setdefault(f"{module.key}:{chat.chat_id}", (module.key, chat))
+                key = f"{module.key}:{chat.chat_id}"
+                account = accounts[module.key]
+                if key not in chats or chats[key][1].account != account:
+                    chats[key] = (module.key, replace(chat, account=account))
         return chats
 
     async def async_step_action_contacts(
@@ -82,9 +107,11 @@ class ActionContactsOptionsMixin(_OptionsBase):
         if user_input is None:
             self._source_runtime = self._runtime_data()
             self._source_contacts = self.config_entry.options.get(CONF_ACTION_CONTACTS)
+            self._source_accounts = self._accounts()
             self._offered = await self._action_chats()
         if (
             self._source_runtime is not self._runtime_data()
+            or self._source_accounts != self._accounts()
             or self._source_contacts
             != self.config_entry.options.get(CONF_ACTION_CONTACTS)
         ):
@@ -99,11 +126,7 @@ class ActionContactsOptionsMixin(_OptionsBase):
             return self._save(
                 {
                     CONF_ACTION_CONTACTS: [
-                        {
-                            "module": chats[key][0],
-                            "id": chats[key][1].chat_id,
-                            "name": chats[key][1].name,
-                        }
+                        chats[key][1].saved(chats[key][0])
                         for key in dict.fromkeys(keys)
                         if key in chats
                     ]
@@ -112,6 +135,7 @@ class ActionContactsOptionsMixin(_OptionsBase):
         saved = [
             f"{module}:{chat.chat_id}"
             for module, chat in chosen_contacts(self.config_entry.options)
+            if chats[f"{module}:{chat.chat_id}"][1].account == chat.account
         ]
         choices: list[SelectOptionDict] = [
             chat.option(module)

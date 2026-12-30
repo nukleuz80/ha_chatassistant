@@ -574,6 +574,8 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 
 By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
 
+Approvals are bound to the connected account using a local fingerprint. After switching accounts or upgrading from a version that saved approvals without a fingerprint, select the chats again while connected. Sending stays blocked until the account matches.
+
 The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
 
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)

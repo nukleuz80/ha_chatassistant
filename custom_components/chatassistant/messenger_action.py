@@ -12,6 +12,7 @@ import asyncio
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from io import BytesIO
 import logging
 import time
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -42,6 +44,7 @@ from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.json import JsonValueType
 
 from .const import CONF_ACTION_CONTACTS, DOMAIN, SNAPSHOT_MAX_BYTES, STATUS_CONNECTED
+from .messenger import ACTION_ALLOWED
 from .messenger.base import (
     MessengerError,
     MessengerModule,
@@ -52,14 +55,7 @@ from .messenger.discord import MAX_TEXT as DISCORD_MAX_TEXT, split_text
 from .messenger.matrix import MatrixModule
 from .messenger.whatsapp_waha import WahaWhatsAppModule
 from .runtime_data import ChatAssistantConfigEntry
-from .voice_messenger import (
-    LIST_LIMIT,
-    LIST_TIMEOUT,
-    SEND_TIMEOUT,
-    emit_sent,
-    listable,
-    norm,
-)
+from .voice_messenger import LIST_LIMIT, LIST_TIMEOUT, SEND_TIMEOUT, emit_sent, listable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,7 +117,7 @@ def module_errors(key: str) -> tuple[type[Exception], ...]:
     return _SEND_ERRORS
 
 
-SCHEMA = vol.Schema(
+_FIELDS = vol.Schema(
     {
         vol.Required("messenger"): vol.In(list(MESSENGERS)),
         vol.Required("contact"): vol.All(
@@ -137,12 +133,51 @@ SCHEMA = vol.Schema(
 )
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _Delivery:
+    """Keep the private fields out of ServiceCall's string representation."""
+
+    contacts: list[str]
+    message: str
+    camera: str | None
+
+
+def _private_call(data: dict[str, object]) -> dict[str, object]:
+    """HA fires call_service with the input dict, then logs the processed call.
+
+    Consume private inputs here, before either path and before the admin check.
+    A handler alone would be too late even for rejected calls.
+    """
+    try:
+        fields = _FIELDS(data)
+    finally:
+        data.clear()
+    data["messenger"] = fields["messenger"]
+    return {
+        **data,
+        "delivery": _Delivery(
+            fields["contact"], fields["message"], fields.get("camera_entity")
+        ),
+    }
+
+
+SCHEMA = vol.Schema(_private_call)
+
+
 @dataclass(frozen=True, slots=True)
 class Chat:
     """One chat of the chosen messenger."""
 
     chat_id: str
     name: str
+    account: str = ""
+
+    def saved(self, module: str) -> dict[str, str]:
+        """Keep offline legacy selections unchanged until explicitly approved."""
+        record = {"module": module, "id": self.chat_id, "name": self.name}
+        if self.account:
+            record["account"] = self.account
+        return record
 
     def option(self, module: str) -> SelectOptionDict:
         """Bind the editor choice to its messenger and distinguish namesakes."""
@@ -181,7 +216,8 @@ def chosen_contacts(
             continue
         module, chat_id = str(item.get("module") or ""), str(item.get("id") or "")
         if module in MESSENGERS and chat_id and key in (None, module):
-            chats.append((module, Chat(chat_id, str(item.get("name") or chat_id))))
+            name = str(item.get("name") or chat_id)
+            chats.append((module, Chat(chat_id, name, str(item.get("account") or ""))))
     return chats
 
 
@@ -208,8 +244,20 @@ def _match(key: str, text: str, known: list[Chat]) -> Chat | None:
         return next((c for c in known if c.chat_id == chat_id), None)
     if chat := next((c for c in known if c.chat_id == text), None):
         return chat
-    wanted = norm(text)
-    named = {c.chat_id: c for c in known if wanted and norm(c.name) == wanted}
+    # An unapproved ID must not fall through to a different chat's name.
+    if (
+        (key in ("telegram", "discord") and text.removeprefix("-").isdigit())
+        or (
+            key == "whatsapp"
+            and text.endswith(("@lid", "@c.us", "@g.us", "@newsletter"))
+        )
+        or (key == "matrix" and text.startswith("!") and ":" in text)
+        or (key == "signal" and text.startswith(("u:", "n:", "g:")))
+        or (key == "playstation" and text.startswith("~"))
+    ):
+        return None
+    wanted = text.casefold()
+    named = {c.chat_id: c for c in known if wanted and c.name.casefold() == wanted}
     if len(named) > 1:
         raise _invalid("messenger_action_ambiguous", count=str(len(named)))
     return next(iter(named.values()), None)
@@ -255,7 +303,7 @@ async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
         async with asyncio.timeout(CAMERA_TIMEOUT):
             image = await async_get_image(hass, entity_id)
     except (HomeAssistantError, OSError, ImportError, aiohttp.ClientError):
-        raise _failed("messenger_action_camera", camera=entity_id) from None
+        raise _failed("messenger_action_camera") from None
     mime = image.content_type.split(";")[0].strip().lower()
     magic = _IMAGES.get(mime)
     if (
@@ -264,7 +312,7 @@ async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
         or len(image.content) > SNAPSHOT_MAX_BYTES
         or not await hass.async_add_executor_job(_valid_image, image.content, mime)
     ):
-        raise _failed("messenger_action_picture", camera=entity_id)
+        raise _failed("messenger_action_picture")
     name = "snapshot.jpg" if mime == "image/jpeg" else "snapshot.png"
     return OutgoingMedia(image.content, name, mime, "photo")
 
@@ -297,8 +345,9 @@ async def _deliver(
     hass = call.hass
     hub = entry.runtime_data.messenger_hub
     key = str(call.data["messenger"])
-    text = str(call.data.get("message") or "").strip()
-    camera = call.data.get("camera_entity")
+    delivery: _Delivery = call.data["delivery"]
+    text = delivery.message.strip()
+    camera = delivery.camera
     if not text and not camera:
         raise _invalid("messenger_action_empty")
     module = hub.modules.get(key)
@@ -308,9 +357,21 @@ async def _deliver(
         raise _failed("messenger_action_offline", messenger=module.name)
     if camera and "media_send" not in module.capabilities:
         raise _invalid("messenger_action_no_picture", messenger=module.name)
-    approved = entry.options.get(CONF_ACTION_CONTACTS)
-    chosen = [chat for _, chat in chosen_contacts(entry.options, key)]
-    chats = _resolve(module, call.data["contact"], chosen)
+    approved = chosen_contacts(entry.options, key)
+    account = hub.action_account(module)
+    chosen = [chat for _, chat in approved if account and chat.account == account]
+    chats = _resolve(module, delivery.contacts, chosen)
+
+    def allowed(recipient: Chat) -> bool:
+        return (
+            entry.state is ConfigEntryState.LOADED
+            and hub.modules.get(key) is module
+            and module.status == STATUS_CONNECTED
+            and hub.action_account(module) == account
+            and chosen_contacts(entry.options, key) == approved
+            and _available(module, recipient.chat_id)
+        )
+
     if camera and key == "discord" and len(text) > DISCORD_MAX_TEXT:
         raise _invalid("messenger_action_caption", limit=str(DISCORD_MAX_TEXT))
     media = await _snapshot(hass, str(camera)) if camera else None
@@ -326,28 +387,32 @@ async def _deliver(
     results: list[JsonValueType] = []
     failed: list[str] = []
     unclear: list[str] = []
-    partial: list[str] = []
+    incomplete: list[str] = []
     errors = module_errors(key)
     limit = hass.data.setdefault(_SENT, _Limit())
     remaining = len(chats) * len(parts)
     limit.reserve(remaining)
+    attempted: list[str] = []
     try:
         for position, chat in chats:
+            if isinstance(module, WahaWhatsAppModule):
+                # The previous response may have just linked a LID to a phone.
+                if module.canonical_chat_id(chat.chat_id) in {
+                    module.canonical_chat_id(previous) for previous in attempted
+                }:
+                    continue
+                attempted.append(chat.chat_id)
             message_id = ""
             for index, (picture, body) in enumerate(parts):
                 # A snapshot or an earlier delivery may have yielded to a reload
                 # or a revocation. Report skipped parts without charging attempts.
-                if (
-                    hub.modules.get(key) is not module
-                    or module.status != STATUS_CONNECTED
-                    or entry.options.get(CONF_ACTION_CONTACTS) != approved
-                    or not _available(module, chat.chat_id)
-                ):
-                    (partial if index else failed).append(position)
+                if not allowed(chat):
+                    (incomplete if index else failed).append(position)
                     break
                 remaining -= 1
                 limit.pending -= 1
                 limit.sent.append(time.monotonic())
+                token = ACTION_ALLOWED.set(partial(allowed, chat))
                 try:
                     if picture is not None:
                         async with asyncio.timeout(MEDIA_TIMEOUT):
@@ -364,12 +429,14 @@ async def _deliver(
                         "Automation send via %s failed (%s)", key, type(err).__name__
                     )
                     if index:
-                        partial.append(position)
+                        incomplete.append(position)
                     if isinstance(err, MessengerSendUnconfirmedError | TimeoutError):
                         unclear.append(position)
                     elif not index:
                         failed.append(position)
                     break
+                finally:
+                    ACTION_ALLOWED.reset(token)
                 message_id = emit_sent(hub, key, sent) or message_id
             else:
                 results.append(
@@ -381,12 +448,12 @@ async def _deliver(
                 )
     finally:
         limit.pending -= remaining
-    if failed or unclear or partial:
+    if failed or unclear or incomplete:
         raise _failed(
             "messenger_action_failed",
             failed=", ".join(failed) or "-",
             unclear=", ".join(unclear) or "-",
-            partial=", ".join(partial) or "-",
+            partial=", ".join(incomplete) or "-",
             sent=str(len(results)),
         )
     return {"messages": results}

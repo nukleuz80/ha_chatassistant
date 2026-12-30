@@ -574,6 +574,8 @@ Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit a
 
 Ab Werk kann die [Messenger-Aktion](Dienste-und-Ereignisse#chatassistantsend_messenger_message) niemandem schreiben. Öffne als Administrator **Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen**, wähle Chats aus und speichere. Prüfe vor der Freigabe den Messenger und die Chat-ID. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs im Aktionseditor.
 
+Jede Freigabe ist über einen lokalen Fingerabdruck an das verbundene Konto gebunden. Wähle die Chats nach einem Kontowechsel oder bei älteren Freigaben ohne Fingerabdruck erneut aus, während der Messenger verbunden ist. Bis das Konto zur Freigabe passt, bleibt der Versand gesperrt.
+
 Die Liste bietet bis zu 200 aktuelle Chats je verbundenem Messenger an. Gespeicherte Einträge bleiben auch offline verfügbar. Entferne die Auswahl eines Chats und speichere, um die Freigabe zu widerrufen. Eine leere Auswahl sperrt den gesamten Versand über diese Aktion. Für Sprachbefehle gelten eigene Einstellungen.
 
 ## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)

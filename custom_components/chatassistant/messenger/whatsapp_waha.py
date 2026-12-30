@@ -1621,13 +1621,19 @@ class WahaWhatsAppModule(MessengerModule):
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/overview", params={"limit": limit, "offset": 0}
         )
+        if not isinstance(items, list):
+            raise MessengerError("WAHA returned no chat list")
         chats: list[dict[str, Any]] = []
-        for item in items or []:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
             chat_id = str(item.get("id") or "")
             if _skip_chat(chat_id):
                 continue
             raw = item.get("_chat") or {}
-            last = item.get("lastMessage") or None
+            last = item.get("lastMessage")
+            if not isinstance(last, dict):
+                last = None
             name = str(item.get("name") or chat_id.split("@")[0])
             self._names[chat_id] = name
             self._listed.add(chat_id)
@@ -1680,6 +1686,13 @@ class WahaWhatsAppModule(MessengerModule):
     def _sent(
         self, result: Any, chat_id: str, text: str, reply_to: str | None
     ) -> dict[str, Any]:
+        if isinstance(result, dict):
+            # Even a receipt without a timestamp can identify the other alias.
+            confirmed = _id_chat(str(result.get("id") or ""))
+            if chat_id.endswith("@lid") and confirmed.endswith("@c.us"):
+                self._phones[chat_id] = confirmed
+            elif chat_id.endswith("@c.us") and confirmed.endswith("@lid"):
+                self._phones[confirmed] = chat_id
         if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
             message = self._message({**result, "fromMe": True}, chat_id)
             if reply_to and not message.reply:

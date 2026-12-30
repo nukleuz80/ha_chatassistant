@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 from PIL import Image
 import pytest
 from telethon.errors import ChatWriteForbiddenError
@@ -17,11 +18,13 @@ from test_live_transcripts import Card
 
 from custom_components.chatassistant import messenger_action
 from custom_components.chatassistant.const import CONF_ACTION_CONTACTS
+from custom_components.chatassistant.messenger import MessengerHub, discord, playstation
 from custom_components.chatassistant.messenger.base import (
     MessengerError,
     MessengerSendUnconfirmedError,
 )
 from custom_components.chatassistant.messenger.matrix import MatrixModule, _Room
+from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from homeassistant.components.http.const import KEY_HASS_USER
 from homeassistant.core import Context, HomeAssistant
@@ -63,6 +66,7 @@ class _Mod:
         status: str = "connected",
     ) -> None:
         self.key = key
+        self.account_ids = ("fixture",)
         self.name = name
         self.chats = chats
         self.status = status
@@ -131,6 +135,7 @@ async def _ready(
             if messenger_action.listable(chat)
         ],
     )
+    options[CONF_ACTION_CONTACTS] = await _bind(hass, options[CONF_ACTION_CONTACTS])
     entry = await _setup(hass, **options)
     hub = hass.data[DOMAIN]["messenger_hub"]
     hub.modules = {m.key: m for m in mods}
@@ -520,7 +525,12 @@ async def test_options_step_chooses_chats(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert saved["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ACTION_CONTACTS] == [
-        {"module": "whatsapp", "id": "c2", "name": "Family Group"}
+        {
+            "module": "whatsapp",
+            "id": "c2",
+            "name": "Family Group",
+            "account": entry.runtime_data.messenger_hub.action_account(wa),
+        }
     ]
 
 
@@ -630,8 +640,26 @@ async def test_contact_error_privacy(hass, caplog):
     assert marker not in caplog.text
 
 
-def _chosen(module, *ids):
-    return [{"module": module, "id": i, "name": "name" + i} for i in ids]
+async def _bind(hass, contacts):
+    """Model grants previously saved for the synthetic account."""
+    hub = MessengerHub(hass)
+    await hub._cipher.async_load()
+    return [
+        {
+            **chat,
+            "account": hub.action_account(
+                SimpleNamespace(key=chat["module"], account_ids=("fixture",))
+            ),
+        }
+        if isinstance(chat, dict)
+        else chat
+        for chat in contacts
+    ]
+
+
+async def _approved(hass, module, *ids):
+    contacts = [{"module": module, "id": i, "name": "name" + i} for i in ids]
+    return await _setup(hass, action_contacts=await _bind(hass, contacts))
 
 
 async def test_ps_partial(hass, monkeypatch):
@@ -692,11 +720,12 @@ async def test_parallel_slow_batch(hass, monkeypatch):
 
 @pytest.mark.parametrize("status", [504, 200])
 async def test_waha_unconfirmed(hass, status, monkeypatch, aioclient_mock):
-    entry = await _setup(hass, action_contacts=_chosen("whatsapp", "c1"))
+    entry = await _approved(hass, "whatsapp", "c1")
     hub = entry.runtime_data.messenger_hub
     url = "https://waha.example.invalid"
     wa = WahaWhatsAppModule(hass, hub, url, "dummy", "dummy")
     hub.modules[wa.key] = wa
+    wa.account_ids = ("fixture",)
     wa.status = "connected"
     _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
     aioclient_mock.post(
@@ -710,7 +739,7 @@ async def test_waha_unconfirmed(hass, status, monkeypatch, aioclient_mock):
 
 
 async def test_setup_retry(hass, hass_ws_client, hass_read_only_access_token):
-    entry = await _setup(hass, action_contacts=_chosen("whatsapp", "c1"))
+    entry = await _approved(hass, "whatsapp", "c1")
     with patch.object(
         entry.runtime_data.messenger_hub.stats,
         "async_load",
@@ -727,15 +756,38 @@ async def test_setup_retry(hass, hass_ws_client, hass_read_only_access_token):
     assert fields["contact"]["selector"]["select"]["options"] == []
 
 
-async def test_matrix_unload(hass, monkeypatch):
-    entry = await _setup(hass, action_contacts=_chosen("matrix", "!a:example.invalid"))
+async def _matrix(hass):
+    entry = await _approved(hass, "matrix", "!a:example.invalid")
     hub = entry.runtime_data.messenger_hub
     mod = MatrixModule(
-        hass, hub, {"homeserver": "https://example.invalid", "access_token": "dummy"}
+        hass,
+        hub,
+        {
+            "homeserver": "https://example.invalid",
+            "access_token": "dummy",
+            "user_id": "fixture",
+        },
     )
     mod.status = "connected"
     hub.modules[mod.key] = mod
     mod._rooms["!a:example.invalid"] = _Room()
+    return entry, mod
+
+
+async def test_matrix_uncertain_action_is_not_replayed(hass):
+    _, mod = await _matrix(hass)
+    mod._client.request = AsyncMock(side_effect=MessengerSendUnconfirmedError())
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(
+            hass, messenger=mod.key, contact="!a:example.invalid", message="test"
+        )
+    assert err.value.translation_placeholders["unclear"] == "1"
+    mod._client.request.assert_awaited_once()
+
+
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_matrix_unload(hass, monkeypatch, revoke):
+    entry, mod = await _matrix(hass)
     _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
     started, release = asyncio.Event(), asyncio.Event()
     steps = []
@@ -760,23 +812,38 @@ async def test_matrix_unload(hass, monkeypatch):
         )
     )
     await asyncio.wait_for(started.wait(), 5)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    release.set()
-    with pytest.raises((asyncio.CancelledError, HomeAssistantError)):
-        await task
+    if revoke:
+        unloading, finish = asyncio.Event(), asyncio.Event()
+
+        async def platforms(*args):
+            unloading.set()
+            await finish.wait()
+            return True
+
+        with patch.object(hass.config_entries, "async_unload_platforms", platforms):
+            hass.config_entries.async_update_entry(
+                entry, options={CONF_ACTION_CONTACTS: []}
+            )
+            try:
+                await asyncio.wait_for(unloading.wait(), 5)
+                release.set()
+                with pytest.raises(HomeAssistantError):
+                    await asyncio.wait_for(task, 5)
+            finally:
+                finish.set()
+                await hass.async_block_till_done()
+    else:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        release.set()
+        with pytest.raises((asyncio.CancelledError, HomeAssistantError)):
+            await task
     assert all(method != "PUT" for method, _ in steps)
 
 
 @pytest.mark.parametrize("state", ["invite", "encrypted", "pending"])
 async def test_matrix_unavailable(hass, state):
-    entry = await _setup(hass, action_contacts=_chosen("matrix", "!a:example.invalid"))
-    hub = entry.runtime_data.messenger_hub
-    mod = MatrixModule(
-        hass, hub, {"homeserver": "https://example.invalid", "access_token": "dummy"}
-    )
-    mod.status = "connected"
-    hub.modules[mod.key] = mod
-    room = mod._rooms["!a:example.invalid"] = _Room()
+    _, mod = await _matrix(hass)
+    room = mod._rooms["!a:example.invalid"]
     room.invite = state == "invite"
     room.encrypted = None if state == "pending" else state == "encrypted"
     room.name = "NewRoom"
@@ -790,10 +857,11 @@ async def test_matrix_unavailable(hass, state):
 
 async def test_wa_alias(hass):
     lid, pn = "123456@lid", "789012@c.us"
-    entry = await _setup(hass, action_contacts=_chosen("whatsapp", lid, pn))
+    entry = await _approved(hass, "whatsapp", lid, pn)
     hub = entry.runtime_data.messenger_hub
     wa = WahaWhatsAppModule(hass, hub, "https://waha.example.invalid", "dummy", "dummy")
     hub.modules[wa.key] = wa
+    wa.account_ids = ("fixture",)
     wa.status = "connected"
     wa._phones[lid] = pn
     assert pn in wa._same_chat(lid)
@@ -973,3 +1041,331 @@ async def test_caller_cancellation_releases_unattempted_slots(hass):
     assert not entry.runtime_data.messenger_hub.action_tasks
     limit = hass.data[messenger_action._SENT]
     assert len(limit.sent) == 1 and not limit.pending
+
+
+@pytest.mark.parametrize(
+    ("key", "query", "name"),
+    [
+        ("whatsapp", "Team 🏢", "Team 🏠"),
+        ("whatsapp", "Room-A", "Room A"),
+        ("telegram", "-123", "123"),
+        ("telegram", "-123", "-123"),
+        ("discord", "123", "123"),
+        ("matrix", "!gone:example.invalid", "!gone:example.invalid"),
+        ("signal", "g:abcd", "g:abcd"),
+        ("whatsapp", "123@lid", "123@lid"),
+        ("playstation", "~gone", "~gone"),
+    ],
+)
+async def test_never_guess_a_similar_name_or_removed_id(hass, key, query, name):
+    mod = _Mod(key, key, [{"id": "other", "name": name}])
+    await _ready(hass, mod)
+    with pytest.raises(ServiceValidationError) as err:
+        await _send(hass, messenger=key, contact=["other", query], message="test")
+    assert err.value.translation_key == "messenger_action_unknown"
+    assert not mod.sent
+
+
+async def test_service_event_and_background_failure_are_private(
+    hass, hass_read_only_user, caplog, monkeypatch
+):
+    wa = _wa()
+    await _ready(hass, wa)
+    events = []
+    hass.bus.async_listen("call_service", lambda event: events.append(event.data))
+    private = {
+        "messenger": wa.key,
+        "message": "synthetic-message-marker",
+        "contact": "synthetic-contact-marker",
+        "camera_entity": "camera.synthetic_marker",
+    }
+    with pytest.raises(Unauthorized):
+        await _send(hass, Context(user_id=hass_read_only_user.id), **private)
+    await hass.services.async_call(DOMAIN, SERVICE, dict(private), blocking=False)
+    await hass.async_block_till_done()
+    _camera(monkeypatch, HomeAssistantError("offline"))
+    await hass.services.async_call(
+        DOMAIN, SERVICE, {**private, "contact": "c1"}, blocking=False
+    )
+    await hass.async_block_till_done()
+    calls = [e["service_data"] for e in events if e["service"] == SERVICE]
+    assert calls == [{"messenger": wa.key}] * 3
+    assert "Error executing service" in caplog.text
+    for field in ("message", "contact", "camera_entity"):
+        assert private[field] not in caplog.text
+    assert not wa.sent
+
+
+@pytest.mark.parametrize("lid_first", [False, True])
+@pytest.mark.parametrize("timestamp", [None, 1])
+async def test_wa_alias_learned_from_first_response(hass, lid_first, timestamp):
+    lid, pn = "123456@lid", "789012@c.us"
+    entry = await _approved(hass, "whatsapp", pn, lid)
+    hub = entry.runtime_data.messenger_hub
+    wa = WahaWhatsAppModule(hass, hub, "https://waha.example.invalid", "dummy", "dummy")
+    hub.modules[wa.key] = wa
+    wa.account_ids = ("fixture",)
+    wa.status = "connected"
+    first, second = (lid, pn) if lid_first else (pn, lid)
+    receipt = {"id": f"true_{second}_x"}
+    if timestamp:
+        receipt["timestamp"] = timestamp
+    wa._client.request = AsyncMock(return_value=receipt)
+    result = await _send(
+        hass, messenger=wa.key, contact=[first, second], message="test"
+    )
+    wa._client.request.assert_awaited_once()
+    assert [m["chat_id"] for m in result["messages"]] == [first]
+    limit = hass.data[messenger_action._SENT]
+    assert len(limit.sent) == 1 and not limit.pending
+
+
+async def test_waha_login_page_does_not_prevent_revocation(hass, aioclient_mock):
+    entry = await _approved(hass, "whatsapp", "c1")
+    hub = entry.runtime_data.messenger_hub
+    url = "https://waha.example.invalid"
+    wa = WahaWhatsAppModule(hass, hub, url, "dummy", "dummy")
+    wa.status = "connected"
+    wa.account_ids = ("fixture",)
+    hub.modules[wa.key] = wa
+    hub.modules["signal"] = _Mod("signal", "Signal", [{"id": "s1", "name": "Other"}])
+    aioclient_mock.get(url + "/api/dummy/chats/overview", text="<html>login</html>")
+    form = await _contacts_form(hass, entry)
+    schema = form["data_schema"].schema
+    field = next(k for k in schema if str(k) == "contacts")
+    assert field.default() == ["whatsapp:c1"]
+    assert {o["value"] for o in schema[field].config["options"]} == {
+        "whatsapp:c1",
+        "signal:s1",
+    }
+    await hass.config_entries.options.async_configure(form["flow_id"], {"contacts": []})
+    await hass.async_block_till_done()
+    assert not entry.options[CONF_ACTION_CONTACTS]
+
+
+@pytest.mark.parametrize(
+    "failure", ["disconnect", "empty", "html", "gateway", "malformed"]
+)
+async def test_discord_unconfirmed_continues_batch(hass, aioclient_mock, failure):
+    first, second = "700000000000000001", "700000000000000002"
+    entry = await _approved(hass, "discord", first, second)
+    hub = entry.runtime_data.messenger_hub
+    mod = discord.DiscordModule(hass, hub, {"token": "dummy", "bot_id": "fixture"})
+    hub.modules[mod.key] = mod
+    mod.status = "connected"
+    for cid in (first, second):
+        mod._add_channel({"id": cid, "type": 0, "name": "Channel"})
+    url = f"{discord.API}/channels/{first}/messages"
+    if failure == "disconnect":
+        aioclient_mock.post(url, exc=aiohttp.ServerDisconnectedError())
+    elif failure == "html":
+        aioclient_mock.post(url, text="<html>login</html>")
+    elif failure == "malformed":
+        aioclient_mock.post(
+            url,
+            json={"id": "1300000000000000098", "channel_id": first, "author": "bot"},
+        )
+    else:
+        aioclient_mock.post(url, status=204 if failure == "empty" else 504)
+    aioclient_mock.post(
+        f"{discord.API}/channels/{second}/messages",
+        json={"id": "1300000000000000099", "channel_id": second, "content": "test"},
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(hass, messenger=mod.key, contact=[first, second], message="test")
+    assert err.value.translation_placeholders == {
+        "failed": "-",
+        "unclear": "1",
+        "partial": "-",
+        "sent": "1",
+    }
+    assert aioclient_mock.call_count == 2
+    assert mod._channels[first].last is None
+
+
+@pytest.mark.parametrize("photo", [True, False])
+async def test_telegram_revoke_during_lookup(hass, monkeypatch, photo):
+    entry = await _approved(hass, "telegram", "-123")
+    hub = entry.runtime_data.messenger_hub
+    mod = TelegramUserModule(hass, hub, 1, "dummy", "dummy")
+    hub.modules[mod.key] = mod
+    mod.status = "connected"
+    mod.account_ids = ("fixture",)
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+
+    async def resolve(peer):
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_ACTION_CONTACTS: []}
+        )
+        return peer
+
+    send = AsyncMock(side_effect=HomeAssistantError("unexpected send"))
+    mod._client = SimpleNamespace(
+        get_input_entity=resolve,
+        send_message=send,
+        send_file=send,
+        disconnect=AsyncMock(),
+    )
+    fields = {"camera_entity": "camera.synthetic"} if photo else {"message": "test"}
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(hass, messenger=mod.key, contact="-123", **fields)
+    await hass.async_block_till_done()
+    assert err.value.translation_key == "messenger_action_failed"
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize("stage", ["GET", "POST"])
+async def test_matrix_revoked_before_unload_starts(hass, monkeypatch, stage):
+    """The revoked options are visible before HA has even started the reload."""
+    room = "!a:example.invalid"
+    entry, mod = await _matrix(hass)
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+    methods = []
+
+    async def request(method, path, **kwargs):
+        methods.append(method)
+        if method == stage:
+            hass.config_entries.async_update_entry(
+                entry, options={CONF_ACTION_CONTACTS: []}
+            )
+        if method == "GET":
+            return {"m.upload.size": 999999}
+        return {"content_uri": "mxc://example.invalid/x"}
+
+    mod._client.request = request
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(
+            hass, messenger=mod.key, contact=room, camera_entity="camera.synthetic"
+        )
+    await hass.async_block_till_done()
+    assert err.value.translation_key == "messenger_action_failed"
+    assert methods == (["GET"] if stage == "GET" else ["GET", "POST"])
+
+
+async def test_unload_stops_batch_before_platforms_finish(hass):
+    wa = _wa()
+    entry, _ = await _ready(hass, wa)
+    started, release = asyncio.Event(), asyncio.Event()
+    unloading, finish = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def send(cid, *args):
+        calls.append(cid)
+        started.set()
+        await release.wait()
+        return {"id": "test"}
+
+    async def platforms(*args):
+        unloading.set()
+        await finish.wait()
+        return True
+
+    wa.async_send_text = send
+    task = asyncio.create_task(
+        _send(hass, messenger=wa.key, contact=["c1", "c2"], message="test")
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    with patch.object(hass.config_entries, "async_unload_platforms", platforms):
+        unload = asyncio.create_task(hass.config_entries.async_unload(entry.entry_id))
+        try:
+            await asyncio.wait_for(unloading.wait(), 5)
+            release.set()
+            with pytest.raises(HomeAssistantError):
+                await asyncio.wait_for(task, 5)
+            assert calls == ["c1"]
+        finally:
+            finish.set()
+            await unload
+
+
+async def test_whatsapp_change_rejects_stale_form_and_saved_approval(hass):
+    entry = await _setup(hass)
+    hub = entry.runtime_data.messenger_hub
+
+    def account(hub, identity):
+        wa = WahaWhatsAppModule(
+            hass, hub, "https://waha.example.invalid", "dummy", "dummy"
+        )
+        hub.modules[wa.key] = wa
+        wa._note_account({"id": identity})
+        wa.status = "connected"
+        wa._client.request = AsyncMock(return_value=[{"id": "c1", "name": "Shared"}])
+        return wa
+
+    wa = account(hub, "fixture-a")
+    form = await _contacts_form(hass, entry)
+    wa._note_account({"id": "fixture-b"})
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {"contacts": ["whatsapp:c1"]}
+    )
+    assert result["reason"] == "action_contacts_changed"
+    assert not entry.options.get(CONF_ACTION_CONTACTS)
+    form = await _contacts_form(hass, entry)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {"contacts": ["whatsapp:c1"]}
+    )
+    await hass.async_block_till_done()
+    assert "fixture-b" not in repr(entry.options[CONF_ACTION_CONTACTS])
+
+    wa = account(entry.runtime_data.messenger_hub, "fixture-b")
+    wa._client.request.return_value = {}
+    await _send(hass, messenger=wa.key, contact="c1", message="test")
+    wa._client.request.assert_awaited_once()
+    wa._note_account({"id": "fixture-c"})
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, messenger=wa.key, contact="c1", message="test")
+    wa._client.request.assert_awaited_once()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    wa = account(entry.runtime_data.messenger_hub, "fixture-c")
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, messenger=wa.key, contact="c1", message="test")
+    wa._client.request.assert_not_awaited()
+    form = await _contacts_form(hass, entry)
+    field = next(k for k in form["data_schema"].schema if str(k) == "contacts")
+    assert field.default() == []
+
+
+async def test_missing_account_never_grants_access(hass):
+    entry = await _setup(hass, action_contacts=[{"module": "whatsapp", "id": "c1"}])
+    wa = _wa()
+    entry.runtime_data.messenger_hub.modules[wa.key] = wa
+    for ids in [(), ("fixture",)]:
+        wa.account_ids = ids
+        with pytest.raises(ServiceValidationError):
+            await _send(hass, messenger=wa.key, contact="c1", message="test")
+    assert not wa.sent
+
+
+async def test_playstation_revoked_during_upload(hass, monkeypatch):
+    entry = await _approved(hass, "playstation", "dm")
+    hub = entry.runtime_data.messenger_hub
+    mod = playstation.PlayStationModule(
+        hass,
+        hub,
+        {
+            "account": "fixture",
+            "access": "dummy",
+            "refresh": "dummy",
+            "expires": float("inf"),
+        },
+    )
+    hub.modules[mod.key] = mod
+    mod.status = "connected"
+    mod._chats["dm"] = {}
+    _camera(monkeypatch, SimpleNamespace(content=JPEG, content_type="image/jpeg"))
+
+    async def upload(*args, **kwargs):
+        assert kwargs["upload"] == JPEG
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_ACTION_CONTACTS: []}
+        )
+        return {"resourceId": "pic"}
+
+    mod._client._request = AsyncMock(side_effect=upload)
+    with pytest.raises(HomeAssistantError) as err:
+        await _send(
+            hass, messenger=mod.key, contact="dm", camera_entity="camera.synthetic"
+        )
+    await hass.async_block_till_done()
+    assert err.value.translation_key == "messenger_action_failed"
+    mod._client._request.assert_awaited_once()

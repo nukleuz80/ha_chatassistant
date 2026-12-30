@@ -389,6 +389,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
+    # Platform unload can block. Stop sends before yielding to it.
+    for task in tuple(entry.runtime_data.messenger_hub.action_tasks):
+        task.cancel()
     await _async_stop_sharing(entry.runtime_data)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:

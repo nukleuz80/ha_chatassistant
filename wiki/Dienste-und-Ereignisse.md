@@ -237,7 +237,7 @@ Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und 
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
 | `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
-| `contact` | ja | 1–20 freigegebene Chats. Wähle aus der Liste oder gib gespeicherte Namen oder Chat-IDs ein. IDs haben Vorrang. Bei Namen spielt die Groß- und Kleinschreibung keine Rolle. |
+| `contact` | ja | 1–20 freigegebene Chats. Wähle aus der Liste oder gib gespeicherte Namen oder Chat-IDs ein. IDs haben Vorrang. Gib Namen mit den gleichen Satzzeichen und Emojis ein. Groß- und Kleinschreibung spielt keine Rolle. Wähle Namen, die wie Chat-IDs aussehen, aus der Liste aus. |
 | `message` | außer bei einem Bild | Bis zu 4.096 Zeichen nach Auswertung der Vorlage |
 | `camera_entity` | nein | Aktuelles JPEG oder PNG bis 5 MiB. Der Messenger kann eine kleinere Grenze vorgeben. |
 
@@ -245,7 +245,7 @@ Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und 
 - **Vor dem Versand** prüft die Aktion alle Empfänger und holt das Bild einmal ab. Mehrdeutige Namen, ein nicht verfügbarer Messenger, fehlender Text ohne Bild oder ein unbrauchbares Bild stoppen den gesamten Auftrag. Bei Matrix musst du dem Raum beigetreten sein und er muss nachweislich unverschlüsselt sein.
 - Beim **Versand** überspringt die Aktion doppelte Empfänger und fährt nach einzelnen Fehlern mit den übrigen Chats fort. Die Fehlermeldung nennt fehlgeschlagene, teilweise gesendete oder unbestätigte Zustellungen anhand der Position in der Eingabeliste, beginnend bei 1. Prüfe vor erneutem Versand den Verlauf. Die Aktion wiederholt unklare Sendungen nie automatisch.
 - Die **Versandgrenze** liegt bei 20 Sendeversuchen in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten. PlayStation akzeptiert Bilder bis 1 MiB und sendet den Text getrennt.
-- Home Assistant übermittelt die Eingaben im **internen Ereignis zum Dienstaufruf** auch bei abgewiesenen Aufrufen.
+- Das **interne Ereignis zum Dienstaufruf** enthält als Eingabe nur den Messenger. Bei Fehlern im Hintergrund bleiben Nachricht, Empfänger und Kamera aus dem Fehlerprotokoll des Dienstes heraus. Automationen und ihre Ablaufverfolgung können weiterhin private Daten enthalten. Übergib bei Aufrufen aus Python jedes Mal ein neues Dictionary, da die Prüfung die privaten Felder daraus entfernt.
 
 ```yaml
 action: chatassistant.send_messenger_message

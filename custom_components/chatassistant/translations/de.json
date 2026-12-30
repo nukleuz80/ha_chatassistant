@@ -1626,7 +1626,7 @@
       },
       "action_contacts": {
         "title": "Kontakte für Automationen",
-        "description": "Nur ausgewählte Chats können über diese Aktion Nachrichten erhalten. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
+        "description": "Jede Freigabe gilt für den ausgewählten Chat und das verbundene Konto. Wähle die Chats nach einem Kontowechsel erneut aus. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
         "data": {
           "contacts": "Chats",
           "back": "↩ Zurück"
@@ -2518,10 +2518,10 @@
       "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
     },
     "messenger_action_camera": {
-      "message": "Kein Bild von {camera}. Prüfe, ob die Kamera erreichbar ist."
+      "message": "Kein Bild empfangen. Prüfe, ob die Kamera erreichbar ist."
     },
     "messenger_action_picture": {
-      "message": "Das Bild von {camera} ist kein JPEG oder PNG innerhalb der Größengrenze."
+      "message": "Das Kamerabild muss ein JPEG oder PNG innerhalb der Größengrenze sein."
     },
     "messenger_action_rate_limit": {
       "message": "Aktionen können höchstens {limit} Nachrichten pro Minute senden. Prüfe die Automation auf eine Schleife und versuche es in einer Minute erneut."

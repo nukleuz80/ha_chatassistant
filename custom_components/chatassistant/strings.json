@@ -1626,7 +1626,7 @@
       },
       "action_contacts": {
         "title": "Contacts for automations",
-        "description": "Only selected chats can receive messages from this action. An empty selection blocks sending. All signed-in users can see the selected names and chat IDs.",
+        "description": "Each approval applies to the selected chat and the connected account. After switching accounts, select the chats again. An empty selection blocks sending. All signed-in users can see the selected names and chat IDs.",
         "data": {
           "contacts": "Chats",
           "back": "↩ Back"
@@ -2518,10 +2518,10 @@
       "message": "This name matches {count} approved chats. Use a chat ID."
     },
     "messenger_action_camera": {
-      "message": "No picture from {camera}. Check that the camera is available."
+      "message": "No picture received. Check that the camera is available."
     },
     "messenger_action_picture": {
-      "message": "The picture of {camera} is not a JPEG or PNG within the size limit."
+      "message": "The camera picture must be a JPEG or PNG within the size limit."
     },
     "messenger_action_rate_limit": {
       "message": "At most {limit} messages per minute can be sent by actions. Check the automation for a loop and try again in a minute."

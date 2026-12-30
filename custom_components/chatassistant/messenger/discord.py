@@ -33,6 +33,7 @@ from ..const import (
 )
 from ..error_text import async_error_text
 from ..texts import home_text
+from . import check_action_allowed
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -226,7 +227,9 @@ class DiscordClient:
         """Call the API and return JSON (None for 204)."""
         headers = {"Authorization": f"Bot {self.token}"}
         session = async_get_clientsession(self.hass)
+        sending = method == "POST" and path.endswith("/messages")
         for attempt in range(2):
+            check_action_allowed()
             try:
                 async with session.request(
                     method,
@@ -244,6 +247,8 @@ class DiscordClient:
                             wait = 1.0
                         await asyncio.sleep(min(max(wait, 0.1), 10))
                         continue
+                    if sending and resp.status in (502, 504):
+                        raise MessengerSendUnconfirmedError()
                     if resp.status >= 400:
                         try:
                             err = await resp.json(content_type=None)
@@ -258,8 +263,15 @@ class DiscordClient:
                     if resp.status == 204:
                         return None
                     return await resp.json(content_type=None)
-            except (aiohttp.ClientError, TimeoutError) as err:
-                raise MessengerError(f"Discord not reachable: {err or type(err).__name__}") from err
+            except (
+                aiohttp.ClientConnectorError,
+                aiohttp.ConnectionTimeoutError,
+            ) as err:
+                raise MessengerError("Discord not reachable") from err
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                if sending:
+                    raise MessengerSendUnconfirmedError() from err
+                raise MessengerError("Discord not reachable") from err
         raise DiscordApiError(429, 0, "Rate limited")
 
 
@@ -1008,12 +1020,22 @@ class DiscordModule(MessengerModule):
             if err.status == 403 or err.code in (50001, 50013, 50007):
                 raise MessengerError(home_text(self.hass, "discord_no_write")) from err
             raise
+        if not isinstance(result, dict) or not SNOWFLAKE_RE.fullmatch(
+            str(result.get("id") or "")
+        ):
+            raise MessengerSendUnconfirmedError()
+        # Decode before caching. A malformed receipt must not break later
+        # deliveries or poison the channel preview.
+        try:
+            sent = self._message(result, chat_id).to_dict()
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as err:
+            raise MessengerSendUnconfirmedError() from err
         self._remember(result)
         channel = self._channels.get(chat_id)
         if channel is not None:
             channel.last = result
             channel.last_id = max(channel.last_id, int(result.get("id") or 0))
-        return self._message(result, chat_id).to_dict()
+        return sent
 
     @staticmethod
     def _base_body(reply_to: str | None) -> dict[str, Any]:

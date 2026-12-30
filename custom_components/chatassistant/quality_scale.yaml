@@ -11,7 +11,9 @@ rules:
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
       send_messenger_message wird als Admin-Dienst mit SupportsResponse.OPTIONAL
-      registriert; tests/ha/test_messenger_action.py prüft Rechte, Antwortdaten
+      registriert. test_service_event_and_background_failure_are_private prüft
+      den Ereignisbus und Fehler im Hintergrund, auch bei verweigertem Zugriff.
+      tests/ha/test_messenger_action.py prüft Rechte, Antwortdaten
       und die serverseitige Kontaktfreigabe. Der Test prüft auch den Abbruch
       laufender Sendungen beim Entladen und die leere Kontaktliste nach
       fehlgeschlagenem Reload und Entfernen des Eintrags.
@@ -52,8 +54,8 @@ rules:
     status: done
     comment: >-
       test_messenger_action.py prüft für action_contacts die Adminrechte
-      beim Öffnen und Speichern, getrennte Konten, fehlgeschlagene Abfragen,
-      den Widerruf und veraltete Formulare nach einem Reload.
+      beim Öffnen und Speichern, Kontowechsel im selben Modul und nach
+      einem Reload sowie den Widerruf trotz einer HTML-Antwort von WAHA.
       test_control_authorization prüft die gesonderte Auswahl für Schaltrechte.
       test_control_mirrors und test_control_exposure_bound_to_domain prüfen
       die lokale Freigabe pro Spiegeldomäne. test_control_stale_state_selection
@@ -235,7 +237,8 @@ rules:
       tests/ha/test_messenger_action.py prüft übersetzte Fehler für unbekannte
       und mehrdeutige Kontakte, ausgeschaltete oder getrennte Messenger, leere
       Nachrichten, unbrauchbare Kamerabilder, die Sendegrenze und teilweise
-      fehlgeschlagene Sendungen. Fehler verwenden Empfängerpositionen,
+      fehlgeschlagene Sendungen. test_discord_unconfirmed_continues_batch prüft
+      Verbindungsabbrüche und unbrauchbare Antworten. Fehler verwenden Empfängerpositionen,
       damit keine Chatnamen im Skriptprotokoll erscheinen.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
@@ -245,9 +248,11 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
-      MessengerHub.async_stop bricht laufende Messenger-Aktionen ab und
-      wartet auf ihr Ende. test_matrix_unload prüft, dass nach Abbruch
-      eines Uploads keine Nachricht folgt. test_setup_retry prüft den
+      async_unload_entry bricht Messenger-Aktionen vor dem Entladen der Plattformen ab.
+      test_unload_stops_batch_before_platforms_finish prüft den zweiten Empfänger.
+      test_matrix_revoked_before_unload_starts und test_playstation_revoked_during_upload
+      prüfen den Widerruf während eines Uploads. test_telegram_revoke_during_lookup
+      prüft ihn bei der Empfängersuche für Text und Bild. test_setup_retry prüft den
       geleerten Selektor auch für einen WebSocket ohne Adminrechte.
       SharedEntities.stop sperrt Befehle vor dem Entladen der Plattformen und
       beendet Versand, Fristen und Zustandsbeobachtung. test_control_unload_window
@@ -399,9 +404,10 @@ rules:
       von der Kontaktfreigabe über ein HA-Skript mit Vorlage bis zum
       WebSocket der Karte. test_parallel_slow_batch und
       test_caller_cancellation_releases_unattempted_slots prüfen die
-      Sendegrenze bei Parallelbetrieb und Abbruch. test_messenger_action.py
-      erreicht mit Zweigabdeckung 99 % für messenger_action.py und 97 %
-      für config_flow_steps/action_contacts.py.
+      Sendegrenze bei Parallelbetrieb und Abbruch. test_wa_alias_learned_from_first_response
+      prüft beide Reihenfolgen bei einem anfangs unbekannten Alias. Die Tests
+      für Aktion, Optionen, Konten und WhatsApp erreichen mit Zweigabdeckung
+      99 % für messenger_action.py und 100 % für config_flow_steps/action_contacts.py.
       Für #786 prüfen test_control_authorization, test_control_mirrors,
       test_control_legacy_and_revocation und test_control_round_trip in
       test_shared_entities.py die Befehle über HTTP, Freigaben, Geräteklassen,
