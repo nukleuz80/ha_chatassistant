@@ -242,7 +242,6 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
         c.CONF_PHONE_HOST: "127.0.0.1",
         c.CONF_PHONE_SECRET: "0123456789abcdef",
         "advanced": {c.CONF_PHONE_AMI_PORT: 5038, c.CONF_PHONE_WS_PORT: 8089},
-        c.CONF_PHONEBOOK_ENTRY: config_flow.PHONEBOOK_OFF,
     }
     pf = await _open_step(hass, entry.entry_id, "phone")
     e_sec = await hass.config_entries.options.async_configure(
@@ -260,11 +259,11 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
         e_app = await hass.config_entries.options.async_configure(pf2["flow_id"], base_phone)
         assert e_app["errors"] == {"base": "phone_unreachable"}
         e_man = await hass.config_entries.options.async_configure(
-            e_app["flow_id"], {**base_phone, c.CONF_PHONEBOOK_ENTRY: config_flow.PHONEBOOK_MANUAL}
+            e_app["flow_id"], {**base_phone, c.CONF_PHONEBOOK_PASSWORD: "x"}
         )
         assert e_man["errors"] == {c.CONF_PHONEBOOK_HOST: "phonebook_host_missing"}
         e_book = await hass.config_entries.options.async_configure(
-            e_man["flow_id"], {**base_phone, c.CONF_PHONEBOOK_ENTRY: config_flow.PHONEBOOK_MANUAL, c.CONF_PHONEBOOK_HOST: "fritz.box"}
+            e_man["flow_id"], {**base_phone, c.CONF_PHONEBOOK_HOST: "fritz.box"}
         )
         assert e_book["errors"] == {"base": "book_auth"}
         e_cd = await hass.config_entries.options.async_configure(

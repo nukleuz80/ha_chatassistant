@@ -1,8 +1,8 @@
 """Names from the FRITZ!Box phone book for landline calls (v2.33.0).
 
 The phone book is read over TR-064 (fritzconnection, which Home Assistant's
-FRITZ!Box Tools integration uses too). Credentials either come from a chosen
-FRITZ!Box Tools entry or are entered in the landline options. The contacts
+FRITZ!Box Tools integration uses too). Credentials are only the ones entered in
+the landline options, never those of another integration. The contacts
 are kept in a Store, so names work right after a restart and while the
 FRITZ!Box does not answer. Smartphone contacts reach it through the FRITZ!Box's
 own Google/iCloud sync.
@@ -34,7 +34,6 @@ from .const import (
     CONF_CARDDAV_PASSWORD,
     CONF_CARDDAV_URL,
     CONF_CARDDAV_USER,
-    CONF_PHONEBOOK_ENTRY,
     CONF_PHONEBOOK_HOST,
     CONF_PHONEBOOK_PASSWORD,
     CONF_PHONEBOOK_USER,
@@ -104,21 +103,8 @@ class FritzLogin:
     ssl: bool = False
 
 
-def login_from_options(hass: HomeAssistant, options: dict[str, Any]) -> FritzLogin | None:
-    """FRITZ!Box login from the landline options: a Tools entry or an own one."""
-    entry_id = str(options.get(CONF_PHONEBOOK_ENTRY) or "")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != "fritz":
-            return None
-        data = entry.data
-        return FritzLogin(
-            str(data.get("host") or ""),
-            int(data.get("port") or DEFAULT_TR064_PORT),
-            str(data.get("username") or ""),
-            str(data.get("password") or ""),
-            bool(data.get("ssl", False)),
-        )
+def login_from_options(options: dict[str, Any]) -> FritzLogin | None:
+    """FRITZ!Box login from the own fields of the landline options."""
     host = str(options.get(CONF_PHONEBOOK_HOST) or "").strip()
     if not host:
         return None

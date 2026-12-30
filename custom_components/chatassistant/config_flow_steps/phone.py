@@ -15,7 +15,6 @@ from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
-    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -45,8 +44,6 @@ from ..phonebook import carddav_from_options, login_from_options
 _LOGGER = logging.getLogger(__name__)
 
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-PHONEBOOK_OFF = "off"
-PHONEBOOK_MANUAL = "manual"
 
 
 
@@ -75,7 +72,8 @@ class PhoneOptionsMixin(_OptionsBase):
                 CONF_PHONE_AMI_PORT: int(user_input[CONF_PHONE_AMI_PORT]),
                 CONF_PHONE_WS_PORT: int(user_input[CONF_PHONE_WS_PORT]),
                 CONF_PHONE_SECRET: secret,
-                CONF_PHONEBOOK_ENTRY: str(user_input.get(CONF_PHONEBOOK_ENTRY) or ""),
+                # Before 1.0.7 the login of another integration could be picked
+                CONF_PHONEBOOK_ENTRY: "",
                 CONF_PHONEBOOK_HOST: str(
                     user_input.get(CONF_PHONEBOOK_HOST) or ""
                 ).strip(),
@@ -92,11 +90,11 @@ class PhoneOptionsMixin(_OptionsBase):
                 CONF_CARDDAV_PASSWORD: str(user_input.get(CONF_CARDDAV_PASSWORD) or "")
                 or str(current.get(CONF_CARDDAV_PASSWORD) or ""),
             }
-            choice = changes[CONF_PHONEBOOK_ENTRY]
-            if choice in (PHONEBOOK_OFF, PHONEBOOK_MANUAL):
-                changes[CONF_PHONEBOOK_ENTRY] = ""
-            if choice != PHONEBOOK_MANUAL:
-                changes[CONF_PHONEBOOK_HOST] = ""
+            forgot_host = not changes[CONF_PHONEBOOK_HOST] and bool(
+                user_input.get(CONF_PHONEBOOK_PASSWORD)
+            )
+            if not changes[CONF_PHONEBOOK_HOST]:
+                changes[CONF_PHONEBOOK_PASSWORD] = ""
             if changes[CONF_PHONE_ENABLED]:
                 if len(secret) < 16:
                     errors[CONF_PHONE_SECRET] = "phone_secret_short"
@@ -104,9 +102,9 @@ class PhoneOptionsMixin(_OptionsBase):
                     changes[CONF_PHONE_HOST], changes[CONF_PHONE_AMI_PORT], secret
                 ):
                     errors["base"] = f"phone_{error}"
-                elif choice == PHONEBOOK_MANUAL and not changes[CONF_PHONEBOOK_HOST]:
+                elif forgot_host:
                     errors[CONF_PHONEBOOK_HOST] = "phonebook_host_missing"
-                elif (login := login_from_options(self.hass, changes)) is not None and (
+                elif (login := login_from_options(changes)) is not None and (
                     book_error := await _cf.async_test_login(self.hass, login)
                 ):
                     errors["base"] = book_error
@@ -142,32 +140,7 @@ class PhoneOptionsMixin(_OptionsBase):
                         current.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT
                     ),
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-                # Phone book (v2.33.0): a FRITZ!Box Tools entry or an own login
-                vol.Required(
-                    CONF_PHONEBOOK_ENTRY,
-                    default=str(current.get(CONF_PHONEBOOK_ENTRY) or "")
-                    or (
-                        PHONEBOOK_MANUAL
-                        if current.get(CONF_PHONEBOOK_HOST)
-                        else PHONEBOOK_OFF
-                    ),
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(value=PHONEBOOK_OFF, label="—"),
-                            *(
-                                SelectOptionDict(
-                                    value=e.entry_id,
-                                    label=f"{e.title} ({e.data.get('host', '')})",
-                                )
-                                for e in self.hass.config_entries.async_entries("fritz")
-                                if e.data.get("password")
-                            ),
-                            SelectOptionDict(value=PHONEBOOK_MANUAL, label="✏️ …"),
-                        ],
-                        mode=SelectSelectorMode.DROPDOWN,
-                    )
-                ),
+                # FRITZ!Box phone book (v2.33.0): own login, no host means none
                 vol.Optional(
                     CONF_PHONEBOOK_HOST,
                     description={

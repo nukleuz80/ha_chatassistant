@@ -26,7 +26,7 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `sensor.chatassistant_hub_gesprachszeit_heute`<br>`sensor.chatassistant_hub_talk_time_today` | Heutige Gesprächszeit in `min` *(optional)* | `calls` (Anzahl angenommener Anrufe). Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_gesprachszeit_diesen_monat`<br>`sensor.chatassistant_hub_talk_time_this_month` | Monatliche Gesprächszeit in `min` *(optional)* | `calls`. Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_anrufe_heute`<br>`sensor.chatassistant_hub_calls_today` | Angenommene Anrufe heute *(optional)* | Reset um 00:00 Uhr. Nur mit *Statistik-Sensoren = an*. |
-| `sensor.chatassistant_hub_verpasste_anrufe_heute`<br>`sensor.chatassistant_hub_missed_calls_today` | Verpasste Anrufe heute *(optional)* | `last_caller` (Name/ID des letzten verpassten Anrufers). |
+| `sensor.chatassistant_hub_verpasste_anrufe_heute`<br>`sensor.chatassistant_hub_missed_calls_today` | Verpasste Anrufe heute *(optional)* | `last_caller` (Name des letzten verpassten Anrufers; im Festnetz nur ein Name aus dem Telefonbuch, nie eine Nummer). |
 | `sensor.chatassistant_hub_nachrichten_heute`<br>`sensor.chatassistant_hub_messages_today` | Messenger-Nachrichten heute *(optional)* | `received`, `sent`. Erfordert *Statistik-Sensoren = an* **und** *Messenger-Nachrichten zählen = an*. |
 
 ## Binary Sensors
