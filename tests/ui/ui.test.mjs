@@ -138,6 +138,8 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   });
   const sceneQuery = {
     'report-logs': '&cameras&phone',
+    'chat-tiles': '&shared_sensors&xplora_viewer&areas=chat,calls',
+    'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
     messenger: '&messengers', reactions: '&messengers&reactions',
@@ -6233,4 +6235,212 @@ test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) =>
   assert.match(await page.$eval(inDock('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
   await page.$eval(inDock('#doorbellClose'), (el) => el.click());
   await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
+});
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`shared chat sensors / ${size} / ${theme}`, async (t) => {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await openMock(page, theme, viewport, 'chat-tiles');
+      const mobile = size === 'mobile';
+      const press = async selector => {
+        const target = inCard(selector);
+        await page.waitForSelector(target, { visible: true });
+        const box = await page.$eval(target, el => {
+          const { width, height, left, right } = el.getBoundingClientRect();
+          return { width, height, left, right };
+        });
+        assert.ok(box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= viewport.width,
+          selector + JSON.stringify(box));
+        await (mobile ? page.tap(target) : page.click(target));
+      };
+      const shot = async name => {
+        assert.ok(await page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+          && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-dialog, .ca-sensor-list')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1)));
+        if (process.env.CA_UI_SHOTS) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: join(process.env.CA_UI_SHOTS, `chat-${name}-${size}-${theme}.png`), fullPage: true });
+        }
+      };
+      const values = selector => page.$$eval(inCard(selector + ' [data-reading]'), els => els.map(el => el.textContent));
+      const popup = '.ca-sensor-list';
+      const tile = '.ca-readings';
+      const cancel = '.ca-dialog [data-act=cancel]';
+      const save = '.ca-dialog [data-act=ok]';
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      if (mobile) await press('[data-row-more=friend_home]');
+      await shot('list');
+      await press('[data-friend-menu=home]');
+      await page.select(inCard('.ca-dialog select'), 'sensors');
+      await press(save);
+      await waitForCard(page, popup);
+      assert.deepEqual(await values(popup), ['21 °C', '45 %', 'Aus', 'Nicht verfügbar']);
+      await press(cancel);
+      if (mobile) await press('[data-row-more=friend_home]');
+      await press('[data-layout=tiles]');
+      await waitForCard(page, tile);
+      assert.equal((await page.$$(inCard(tile))).length, 1);
+      assert.deepEqual(await values(tile), ['21 °C', '45 %', 'Aus']);
+      await shot('tiles');
+      await press(tile);
+      await shot('popup');
+      await press('.ca-sensor-row:nth-child(4) [data-step="-1"]');
+      await page.keyboard.press('ArrowUp');
+      await page.$eval(card, el => {
+        const hass = el.hass || el._hass;
+        el.hass = { ...hass, states: { ...hass.states, 'sensor.ui_demo_temperature': { state: '22', attributes: { unit_of_measurement: '°C' } } } };
+      });
+      assert.deepEqual(await values(popup), ['22 °C', 'Nicht verfügbar', '45 %', 'Aus']);
+      assert.deepEqual(await values(tile), ['22 °C', '45 %', 'Aus']);
+      assert.equal(await page.$eval(card, el => el.shadowRoot.activeElement.closest('[data-index]').dataset.index), '1');
+      await press(save);
+      await page.waitForFunction(() => {
+        const root = document.querySelector('chatassistant-card').shadowRoot;
+        return root.activeElement === root.querySelector('.ca-readings')
+          && root.activeElement?.innerText.includes('Wassertank');
+      });
+      await page.reload();
+      await waitForCard(page, tile);
+      assert.deepEqual(await values(tile), ['21 °C', 'Nicht verfügbar', '45 %']);
+      await press(tile);
+      await page.evaluate(() => window.uiMock.clearSensors());
+      await page.waitForSelector(inCard(popup), { hidden: true });
+      await page.waitForSelector(inCard(tile), { hidden: true });
+      await press('[data-layout=list]');
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+
+test('shared chat sensors / chat-only access at 320px, English and revocation', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  const action = inCard('[data-sensors=home]');
+  await page.tap(inCard('[data-row-more=friend_home]'));
+  await page.waitForSelector(action, { visible: true });
+  assert.equal(await page.$(inCard('[data-friend-menu]')), null);
+  assert.equal(await page.$eval(action, el => el.title), 'Shared sensors');
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  assert.equal(await page.$(inCard('[data-step]')), null);
+  assert.match(await page.$eval(inCard('.ca-sensor-list'), el => el.innerText), /Unavailable/);
+  const fits = () => page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+    && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-readings, .ca-dialog, .ca-sensor-list')]
+      .every(node => node.scrollWidth <= node.clientWidth + 1));
+  assert.ok(await fits());
+  await page.keyboard.press('Escape');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  assert.ok(await fits());
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  await page.evaluate(() => window.uiMock.setAreas(['babyphone']));
+  await page.waitForSelector(inCard('.ca-sensor-list'), { hidden: true });
+  assert.equal(await page.$(inCard('[data-reading]')), null);
+});
+
+test('shared chat controls / mobile tiles, popup, keyboard, real state and failure', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    const hass = el._hass;
+    const callWS = hass.callWS.bind(hass);
+    window.commands = [];
+    hass.callWS = async msg => {
+      if (msg.type !== 'chatassistant/friends/control') return callWS(msg);
+      window.commands.push(msg);
+      if (msg.operation === 'stop') throw new Error('failed');
+    };
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Lamp <1>', key: '1'.repeat(32), entity_id: 'switch.test', control: 'switch' },
+      { name: 'Blind', key: '2'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close', 'stop'] },
+      { name: 'Read only', key: '3'.repeat(32), entity_id: 'binary_sensor.test' },
+      { name: 'Temperature', key: '4'.repeat(32), entity_id: 'sensor.test' },
+    ];
+    el.hass = { ...hass, states: { ...hass.states, 'switch.test': { state: 'off' },
+      'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const tile = '.ca-readings ';
+  const popup = '.ca-sensor-list ';
+  const on = '[data-operation="on"]';
+  await waitForCard(page, tile + on);
+  assert.equal(await page.$eval(inCard(tile + on), el => el.getAttribute('aria-label')), 'Lamp <1> · Turn on');
+  assert.equal(await page.$(inCard('.ca-readings button button')), null);
+  const check = async selector => {
+    const targets = await page.$$eval(inCard(selector + '[data-operation]'), buttons =>
+      buttons.map(el => {
+        const { width, height, left, right } = el.getBoundingClientRect();
+        return width >= 44 && height >= 44 && left >= 0 && right <= innerWidth;
+      }));
+    assert.deepEqual(targets, Array(5).fill(true));
+  };
+  await check(tile);
+  await page.tap(inCard(tile + on));
+  assert.equal(await page.$(inCard('.ca-sensor-list')), null);
+  assert.equal(await page.$eval(inCard(tile + '[data-reading]'), el => el.textContent), 'Off');
+  await page.tap(inCard(tile + '[data-sensors]'));
+  await waitForCard(page, popup + on);
+  await check(popup);
+  const focused = () => page.$eval(card, el => el.shadowRoot.activeElement.dataset.step);
+  assert.equal(await focused(), '1');
+  await page.focus(inCard(popup + '.ca-sensor-row:nth-child(2) [data-step="-1"]'));
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(), '1');
+  await page.keyboard.press('ArrowDown');
+  await page.focus(inCard(popup + '[data-operation="stop"]'));
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-toast.error');
+  assert.match(await page.$eval(inCard('.ca-toast.error'), el => el.innerText), /not confirmed/);
+  assert.deepEqual(await page.evaluate(() => window.commands), [
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '1'.repeat(32), operation: 'on' },
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '2'.repeat(32), operation: 'stop' },
+  ]);
+  await page.$eval(card, el => {
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'switch.test': { state: 'on' },
+      'cover.test': { state: 'unavailable' } } };
+  });
+  for (const selector of [tile, popup]) {
+    assert.equal(await page.$eval(inCard(selector + '[data-reading]'), el => el.textContent), 'On');
+    assert.equal((await page.$$(inCard(selector + '[data-operation]:disabled'))).length, 3);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('shared chat controls / cover actions match the source in tiles and popup', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Shade', key: '1'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close'] },
+    ];
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const actions = async selector => {
+    await waitForCard(page, selector + ' [data-operation]');
+    return page.$$eval(inCard(selector + ' [data-operation]'), buttons => buttons.map(el => el.dataset.operation));
+  };
+  assert.deepEqual(await actions('.ca-readings'), ['open', 'close']);
+  await page.tap(inCard('.ca-readings [data-sensors]'));
+  assert.deepEqual(await actions('.ca-sensor-list'), ['open', 'close']);
 });

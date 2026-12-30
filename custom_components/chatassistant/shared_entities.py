@@ -10,8 +10,10 @@ import logging
 import math
 import re
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components.cover import CoverEntityFeature, CoverState
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.components.sensor.const import (
     DEVICE_CLASS_STATE_CLASSES,
@@ -28,6 +30,7 @@ from homeassistant.core import (
     State,
     callback,
 )
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
@@ -48,6 +51,7 @@ from .messenger.base import AvailabilityLogger
 from .texts import home_text
 
 if TYPE_CHECKING:
+    from homeassistant.auth.models import User
     from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 
     from .runtime_data import ChatAssistantConfigEntry
@@ -57,6 +61,19 @@ else:
 
 _LOGGER = logging.getLogger(__name__)
 SHARING = "shared_entities"
+CONTROL = "shared_control"
+EVENT_CONTROL = f"{DOMAIN}_shared_control"
+CONTROL_DOMAINS = ("light", "switch", "input_boolean", "fan", "cover")
+_ACTIONS = {"on": "turn_on", "off": "turn_off"}
+_COVER_ACTIONS = {"open": "open_cover", "close": "close_cover", "stop": "stop_cover"}
+_COVER_FEATURES = {
+    "open": CoverEntityFeature.OPEN,
+    "close": CoverEntityFeature.CLOSE,
+    "stop": CoverEntityFeature.STOP,
+}
+_COVER_MASK = sum(_COVER_FEATURES.values())
+_MIRROR_CONTROLS = ("switch", "cover")
+_EXCLUDED = ("door", "garage", "gate")
 LIMIT = 50
 _MAX_BYTES = 24 * 1024
 # HA also retains deleted registry entries. Bound churn, not just live IDs.
@@ -69,6 +86,7 @@ _REFRESH = timedelta(minutes=5)
 _STALE = timedelta(minutes=15)
 _UNITS = set().union(*DEVICE_CLASS_UNITS.values())
 _FIELDS = {"key", "domain", "name", "value", "device_class", "unit", "state_class"}
+_COVER_FIELDS = _FIELDS | {"cover_features"}
 
 
 def deadline(day: str | None) -> int | None:
@@ -82,20 +100,36 @@ def deadline(day: str | None) -> int | None:
 
 @dataclass(frozen=True)
 class Reading:
-    """The entire allowlist on the wire. None is unavailable, never a text state."""
+    """Only numeric, binary and fixed cover states. None means unavailable."""
 
     key: str
     domain: str
     name: str
-    value: float | bool | None
+    value: float | bool | str | None
     device_class: str | None
     unit: str | None
     state_class: str | None
+    cover_features: int = 0
+
+    def fields(self) -> dict[str, object]:
+        """Keep view-only snapshots compatible with older receivers."""
+        fields = asdict(self)
+        if self.domain != "cover":
+            del fields["cover_features"]
+        return fields
+
+    def actions(self) -> list[str]:
+        if self.domain == "cover":
+            return [
+                op for op, flag in _COVER_FEATURES.items() if self.cover_features & flag
+            ]
+        return list(_ACTIONS) if self.domain == "switch" else []
 
     def valid(self) -> bool:
         if not (
-            isinstance(self.key, str)
-            and re.fullmatch("[0-9a-f]{32}", self.key)
+            _opaque(self.key)
+            and type(self.cover_features) is int
+            and not self.cover_features & ~_COVER_MASK
             and isinstance(self.name, str)
             and 1 <= len(self.name) <= 40
             and self.name.strip()
@@ -106,6 +140,17 @@ class Reading:
             )
         ):
             return False
+        if self.domain in _MIRROR_CONTROLS:
+            return (
+                self.unit is None
+                and self.state_class is None
+                and self.device_class is None
+                and (
+                    self.value is None
+                    or (self.domain == "switch" and isinstance(self.value, bool))
+                    or (self.domain == "cover" and self.value in CoverState)
+                )
+            )
         if self.domain == _BINARY:
             return (
                 (self.value is None or isinstance(self.value, bool))
@@ -119,7 +164,8 @@ class Reading:
         if self.domain != _SENSOR or (
             self.value is not None
             and (
-                type(self.value) not in (int, float)
+                not isinstance(self.value, (int, float))
+                or isinstance(self.value, bool)
                 or not math.isfinite(self.value)
                 or len(str(self.value)) > 255
             )
@@ -146,12 +192,18 @@ class Reading:
         )
 
 
+def _opaque(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{32}", value) is not None
+
+
 def _parse(data: Mapping[str, object]) -> tuple[int | None, list[Reading]]:
     """Validate a whole snapshot before making any change to the registry."""
     items = data.get("entities")
     end = data.get("expires")
+    session = data.get("session")
     if (
-        data.keys() - {"action", "entities", "expires", "secret", "sent_at"}
+        data.keys() - {"action", "entities", "expires", "secret", "sent_at", "session"}
+        or ("session" in data and not _opaque(session))
         or "expires" not in data
         or (end is not None and (type(end) is not int or not 0 < end <= 253402300799))
         or not isinstance(items, list)
@@ -162,7 +214,10 @@ def _parse(data: Mapping[str, object]) -> tuple[int | None, list[Reading]]:
         raise ValueError
     readings: dict[str, Reading] = {}
     for item in items:
-        if not isinstance(item, dict) or item.keys() != _FIELDS:
+        if not isinstance(item, dict) or (
+            item.keys() != _FIELDS
+            and (item.get("domain") != "cover" or item.keys() != _COVER_FIELDS)
+        ):
             raise ValueError
         reading = Reading(**item)
         if not reading.valid() or reading.key in readings:
@@ -184,10 +239,79 @@ def source_id(hass: HomeAssistant, key: str) -> str | None:
     return entry.entity_id if entry else None
 
 
-def local_reading(hass: HomeAssistant, state: State, key: str) -> Reading | None:
+def _cover_features(state: State) -> int:
+    features = state.attributes.get("supported_features", 0)
+    return int(features) & _COVER_MASK if isinstance(features, int) else 0
+
+
+def _eligible(hass: HomeAssistant, state: State) -> bool:
+    """Check both the live class and registry overrides, including the original."""
+    entry = er.async_get(hass).async_get(state.entity_id)
+    return bool(
+        state.domain in CONTROL_DOMAINS
+        and entry
+        and not entry.disabled
+        and entry.platform not in (DOMAIN, "group")
+        and not state.attributes.get("is_group")
+        and not state.attributes.get("is_hue_group")
+        and not isinstance(state.attributes.get("entity_id"), (list, tuple, set))
+        # Homematic IP Cloud only attaches physical entities to HA devices.
+        and (entry.platform != "homematicip_cloud" or entry.device_id)
+        and state.attributes.get("device_class") not in _EXCLUDED
+        and entry.device_class not in _EXCLUDED
+        and entry.original_device_class not in _EXCLUDED
+    )
+
+
+def controllable(hass: HomeAssistant, entity_id: str) -> bool:
+    state = hass.states.get(entity_id)
+    return bool(
+        state
+        and _eligible(hass, state)
+        and (
+            state.state in CoverState and _cover_features(state)
+            if state.domain == "cover"
+            else state.state in (STATE_ON, STATE_OFF)
+        )
+    )
+
+
+def _source_state(hass: HomeAssistant, entity_id: str) -> State | None:
+    """Represent a registered actuator even before its platform publishes state."""
+    if state := hass.states.get(entity_id):
+        return state
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry and entry.domain in CONTROL_DOMAINS:
+        return State(entity_id, STATE_UNAVAILABLE)
+    return None
+
+
+def offline_source(hass: HomeAssistant, entity_id: str) -> bool:
+    """Only existing grants can be retained while a device is offline."""
+    state = _source_state(hass, entity_id)
+    return bool(
+        state
+        and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        and _eligible(hass, state)
+    )
+
+
+def local_reading(
+    hass: HomeAssistant, state: State, key: str, *, control: bool = False
+) -> Reading | None:
     """Build only from explicitly public fields, never State.name's ID fallback."""
     attrs = state.attributes
     name = attrs.get("friendly_name", "")
+    offline = state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+    features = _cover_features(state) if state.domain == "cover" else 0
+    if (
+        offline
+        and state.domain in CONTROL_DOMAINS
+        and (entry := er.async_get(hass).async_get(state.entity_id))
+    ):
+        name = name or entry.name or entry.original_name
+        if state.domain == "cover" and "supported_features" not in attrs:
+            features = int(entry.supported_features) & _COVER_MASK
     if not isinstance(name, str) or name == state.entity_id:
         name = ""
     name = "".join(
@@ -196,8 +320,37 @@ def local_reading(hass: HomeAssistant, state: State, key: str) -> Reading | None
     name = " ".join(name.split())[:40].strip()
     if not name:
         name = home_text(hass, "shared_unnamed")
+    if state.domain in CONTROL_DOMAINS:
+        if not (
+            _eligible(hass, state) if offline else controllable(hass, state.entity_id)
+        ):
+            return None
+        cover = state.domain == "cover"
+        binary = state.state != "closed" if cover else state.state == STATE_ON
+        if control:
+            reported = state.state if cover else binary
+            return Reading(
+                key,
+                "cover" if cover else "switch",
+                name,
+                None if offline else reported,
+                None,
+                None,
+                None,
+                features,
+            )
+        # Old peers and view-only grants get plain binary sensors.
+        return Reading(
+            key,
+            _BINARY,
+            name,
+            None if offline else binary,
+            "opening" if cover else None,
+            None,
+            None,
+        )
     value: bool | float | None = None
-    if state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+    if not offline:
         if state.domain == _BINARY:
             if state.state not in (STATE_ON, STATE_OFF):
                 return None
@@ -221,7 +374,7 @@ def local_reading(hass: HomeAssistant, state: State, key: str) -> Reading | None
 
 def selectable(hass: HomeAssistant, entity_id: str) -> bool:
     state = hass.states.get(entity_id)
-    if not state or state.domain not in (_BINARY, _SENSOR):
+    if not state or state.domain not in (_BINARY, _SENSOR, *CONTROL_DOMAINS):
         return False
     entry = er.async_get(hass).async_get(entity_id)
     if entry and entry.platform == DOMAIN and entry.translation_key == "shared_reading":
@@ -231,7 +384,7 @@ def selectable(hass: HomeAssistant, entity_id: str) -> bool:
 
 
 class Mirror(Entity):
-    """Read-only primary measurement on a separate device for this friend."""
+    """Primary measurement or control on a separate device for this friend."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -250,6 +403,7 @@ class Mirror(Entity):
         )
         self._attr_translation_placeholders = {"name": reading.name}
         self.reading = reading
+        self.friend_id = friend.friend_id
 
     async def async_added_to_hass(self) -> None:
         """Opt out before the first state write, preserving later admin choices."""
@@ -282,9 +436,87 @@ class Mirror(Entity):
                 self.async_write_ha_state()
 
 
+class ControlMirror(Mirror):
+    """HA service access requires a separate receiving administrator opt-in."""
+
+    _attr_translation_key = "shared_control"
+    sharing: SharedEntities
+
+    @property
+    def exposure_key(self) -> str:
+        """A receiving grant belongs to this mirror domain within one friendship."""
+        return f"{self.reading.domain}:{self.reading.key}"
+
+    async def command(self, operation: str, user: User | None = None) -> None:
+        sharing = self.sharing
+        fid = self.friend_id
+        key = self.reading.key
+        if user is None:
+            options = sharing.entry.options.get(SHARING, {}).get(fid, {})
+            if self.exposure_key not in options.get("expose", []):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="share_not_exposed"
+                )
+        elif not all(
+            user.permissions.check_entity(self.entity_id, policy)
+            for policy in (POLICY_READ, POLICY_CONTROL)
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="share_command_failed"
+            )
+        friend = sharing.manager.friends.friends.get(fid)
+        session = sharing.sessions.get(fid)
+        expires = sharing.received.get(fid, {}).get("expires")
+        now = dt_util.utcnow()
+        if (
+            sharing.ready
+            and friend
+            and shared_friend(friend)
+            and session
+            and sharing.mirrors.get(fid, {}).get(key) is self
+            and self.available
+            and self.registry_entry
+            and not self.registry_entry.disabled
+            and (
+                expires is None
+                or isinstance(expires, int)
+                and expires > now.timestamp()
+            )
+            and operation in self.reading.actions()
+        ):
+            result = await sharing.manager._async_post_remote(
+                friend.url,
+                friend.secret,
+                CONTROL,
+                {
+                    "key": key,
+                    "operation": operation,
+                    "session": session,
+                    "sent_at": int(now.timestamp() * 1000),
+                    "nonce": secrets.token_hex(16),
+                },
+                10,
+                queueable=False,
+                quiet=True,
+            )
+            if result == {"status": "ok"}:
+                return
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="share_command_failed"
+        )
+
+
 def sharing_store(hass: HomeAssistant, entry_id: str) -> FlushableStore:
     """Keep local delivery state outside the backwards-compatible friend store."""
     return FlushableStore(hass, 1, f"{DOMAIN}.{SHARING}.{entry_id}", private=True)
+
+
+class ChatReading(TypedDict):
+    key: str
+    name: str
+    entity_id: str
+    control: NotRequired[str]
+    actions: NotRequired[list[str]]
 
 
 class SharedEntities:
@@ -298,6 +530,9 @@ class SharedEntities:
         self.store = sharing_store(hass, entry.entry_id)
         self.salt = ""
         self.received: dict[str, dict[str, object]] = {}
+        self.sessions: dict[str, str] = {}
+        self.tile_users: set[str] = set()
+        self.orders: dict[str, dict[str, list[str]]] = {}
         self.outgoing: set[str] = set()
         self.latest: dict[str, int] = {}
         self.additions: dict[str, list[int]] = {}
@@ -314,6 +549,8 @@ class SharedEntities:
         data = await self.store.async_load() or {}
         self.salt = data.get("salt") or secrets.token_hex(32)
         self.received = data.get("received", {})
+        self.tile_users = set(data.get("tile_users", []))
+        self.orders = data.get("orders", {})
         self.outgoing = set(data.get("outgoing", []))
         self.latest = data.get("latest", {})
         self.additions = data.get("additions", {})
@@ -326,6 +563,8 @@ class SharedEntities:
             lambda: {
                 "salt": self.salt,
                 "received": self.received,
+                "tile_users": sorted(self.tile_users),
+                "orders": self.orders,
                 "outgoing": sorted(self.outgoing),
                 "latest": self.latest,
                 "additions": self.additions,
@@ -334,16 +573,66 @@ class SharedEntities:
             1,
         )
 
+    def chat_sensors(self, friend: Friend, user: User) -> list[ChatReading]:
+        """Resolve only incoming mirrors. HA supplies their live, formatted states."""
+        if not shared_friend(friend):
+            return []
+        fid = friend.friend_id
+        mirrors = self.mirrors.get(fid, {})
+        order = self.orders.get(fid, {}).get(user.id, [])
+        registry = er.async_get(self.hass)
+        result = []
+        for key in dict.fromkeys([*order, *mirrors]):
+            if not (mirror := mirrors.get(key)):
+                continue
+            entity_id = registry.async_get_entity_id(
+                mirror.reading.domain, DOMAIN, f"{self.prefix}{fid}_{key}"
+            )
+            if (
+                entity_id
+                and (item := registry.async_get(entity_id))
+                and not item.disabled
+                and user.permissions.check_entity(item.entity_id, POLICY_READ)
+            ):
+                row: ChatReading = {
+                    "key": key,
+                    "name": mirror.reading.name,
+                    "entity_id": entity_id,
+                }
+                if isinstance(mirror, ControlMirror) and user.permissions.check_entity(
+                    entity_id, POLICY_CONTROL
+                ):
+                    row["control"] = mirror.reading.domain
+                    row["actions"] = mirror.reading.actions()
+                result.append(row)
+        return result
+
+    def set_tiles(self, user_id: str, enabled: bool) -> None:
+        """Remember the viewing user's contact layout across devices."""
+        if enabled:
+            self.tile_users.add(user_id)
+        else:
+            self.tile_users.discard(user_id)
+        self._save()
+
+    def set_order(self, friend: Friend, user: User, order: list[str]) -> bool:
+        """Reject stale lists and keys belonging to other contacts or hidden sensors."""
+        keys = {item["key"] for item in self.chat_sensors(friend, user)}
+        if len(keys) <= 3 or len(order) != len(keys) or set(order) != keys:
+            return False
+        self.orders.setdefault(friend.friend_id, {})[user.id] = order
+        self._save()
+        return True
+
     async def async_start(self) -> None:
-        """Rebuild unavailable mirrors only after both platforms have registered."""
+        """Rebuild unavailable mirrors only after all platforms have registered."""
         for fid, snapshot in list(self.received.items()):
             friend = self.manager.friends.friends.get(fid)
             try:
                 expires, readings = _parse(snapshot)
             except (TypeError, ValueError, OverflowError, RecursionError):
                 _LOGGER.warning("Discarded invalid shared sensor metadata")
-                self.received.pop(fid)
-                self._save()
+                self._drop(fid)
                 continue
             if (
                 friend
@@ -354,12 +643,16 @@ class SharedEntities:
                     friend, expires, [replace(r, value=None) for r in readings]
                 )
             else:
-                self.received.pop(fid)
-                self._save()
+                self._drop(fid)
         self._cleanup()
         self.entry.async_on_unload(
             async_dispatcher_connect(
                 self.hass, SIGNAL_FRIENDS_UPDATED, self._friends_changed
+            )
+        )
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._mirror_changed
             )
         )
         settings = self.entry.options.get(SHARING, {})
@@ -400,6 +693,18 @@ class SharedEntities:
             sender.stop()
         if self.retired.pop(fid, None):
             self._save()
+
+    @callback
+    def _mirror_changed(self, event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        """Invalidate card mappings on a local rename or a change of visibility."""
+        data = event.data
+        if data["action"] != "update" or (
+            "old_entity_id" not in data and "disabled_by" not in data["changes"]
+        ):
+            return
+        item = er.async_get(self.hass).async_get(data["entity_id"])
+        if item and item.platform == DOMAIN and item.unique_id.startswith(self.prefix):
+            self.manager.notify_friends_changed()
 
     @callback
     def _friends_changed(self) -> None:
@@ -447,7 +752,9 @@ class SharedEntities:
     def _drop(self, fid: str) -> None:
         if cancel := self.timers.pop(fid, None):
             cancel()
+        self.sessions.pop(fid, None)
         self.mirrors.pop(fid, None)
+        self.orders.pop(fid, None)
         self.received.pop(fid, None)
         self._save()
 
@@ -466,6 +773,7 @@ class SharedEntities:
             if expires is not None and now.timestamp() >= expires:
                 self._drop(fid)
                 self._cleanup()
+                self.manager.notify_friends_changed()
             else:
                 self.last.pop(fid, None)
                 _LOGGER.info(
@@ -493,10 +801,29 @@ class SharedEntities:
             return {"error": "forbidden"}
         if "secret" in data and data["secret"] != friend.secret:
             return {"error": "forbidden"}
+        if data.get("action") == CONTROL:
+            sender = self.senders.get(friend.friend_id)
+            result = {"error": "forbidden"}
+            target = None
+            if self.ready and sender and sender.friend is friend:
+                result, target = await sender.command(data)
+            operation = data.get("operation")
+            self.hass.bus.async_fire(
+                EVENT_CONTROL,
+                {
+                    "friend_id": friend.friend_id,
+                    "operation": operation
+                    if operation in (*_ACTIONS, *_COVER_ACTIONS)
+                    else None,
+                    "result": result.get("error", "ok"),
+                    "entity_id": target,
+                },
+            )
+            return result
         if data.get("probe") is True:
             if data.keys() - {"action", "probe", "secret"}:
                 return {"error": "invalid_snapshot"}
-            return {"status": "ok"}
+            return {"status": "ok", "control": "v1"}
         if not self.ready:
             return {"error": "not_ready"}
         fid = friend.friend_id
@@ -514,6 +841,11 @@ class SharedEntities:
             return {"error": "invalid_snapshot"}
         if expires is not None and expires <= now.timestamp():
             return {"error": "expired"}
+        session = data.get("session")
+        if any(r.domain in _MIRROR_CONTROLS for r in readings) != isinstance(
+            session, str
+        ):
+            return {"error": "invalid_snapshot"}
         recovered = fid in self.received and fid not in self.last
         self.last[fid] = now
         async with self.lock:
@@ -521,6 +853,10 @@ class SharedEntities:
                 return {"error": "forbidden"}
             if expires is not None and expires <= dt_util.utcnow().timestamp():
                 return {"error": "expired"}
+            if isinstance(session, str):
+                self.sessions[fid] = session
+            else:
+                self.sessions.pop(fid, None)
             self.latest[fid] = sent
             previous = self.received.get(fid)
             readings = self._limit_additions(fid, now, readings)
@@ -528,6 +864,9 @@ class SharedEntities:
             if previous is not self.received.get(fid):
                 self._cleanup()
                 await self.store.async_flush()
+                # Only membership or metadata changed. Value updates travel
+                # via HA states and never require a directory refresh.
+                self.manager.notify_friends_changed()
         if recovered and readings:
             _LOGGER.info("Shared sensors receiving updates again")
         return {"status": "ok"}
@@ -561,9 +900,16 @@ class SharedEntities:
         old = self.mirrors.get(fid, {})
         current: dict[str, Mirror] = {}
         metadata = []
+        # Preserve the first-seen order across snapshots and restarts. Append
+        # each new batch by name, breaking ties with the opaque source key.
+        if self.ready:
+            rank = {key: i for i, key in enumerate(old)}
+            readings.sort(
+                key=lambda r: (rank.get(r.key, len(old)), r.name.casefold(), r.key)
+            )
         for reading in readings:
             blank = replace(reading, value=None)
-            metadata.append(asdict(blank))
+            metadata.append(blank.fields())
             mirror = old.get(reading.key)
             if (
                 mirror
@@ -582,11 +928,15 @@ class SharedEntities:
                     await mirror.async_remove()
                 cls, add = self.platforms[reading.domain]
                 mirror = cls(self.prefix, friend, reading)
+                if isinstance(mirror, ControlMirror):
+                    mirror.sharing = self
                 add([mirror])
             current[reading.key] = mirror
         self.mirrors[fid] = current
         snapshot: dict[str, object] = {"expires": expires, "entities": metadata}
         if self.received.get(fid) != snapshot:
+            for uid, order in self.orders.get(fid, {}).items():
+                self.orders[fid][uid] = [key for key in order if key in current]
             self.received[fid] = snapshot
             self._save()
         self._schedule(fid, expires)
@@ -608,6 +958,12 @@ class Sender:
             if isinstance(keys, list)
             else []
         )
+        controls = settings.get("controls")
+        self.controls = set(controls) if isinstance(controls, list) else set()
+        self.session = secrets.token_hex(16)
+        self.supported: bool | None = None
+        self.next_probe = datetime.min.replace(tzinfo=dt_util.UTC)
+        self.commands: dict[str, int] = {}
         day = settings.get("until")
         self.expires = deadline(day if isinstance(day, str) else None)
         self.last = self.numeric = datetime.min.replace(tzinfo=dt_util.UTC)
@@ -623,6 +979,85 @@ class Sender:
         return bool(self.keys) and (
             self.expires is None or self.expires > now.timestamp()
         )
+
+    async def command(
+        self, data: Mapping[str, object]
+    ) -> tuple[dict[str, str], str | None]:
+        """Resolve the current local target without ever accepting service data."""
+        now = dt_util.utcnow()
+        now_ms = int(now.timestamp() * 1000)
+        sent = data.get("sent_at")
+        operation = data.get("operation")
+        nonce = data.get("nonce")
+        key = data.get("key")
+        if (
+            self.stopped
+            or not self.active(now)
+            or not self.supported
+            or self.friend.secret == self.owner.manager.shared_secret
+            or any(
+                other is not self.friend and other.secret == self.friend.secret
+                for other in self.owner.manager.friends.friends.values()
+            )
+            or data.keys()
+            - {"action", "secret", "key", "operation", "session", "sent_at", "nonce"}
+            or data.get("session") != self.session
+            or not _opaque(key)
+            or not isinstance(operation, str)
+            or not isinstance(nonce, str)
+            or not _opaque(nonce)
+            or type(sent) is not int
+            or abs(now_ms - sent) > 30_000
+        ):
+            return {"error": "forbidden"}, None
+        # The session changes on reload. Retain nonces for the whole clock-skew
+        # window and reserve the slot before yielding to the service handler.
+        self.commands = {n: t for n, t in self.commands.items() if now_ms - t <= 60_000}
+        if nonce in self.commands:
+            return {"error": "replay"}, None
+        if len(self.commands) >= 10:
+            return {"error": "rate_limited"}, None
+        self.commands[nonce] = now_ms
+        source = next(
+            (
+                src
+                for src, r in self.cache.items()
+                if r.key == key and r.domain in _MIRROR_CONTROLS
+            ),
+            None,
+        )
+        current = self.owner.entry.options.get(SHARING, {}).get(
+            self.friend.friend_id, {}
+        )
+        if (
+            not source
+            or "." in source
+            or source not in self.controls
+            or source not in current.get("controls", [])
+            or source not in current.get("sources", [])
+            or deadline(current.get("until")) != self.expires
+            or not (entity_id := source_id(self.hass, source))
+            or not controllable(self.hass, entity_id)
+        ):
+            return {"error": "forbidden"}, None
+        domain = entity_id.split(".", 1)[0]
+        actions = _COVER_ACTIONS if domain == "cover" else _ACTIONS
+        if operation not in actions or operation not in self.cache[source].actions():
+            return {"error": "forbidden"}, None
+        if domain == "cover" and not (
+            (state := self.hass.states.get(entity_id))
+            and _cover_features(state) & _COVER_FEATURES[operation]
+        ):
+            return {"error": "forbidden"}, None
+        try:
+            async with asyncio.timeout(8):
+                await self.hass.services.async_call(
+                    domain, actions[operation], {"entity_id": entity_id}, blocking=True
+                )
+        except Exception:  # noqa: BLE001 - shield private third-party errors
+            return {"error": "failed"}, entity_id
+        self._schedule(dt_util.utcnow() + timedelta(seconds=1))
+        return {"status": "ok"}, entity_id
 
     def start(self) -> None:
         self._listen()
@@ -705,7 +1140,10 @@ class Sender:
         readings: dict[str, Reading] = {}
         for source in self.keys:
             entity_id = source_id(self.hass, source)
-            if not entity_id or not (state := self.hass.states.get(entity_id)):
+            if not entity_id:
+                continue
+            state = _source_state(self.hass, entity_id)
+            if not state:
                 continue
             key = hmac.digest(
                 self.owner.salt.encode(),
@@ -713,8 +1151,20 @@ class Sender:
                 "sha256",
             ).hex()[:32]
             previous = self.cache.get(source)
-            reading = local_reading(self.hass, state, key)
-            if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN) and previous:
+            reading = local_reading(
+                self.hass,
+                state,
+                key,
+                control=bool(self.supported and source in self.controls),
+            )
+            if (
+                state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                and previous
+                and (
+                    state.domain not in CONTROL_DOMAINS
+                    or (reading and reading.domain == previous.domain)
+                )
+            ):
                 reading = replace(previous, value=None)
             elif state.domain == _SENSOR and not fresh and previous and reading:
                 if reading != previous:
@@ -726,7 +1176,7 @@ class Sender:
         if fresh:
             self.numeric = now
         self.cache = readings
-        return [asdict(r) for r in readings.values()]
+        return [r.fields() for r in readings.values()]
 
     async def _send(self) -> None:
         manager = self.owner.manager
@@ -741,13 +1191,42 @@ class Sender:
         revoke = not self.active(now)
         if revoke:
             self._unsubscribe()
-        payload = {
-            "sent_at": int(now.timestamp() * 1000),
-            "entities": [] if revoke else self._snapshot(now),
-            "expires": None if revoke else self.expires,
-        }
         self.busy = True
         try:
+            if (
+                not revoke
+                and self.controls
+                and not self.supported
+                and now >= self.next_probe
+            ):
+                probe = await manager._async_post_remote(
+                    self.friend.url,
+                    self.friend.secret,
+                    SHARING,
+                    {"probe": True},
+                    8,
+                    queueable=False,
+                    quiet=True,
+                )
+                if (
+                    self.stopped
+                    or not shared_friend(self.friend)
+                    or manager.friends.friends.get(fid) is not self.friend
+                ):
+                    return
+                if isinstance(probe, dict) and probe.get("status") == "ok":
+                    self.supported = probe.get("control") == "v1"
+                    self.next_probe = now + _REFRESH
+                now = dt_util.utcnow()
+                revoke = not self.active(now)
+            entities = [] if revoke else self._snapshot(now)
+            payload: dict[str, object] = {
+                "sent_at": int(now.timestamp() * 1000),
+                "entities": entities,
+                "expires": None if revoke else self.expires,
+            }
+            if any(row["domain"] in _MIRROR_CONTROLS for row in entities):
+                payload["session"] = self.session
             result = await manager._async_post_remote(
                 self.friend.url,
                 self.friend.secret,
@@ -764,6 +1243,13 @@ class Sender:
         success = isinstance(result, dict) and result.get("status") == "ok"
         if success:
             self.availability.set_available()
+        elif self.supported and result == {"error": "invalid_snapshot"}:
+            # A downgraded peer can still display all binary readings.
+            self.supported = False
+            self.next_probe = now + _REFRESH
+            self.cache.clear()
+            self._schedule(dt_util.utcnow() + _MIN_INTERVAL)
+            return
         elif isinstance(result, dict) and result.get("error") == "rate_limited":
             self._schedule(dt_util.utcnow() + _MIN_INTERVAL)
             return

@@ -155,8 +155,10 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | Field | Default | Effect |
 | --- | --- | --- |
 | Household (`friend`) | None | Only administrators can select a shared HA friend. |
-| Sensors (`entities`) | None | Up to 50 numeric or binary sensors per friend. Everyone in the receiving home can see them. |
-| Share through (`until`) | Empty | Optional last day in your time zone. Clear the sensor selection to revoke sharing. |
+| Share states (`entities`) | None | Up to 50 numeric sensors, binary sensors or supported devices per friend. Everyone in the receiving home can see their states. |
+| Also allow control (`controls`) | None | Select individual devices again to allow this household to switch them. Clear this field to keep sharing states only. |
+| Allow HA actions and automations (`expose`) | None | In the receiving home, select incoming controls for use outside Chat. Voice assistants also require exposure in Home Assistant. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the shared states selection to revoke sharing. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 

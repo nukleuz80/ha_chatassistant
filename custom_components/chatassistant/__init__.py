@@ -88,6 +88,7 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.SWITCH,
+    Platform.COVER,
     Platform.SELECT,
 ]
 
@@ -333,6 +334,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     return True
 
 
+async def _async_stop_sharing(runtime: ChatAssistantRuntimeData) -> None:
+    """Close both command paths even if a platform subsequently fails to unload."""
+    if sharing := runtime.session_manager.remote.sharing:
+        sharing.stop()
+        await sharing.store.async_flush()
+
+
 async def _async_cleanup_entry_runtime(
     hass: HomeAssistant, entry: ChatAssistantConfigEntry
 ) -> None:
@@ -340,9 +348,7 @@ async def _async_cleanup_entry_runtime(
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None:
         return
-    if sharing := runtime.session_manager.remote.sharing:
-        sharing.stop()
-        await sharing.store.async_flush()
+    await _async_stop_sharing(runtime)
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
@@ -380,6 +386,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
+    await _async_stop_sharing(entry.runtime_data)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)

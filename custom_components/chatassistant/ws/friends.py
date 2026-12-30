@@ -19,6 +19,7 @@ from ..const import FRIEND_VISIBILITIES
 from ..error_text import async_error_text
 from ..friend_manager import invite_warning
 from ..friends import ROOM_ID_RE, invite_qr
+from ..shared_entities import LIMIT, ControlMirror
 from ..texts import home_text
 from .common import _get_manager, _require_station
 
@@ -60,14 +61,65 @@ def ws_friends_list(
 ) -> None:
     """Shared friends and the user's own."""
     manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    user = connection.user
+    friends = []
+    for friend in manager.friends.visible(user.id):
+        item = friend.public()
+        if sharing and (sensors := sharing.chat_sensors(friend, user)):
+            item["sensors"] = sensors
+        friends.append(item)
     connection.send_result(
         msg["id"],
         {
-            "friends": [f.public() for f in manager.friends.visible(connection.user.id)],
+            "friends": friends,
+            "tiles": bool(sharing and user.id in sharing.tile_users),
             "can_invite": bool(manager.get_my_nabu_url()),
             "is_admin": connection.user.is_admin,
         },
     )
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/display",
+        vol.Optional("tiles"): bool,
+        vol.Optional("friend_id"): str,
+        vol.Optional("order"): vol.All(
+            vol.Length(max=LIMIT), [vol.All(str, vol.Length(min=32, max=32))]
+        ),
+    }
+)
+@callback
+def ws_friends_display(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save only this viewer's layout or a complete order for one visible friend."""
+    manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    user = connection.user
+    if sharing and "tiles" in msg and "friend_id" not in msg and "order" not in msg:
+        sharing.set_tiles(user.id, msg["tiles"])
+    elif (
+        not sharing
+        or "tiles" in msg
+        or "order" not in msg
+        or not (friend := manager.friend_for_user(msg.get("friend_id", ""), user.id))
+        or not sharing.set_order(friend, user, msg["order"])
+    ):
+        connection.send_error(
+            msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+        )
+        return
+    # Devices already showing this account should pick up the change too.
+    for sid, station in manager._stations.items():
+        if (
+            not station.is_remote
+            and station.user_id == user.id
+            and station.connection is not connection
+        ):
+            manager.send_to_station(sid, {"event_type": "friends_changed"})
+    connection.send_result(msg["id"])
 
 
 @ws_decorators.websocket_command(
@@ -187,7 +239,7 @@ async def ws_friends_add_room(
         vol.Required("type"): "chatassistant/friends/update",
         vol.Required("friend_id"): str,
         vol.Optional("name"): vol.All(str, vol.Length(min=1, max=60)),
-        vol.Optional("shared"): vol.Equal(True),
+        vol.Optional("shared"): vol.All(bool, vol.Equal(True)),
         vol.Optional("visibility"): vol.In(FRIEND_VISIBILITIES),
     }
 )
@@ -198,19 +250,30 @@ def ws_friends_update(
     """Rename a friend, move to shared contacts, or adjust presence visibility."""
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
-    if friend is None:
-        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
+    sharing = msg.get("shared") is True
+    # Only an owner's personal entry can be converted, even on a stale card.
+    if friend is None or (sharing and friend.owner != connection.user.id):
+        connection.send_error(
+            msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+        )
         return
-    if not _may_manage(friend.owner is None or msg.get("shared", False), connection):
+    if not _may_manage(friend.owner is None or sharing, connection):
         connection.send_error(
             msg["id"],
             "unauthorized",
             home_text(hass, "friend_error_edit"),
         )
         return
-    manager.update_friend(
-        friend, msg.get("name"), msg.get("shared"), msg.get("visibility")
-    )
+    if sharing and friend.kind == "ha":
+        # RemoteLink selects the outgoing secret by URL. An older duplicate
+        # must never let the household use somebody else's personal pairing.
+        target = friend.url.rstrip("/")
+        if not target or manager.friends.by_url(target) is not friend:
+            connection.send_error(
+                msg["id"], "friend_conflict", home_text(hass, "friend_error_share")
+            )
+            return
+    manager.update_friend(friend, msg.get("name"), sharing, msg.get("visibility"))
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 
@@ -307,3 +370,36 @@ async def ws_conference_decline_friend(
         connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
         return
     connection.send_result(msg["id"], {"declined": manager.fconf.decline(msg["station_id"], friend)})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/control",
+        vol.Required("friend_id"): str,
+        vol.Required("key"): vol.All(str, vol.Length(min=32, max=32)),
+        vol.Required("operation"): vol.In(["on", "off", "open", "close", "stop"]),
+    }
+)
+@ws_decorators.async_response
+async def ws_friends_control(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Manual Chat controls still require HA read and control permissions."""
+    manager = _get_manager(hass)
+    sharing = manager.remote.sharing
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if sharing and friend:
+        mirror = sharing.mirrors.get(friend.friend_id, {}).get(msg["key"])
+        if isinstance(mirror, ControlMirror):
+            try:
+                await mirror.command(msg["operation"], connection.user)
+            except HomeAssistantError as err:
+                connection.send_error(
+                    msg["id"], "control_failed", await async_error_text(hass, err)
+                )
+            else:
+                connection.send_result(msg["id"])
+            return
+    connection.send_error(
+        msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+    )

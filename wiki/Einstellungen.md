@@ -155,7 +155,9 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | Feld | Standard | Wirkung |
 | --- | --- | --- |
 | Haushalt (`friend`) | Keiner | Nur Admins können einen gemeinsamen HA-Freund wählen. |
-| Sensoren und Melder (`entities`) | Keine | Bis zu 50 Zahlenwerte oder Melder pro Freund. Alle im anderen Haushalt können sie sehen. |
+| Zustände teilen (`entities`) | Keine | Bis zu 50 Zahlenwerte, Melder oder unterstützte Geräte pro Freund. Alle im anderen Haushalt können die Zustände sehen. |
+| Zusätzlich hier schalten lassen (`controls`) | Keine | Wähle einzelne Geräte erneut aus, damit dieser Haushalt sie bedienen kann. Leere das Feld, um nur noch die Zustände zu teilen. |
+| Empfangene Geräte für HA-Aktionen und Automationen freigeben (`expose`) | Keine | Wähle im empfangenden Haus die Geräte für die Nutzung außerhalb des Chats. Sprachassistenten brauchen zusätzlich eine Freigabe in Home Assistant. |
 | Freigeben bis (`until`) | Leer | Optionaler letzter Tag in deiner Zeitzone. Eine leere Auswahl beendet die Freigabe. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
