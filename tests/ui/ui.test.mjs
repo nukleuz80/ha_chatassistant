@@ -2800,6 +2800,168 @@ test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t)
   }
 });
 
+async function chatPictures(page) {
+  await page.evaluate(() => {
+    const picture = (width, height) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas.toDataURL('image/jpeg');
+    };
+    window.pictures = [picture(1200, 4800), picture(4800, 1200), picture(12, 8)];
+  });
+}
+
+async function checkThumbnails(page, selector, name) {
+  const sizes = await page.$$eval(selector, async (images) => Promise.all(images.map(async (img) => {
+    await img.decode();
+    const { width, height, left, right } = img.getBoundingClientRect();
+    const bubble = img.closest('.chat-bubble, .msg, .bubble-box').getBoundingClientRect();
+    return { width, height, inside: left >= bubble.left && right <= bubble.right,
+      w: img.naturalWidth, h: img.naturalHeight };
+  })));
+  assert.deepEqual(sizes.map(({ w }) => w), [1200, 4800, 12], name);
+  for (const { width, height, inside, w, h } of sizes) {
+    const label = `${name} ${w}×${h} rendered at ${width}×${height}`;
+    assert.ok(inside && width > 0 && width <= Math.min(w, 320), label);
+    assert.ok(height > 0 && height <= Math.min(h, 240), label);
+    assert.ok(Math.abs(width - height * w / h) < 1, label);
+  }
+}
+
+async function checkPhotoViewer(page, selector, dialog, touch) {
+  if (touch) await page.tap(selector);
+  else {
+    await page.focus(selector);
+    await page.keyboard.press('Enter');
+  }
+  const large = await page.waitForSelector(`${dialog} img`, { visible: true });
+  assert.ok(await large.evaluate(async (img) => {
+    await img.decode();
+    const r = img.getBoundingClientRect();
+    return r.height > 240 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  }));
+  if (touch) await page.tap(`${dialog} button`);
+  else await page.keyboard.press('Escape');
+  await page.waitForSelector(dialog, { hidden: true });
+}
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Chat thumbnails in direct, friend, in-call and conference chats / ${size} / ${theme}`, async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await openMock(page, theme, viewport, 'chat');
+      await chatPictures(page);
+      for (const mode of ['station', 'friend', 'call', 'conference']) {
+        const before = await page.$eval(card, (el, mode) => {
+          el._initChat();
+          const direct = mode === 'station' || mode === 'friend';
+          const id = mode === 'conference' ? 'all' : mode === 'friend' ? 'friend_demo' : mode;
+          el._isConference = mode === 'conference';
+          el._directChat = direct ? { id, name: mode, direct: true } : null;
+          el._call = direct ? null : { state: 'connected', mode: 'video', peerId: id, peerName: mode };
+          el._isChatOpen = true;
+          el._chat.activate(id);
+          window.pictures.forEach((src, i) => el._chat.addMessage(mode, '', src, i === 1,
+            'intercom', null, id, { mid: String(i), reply: i ? { mid: '0', text: 'Photo' } : null }));
+          if (!direct) el._chat.addMessage(mode, '', null, false, 'intercom', { kind: 'video' }, id);
+          el._updateView();
+          const list = el.shadowRoot.querySelector('#chatList');
+          list.scrollTop = 0;
+          return list.scrollHeight;
+        }, mode);
+        await checkThumbnails(page, inCard('#chatList img.chat-img'), mode);
+        assert.deepEqual(await page.$eval(inCard('#chatList'), (list) =>
+          [list.scrollHeight, list.scrollTop]), [before, 0], mode);
+        if (mode === 'station') {
+          await checkPhotoViewer(page, inCard('#chatList button:has(img)'), inCard('.ca-dialog'), viewport.hasTouch);
+        } else if (mode === 'call' || mode === 'conference') {
+          const video = await page.$eval(card, (el) => {
+            const chat = el._chat;
+            chat._messages.at(-1).media.src = '/api/chatassistant/call_media/demo';
+            const list = el.shadowRoot.querySelector('#chatList');
+            chat.renderMessages(list);
+            const clip = list.querySelector('video.chat-video');
+            return [list.scrollHeight, list.scrollTop, clip.offsetWidth <= clip.parentElement.clientWidth,
+              getComputedStyle(clip).objectFit];
+          });
+          assert.deepEqual(video, [before, 0, true, 'scale-down']);
+        }
+      }
+    });
+
+    test(`Chat thumbnails in all messenger modules / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'deletions');
+      await page.waitForSelector(inMessenger('.msg'));
+      await chatPictures(page);
+      // Exercise the common renderer with module keys even when a bridge is not shipped on this branch.
+      for (const module of ['whatsapp', 'signal', 'telegram', 'matrix', 'discord', 'facebook', 'playstation']) {
+        const before = await page.$eval(inCard('chatassistant-messenger'), (chat, module) => {
+          chat._open = { ...chat._open, module };
+          chat._noMore = true;
+          chat._signedMedia = async (path) => window.pictures[Number(path.split('/').at(-1))];
+          chat._messages = window.pictures.map((_, id) => ({
+            module, chat_id: chat._open.id, id, media: 'photo', out: id === 1,
+            reply: id ? { id: 0, text: 'Photo' } : null,
+          }));
+          chat._renderMessages(true);
+          const box = chat.shadowRoot.querySelector('.msgs');
+          box.scrollTop = 0;
+          return box.scrollHeight;
+        }, module);
+        await checkThumbnails(page, inMessenger('.msgs img.photo'), module);
+        assert.deepEqual(await page.$eval(inMessenger('.msgs'), (box) =>
+          [box.scrollHeight, box.scrollTop]), [before, 0], module);
+      }
+      await checkPhotoViewer(page, inMessenger('.msg button:has(img)'), inMessenger('.ca-dialog'), viewport.hasTouch);
+      await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+        chat._open = { ...chat._open, module: 'telegram' };
+        chat._messages.forEach((m, i) => {
+          m.module = 'telegram';
+          m.kind = ['sticker', 'gif', 'sticker'][i];
+        });
+        chat._renderMessages(true);
+      });
+      await checkThumbnails(page, inMessenger('.msgs img.photo'), 'stickers and GIFs');
+      const beforeFailure = await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+        chat._signedMedia = async () => { throw new Error('Unavailable'); };
+        const box = chat.shadowRoot.querySelector('.msgs');
+        const height = box.scrollHeight;
+        chat._renderMessages(true);
+        return height;
+      });
+      await page.waitForSelector(inMessenger('.msg button:disabled .media'));
+      assert.equal(await page.$eval(inMessenger('.msgs'), (box) => box.scrollHeight), beforeFailure);
+    });
+
+    test(`Chat thumbnails in Xplora / ${size} / ${theme}`, async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await openMock(page, theme, viewport, 'xplora');
+      await chatPictures(page);
+      await page.click(inCard('#tabXplora'));
+      const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+      await page.waitForSelector(view('ol li'), { visible: true });
+      const before = await page.$eval(view('ol'), (list) => {
+        const chat = list.getRootNode().host;
+        chat.controller.command = async (_, { message_id }) =>
+          ({ content_base64: window.pictures[message_id].split(',')[1] });
+        list.replaceChildren(...window.pictures.map((_, id) =>
+          chat.bubble({ id: String(id), kind: 'image', outgoing: id === 1 }, false)));
+        list.scrollTop = 20;
+        const height = list.scrollHeight;
+        list.querySelectorAll('.load-media').forEach((button) => button.click());
+        return height;
+      });
+      await page.waitForSelector(view('li:last-child img'));
+      await checkThumbnails(page, view('li img'), 'Xplora');
+      assert.deepEqual(await page.$eval(view('ol'), (list) => [list.scrollHeight, list.scrollTop]), [before, 20]);
+      await checkPhotoViewer(page, view('li button:has(img)'), inCard('.ca-dialog'), viewport.hasTouch);
+    });
+  }
+}
+
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {
     test(`Messenger-Tipp-Anzeige und Präsenz / ${size} / ${theme}`, async (t) => {
@@ -4003,9 +4165,9 @@ for (const [size, viewport] of Object.entries(viewports)) {
         await page.keyboard.press('Enter');
       }
     };
-    await page.evaluate(() => { window.open = (url) => { window.openedPhoto = url; }; });
     await activate(inMessenger('.msg[data-id="3"] .album-photo'));
-    assert.match(await page.evaluate(() => window.openedPhoto), /camera-poster\.png$/);
+    assert.match(await page.$eval(inMessenger('.ca-dialog-img'), (img) => img.src), /camera-poster\.png$/);
+    await activate(inMessenger('.ca-dialog [data-act="ok"]'));
     await activate(reply);
     await activate(inMessenger('.msg-menu [data-act="reply"]'));
     assert.equal(await page.$eval(reply, (el) => el.getRootNode().host._reply.id), 3);
