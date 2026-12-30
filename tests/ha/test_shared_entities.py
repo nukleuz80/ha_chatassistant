@@ -37,7 +37,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.http import current_request
 from homeassistant.setup import async_setup_component
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 
 URL = "https://home-b.example"
 PATH = "/api/chatassistant/remote_signal"
@@ -149,6 +149,7 @@ async def test_two_homes(
         assert device.name == peer.name
         assert {hass.states.get(e.entity_id).state for e in rows} == {"21.5", "on"}
         for row in rows:
+            assert row.entity_id.endswith("_guest_" + slugify(peer.name))
             assert not row.disabled
             for assistant in ("conversation", "cloud.alexa", "cloud.google_assistant"):
                 assert not row.options[assistant]["should_expose"]
