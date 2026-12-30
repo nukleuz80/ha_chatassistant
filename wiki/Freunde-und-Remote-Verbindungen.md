@@ -47,9 +47,15 @@ Mit externer HA-URL enthält der QR-Code einen Link zur Karte des Einladenden. D
 
 Fehlt bei gespeicherten HA-Freunden deine eigene Rückadresse, zeigt Home Assistant unter **Reparaturen** einen Hinweis. Prüfe die externe Adresse unter **Konfigurieren → 🌍 Freunde & Fernzugriff → Eigene Adressen**. Sobald die Adresse gültig ist, verschwindet der Hinweis.
 
+### Einen persönlichen Freund freigeben
+
+Öffne in der Karte **Freunde** und tippe beim gewünschten Kontakt auf **Für alle freigeben**. Das geht nur, wenn du den Kontakt selbst gespeichert hast und Admin bist. Prüfe den Namen vor der Bestätigung. Danach sehen ihn alle im Haus und können neue Nachrichten und Anrufe empfangen. Bei einem Raum-Freund erhalten alle auch den Raum-Code. Die Umstellung lässt sich nicht rückgängig machen.
+
+Die Freigabe gilt sofort und nur in deinem Haushalt. Ihr braucht keine neue Einladung. Die bisherigen Zugriffsrechte für Chats, Anruflisten und Gesprächsprotokolle bleiben bestehen. Die Zeitangaben am gemeinsamen Kontakt beginnen mit der Freigabe. Der Online-Sensor behält seine Entitäts-ID und bleibt wie bisher aktiviert oder deaktiviert.
+
 ### Verwaltung & Online-Sensoren
 
-* Über das **`⋮`**-Menü lässt sich ein Freund **umbenennen**, in die gemeinsamen Kontakte verschieben oder **entfernen** (löscht die Freundschaft auf beiden Seiten).
+* Über das **`⋮`**-Menü lässt sich ein Freund **umbenennen** oder **entfernen** (löscht die Freundschaft auf beiden Seiten). Bei eigenen persönlichen Kontakten können Admins auch **In gemeinsame Kontakte verschieben** wählen.
 * Alle **5 Minuten** prüft Home Assistant die Erreichbarkeit und aktualisiert `binary_sensor.chatassistant_hub_<name>_online` (Attribute: `last_seen`, `last_talked`, `in_call`, `shared`).
 * **Datenschutz bei Sensoren:** Da Home-Assistant-Entitäten für alle Haushaltsmitglieder sichtbar sind, starten Online-Sensoren **persönlicher Freunde** deaktiviert – der Besitzer kann sie bei Bedarf unter *Einstellungen → Entitäten* einschalten.
 * **Freunde in der Hauskonferenz:** Über `⋯ → 👤+` lädst du bis zu drei Freunde gleichzeitig als Gäste in eine laufende Hauskonferenz ein.
@@ -69,6 +75,8 @@ Kritische Meldungen klingeln auch bei Stummschalter, Fokus und in der Ruhezeit. 
 ### Entitäten teilen
 
 Du fährst eine Woche weg? Bis zu deiner Rückkehr kann ein Nachbar den Wassermelder oder die Temperatur im Gewächshaus im Blick behalten. **Ab Werk ist nichts freigegeben.** Beide Haushalte brauchen Home Assistant und müssen einander als gemeinsame Freunde speichern. Persönliche Kontakte und Raum-Codes sind ausgeschlossen.
+
+Fehlt die Haushaltsauswahl, [gib deinen persönlichen HA-Freund frei](#einen-persönlichen-freund-freigeben) oder füge einen gemeinsamen HA-Freund hinzu. Jeder Haushalt erledigt das für sich. Die Kontaktfreigabe allein überträgt keine Messwerte.
 
 1. Öffne als Admin **ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → 📡 Entitäten teilen**. Wähle den Haushalt. Erscheint ein Update-Hinweis, muss der Freund ChatAssistant aktualisieren.
 2. Wähle bis zu 50 Binärsensoren oder Sensoren mit Zahlenwert. Prüfe, ob die Anzeigenamen private Informationen enthalten. Textsensoren und von Freunden empfangene Werte sind ausgeschlossen.

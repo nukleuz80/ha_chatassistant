@@ -854,7 +854,8 @@ const CA_UI_CSS = `
   .ca-dialog:has([data-copy]) { max-height: 85vh; overflow: auto; box-sizing: border-box; width: min(100%, 560px); }
   .ca-dialog:has([data-copy]) textarea { min-height: 120px; }
   .ca-toast button.ca-report, #btnErrorReport { min-height: 44px; min-width: 44px; }
-  .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
+  .ca-dialog[data-focus-cancel] { min-width: 0; max-height: 80dvh; overflow: auto; overflow-wrap: anywhere; }
+  .ca-dialog:is([data-multiline], [data-focus-cancel]) .ca-dialog-actions button { min-height: 44px; }
   .ca-choice-dialog { max-height: 90dvh; overflow: auto; }
   .ca-dialog.ca-choice-dialog input, .ca-dialog.ca-choice-dialog button { min-height: 44px; }
   .ca-choice-list { display: grid; gap: 4px; max-height: 42dvh; overflow: auto; }
@@ -1356,6 +1357,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
+    if (focusCancel) back.querySelector('.ca-dialog').dataset.focusCancel = '';
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
@@ -22994,6 +22996,10 @@ class ChatAssistantCard extends HTMLElement {
             letter-spacing: 0.04em;
             text-transform: none;
           }
+          .ca-link[data-friend-share] {
+            min-height: 44px; min-width: 44px; max-width: 100%;
+            white-space: normal; overflow-wrap: anywhere; text-align: start;
+          }
           #setPanel-help .chip-btn {
             display: inline-flex; align-items: center; box-sizing: border-box;
             min-height: 44px; min-width: 44px; text-decoration: none; font-weight: 600;
@@ -26103,6 +26109,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-row-main">
           <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> ${caT('Raum{0}', f.shared ? caT(' · gemeinsam') : '')}</span>${caVersionChip(ver)}</div>
           <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${text}</div>
+          ${this._friendShareButton(f)}
         </div>
         <div class="ca-row-actions${this._rowMoreCls('rf_' + f.friend_id)}">${this._rowMoreBtn('rf_' + f.friend_id, f.name)}
           ${actions}
@@ -26213,6 +26220,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-row-main">
             <div class="ca-row-name">${name}${muted ? ` <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="${caT('Stummgeschaltet')}"></ha-icon>` : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? caT('Gemeinsam') : caT('Nur ich')}</span>${caVersionChip(ver)}</div>
             <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? caT('Version passt nicht, Update nötig') : st.text}</div>
+            ${this._friendShareButton(s)}
           </div>
           <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
@@ -26318,26 +26326,40 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  async _friendMenu(friendId) {
+  _canShareFriend(friend) {
+    // Both directories contain only this account's personal and shared contacts.
+    return this._hass?.user?.is_admin === true && friend.shared === false && this._may('calls');
+  }
+
+  _friendShareButton(friend) {
+    if (!this._canShareFriend(friend)) return '';
+    return `<button type="button" class="ca-link" data-friend-share="${this._escape(friend.friend_id)}" aria-label="${caT('{0} für alle freigeben', this._escape(friend.name))}">${caT('Für alle freigeben')}</button>`;
+  }
+
+  async _friendMenu(friendId, share = false) {
     const root = this.shadowRoot;
     const room = this._roomFriends().find((f) => f.friend_id === friendId);
     const st = this._stations.find((s) => s.friend_id === friendId) || (room && { name: room.name, device_name: room.name, shared: room.shared });
     if (!st) return;
     const options = [{ value: 'rename', label: caT('Umbenennen') }];
-    if (!room && !st.shared) options.push({ value: 'share', label: caT('In gemeinsame Kontakte verschieben') });
+    if (this._canShareFriend(st)) options.push({ value: 'share', label: caT('In gemeinsame Kontakte verschieben') });
     if (!room) options.push({ value: 'visibility', label: caT('Online-Status für diesen Freund') });
     if (st.station_id || (!room && friendId)) options.push({ value: 'mute', label: caT('🔕 Stummschalten / Benachrichtigungen') });
     options.push({ value: 'remove', label: caT('Entfernen') });
-    const act = await caDialog(root, { title: st.name, message: this._friendProblem(st), confirmText: caT('Weiter'), options });
+    const act = share ? 'share' : await caDialog(root, { title: st.name, message: this._friendProblem(st), confirmText: caT('Weiter'), options });
     if (!act) return;
     try {
       if (act === 'rename') {
         const name = await caDialog(root, { title: caT('Umbenennen'), confirmText: caT('Speichern'), input: { value: st.device_name || st.name } });
         if (name) await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, name });
       } else if (act === 'share') {
-        if (await caDialog(root, { title: caT('Gemeinsam nutzen?'), message: caT('{0} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.', st.name), confirmText: caT('Verschieben') })) {
-          await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
-        }
+        if (!this._canShareFriend(st)) return;
+        const message = room
+          ? caT('Alle im Haus sehen dann {0} und können mit dem Raum-Code beitreten. Bisherige Verläufe werden nicht freigegeben. Das lässt sich nicht rückgängig machen.', st.name)
+          : caT('Alle im Haus sehen dann {0} und können neue Nachrichten und Anrufe empfangen. Bisherige Verläufe werden nicht freigegeben. Im anderen Haushalt ändert sich nichts. Das lässt sich nicht rückgängig machen.', st.name);
+        if (!await caDialog(root, { title: caT('Gemeinsam nutzen?'), message, confirmText: caT('Für alle freigeben'), focusCancel: true })) return;
+        await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
+        caToast(root, caT('Kontakt freigegeben.'), 'success');
       } else if (act === 'visibility') {
         const vis = await caDialog(root, {
           title: caT('Sichtbarkeit für {0}', st.name),
@@ -28286,6 +28308,9 @@ class ChatAssistantCard extends HTMLElement {
       });
       container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
         btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
+      });
+      container.querySelectorAll('[data-friend-share]').forEach((btn) => {
+        btn.onclick = () => this._friendMenu(btn.dataset.friendShare, true);
       });
       container.querySelectorAll('[data-contact-mute]').forEach((btn) => {
         btn.onclick = () => this._muteContactPrompt(btn.dataset.contactMute, btn.dataset.name);
@@ -38964,8 +38989,11 @@ function caEnTexts() {
     '🔕 Stummschalten / Benachrichtigungen': '🔕 Mute / notifications',
     'Entfernen': 'Remove',
     'Gemeinsam nutzen?': 'Share with everyone?',
-    '{0} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.': 'Everyone in the home then sees {0}, and calls ring everywhere. This cannot be undone.',
-    'Verschieben': 'Move',
+    'Für alle freigeben': 'Share with everyone',
+    '{0} für alle freigeben': 'Share {0} with everyone',
+    'Alle im Haus sehen dann {0} und können mit dem Raum-Code beitreten. Bisherige Verläufe werden nicht freigegeben. Das lässt sich nicht rückgängig machen.': 'Everyone in this home will see {0} and can join using the room code. This does not share past conversations or call logs. This cannot be undone.',
+    'Alle im Haus sehen dann {0} und können neue Nachrichten und Anrufe empfangen. Bisherige Verläufe werden nicht freigegeben. Im anderen Haushalt ändert sich nichts. Das lässt sich nicht rückgängig machen.': 'Everyone in this home will see {0} and can receive new messages and calls. This does not share past conversations or call logs. Nothing changes in the other home. This cannot be undone.',
+    'Kontakt freigegeben.': 'Contact shared.',
     'Sichtbarkeit für {0}': 'Visibility for {0}',
     'Lege fest, ob dieser Freund deinen Online-Status sehen darf.': 'Decide whether this friend may see your online status.',
     'Wie Haus-Einstellung (Standard)': 'Like the home setting (default)',

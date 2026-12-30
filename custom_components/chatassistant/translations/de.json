@@ -356,6 +356,7 @@
     "friend_error_friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
     "friend_error_not_found": "Freund nicht gefunden",
     "friend_error_edit": "Gemeinsame Kontakte ändern nur Administratoren",
+    "friend_error_share": "Dieser Kontakt lässt sich nicht sicher freigeben. Prüfe die Verbindung zum anderen Haushalt.",
     "friend_error_remove": "Gemeinsame Kontakte entfernen nur Administratoren",
     "privacy_remote": "Remote-Verbindungen & Freunde",
     "privacy_ai": "KI-Zusammenfassung (Conversation Agent)",
@@ -671,7 +672,7 @@
       },
       "shared_entities": {
         "title": "Entitäten teilen",
-        "description": "Wähle einen gemeinsamen Home-Assistant-Freund. Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
+        "description": "Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
         "data": {
           "friend": "Haushalt",
           "back": "Zurück zum Menü"
@@ -1671,6 +1672,7 @@
       "share_invalid": "Wähle Melder oder Zahlensensoren mit gültigem Namen, passender Klasse und Einheit.",
       "share_limit": "Wähle höchstens 50 verschiedene Entitäten.",
       "share_update": "Der Freund braucht ein Update von ChatAssistant.",
+      "share_no_friend": "Kein gemeinsamer Home-Assistant-Freund vorhanden. Öffne in der Karte „Freunde“ und wähle bei deinem eigenen Kontakt „Für alle freigeben“ oder füge einen gemeinsamen Kontakt hinzu. Nur Admins können eigene Kontakte freigeben. Raum-Codes reichen dafür nicht aus.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",

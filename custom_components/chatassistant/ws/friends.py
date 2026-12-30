@@ -187,7 +187,7 @@ async def ws_friends_add_room(
         vol.Required("type"): "chatassistant/friends/update",
         vol.Required("friend_id"): str,
         vol.Optional("name"): vol.All(str, vol.Length(min=1, max=60)),
-        vol.Optional("shared"): vol.Equal(True),
+        vol.Optional("shared"): vol.All(bool, vol.Equal(True)),
         vol.Optional("visibility"): vol.In(FRIEND_VISIBILITIES),
     }
 )
@@ -198,19 +198,30 @@ def ws_friends_update(
     """Rename a friend, move to shared contacts, or adjust presence visibility."""
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
-    if friend is None:
-        connection.send_error(msg["id"], "not_found", home_text(hass, "friend_error_not_found"))
+    sharing = msg.get("shared") is True
+    # Only an owner's personal entry can be converted, even on a stale card.
+    if friend is None or (sharing and friend.owner != connection.user.id):
+        connection.send_error(
+            msg["id"], "not_found", home_text(hass, "friend_error_not_found")
+        )
         return
-    if not _may_manage(friend.owner is None or msg.get("shared", False), connection):
+    if not _may_manage(friend.owner is None or sharing, connection):
         connection.send_error(
             msg["id"],
             "unauthorized",
             home_text(hass, "friend_error_edit"),
         )
         return
-    manager.update_friend(
-        friend, msg.get("name"), msg.get("shared"), msg.get("visibility")
-    )
+    if sharing and friend.kind == "ha":
+        # RemoteLink selects the outgoing secret by URL. An older duplicate
+        # must never let the household use somebody else's personal pairing.
+        target = friend.url.rstrip("/")
+        if not target or manager.friends.by_url(target) is not friend:
+            connection.send_error(
+                msg["id"], "friend_conflict", home_text(hass, "friend_error_share")
+            )
+            return
+    manager.update_friend(friend, msg.get("name"), sharing, msg.get("visibility"))
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 

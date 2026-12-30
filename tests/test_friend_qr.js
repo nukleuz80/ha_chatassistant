@@ -67,3 +67,64 @@ test('both languages explain invitation failures without request details', () =>
     }
   }
 });
+
+function friendActions({ admin = true, shared = false, room = false, calls = true, answers = [] } = {}) {
+  const dialogs = [], requests = [];
+  const friend = { friend_id: 'peer', name: 'Test <Home>', shared };
+  const names = ['_canShareFriend', '_friendShareButton', 'async _friendMenu'];
+  const source = names.map(name => {
+    const start = card.indexOf('  ' + name + '(');
+    return card.slice(start, card.indexOf('\n  }', start) + 4);
+  });
+  const actions = vm.runInNewContext('({' + source.join(',') + '})', {
+    caT: (label, name) => label.replace('{0}', name),
+    caDialog: async (_, dialog) => { dialogs.push(dialog); return answers.shift(); },
+    caToast: () => {},
+  });
+  Object.assign(actions, {
+    _stations: room ? [] : [friend],
+    _roomFriends: () => room ? [friend] : [],
+    _hass: { user: { is_admin: admin }, callWS: async message => requests.push({ ...message }) },
+    _may: area => area === 'calls' && calls,
+    _escape: text => text.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+    _friendProblem: () => '',
+  });
+  return { actions, friend, dialogs, requests };
+}
+
+test('sharing is hidden and guarded for members, shared contacts and restricted cards', async () => {
+  for (const flags of [{ admin: false }, { shared: true }, { calls: false }]) {
+    const { actions, friend, dialogs, requests } = friendActions(flags);
+    assert.equal(actions._friendShareButton(friend), '');
+    await actions._friendMenu(friend.friend_id);
+    assert.ok(!dialogs[0].options.some(option => option.value === 'share'));
+    await actions._friendMenu(friend.friend_id, true);
+    assert.equal(dialogs.length, 1);
+    assert.deepEqual(requests, []);
+  }
+});
+
+test('the visible share button asks before changing anything and defaults to cancel', async () => {
+  const { actions, friend, dialogs, requests } = friendActions({ answers: [null, true] });
+  const button = actions._friendShareButton(friend);
+  assert.match(button, /data-friend-share="peer"/);
+  assert.match(button, /aria-label="Test &lt;Home&gt; für alle freigeben"/);
+  const bindStart = card.indexOf("container.querySelectorAll('[data-friend-share]')");
+  const bind = card.slice(bindStart, card.indexOf('\n      });', bindStart) + 10);
+  const node = { dataset: { friendShare: friend.friend_id } };
+  vm.runInNewContext(bind, { container: { querySelectorAll: () => [node] }, ...actions });
+  await node.onclick();
+  assert.equal(dialogs[0].focusCancel, true);
+  assert.match(dialogs[0].message, /Alle im Haus.*Test <Home>.*Verläufe.*anderen Haushalt/);
+  assert.deepEqual(requests, []);
+  await node.onclick();
+  assert.deepEqual(requests, [{ type: 'chatassistant/friends/update', friend_id: 'peer', shared: true }]);
+});
+
+test('the menu also confirms and warns when the room code becomes visible', async () => {
+  const { actions, friend, dialogs, requests } = friendActions({ room: true, answers: ['share', true] });
+  await actions._friendMenu(friend.friend_id);
+  assert.ok(dialogs[0].options.some(option => option.value === 'share'));
+  assert.match(dialogs[1].message, /Alle im Haus.*Raum-Code/);
+  assert.deepEqual(requests, [{ type: 'chatassistant/friends/update', friend_id: 'peer', shared: true }]);
+});

@@ -47,9 +47,15 @@ With an external HA URL, the QR code links to the sender’s card and opens **Ac
 
 If you have saved HA friends but no valid return address, Home Assistant displays a warning under **Repairs**. Check your external address under **Configure → 🌍 Friends & remote access → Own addresses**. The warning clears when the address is valid.
 
+### Share a personal friend
+
+Open **Friends** in the card and tap **Share with everyone** beside the contact. Only an administrator who owns the personal contact can do this. Check the name before confirming. Everyone in your home will see the contact and can receive new messages and calls. For a room friend, everyone also gets the room code. You cannot undo this change.
+
+The change takes effect immediately in your home only. You do not need a new invitation. Access to earlier chats, call logs and transcripts stays the same. The shared contact’s timestamps start at conversion. The online sensor keeps its entity ID and stays enabled or disabled as before.
+
 ### Management & Online Sensors
 
-* Use the **`⋮`** menu to **rename**, move to shared contacts, or **remove** a friend (removing deletes the friendship on both sides).
+* Use the **`⋮`** menu to **rename** or **remove** a friend (removing deletes the friendship on both sides). Administrators can also choose **Move to shared contacts** for their own personal friends.
 * Every **5 minutes**, Home Assistant checks reachability and updates `binary_sensor.chatassistant_hub_<name>_online` (attributes: `last_seen`, `last_talked`, `in_call`, `shared`).
 * **Privacy for sensors:** Because Home Assistant entities are visible to all household users, sensors for **personal friends** start disabled — the owner can enable them under *Settings → Entities*.
 * **Friends in House Conferences:** Tap `⋯ → 👤+` during a house conference to invite up to three friends simultaneously as guests.
@@ -69,6 +75,8 @@ Critical alerts ring even with the silent switch, a Focus or quiet hours. On an 
 ### Share entities
 
 Going away for a week? You can let a neighbour check a leak detector or the greenhouse temperature until you return. **Nothing is shared by default.** Both homes must have Home Assistant and save each other as shared friends. Personal contacts and room codes do not qualify.
+
+If the household selector is missing, [share your personal HA friend](#share-a-personal-friend) or add a shared HA friend. Each household must do this separately. Sharing the contact alone sends no readings.
 
 1. As an administrator, open **ChatAssistant → Configure → 🏠 Intercom & card → 📡 Share entities**. Choose the household. If prompted, ask the friend to update ChatAssistant.
 2. Select up to 50 binary sensors or sensors with numeric readings. Check the display names for personal information. Text sensors and readings received from another friend are excluded.

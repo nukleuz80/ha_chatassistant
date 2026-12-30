@@ -334,6 +334,28 @@ async def test_restart_expiry(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_no_shared_household(hass: HomeAssistant) -> None:
+    """Explain how to qualify and pick up a conversion without a reload."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Personal", URL, SECRET, "owner")
+    manager.friends.add_room("Room", "ca-abcd-efgh-jkmn", None)
+    api = hass.config_entries.options
+    key = (await api.async_init(entry.entry_id))["flow_id"]
+    await api.async_configure(key, {"next_step_id": "house"})
+    empty = await api.async_configure(key, {"next_step_id": SHARING})
+    assert "friend" not in empty["data_schema"].schema
+    assert empty["errors"] == {"base": "share_no_friend"}
+    assert (await api.async_configure(key, {"back": True}))["step_id"] == "house"
+    manager.update_friend(friend, shared=True)
+    choices = await api.async_configure(key, {"next_step_id": SHARING})
+    assert choices["data_schema"].schema["friend"].config["options"] == [
+        {"value": friend.friend_id, "label": friend.name}
+    ]
+    assert SHARING not in entry.options
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_options_validation(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     manager = entry.runtime_data.session_manager

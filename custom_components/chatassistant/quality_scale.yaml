@@ -47,6 +47,8 @@ rules:
     comment: >-
       test_shared_entities.py prüft Adminrechte, gemeinsame Freunde, Auswahl,
       Enddatum, eine veraltete Gegenstelle und den Widerruf per Optionsfluss.
+      test_no_shared_household prüft den Hinweis ohne wählbaren Haushalt und
+      die Auswahl direkt nach der Kontaktfreigabe (#783).
       test_messenger_playstation.py prüft das ab Werk ausgeschaltete Modul,
       Anmeldung, Behalten und Löschen der Sitzung sowie die Neuanmeldung.
       Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
@@ -360,6 +362,11 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_live_friends.py prüft für #783 Eigentum und Adminrechte sowie
+      unveränderte Zugriffsrechte auf Chats, Anruflisten und Gesprächsprotokolle.
+      Bei mehrdeutiger Zuordnung des Verbindungsschlüssels scheitert die Freigabe.
+      test_live_friend_sensors.py prüft die Entitäts-ID und Aktivierung,
+      test_friend_qr.js die Bestätigung und den Abbruch in der Karte.
       test_shared_entities.py verbindet für #780 zwei HA-Testinstanzen über
       die echte Empfangsansicht mit simuliertem HTTPS-Transport. Es prüft
       öffentliche und erlaubte private Ziele sowie ungültige Listen und Fristen.

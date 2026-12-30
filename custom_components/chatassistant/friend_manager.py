@@ -306,6 +306,9 @@ class FriendsMixin(_FriendsBase):
             else:
                 station.name = friend.name
                 station.remote_url = friend.url
+                if station.user_id is not None and friend.owner is None:
+                    # Do not publish the last private contact via the online sensor.
+                    station.last_seen = 0.0
                 station.user_id = friend.owner
         self._update_friend_url_issue()
         self.broadcast_station_list()

@@ -966,6 +966,12 @@ class ChatAssistantOptionsFlow(
             if shared_friend(friends.get(self._sharing_friend)):
                 return await self.async_step_share_selection()
             errors["friend"] = "family_friend_required"
+        if not choices:
+            return self.async_show_form(
+                step_id=SHARING,
+                data_schema=vol.Schema({}),
+                errors={"base": "share_no_friend"},
+            )
         return self.async_show_form(
             step_id=SHARING,
             data_schema=vol.Schema(

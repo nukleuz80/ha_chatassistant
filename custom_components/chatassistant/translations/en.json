@@ -356,6 +356,7 @@
     "friend_error_friend_busy": "Your friend has no free device right now.",
     "friend_error_not_found": "Friend not found",
     "friend_error_edit": "Only administrators can change shared contacts",
+    "friend_error_share": "Cannot share this contact safely. Check the connection to the other home.",
     "friend_error_remove": "Only administrators can remove shared contacts",
     "privacy_remote": "Remote connections & friends",
     "privacy_ai": "AI summary (conversation agent)",
@@ -671,7 +672,7 @@
       },
       "shared_entities": {
         "title": "Share entities",
-        "description": "Choose a shared Home Assistant friend. Both households must save the connection as shared.",
+        "description": "Both households must save the connection as shared.",
         "data": {
           "friend": "Household",
           "back": "Back to menu"
@@ -1671,6 +1672,7 @@
       "share_invalid": "Choose binary or numeric sensors with a valid name, class and unit.",
       "share_limit": "Select at most 50 different entities.",
       "share_update": "Your friend needs to update ChatAssistant.",
+      "share_no_friend": "No shared Home Assistant friend yet. In the card, open Friends and choose “Share with everyone” for your own contact or add a shared contact. Only administrators can share their own contacts. Room codes do not qualify.",
       "family_friend_required": "Select a shared Home Assistant friend.",
       "family_sensor_required": "Select at least one binary sensor to send alerts.",
       "family_duplicate": "Select different sensors for help and smoke.",
