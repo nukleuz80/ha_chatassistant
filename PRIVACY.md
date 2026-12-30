@@ -124,3 +124,13 @@ Both participants confirm strict storage encryption for new direct-chat messages
 2. **Prefer local processing:** For transcription and AI summaries, choose local engines (e.g., Whisper + Ollama) instead of cloud providers.
 3. **Your own TURN server:** For remote calls behind CGNAT, run your own `coturn` with `turn_secret`.
 4. **Enable Home Assistant security:** Turn on `http: ip_ban_enabled: true` in Home Assistant to block brute-force attempts permanently.
+
+## Doorbell pictures
+
+Capture, chat delivery and the sign-in link are off by default for each doorbell. Record only your own entrance. Private storage keeps up to 50 doorbell pictures separately from call snapshots under the same retention period. Only administrators can view and delete pictures in ring history. Deleting a picture locally leaves delivered copies intact.
+
+Selected messengers and chats receive the text and any picture. Depending on the template, this can include the doorbell name, local time, approved form of address and a visitor statement already available from the matching door dialogue. Visitor speech requires consent to transcription. History shows outcomes in selection order without chat names or IDs.
+
+The optional link shares the external Home Assistant address and the door and ring IDs. It carries no token and grants no access. Opening the door requires sign-in, door permission and confirmation.
+
+Phone notifications go through Apple or Google. With capture enabled, the update includes a protected picture path. The Companion app needs administrator access to fetch it.

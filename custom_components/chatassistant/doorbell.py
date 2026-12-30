@@ -16,7 +16,8 @@ import re
 import secrets
 import tempfile
 import time
-from typing import Any, cast
+from typing import Any, TypedDict, cast
+from urllib.parse import urlencode, urlsplit
 import uuid
 
 from homeassistant.components import frontend, persistent_notification
@@ -42,9 +43,11 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from .announce import async_announce
 from .const import (
+    CARD_DASHBOARD_PATH,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
     CONF_DOORBELL_IMAGE_ENTITY,
@@ -58,14 +61,18 @@ from .const import (
     DOOR_BUTTON,
     SIGNAL_MESSENGER_EVENT,
 )
+from .dashboard_setup import async_card_path
 from .door_audio import watch_rings
 from .door_dialog import REPLY_PREFIX, Dialog
+from .door_faces import recognized
 from .door_flow import DoorFlows
 from .messenger.base import OutgoingMedia
+from .notify_channels import xplora_phone_registrations
 from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
-from .texts import home_text
+from .snapshots import save_door_snapshot
+from .texts import home_text, preset
 from .transcription import Transcriber
 from .transcripts import (
     _private_analysis_logs,
@@ -122,6 +129,18 @@ def _confidence_name(value: str) -> bool:
     )
 
 
+class RingMessage(TypedDict, total=False):
+    """Optional delivery settings stored with a doorbell profile."""
+
+    targets: list[str]
+    text: str
+    link: bool
+    cooldown: int
+    away: list[str]
+    start: str
+    end: str
+
+
 @dataclass(slots=True)
 class DoorbellProfile:
     """One normalized doorbell, independent of the provider integration."""
@@ -146,6 +165,8 @@ class DoorbellProfile:
     target_stations: list[str] = field(default_factory=list)
     notify_targets: list[str] = field(default_factory=list)
     notify_unlock: bool = False
+    ring_picture: bool = False
+    ring_message: RingMessage = field(default_factory=RingMessage)
     assistant: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -214,12 +235,16 @@ class DoorbellProfile:
                 if str(item).strip().removeprefix("notify.").startswith("mobile_app_")
             ],
             assistant=dict(data.get("assistant") or {}),
+            ring_message=data.get("ring_message") or RingMessage(),
+            ring_picture=data.get("ring_picture") is True,
             notify_unlock=bool(push.get("unlock", False)),
         )
 
     def as_dict(self) -> dict[str, Any]:
         """Return the stored, HA-native shape."""
         return {
+            **({"ring_message": self.ring_message} if self.ring_message else {}),
+            **({"ring_picture": True} if self.ring_picture else {}),
             **({"assistant": self.assistant} if self.assistant else {}),
             "id": self.id,
             "enabled": self.enabled,
@@ -1646,6 +1671,88 @@ class DoorVisit:
                 self.chat.update()
 
 
+# Keep monotonic timestamps across config entry reloads, scoped to this HA run.
+_RING_SENT: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_ring_sent")
+RING_TIMEOUT = 15
+RING_FRAME_INTERVAL = 1.0
+RING_TEXT_LIMIT = 1000
+
+
+async def _ring_picture(
+    hass: HomeAssistant,
+    profile: DoorbellProfile,
+    started: float,
+    superseded: asyncio.Event,
+) -> OutgoingMedia | None:
+    """Race the live camera against a newly published event image."""
+    from .messenger_action import async_validate_picture
+
+    async def read(entity: str, event: bool) -> OutgoingMedia | None:
+        try:
+            if event:
+                while True:
+                    state = hass.states.get(entity)
+                    stamp = dt_util.parse_datetime(state.state) if state else None
+                    if (
+                        state
+                        and stamp
+                        and stamp.timestamp() > started
+                        and state.last_updated.timestamp() > started
+                    ):
+                        break
+                    await asyncio.sleep(0.25)
+                from homeassistant.components.image import (
+                    async_get_image as event_image,
+                )
+
+                picture = await event_image(hass, entity, timeout=RING_TIMEOUT)
+                return await async_validate_picture(
+                    hass, picture.content, picture.content_type
+                )
+            from homeassistant.components.camera import async_get_image
+
+            # HA stills have no timestamp. Generic cameras can return the last
+            # successful frame on cache hits and connection errors. Never send
+            # the first sample or a repeat of it, even on a camera-only door.
+            baseline = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
+            while True:
+                await asyncio.sleep(RING_FRAME_INTERVAL)
+                live = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
+                if live.content != baseline.content:
+                    return await async_validate_picture(
+                        hass, live.content, live.content_type
+                    )
+        except Exception as err:  # noqa: BLE001 - third-party camera providers
+            _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
+            return None
+
+    tasks = [
+        asyncio.create_task(read(entity, event))
+        for entity, event in (
+            (profile.camera_entity, False),
+            (profile.image_entity, True),
+        )
+        if entity
+    ]
+    cancel = asyncio.create_task(superseded.wait())
+    try:
+        for future in asyncio.as_completed([*tasks, cancel], timeout=RING_TIMEOUT):
+            result = await future
+            if superseded.is_set():
+                return None
+            if isinstance(result, OutgoingMedia):
+                return result
+            if all(task.done() and not task.result() for task in tasks):
+                break
+    except TimeoutError:
+        return None
+    finally:
+        for task in [*tasks, cancel]:
+            task.cancel()
+        await asyncio.gather(*tasks, cancel, return_exceptions=True)
+    return None
+
+
 class DoorbellManager:
     """Listeners, provider adapters and active-ring replay per profile."""
 
@@ -1663,6 +1770,8 @@ class DoorbellManager:
         # Last ring of each door; other than _active it outlives the pop-up
         self._last_rings: dict[str, dict[str, Any]] = {}
         self._unlocks: dict[str, tuple[str, asyncio.TimerHandle]] = {}
+        self._sent_at = hass.data.setdefault(_RING_SENT, {})
+        self._captures: dict[str, asyncio.Event] = {}
         self._last_events: dict[str, str] = {}
         self._card_rings: dict[str, float] = {}
         self._camera_prepared_at: dict[str, float] = {}
@@ -1940,7 +2049,10 @@ class DoorbellManager:
             if self.visit is None:
                 self.visit = DoorVisit(self, profile, payload["event_id"])
                 payload["door_assistant"] = True
-        ring_id = uuid.uuid4().hex if profile.notify_targets else ""
+        started = float(payload.get("ring_changed_at") or time.time())
+        targets = [] if test else self._ring_targets(profile)
+        capture = (profile.ring_picture or bool(targets)) and not test
+        ring_id = uuid.uuid4().hex if profile.notify_targets or capture else ""
         stations = int(self._deliver(profile, payload) or 0)
         self.hass.bus.async_fire(
             EVENT_DOORBELL,
@@ -1957,23 +2069,21 @@ class DoorbellManager:
             },
         )
         _LOGGER.info(
-            "Doorbell %s%s: shown on %d open station(s), push to %s",
-            profile.name,
+            "Doorbell%s shown on %d station(s), %d push target(s)",
             " (test)" if test else "",
             stations,
-            ", ".join(profile.notify_targets) or "nobody",
+            len(profile.notify_targets),
         )
         if mode != "autonomous":
             self.hass.async_create_task(
                 self._async_prepare(profile),
                 name=f"chatassistant_doorbell_prepare_{profile.id}",
             )
-        if not profile.notify_targets:
-            return stations, None
         token = None
         # A lock is only opened after the question in the card, never by push.
         if (
             not test
+            and profile.notify_targets
             and profile.notify_unlock
             and profile.unlock_script
             and not profile.unlock_lock
@@ -1986,10 +2096,240 @@ class DoorbellManager:
                 PUSH_UNLOCK_WINDOW_S, self._unlocks.pop, profile.id, None
             )
             self._unlocks[profile.id] = (token, expiry)
-        return stations, self.hass.async_create_task(
-            self._async_push(profile, ring_id, token, test=test),
-            name=f"chatassistant_doorbell_push_{profile.id}",
+        push = (
+            self.hass.async_create_task(
+                self._async_push(profile, ring_id, token, test=test),
+                name=f"chatassistant_doorbell_push_{profile.id}",
+            )
+            if profile.notify_targets
+            else None
         )
+        if capture:
+            if prior_capture := self._captures.get(profile.id):
+                prior_capture.set()
+            current = self._captures[profile.id] = asyncio.Event()
+            task = self.hass.async_create_background_task(
+                self._capture(
+                    profile, ring_id, started, current, targets, payload, push, token
+                ),
+                "door picture",
+            )
+            self.listeners.add(task)
+            task.add_done_callback(self.listeners.discard)
+        return stations, push
+
+    def _away(self, entity: str, parents: frozenset[str] = frozenset()) -> bool:
+        """A group's aggregate can hide home or unknown members (e.g. all)."""
+        state = self.hass.states.get(entity)
+        if state is None or state.state in (
+            "on",
+            "home",
+            STATE_UNKNOWN,
+            STATE_UNAVAILABLE,
+            "",
+        ):
+            return False
+        if not entity.startswith("group."):
+            return True
+        members = state.attributes.get("entity_id")
+        return (
+            entity not in parents
+            and isinstance(members, (list, tuple))
+            and bool(members)
+            and all(
+                isinstance(member, str) and self._away(member, parents | {entity})
+                for member in members
+            )
+        )
+
+    def _ring_allowed(self, profile: DoorbellProfile) -> bool:
+        """Check mutable conditions again before each delivery, without reserving."""
+        settings = profile.ring_message
+        if not all(self._away(entity) for entity in settings.get("away", [])):
+            return False
+        start = dt_util.parse_time(settings.get("start", "00:00"))
+        end = dt_util.parse_time(settings.get("end", "00:00"))
+        if start is None or end is None:
+            return False
+        now = dt_util.now().time()
+        return start <= now < end if start < end else now >= start or now < end
+
+    def _ring_targets(self, profile: DoorbellProfile) -> list[str]:
+        settings = profile.ring_message
+        targets = list(dict.fromkeys(settings.get("targets", [])))
+        if not targets or not self._ring_allowed(profile):
+            return []
+        stamp = time.monotonic()
+        previous = self._sent_at.get(profile.id)
+        if previous is not None and stamp - previous < settings.get("cooldown", 60):
+            return []
+        self._sent_at[profile.id] = stamp
+        return targets
+
+    def _ring_text(
+        self, profile: DoorbellProfile, started: float, event_id: str
+    ) -> str:
+        visitor = ""
+        dialog = self.dialog
+        if (
+            dialog
+            and dialog.visit.event_id == event_id
+            and dialog.consent
+            and not dialog.refused
+        ):
+            visitor = next(
+                (
+                    item["text"]
+                    for item in reversed(dialog.entries)
+                    if item["sender"] == dialog.t["guest"]
+                ),
+                "",
+            )
+        values = {
+            "doorbell": profile.name,
+            "time": dt_util.as_local(dt_util.utc_from_timestamp(started)).strftime(
+                "%H:%M"
+            ),
+            "person": ", ".join(recognized(self.hass, profile.assistant, started)),
+            "visitor": visitor,
+        }
+        template = preset(self.hass, "ring_default", profile.ring_message.get("text"))
+        text = re.sub(
+            r"{(doorbell|time|person|visitor)}", lambda m: values[m[1]], template
+        )
+        return text.strip()[:RING_TEXT_LIMIT] or home_text(self.hass, "doorbell_rang")
+
+    async def _with_ring_link(
+        self, profile: DoorbellProfile, ring_id: str, text: str
+    ) -> str:
+        """Link to the normal camera tab without carrying any credentials."""
+        external = self.hass.config.external_url
+        if not (external and profile.opener and profile.ring_message.get("link")):
+            return text
+        try:
+            base = urlsplit(external)
+        except ValueError:
+            return text
+        if (
+            base.scheme not in ("https", "http")
+            or not base.hostname
+            or base.username is not None
+        ):
+            return text
+        try:
+            path = await async_card_path(self.hass) or CARD_DASHBOARD_PATH
+        except (OSError, HomeAssistantError) as err:
+            _LOGGER.debug("Ring link unavailable (%s)", type(err).__name__)
+            return text
+        query = urlencode({"ca_tab": f"cam:{profile.id}", "ca_ring": ring_id})
+        url = base._replace(
+            path=base.path.rstrip("/") + path, query=query, fragment=""
+        ).geturl()
+        # Keep the entire URL within the existing caption budget.
+        remaining = RING_TEXT_LIMIT - len(url) - 1
+        if remaining <= 0:
+            return text
+        return f"{text[:remaining].rstrip()}\n{url}"
+
+    async def _capture(
+        self,
+        profile: DoorbellProfile,
+        ring_id: str,
+        started: float,
+        current: asyncio.Event,
+        targets: list[str],
+        payload: Mapping[str, object],
+        push: asyncio.Task[list[dict[str, str]]] | None,
+        token: str | None,
+    ) -> None:
+        from .messenger_action import async_send_ring
+
+        try:
+            picture = None
+            url = ""
+            if profile.ring_picture:
+                picture = await _ring_picture(self.hass, profile, started, current)
+            if picture:
+                try:
+                    write = self.hass.async_add_executor_job(
+                        save_door_snapshot, self.hass, ring_id, picture.data
+                    )
+                    try:
+                        url = await asyncio.shield(write)
+                    except asyncio.CancelledError:
+                        # Cancellation cannot stop a running executor thread.
+                        # Drain it before unload permits a subsequent deletion.
+                        await asyncio.gather(write, return_exceptions=True)
+                        raise
+                except OSError:
+                    _LOGGER.warning("Could not store door picture")
+            async with asyncio.TaskGroup() as group:
+                if push and url:
+                    group.create_task(
+                        self._update_push(profile, payload, push, token, url)
+                    )
+                if targets and self._ring_allowed(profile):
+                    text = self._ring_text(
+                        profile, started, str(payload.get("event_id", ""))
+                    )
+                    text = await self._with_ring_link(profile, ring_id, text)
+                    results = await async_send_ring(
+                        self.hass,
+                        targets,
+                        text,
+                        picture,
+                        allowed=partial(self._ring_allowed, profile),
+                    )
+                    self.hass.bus.async_fire(
+                        EVENT_DOORBELL,
+                        {
+                            "action": "messenger",
+                            "profile_id": profile.id,
+                            "ring_id": ring_id,
+                            "results": results,
+                        },
+                    )
+        finally:
+            if self._captures.get(profile.id) is current:
+                del self._captures[profile.id]
+
+    async def _update_push(
+        self,
+        profile: DoorbellProfile,
+        payload: Mapping[str, object],
+        push: asyncio.Task[list[dict[str, str]]],
+        token: str | None,
+        url: str,
+    ) -> None:
+        for item in await push:
+            if self._last_rings.get(profile.id) is not payload:
+                return
+            if item["result"] != "sent":
+                continue
+            data = push_data(self.hass, profile, token)
+            data["data"].pop("entity_id", None)
+            data["data"].update(
+                {
+                    "image": url,
+                    "alert_once": True,
+                    "push": {"interruption-level": "passive", "sound": "none"},
+                }
+            )
+            try:
+                if not await self._picture_push(item["target"], data):
+                    _LOGGER.warning("Ring picture update failed (missing phone)")
+            except Exception as err:  # noqa: BLE001 - third-party notifier
+                _LOGGER.warning("Ring picture update failed (%s)", type(err).__name__)
+
+    async def _picture_push(self, target: str, data: dict[str, Any]) -> bool:
+        """Keep both the opener action and private image off call_service."""
+        phones = xplora_phone_registrations(self.hass, [target])
+        if not phones:
+            # An empty target list would broadcast to every registered phone.
+            return False
+        notifier = self.hass.data["mobile_app"]["notify"]
+        await notifier.async_send_message(target=list(phones), **data)
+        return True
 
     async def async_test_ring(
         self, profile_id: str | None = None, *, push: bool = True
@@ -2043,30 +2383,30 @@ class DoorbellManager:
         Home Assistant accepted the notification (v2.64.1).
         """
         data = push_data(self.hass, profile, token)
+        if profile.ring_picture and not test:
+            data["data"].pop("image", None)
+            data["data"].pop("entity_id", None)
         if test:
             data["title"] = f"{data['title']} (Test)"
         results: list[dict[str, str]] = []
         for target in profile.notify_targets:
             result, detail = "sent", ""
             if not self.hass.services.has_service("notify", target):
-                _LOGGER.warning(
-                    "Doorbell %s: notify.%s does not exist", profile.name, target
-                )
+                _LOGGER.warning("Doorbell push service unavailable")
                 result = "missing"
             else:
                 try:
-                    await self.hass.services.async_call(
-                        "notify", target, data, blocking=True
-                    )
+                    if profile.ring_picture and not test:
+                        if not await self._picture_push(target, data):
+                            result = "missing"
+                    else:
+                        await self.hass.services.async_call(
+                            "notify", target, data, blocking=True
+                        )
                 except Exception as err:  # noqa: BLE001 - notify providers vary
                     # Provider messages can contain notification text or credentials.
                     result, detail = "failed", type(err).__name__
-                    _LOGGER.warning(
-                        "Doorbell %s: push to %s failed: %s",
-                        profile.name,
-                        target,
-                        detail,
-                    )
+                    _LOGGER.warning("Doorbell push failed (%s)", detail)
             results.append({"target": target, "result": result, "error": detail})
             self.hass.bus.async_fire(
                 EVENT_DOORBELL,
@@ -2224,7 +2564,8 @@ class DoorbellManager:
         if self.visit:
             self.visit.stop()
         for task in self.listeners:
-            task.cancel()
+            if not task.cancelling():
+                task.cancel()
         for task in self.chat_tasks:
             task.cancel()
         self.chat_tasks.clear()
@@ -2246,6 +2587,7 @@ class DoorbellManager:
         self._unlocks.clear()
         self._active.clear()
         self._last_rings.clear()
+        self._captures.clear()
         self._last_events.clear()
 
 

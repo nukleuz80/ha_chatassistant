@@ -6622,3 +6622,72 @@ test('shared chat controls / cover actions match the source in tiles and popup',
   await page.tap(inCard('.ca-readings [data-sensors]'));
   assert.deepEqual(await actions('.ca-sensor-list'), ['open', 'close']);
 });
+
+for (const theme of themes) test(`Ring picture at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  await page.evaluate(() => { window.ringPhoto = '/api/chatassistant/snapshot/door_demo.jpg'; });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await waitForCard(page, '.ca-ring-photo img[src]');
+  await page.$eval(inCard('#cameraHistoryTitle'), el => el.click());
+  assert.ok(await page.$eval(inCard('.ca-camera-events'), el => el.getBoundingClientRect().right <= 360));
+  assert.match(await page.$eval(inCard('.ca-camera-events'), el => el.textContent), /Chat 2 · Fehlgeschlagen/);
+  await page.$eval(inCard('.ca-ring-photo'), el => { el.scrollIntoView(); el.focus(); });
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-dialog-img');
+  await page.$eval(inCard('.ca-dialog-img'), img => img.decode());
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await page.evaluate(() => window.deletedRing), undefined);
+  await page.click(inCard('.ca-ring-photo'));
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction(() => window.deletedRing === 'door_demo.jpg');
+  await page.waitForSelector(inCard('.ca-ring-photo'), { hidden: true });
+});
+
+for (const theme of themes) test(`Ring link at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  const base = page.url();
+  const open = (id, ring) => page.goto(`${base}&ca_tab=cam%3A${id}&ca_ring=${ring}`);
+  const unlocks = () => page.evaluate(() => window.uiMock.cameraCommands.filter(
+    cmd => cmd.type === 'chatassistant/camera_unlock').length);
+  await open('demo_front', 'a');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current="true"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('#cameraUnlock'));
+  await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await unlocks(), 0);
+
+  const navigate = ring => page.evaluate(value => {
+    const url = new URL(location.href);
+    url.searchParams.set('ca_ring', value);
+    history.pushState(null, '', url);
+    window.dispatchEvent(new Event('location-changed'));
+  }, ring);
+  await navigate('b');
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-camera-events [aria-current] td:last-child')?.textContent === '3', {}, card);
+  await navigate('expired');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current]'), { hidden: true });
+  await navigate('a');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current="true"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+
+  await open('demo_front', 'expired');
+  await waitForCard(page, '.ca-camera-events td');
+  await waitForCard(page, '.doorbell-player webrtc-camera');
+  assert.equal(await page.$(inCard('.ca-camera-events tr[aria-current]')), null);
+  assert.equal(await page.$eval(inCard('.ca-camera-history'), history => history.open), false);
+  assert.equal(await unlocks(), 0);
+
+  await open('unknown', 'a');
+  await waitForCard(page, '[id="cam:demo_front"]');
+  assert.equal(await page.$(inCard('.ca-camera-view')), null);
+  assert.equal(await unlocks(), 0);
+});

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from io import BytesIO
@@ -186,6 +186,12 @@ class Chat:
             "label": f"{self.name} · {MESSENGERS[module]} ({self.chat_id})",
         }
 
+    def ring_option(self, module: str) -> SelectOptionDict:
+        """Keep a saved ring selection bound to its approved account."""
+        option = self.option(module)
+        option["value"] = f"{self.account}:{option['value']}"
+        return option
+
 
 def _invalid(key: str, **placeholders: str) -> ServiceValidationError:
     return ServiceValidationError(
@@ -304,17 +310,24 @@ async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
             image = await async_get_image(hass, entity_id)
     except (HomeAssistantError, OSError, ImportError, aiohttp.ClientError):
         raise _failed("messenger_action_camera") from None
-    mime = image.content_type.split(";")[0].strip().lower()
+    return await async_validate_picture(hass, image.content, image.content_type)
+
+
+async def async_validate_picture(
+    hass: HomeAssistant, content: bytes, content_type: str
+) -> OutgoingMedia:
+    """Apply the same size, signature and decode checks to ring pictures."""
+    mime = content_type.split(";")[0].strip().lower()
     magic = _IMAGES.get(mime)
     if (
         magic is None
-        or not image.content.startswith(magic)
-        or len(image.content) > SNAPSHOT_MAX_BYTES
-        or not await hass.async_add_executor_job(_valid_image, image.content, mime)
+        or not content.startswith(magic)
+        or len(content) > SNAPSHOT_MAX_BYTES
+        or not await hass.async_add_executor_job(_valid_image, content, mime)
     ):
         raise _failed("messenger_action_picture")
     name = "snapshot.jpg" if mime == "image/jpeg" else "snapshot.png"
-    return OutgoingMedia(image.content, name, mime, "photo")
+    return OutgoingMedia(content, name, mime, "photo")
 
 
 async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
@@ -325,7 +338,9 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
     entry: ChatAssistantConfigEntry = entries[0]
     hub = entry.runtime_data.messenger_hub
     task = entry.async_create_background_task(
-        call.hass, _deliver(call, entry), "chatassistant messenger action"
+        call.hass,
+        _deliver(call.hass, entry, call.data["messenger"], call.data["delivery"]),
+        "chatassistant messenger action",
     )
     hub.action_tasks.add(task)
     try:
@@ -338,14 +353,80 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
         hub.action_tasks.discard(task)
 
 
+async def async_send_ring(
+    hass: HomeAssistant,
+    targets: list[str],
+    text: str,
+    picture: OutgoingMedia | None,
+    *,
+    allowed: Callable[[], bool] | None = None,
+) -> list[str]:
+    """Attempt one message per selected chat, reporting only anonymous outcomes."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        return ["failed"] * len(targets)
+    entry: ChatAssistantConfigEntry = entries[0]
+    results: list[str] = []
+    attempted: dict[str, list[str]] = {}
+    hub = entry.runtime_data.messenger_hub
+    for selection in targets:
+        account, _, target = selection.partition(":")
+        key, _, chat_id = target.partition(":")
+        try:
+            module = hub.modules.get(key)
+            if not module or not account or hub.action_account(module) != account:
+                raise _invalid("messenger_action_unknown", messenger=key)
+            previous = attempted.setdefault(key, [])
+            if _duplicate(module, chat_id, previous):
+                results.append("duplicate")
+                continue
+            previous.append(chat_id)
+            # Never split a ring into a photo and a second text message.
+            media = (
+                picture
+                if "media_send" in module.capabilities
+                and key not in _SEPARATE_PICTURE
+                else None
+            )
+            # Preserve the qualified ID so a revoked chat cannot match a name.
+            await _deliver(
+                hass,
+                entry,
+                key,
+                _Delivery([target], text, None),
+                media,
+                ring_allowed=allowed,
+            )
+        except Exception as err:  # noqa: BLE001 - isolate provider failures
+            _LOGGER.warning("Ring message failed (%s)", type(err).__name__)
+            results.append("failed")
+        else:
+            results.append("sent")
+    return results
+
+
+def _duplicate(
+    module: MessengerModule, chat_id: str, previous: list[str]
+) -> bool:
+    """A previous response may have just linked a WhatsApp LID to a phone."""
+    if isinstance(module, WahaWhatsAppModule):
+        return module.canonical_chat_id(chat_id) in {
+            module.canonical_chat_id(other) for other in previous
+        }
+    return chat_id in previous
+
+
 async def _deliver(
-    call: ServiceCall, entry: ChatAssistantConfigEntry
+    hass: HomeAssistant,
+    entry: ChatAssistantConfigEntry,
+    key: str,
+    delivery: _Delivery,
+    media: OutgoingMedia | None = None,
+    *,
+    ring_allowed: Callable[[], bool] | None = None,
 ) -> ServiceResponse:
     """Check all targets and reserve the complete batch before sending."""
-    hass = call.hass
     hub = entry.runtime_data.messenger_hub
-    key = str(call.data["messenger"])
-    delivery: _Delivery = call.data["delivery"]
     text = delivery.message.strip()
     camera = delivery.camera
     if not text and not camera:
@@ -365,6 +446,7 @@ async def _deliver(
     def allowed(recipient: Chat) -> bool:
         return (
             entry.state is ConfigEntryState.LOADED
+            and (ring_allowed is None or ring_allowed())
             and hub.modules.get(key) is module
             and module.status == STATUS_CONNECTED
             and hub.action_account(module) == account
@@ -372,9 +454,10 @@ async def _deliver(
             and _available(module, recipient.chat_id)
         )
 
-    if camera and key == "discord" and len(text) > DISCORD_MAX_TEXT:
+    if (camera or media) and key == "discord" and len(text) > DISCORD_MAX_TEXT:
         raise _invalid("messenger_action_caption", limit=str(DISCORD_MAX_TEXT))
-    media = await _snapshot(hass, str(camera)) if camera else None
+    if camera:
+        media = await _snapshot(hass, camera)
     parts: list[tuple[OutgoingMedia | None, str]]
     if media:
         parts = [(media, "" if key in _SEPARATE_PICTURE else text)]
@@ -395,13 +478,9 @@ async def _deliver(
     attempted: list[str] = []
     try:
         for position, chat in chats:
-            if isinstance(module, WahaWhatsAppModule):
-                # The previous response may have just linked a LID to a phone.
-                if module.canonical_chat_id(chat.chat_id) in {
-                    module.canonical_chat_id(previous) for previous in attempted
-                }:
-                    continue
-                attempted.append(chat.chat_id)
+            if _duplicate(module, chat.chat_id, attempted):
+                continue
+            attempted.append(chat.chat_id)
             message_id = ""
             for index, (picture, body) in enumerate(parts):
                 # A snapshot or an earlier delivery may have yielded to a reload

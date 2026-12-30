@@ -142,3 +142,13 @@ Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direkt
 2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
 3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
 4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.
+
+## Klingelbilder
+
+Aufnahme, Chatversand und Anmelde-Link sind pro Klingel ab Werk aus. Nimm nur den eigenen Eingang auf. Bis zu 50 Klingelbilder liegen getrennt von Anrufbildern im privaten Speicher. Es gilt dieselbe Aufbewahrungsdauer. Nur Administratoren können die Bilder in der Klingelhistorie ansehen und löschen. Bereits zugestellte Kopien bleiben erhalten.
+
+Die ausgewählten Messenger und Chats erhalten den Text und gegebenenfalls das Bild. Je nach Vorlage können Name der Klingel, Ortszeit, freigegebene Anrede und eine bereits bekannte Besucheraussage enthalten sein. Letztere setzt die Zustimmung zur Abschrift im zugehörigen Türdialog voraus. Die Historie zeigt die Ergebnisse nach Auswahlreihenfolge ohne Chatnamen oder Chat-IDs.
+
+Der optionale Link enthält die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Er enthält kein Token und erteilt keine Rechte. Für das Öffnen der Tür gelten Anmeldung, Türberechtigung und Bestätigung.
+
+Handy-Benachrichtigungen laufen über Apple oder Google. Bei aktivierter Aufnahme enthält die Aktualisierung einen geschützten Bildpfad. Die Companion-App braucht zum Abruf Administratorrechte.
