@@ -14568,11 +14568,13 @@ class CaBabyphone {
         resume.hidden = ctx.state === 'running' || held;
         restart.hidden = reason !== 'nosound';
         hearing.hidden = paused;
-        status.textContent = this.cameraStatus(!paused, reason);
+        // Resting on purpose while a parent talks: shown here, never reported.
+        const talking = !paused && performance.now() < session.talking;
+        status.textContent = this.cameraStatus(!paused && !talking, reason);
         // The pill already says it. Screen readers still get the full sentence.
         (status.dataset ??= {}).state = paused ? 'paused' : 'ok';
-        pill.textContent = starting ? caT('Startet …') : paused ? caT('Pausiert') : still ? caT('Kein Ton') : caT('Aktiv');
-        (pill.dataset ??= {}).pill = starting ? '' : paused || still ? 'paused' : 'on';
+        pill.textContent = starting ? caT('Startet …') : paused || talking ? caT('Pausiert') : still ? caT('Kein Ton') : caT('Aktiv');
+        (pill.dataset ??= {}).pill = starting || talking ? '' : paused || still ? 'paused' : 'on';
         if (paused !== lastPaused) {
           lastPaused = paused;
           void this.reportDetection(session, paused);
@@ -15206,6 +15208,7 @@ class CaBabyphone {
   // The sending device: play the one voice Home Assistant announced.
   hearTalk(s, { peer, seconds, quiet, volume = CA_VOICE_LEVEL }) {
     this.endHearTalk(s);
+    clearTimeout(s.talkTimer); // the pause after the previous turn
     const track = this.peers.get(peer)?.voiceTrack;
     s.talking = performance.now() + 1000 * (seconds + quiet);
     s.saver?.jars?.stop();
@@ -15213,6 +15216,7 @@ class CaBabyphone {
     // Only a safety net. Home Assistant says when the turn is over.
     s.talkTimer = setTimeout(() => this.endHearTalk(s), 1000 * (seconds + quiet));
     s.panel.querySelector('[data-talking]').textContent = caT('{0} spricht. Geräuscherkennung kurz pausiert.', this.name(peer));
+    s.updateStatus?.();
     const audio = s.voiceOut = s.panel.querySelector('[data-voice]');
     const blocked = () => {
       if (s.voiceOut === audio && this.session === s) {
@@ -15252,7 +15256,11 @@ class CaBabyphone {
     s.talking = performance.now() + 1000 * quiet;
     s.saver?.music.talk?.(false);
     // The detection stays paused until the room is quiet again.
-    s.talkTimer = setTimeout(() => { s.panel.querySelector('[data-talking]').textContent = ''; }, 1000 * quiet);
+    s.talkTimer = setTimeout(() => {
+      s.talking = 0;
+      s.panel.querySelector('[data-talking]').textContent = '';
+      s.updateStatus?.();
+    }, 1000 * quiet);
   }
 
   resetViewer(s) {

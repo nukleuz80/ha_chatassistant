@@ -57,7 +57,7 @@ The photo is created only on your device. Home Assistant does not store it. Zoom
 
 Press and hold **Hold to talk** on the parent device and speak. Your voice comes out of the device in the nursery. Release to listen again. The first time, the browser asks for the microphone.
 
-> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
+> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Until then the sender shows “Paused”. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
 
 - **Who can talk.** Every device that may listen. Only one talks at a time.
 - **Volume of your voice.** The slider below the button sets how loud your voice is in the room. It cannot be fully muted. Your device remembers the value for each room. It applies from the next press. The device in the room sets the overall volume.
