@@ -815,7 +815,7 @@ const CA_UI_CSS = `
   .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
     color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
     padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px;
-    box-sizing: border-box; max-height: 100%; overflow: auto; overscroll-behavior: contain; }
+    max-height: calc(100% - 40px); overflow: auto; overscroll-behavior: contain; }
   /* A tall dialog scrolls as a whole instead of squeezing its parts. */
   .ca-dialog > * { flex-shrink: 0; }
   .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
