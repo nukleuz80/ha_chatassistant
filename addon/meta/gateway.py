@@ -40,7 +40,7 @@ def configure() -> None:
     config = yaml.safe_load(Path("example.yaml").read_text())
     config["homeserver"].update(address=HS, domain="meta.local")
     config["database"].update(type="sqlite3-fk-wal", uri="file:bridge.db")
-    config["appservice"].update(address=AS, public_address=AS)
+    config["appservice"].update(address=AS, public_address=AS, hostname="127.0.0.1")
     config["appservice"]["bot"]["avatar"] = ""
     config["bridge"].update(
         permissions={USER: "user"}, personal_filtering_spaces=False, split_portals=True
@@ -182,12 +182,18 @@ async def serve(client: aiohttp.ClientSession) -> None:
     async def handle(request: web.Request) -> web.Response:
         nonlocal code
         path = request.path
-        if path == "/health":
-            async with client.get(AS + "/_matrix/mau/ready") as response:
-                return web.Response(status=response.status)
+        if path == "/health" and request.method == "GET":
+            for endpoint in (HS + "/health", AS + "/_matrix/mau/ready"):
+                async with client.get(
+                    endpoint, timeout=aiohttp.ClientTimeout(total=3)
+                ) as response:
+                    if response.status != 200:
+                        raise web.HTTPServiceUnavailable()
+            return web.Response()
         auth = request.headers.get("Authorization", "").encode()
         if (
-            path == "/access"
+            request.method == "GET"
+            and path == "/access"
             and code
             and time.monotonic() < deadline
             and secrets.compare_digest(auth, f"Bearer {code}".encode())
@@ -196,9 +202,14 @@ async def serve(client: aiohttp.ClientSession) -> None:
             return web.json_response({"access_token": token, "user_id": USER})
         if not secrets.compare_digest(auth, f"Bearer {token}".encode()):
             raise web.HTTPUnauthorized()
-        if re.fullmatch(
-            r"/(whoami|login/start/facebook|login/step/[\w-]+/[\w.-]+/cookies|logout/[\w-]+)",
-            path,
+        if (request.method == "GET" and path == "/whoami") or (
+            request.method == "POST"
+            and (
+                path in ("/login/start/facebook", "/logout/all")
+                or re.fullmatch(
+                    r"/login/step/[\w-]+/fi\.mau\.meta\.cookies/cookies", path
+                )
+            )
         ):
             url = AS + "/_matrix/provision/v3" + path + "?user_id=" + USER
             key = secret

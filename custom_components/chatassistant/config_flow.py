@@ -627,9 +627,13 @@ class ChatAssistantConfigFlow(
     ) -> ConfigFlowResult:
         """Renew the private bridge session."""
         entry = self._get_reauth_entry()
+        if not entry.options.get(CONF_MSG_FACEBOOK_ENABLED):
+            return self.async_abort(reason="facebook_disabled")
         errors: dict[str, str] = {}
         if user_input is not None:
-            if error := await facebook.async_configure(self.hass, user_input):
+            if not all(str(user_input.get(key, "")).strip() for key in facebook.FIELDS):
+                errors["base"] = "facebook_fields"
+            elif error := await facebook.async_configure(self.hass, user_input):
                 errors["base"] = error
             else:
                 return self._reauth_done(entry, entry.options)

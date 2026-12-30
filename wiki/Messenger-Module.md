@@ -122,9 +122,11 @@ Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung sen
 1. Installiere und starte die App **Messenger-Brücke (ChatAssistant)** in Home Assistant. Sie benötigt Supervisor und keine Portfreigabe. Verwende nur ein vertrauenswürdiges App-Netz. Dein Matrix-Konto bleibt getrennt.
 2. Melde dich mit deinem eigenen Konto im Browser auf Facebook an. Öffne in den Entwicklerwerkzeugen unter **Anwendung** (Firefox **Web-Speicher**) die Cookies für Facebook. Kopiere einzeln nur die Werte von **c_user**, **xs** und **datr**. Sie ermöglichen Zugriff auf deine Sitzung. Gib sie nie weiter und lösche danach die Zwischenablage.
 3. Aktiviere **ChatAssistant → Konfigurieren → Messenger → Facebook** und füge die drei Werte ein. Kein Facebook-Passwort eingeben. Die lokale Brücke speichert die Anmeldung und den Verlauf. Schütze deine Backups.
-4. Bei einer Sicherheitsprüfung öffne Facebook und bestätige die Anmeldung. Bei abgelaufener Sitzung nutze die Reparatur in Home Assistant mit frischen Werten. Zum Abmelden wähle in den Optionen **Von der Brücke abmelden**. Ausschalten allein beendet die App-Sitzung nicht.
+4. Bei einer Sicherheitsprüfung öffne Facebook und bestätige die Anmeldung. Bei abgelaufener Sitzung nutze die Reparatur in Home Assistant mit frischen Werten. Ist die App nicht erreichbar, prüfe zuerst, ob sie läuft.
 
-Der Reiter zeigt vorhandene Chats mit Text und Bildern. Ältere verschlüsselte Nachrichten können fehlen. Zum Kontowechsel zuerst abmelden und die App-Daten samt lokalem Verlauf löschen.
+Im Reiter **Facebook** siehst du die Verbindung, vorhandene Einzel- und Gruppenchats und die Zahl ungelesener Nachrichten. Öffne einen Chat und tippe deine Antwort ein. Über **+ → Fotos** kannst du ein Bild mit optionaler Bildunterschrift senden. Auf dem Handy steht auch **Kamera** zur Verfügung. Ältere verschlüsselte Nachrichten können fehlen. Anrufe, Stories und Reels werden nicht unterstützt.
+
+**Ausschalten und Abmelden** sind getrennt. Beim Ausschalten bleibt die Brücke angemeldet. Lass beim erneuten Einschalten alle drei Felder leer, um die gespeicherte Sitzung zu verwenden. Zum Abmelden wähle bei laufender App **Von der Brücke abmelden und Facebook ausschalten**. Lokale Nachrichten und Bilder bleiben in den App-Daten. Lösche diese vor einem Kontowechsel durch Deinstallation mit Datenlöschung. Ein separat aktiviertes ChatAssistant-Archiv bleibt davon unberührt.
 
 ## PlayStation einrichten
 

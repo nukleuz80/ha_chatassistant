@@ -9,6 +9,9 @@ const messengers = params.has('messengers') ? [
   { key: 'text_only', name: 'Textchat', status: 'connected', capabilities: [] },
   { key: 'telegram', name: 'Telegram', status: 'connected' },
 ] : [];
+if (params.has('facebook')) {
+  messengers.push({ key: 'facebook', name: 'Facebook', status: 'connected', capabilities: ['media_send'] });
+}
 const reactionsEnabled = params.has('reactions');
 const reactionPollEnabled = params.has('reaction_poll');
 const activityEnabled = params.has('activity');

@@ -31782,9 +31782,10 @@ class ChatAssistantMessenger extends HTMLElement {
   _uploadLimit() {
     // const.py MESSENGER_UPLOAD_MAX_BYTES, capped by Matrix media config.
     if (this._open?.module === 'playstation') return 1024 * 1024;
-    if (this._open?.module !== 'matrix') return CA_MSG_UPLOAD_MAX;
+    const module = this._open?.module;
+    if (!['matrix', 'facebook'].includes(module)) return CA_MSG_UPLOAD_MAX;
     const server = this._open.upload_max_bytes
-      || this._chats.find((chat) => chat.module === 'matrix' && chat.upload_max_bytes)?.upload_max_bytes;
+      || this._chats.find((chat) => chat.module === module && chat.upload_max_bytes)?.upload_max_bytes;
     return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
   }
 
@@ -34189,6 +34190,7 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.key === 'facebook' && m.status === 'connected' && this._only === m.key) lines.push(caT('Facebook ist verbunden.'));
       else if (m.key === 'facebook' && m.error === 'checkpoint') lines.push(caT('Öffne Facebook und bestätige die Anmeldung.'));
       else if (m.key === 'facebook' && m.error === 'app_missing') lines.push(caT('Facebook: Installiere oder starte die Messenger-Brücke.'));
       else if (m.key === 'facebook' && m.error === 'bridge_offline') lines.push(caT('Facebook: Die Brücke ist offline.'));
@@ -34218,6 +34220,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
+      // A disconnected bridge already has a translated status above.
+      if (key === 'facebook' && mod?.status !== 'connected') continue;
       // The expired QR code already explains why there are no chats
       if (mod && mod.status === 'error' && mod.error === 'qr_expired') continue;
       const label = caEscape((mod && mod.name) || key);
@@ -39639,6 +39643,7 @@ function caEnTexts() {
     'Signal': 'Signal',
     'Matrix': 'Matrix',
     'Facebook': 'Facebook',
+    'Facebook ist verbunden.': 'Facebook is connected.',
     'Facebook unterstützt nur Bilder als Anhänge.': 'Facebook only supports image attachments.',
     'Öffne Facebook und bestätige die Anmeldung.': 'Open Facebook and confirm the sign-in.',
     'Facebook: Installiere oder starte die Messenger-Brücke.': 'Facebook: Install or start Messenger Bridge.',

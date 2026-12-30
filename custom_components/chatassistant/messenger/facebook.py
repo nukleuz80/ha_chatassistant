@@ -54,7 +54,7 @@ async def _pair(hass: HomeAssistant) -> MatrixClient | None:
             for app in await addons.list()
             if app.url == APP_URL
             and re.fullmatch(r"[a-z0-9]+_meta", app.slug)
-            and str(app.state).lower().endswith("started")
+            and app.state == "started"
         ]
         if len(matches) != 1:
             _LOGGER.warning(
@@ -78,9 +78,15 @@ async def _pair(hass: HomeAssistant) -> MatrixClient | None:
             if err.status != 401 or attempt == 2:
                 raise
             await asyncio.sleep(0.1)
-    if result.get("user_id") != USER or not result.get("access_token"):
+    if (
+        not isinstance(result, dict)
+        or result.get("user_id") != USER
+        or not isinstance(token := result.get("access_token"), str)
+        or not token
+    ):
+        _LOGGER.warning("Invalid Messenger pairing response")
         return None
-    client.token = result["access_token"]
+    client.token = token
     return client
 
 
@@ -107,10 +113,11 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
         if old and old.get("account") != cookies["c_user"]:
             return "facebook_account"
         step = await client.request("POST", "/login/start/facebook", json_body={})
-        process = str(step.get("login_id", ""))
+        process = step.get("login_id")
         if (
             step.get("type") != "cookies"
             or step.get("step_id") != "fi.mau.meta.cookies"
+            or not isinstance(process, str)
             or not re.fullmatch(r"[\w-]+", process)
         ):
             _LOGGER.warning("Unexpected Messenger login step")
@@ -122,12 +129,21 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
             timeout=90,
         )
         if result.get("type") != "complete":
+            _LOGGER.warning("Messenger login did not complete")
             return (
                 "facebook_checkpoint"
                 if result.get("type") == "cookies"
                 else "facebook_protocol"
             )
-        account = result["complete"]["user_login_id"]
+        complete = result.get("complete")
+        if not isinstance(complete, dict) or not (
+            account := complete.get("user_login_id")
+        ):
+            _LOGGER.warning("Missing Messenger login identity")
+            return "facebook_protocol"
+        if account != cookies["c_user"]:
+            _LOGGER.warning("Messenger login identity mismatch")
+            return "facebook_account"
         await _store(hass).async_save(
             {
                 "homeserver": client.homeserver,
@@ -140,6 +156,7 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
         if err.errcode in (
             "FI.MAU.META_CHECKPOINT_ERROR",
             "FI.MAU.META_CHALLENGE_ERROR",
+            "FI.MAU.META_CONSENT_ERROR",
         ):
             return "facebook_checkpoint"
         return "facebook_login"
@@ -196,7 +213,7 @@ class FacebookModule(MatrixModule):
         await self.async_stop()
 
     async def _before_sync(self) -> bool:
-        if not self._client.token:
+        if not self._client.token or not self.account_ids[0]:
             self._set_status(STATUS_UNAUTHORIZED, "session_expired")
             return False
         info = await self._client.request("GET", "/whoami")
@@ -216,7 +233,11 @@ class FacebookModule(MatrixModule):
             self._set_status(STATUS_ERROR, "bridge_offline")
             return False
         status = state.get("state_event")
-        if state.get("error") == "fb-checkpoint-required":
+        if state.get("error") in (
+            "fb-checkpoint-required",
+            "fb-challenge-required",
+            "fb-consent-required",
+        ):
             self._set_status(STATUS_ERROR, "checkpoint")
         elif not state or status in ("BAD_CREDENTIALS", "LOGGED_OUT"):
             self._set_status(STATUS_UNAUTHORIZED, "session_expired")
@@ -245,57 +266,69 @@ class FacebookModule(MatrixModule):
                 )
                 for e in events
             ):
-                await self._client.request(
-                    "POST", f"/_matrix/client/v3/join/{self._r(room_id)}", json_body={}
-                )
+                try:
+                    await self._client.request(
+                        "POST",
+                        f"/_matrix/client/v3/join/{self._r(room_id)}",
+                        json_body={},
+                    )
+                except MatrixApiError as err:
+                    # An expired invitation must not block all other chats.
+                    if err.status not in (403, 404):
+                        raise
         joined = rooms.get("join", {})
         for room_id, batch in list(joined.items()):
             state = batch.setdefault("state", {}).setdefault("events", [])
             timeline = batch.setdefault("timeline", {}).get("events", [])
             state.extend(e for e in timeline if "state_key" in e)
-            bridge = next(
-                (
-                    e.get("content", {})
-                    for e in reversed(state)
-                    if e.get("type") == "m.bridge"
-                ),
-                None,
+            marker = next(
+                (e for e in reversed(state) if e.get("type") == "m.bridge"), None
             )
-            if (
-                room_id == self._management
-                or (bridge is None and room_id not in self._rooms)
-                or (
-                    bridge is not None
-                    and (
-                        bridge.get("bridgebot") != BOT
-                        or bridge.get("protocol", {}).get("id") != "facebookgo"
-                        or bridge.get("com.beeper.room_type.v2") == "space"
-                        or bridge.get("channel", {}).get("fi.mau.receiver")
-                        != self.account_ids[0]
-                    )
-                )
+            # A delta may omit unchanged state. An explicit invalidation must
+            # revoke access even when we already know this room.
+            bridge = marker.get("content") if marker else None
+            reason = ""
+            if room_id == self._management:
+                reason = "management"
+            elif marker is None:
+                if room_id not in self._rooms:
+                    reason = "missing bridge state"
+            elif not isinstance(bridge, dict) or bridge.get("bridgebot") != BOT:
+                reason = "unknown bridge"
+            elif bridge.get("com.beeper.room_type.v2") == "space":
+                reason = "space"
+            elif (
+                not isinstance(protocol := bridge.get("protocol"), dict)
+                or protocol.get("id") != "facebookgo"
             ):
+                reason = "unknown protocol"
+            elif (
+                not isinstance(channel := bridge.get("channel"), dict)
+                or channel.get("fi.mau.receiver") != self.account_ids[0]
+            ):
+                reason = "unmatched account"
+            else:
+                room = self._room(room_id, pending=True)
+                room.direct = bridge.get("com.beeper.room_type.v2") == "dm"
+                room.name = channel.get("displayname") or room.name
+                room.avatar = channel.get("avatar_url") or room.avatar
+                self._skipped.discard(room_id)
+            if reason:
                 if (
-                    room_id != self._management
-                    and (bridge or {}).get("com.beeper.room_type.v2") != "space"
+                    reason not in ("space", "management")
                     and room_id not in self._skipped
                 ):
-                    # Never hide a chat without a trace, and never log its name.
                     self._skipped.add(room_id)
-                    _LOGGER.warning(
-                        "Facebook chat skipped (bridge data: %s)", bridge is not None
-                    )
+                    _LOGGER.warning("Facebook chat skipped (%s)", reason)
                 del joined[room_id]
                 self._rooms.pop(room_id, None)
                 continue
-            if bridge:
-                room = self._room(room_id)
-                room.direct = bridge.get("com.beeper.room_type.v2") == "dm"
-                channel = bridge["channel"]
-                room.name = channel.get("displayname") or room.name
-                room.avatar = channel.get("avatar_url") or room.avatar
             batch["timeline"]["events"] = [
-                e for e in timeline if "state_key" not in e and e.get("sender") != BOT
+                e
+                for e in timeline
+                if "state_key" not in e
+                and e.get("sender") != BOT
+                and e.get("type") in ("m.room.message", "m.room.redaction")
             ]
             batch.pop("ephemeral", None)
         data.pop("presence", None)
@@ -310,19 +343,22 @@ class FacebookModule(MatrixModule):
     def _message(
         self, event: dict[str, object], room_id: str, cursor: str | None = None
     ) -> MessengerMessage:
-        if event.get("sender") == f"@facebook_{self.account_ids[0]}:meta.local":
-            event = {**event, "sender": self.user_id}
         msg = super()._message(event, room_id, cursor)
         msg.edit_allowed = msg.delete_allowed = msg.reaction_allowed = False
-        msg.mentions = None
+        msg.mentions = msg.mentioned_me = None
         return msg
 
     def _usable(self, events: list[object], room_id: str) -> list[dict[str, object]]:
+        # Messages sent on other devices arrive from our own ghost. Normalize
+        # before caching so history, previews and live notifications agree.
+        own = f"@facebook_{self.account_ids[0]}:meta.local"
         return [
-            e
+            {**e, "sender": self.user_id} if e.get("sender") == own else e
             for e in super()._usable(events, room_id)
             if e.get("sender") != BOT
-            and e.get("content", {}).get("msgtype") in ("m.text", "m.image")
+            and e.get("type") == "m.room.message"
+            and isinstance(content := e.get("content"), dict)
+            and content.get("msgtype") in ("m.text", "m.image")
         ]
 
     async def _ensure_joined(self, room_id: str) -> None:

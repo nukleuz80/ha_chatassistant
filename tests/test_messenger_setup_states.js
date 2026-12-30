@@ -145,3 +145,25 @@ test('Facebook distinguishes app, checkpoint and expired session alongside Matri
   mod.error = null;
   assert.equal(messenger._statusHtml(), '');
 });
+
+test('Facebook shows one status and respects its own media server limit', async () => {
+  const mod = { key: 'facebook', name: 'Facebook', status: 'connected', capabilities: ['media_send'] };
+  const { messenger } = setup({ modules: [mod, { key: 'matrix', status: 'connected' }] });
+  messenger._only = 'facebook';
+  messenger._open = { module: 'facebook', id: 'group' };
+  messenger._chats = [{ module: 'matrix', upload_max_bytes: 100 }, { module: 'facebook', upload_max_bytes: 512 }];
+  assert.match(messenger._statusHtml(), /Facebook ist verbunden/);
+  assert.equal(messenger._uploadLimit(), 512);
+  assert.equal(messenger._richAttachmentSupported('gif'), false);
+  assert.equal(messenger._supports('voice_send'), false);
+  const errors = [];
+  for (const type of ['video/mp4', 'image/png']) {
+    assert.equal(await messenger._upload({ type, size: 513 }, { reportError: (msg) => errors.push(msg) }), false);
+  }
+  assert.match(errors[0], /nur Bilder/);
+  assert.match(errors[1], /zu groß/);
+  mod.status = 'error';
+  mod.error = 'bridge_offline';
+  messenger._errors = { facebook: 'Facebook is not connected' };
+  assert.equal(messenger._statusHtml(), '<div>Facebook: Die Brücke ist offline.</div>');
+});

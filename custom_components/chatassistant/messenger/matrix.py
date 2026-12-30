@@ -1514,7 +1514,7 @@ class MatrixModule(MessengerModule):
 
     def _require_connected(self) -> None:
         if self.status != STATUS_CONNECTED:
-            raise MessengerError("Matrix is not connected")
+            raise MessengerError(f"{self.name} is not connected")
 
     @staticmethod
     def _r(room_id: str) -> str:

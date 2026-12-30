@@ -142,6 +142,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
+    facebook: '&messengers&facebook',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
@@ -1466,6 +1467,47 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
 }
+
+test('Facebook tab sends text and a photo through the selected chat on mobile', async (t) => {
+  const page = await openMessengerChat(t, 'facebook', 'dark', viewports.mobile, 'facebook');
+  await page.waitForSelector(inMessenger('.chat-head .name'));
+  assert.match(await page.$eval(inMessenger('.status'), (el) => el.textContent), /Facebook ist verbunden/);
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    window.facebookRequests = [];
+    const callWS = chat._hass.callWS.bind(chat._hass);
+    chat._hass = {
+      ...chat._hass,
+      async callWS(message) {
+        if (message.type !== 'chatassistant/messenger/send') return callWS(message);
+        window.facebookRequests.push(message);
+        return {};
+      },
+      async fetchWithAuth(path, { method, body }) {
+        window.facebookRequests.push({ path, method, mime: body.get('file').type, caption: body.get('caption') });
+        return Response.json({});
+      },
+    };
+  });
+  const input = inMessenger('.composer textarea');
+  await page.type(input, 'Test');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 1);
+  await page.tap(inMessenger('.attach'));
+  assert.deepEqual(await page.$$eval(inMessenger('.attach-pop button'), (buttons) =>
+    buttons.filter((b) => b.offsetParent).map((b) => b.dataset.loc)), ['photos', 'camera']);
+  const [chooser] = await Promise.all([
+    page.waitForFileChooser(), page.tap(inMessenger('[data-loc="photos"]')),
+  ]);
+  assert.equal(await page.$eval(inMessenger('.file-input'), (el) => el.accept), 'image/*');
+  await chooser.accept([join(import.meta.dirname, 'camera-poster.png')]);
+  await page.type(input, 'Bild');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.facebookRequests), [
+    { type: 'chatassistant/messenger/send', module: 'facebook', chat_id: 'demo-chat', text: 'Test' },
+    { path: '/api/chatassistant/messenger/upload/facebook/demo-chat', method: 'POST', mime: 'image/png', caption: 'Bild' },
+  ]);
+});
 
 test('Gemeinsamer Posteingang: ein Reiter, Antwort über den Messenger des Chats', async (t) => {
   for (const [size, viewport] of Object.entries(viewports)) {

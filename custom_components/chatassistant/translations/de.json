@@ -557,6 +557,7 @@
       "already_configured": "ChatAssistant ist bereits konfiguriert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "reauth_successful": "Neuanmeldung erfolgreich, das Modul wurde neu geladen.",
+      "facebook_disabled": "Facebook ist ausgeschaltet. Aktiviere es bei Bedarf in den Messenger-Optionen.",
       "reauth_unsupported": "Neuanmeldung wird für dieses Modul nicht unterstützt."
     },
     "error": {
@@ -1358,7 +1359,7 @@
       },
       "facebook": {
         "title": "Facebook Messenger",
-        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke.",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke. Lass beim erneuten Einschalten alle drei Felder leer, um die gespeicherte Sitzung zu verwenden. Ausschalten allein meldet dich nicht ab.",
         "data": {
           "messenger_facebook_enabled": "Facebook einschalten",
           "facebook_c_user": "Cookie c_user",

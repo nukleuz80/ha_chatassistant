@@ -557,6 +557,7 @@
       "already_configured": "ChatAssistant is already configured.",
       "dashboard_gone": "This dashboard has no view that can take a card.",
       "reauth_successful": "Reauthentication succeeded and the module was reloaded.",
+      "facebook_disabled": "Facebook is turned off. To enable it, open the messenger options.",
       "reauth_unsupported": "Reauthentication is not supported for this module."
     },
     "error": {
@@ -1358,7 +1359,7 @@
       },
       "facebook": {
         "title": "Facebook Messenger",
-        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge.",
+        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge. When enabling Facebook again, leave all three fields blank to reuse the saved session. Turning Facebook off keeps you signed in.",
         "data": {
           "messenger_facebook_enabled": "Enable Facebook",
           "facebook_c_user": "Cookie c_user",

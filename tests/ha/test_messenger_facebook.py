@@ -141,6 +141,9 @@ async def test_login_errors(
             "facebook_checkpoint",
         ),
         (reply({"error": "secret-cookie"}, 403), "facebook_login"),
+        (reply({"errcode": "FI.MAU.META_CONSENT_ERROR"}, 400), "facebook_checkpoint"),
+        (reply({"type": "complete"}), "facebook_protocol"),
+        (reply({**DONE, "complete": {"user_login_id": "7"}}), "facebook_account"),
         (reply(STEP), "facebook_checkpoint"),
         (reply({}), "facebook_protocol"),
     ]:
@@ -169,6 +172,8 @@ async def test_reauth(hass: HomeAssistant, app: MagicMock) -> None:
     fid = flows[0]["flow_id"]
     app.request.side_effect = [reply(PAIR), reply(PAIR), reply(STEP), reply(DONE)]
     api = hass.config_entries.flow
+    empty = await api.async_configure(fid, dict.fromkeys(fb.FIELDS, " "))
+    assert empty["errors"]["base"] == "facebook_fields"
     wrong = await api.async_configure(fid, {**COOKIES, "facebook_c_user": "7"})
     assert wrong["errors"]["base"] == "facebook_account"
     with patch.object(
@@ -176,6 +181,20 @@ async def test_reauth(hass: HomeAssistant, app: MagicMock) -> None:
     ):
         done = await api.async_configure(fid, COOKIES.copy())
     assert done["reason"] == "reauth_successful"
+
+
+async def test_disabled_during_repair(hass: HomeAssistant, app: MagicMock) -> None:
+    """A pending repair must not sign in after the module was disabled."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options={FLAG: True})
+    entry.add_to_hass(hass)
+    entry.async_start_reauth(hass, context={"module": "facebook"})
+    await hass.async_block_till_done()
+    api = hass.config_entries.flow
+    fid = api.async_progress_by_handler(DOMAIN)[0]["flow_id"]
+    hass.config_entries.async_update_entry(entry, options={FLAG: False})
+    result = await api.async_configure(fid, COOKIES.copy())
+    assert result["reason"] == "facebook_disabled"
+    app.request.assert_not_called()
 
 
 async def test_status_logout(hass: HomeAssistant, app: MagicMock) -> None:
@@ -192,6 +211,14 @@ async def test_status_logout(hass: HomeAssistant, app: MagicMock) -> None:
     for state, error in [
         (
             {"state_event": "BAD_CREDENTIALS", "error": "fb-checkpoint-required"},
+            "checkpoint",
+        ),
+        (
+            {"state_event": "BAD_CREDENTIALS", "error": "fb-challenge-required"},
+            "checkpoint",
+        ),
+        (
+            {"state_event": "BAD_CREDENTIALS", "error": "fb-consent-required"},
             "checkpoint",
         ),
         ({"state_event": "LOGGED_OUT"}, "session_expired"),
@@ -323,7 +350,13 @@ async def test_portals(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) ->
     photo = OutgoingMedia(b"image", "image.png", "image/png", "photo")
     assert (await module.async_send_media(ROOM, photo, ""))["out"]
     assert await module.async_get_media(ROOM, "$img") == (b"image", "image/png")
-    assert module._message({**event, "sender": "@facebook_42:meta.local"}, ROOM).out
+    own = {**event, "sender": "@facebook_42:meta.local", "event_id": "$own"}
+    other_device = {"rooms": {"join": {ROOM: {"timeline": {"events": [own]}}}}}
+    await module._prepare_sync(other_device)
+    module._apply_sync(other_device, True)
+    sent = hub.emit.call_args.args[0]
+    assert sent["message"]["out"] and sent["chat"]["last_out"]
+    assert "@facebook_" not in repr(sent)
     await module.async_mark_read(ROOM)
     assert module._rooms[ROOM].unread == 0
     with pytest.raises(HomeAssistantError):
@@ -387,3 +420,62 @@ async def test_parallel_sync(hass: HomeAssistant) -> None:
             await hub.async_stop()
     assert await matrix.async_load_session(hass) == normal
     assert await fb.async_load_session(hass) == SESSION
+
+
+async def test_invalid_portal_state(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A malformed or reassigned portal revokes access without losing its siblings."""
+    module = fb.FacebookModule(hass, MagicMock(), SESSION)
+    module.status = STATUS_CONNECTED
+    await module._prepare_sync({"rooms": {"join": {ROOM: portal("dm")}}})
+    for content, reason in [
+        (None, "unknown bridge"),
+        ({"bridgebot": fb.BOT, "protocol": None}, "unknown protocol"),
+        (
+            {"bridgebot": fb.BOT, "protocol": {"id": "facebookgo"}, "channel": None},
+            "unmatched account",
+        ),
+    ]:
+        marker = {"type": "m.bridge", "state_key": "bridge", "content": content}
+        joined = {ROOM: {"timeline": {"events": [marker]}}, "!ok": portal("group_dm")}
+        await module._prepare_sync({"rooms": {"join": joined}})
+        assert set(joined) == {"!ok"}
+        assert reason in caplog.text and ROOM not in caplog.text
+        with pytest.raises(HomeAssistantError):
+            await module.async_send_text(ROOM, "test")
+        await module._prepare_sync({"rooms": {"join": {ROOM: portal("dm")}}})
+
+
+async def test_stale_invitation(hass: HomeAssistant, app: MagicMock) -> None:
+    module = fb.FacebookModule(hass, MagicMock(), SESSION)
+    invite = {
+        "state_key": fb.USER,
+        "sender": fb.BOT,
+        "content": {"membership": "invite"},
+    }
+    invitations = {"!stale": {"invite_state": {"events": [invite]}}}
+    app.request.side_effect = [reply({}, 403), reply({}, 503)]
+    await module._prepare_sync(
+        {"rooms": {"invite": invitations, "join": {ROOM: portal("dm")}}}
+    )
+    assert ROOM in module._rooms
+    with pytest.raises(matrix.MatrixApiError):
+        await module._prepare_sync({"rooms": {"invite": invitations}})
+
+
+async def test_missing_app(
+    hass: HomeAssistant, app: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unavailable app is distinct from expired credentials."""
+    hub = MessengerHub(hass)
+    await fb._store(hass).async_save(SESSION)
+    app.request.side_effect = [aiohttp.ClientConnectionError("secret-cookie")]
+    try:
+        await hub.async_start({FLAG: True})
+        await hass.async_block_till_done()
+        mod = hub.modules["facebook"]
+        assert mod.error == "app_missing" and mod.status == fb.STATUS_ERROR
+        assert "secret-cookie" not in caplog.text
+    finally:
+        await hub.async_stop()

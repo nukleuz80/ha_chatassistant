@@ -56,7 +56,9 @@ rules:
     status: done
     comment: >-
       test_messenger_facebook.py prüft Opt-in, Supervisor-Kopplung, fehlende
-      App und Abmeldung ohne Cookies in den Optionen.
+      App und Abmeldung ohne Cookies in den Optionen. test_disabled_during_repair
+      prüft, dass eine offene Reparatur nach dem Ausschalten keine Anmeldung
+      auslöst. test_reauth verlangt neue Sitzungswerte für dasselbe Konto.
       test_door_options.py prüft für #774 die Adminrechte, die leere
       Empfängerliste, die Platzhalterprüfung, die Standardpause und die
       Bindung der Linkoption an einen eingerichteten Türöffner.
@@ -390,7 +392,9 @@ rules:
     status: done
     comment: >-
       Facebook meldet Ausfall und Rückkehr über den AvailabilityLogger im Hub.
-      HTTP-Fehler der Brücke enthalten nur den Statuscode.
+      HTTP-Fehler der Brücke enthalten nur den Statuscode. test_missing_app
+      prüft den Verbindungsfehler ohne fremden Fehlertext im Log. Unpassende
+      Portale melden einmalig den Grund ohne Raum- oder Kontokennung.
       SharedEntities protokolliert Funkstille und Rückkehr ohne Namen oder
       Werte. Der Versand verwendet AvailabilityLogger für Zustellfehler.
       test_phone_connections.py und test_phonebook_boundaries.py prüfen
@@ -428,6 +432,11 @@ rules:
     comment: >-
       test_messenger_facebook.py prüft die Provisioning-API mit Testantworten,
       Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
+      test_invalid_portal_state und test_stale_invitation prüfen ungültige
+      Raumdaten und verfallene Einladungen. test_parallel_sync prüft beide
+      Konten mit derselben Raumkennung. ui.test.mjs prüft Text und Foto über
+      den Facebook-Reiter auf dem Handy. addon/meta/test-offline.sh prüft
+      die Kopplung, die erlaubten Anfragen und den Neustart ohne Netzwerk.
       test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
       Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
       test_snapshot_storage.py prüft getrennte Speichergrenzen und das

@@ -122,9 +122,11 @@ A second account is safest for the first test. Two-factor sign-in lowers the ris
 1. Install and start **Messenger Bridge (ChatAssistant)** in Home Assistant. It needs Supervisor and no port mapping. Use a trusted app network. Your Matrix account stays separate.
 2. Sign in to your own account on Facebook in your browser. Open developer tools and select **Application** (Firefox **Storage**) → Cookies → Facebook. Copy only the individual values of **c_user**, **xs** and **datr**. They grant access to your session. Never share them and clear the clipboard afterwards.
 3. Enable **ChatAssistant → Configure → Messengers → Facebook** and paste the three values. Never enter your Facebook password. The local bridge stores the login and history. Protect your backups.
-4. For a checkpoint, open Facebook and confirm the sign-in. If the session expires, use the Home Assistant repair with fresh values. Choose **Sign out of the bridge** in options to remove the login. Disabling the tab alone keeps the app signed in.
+4. For a checkpoint, open Facebook and confirm the sign-in. If the session expires, use the Home Assistant repair with fresh values. If the app is unreachable, first check whether it is running.
 
-The tab shows existing chats with text and pictures. Older encrypted history may be missing. Before switching accounts, sign out and erase the app data including local history.
+The **Facebook** tab shows the connection status, existing direct and group chats and unread counts. Open a chat and type your reply. Choose **+ → Photos** to send a picture with an optional caption. On a phone you can also choose **Camera**. Older encrypted history may be missing. Calls, stories and reels are unsupported.
+
+**Disabling and signing out** are separate. Turning Facebook off keeps the bridge signed in. Leave all three fields blank when enabling it again to reuse the saved session. To sign out, keep the app running and choose **Sign out of the bridge and disable Facebook**. Local messages and pictures remain in the app data. Before switching accounts, uninstall the app and delete its data. This leaves any separate ChatAssistant archive intact.
 
 ## Setting up PlayStation
 
