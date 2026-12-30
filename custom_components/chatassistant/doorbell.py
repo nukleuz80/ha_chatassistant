@@ -16,7 +16,7 @@ import re
 import secrets
 import tempfile
 import time
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 from urllib.parse import urlencode, urlsplit
 import uuid
 
@@ -127,6 +127,18 @@ def _confidence_name(value: str) -> bool:
     )
 
 
+class RingMessage(TypedDict, total=False):
+    """Optional delivery settings stored with a doorbell profile."""
+
+    targets: list[str]
+    text: str
+    link: bool
+    cooldown: int
+    away: list[str]
+    start: str
+    end: str
+
+
 @dataclass(slots=True)
 class DoorbellProfile:
     """One normalized doorbell, independent of the provider integration."""
@@ -152,7 +164,7 @@ class DoorbellProfile:
     notify_targets: list[str] = field(default_factory=list)
     notify_unlock: bool = False
     ring_picture: bool = False
-    ring_message: dict[str, Any] = field(default_factory=dict)
+    ring_message: RingMessage = field(default_factory=RingMessage)
     assistant: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -221,7 +233,7 @@ class DoorbellProfile:
                 if str(item).strip().removeprefix("notify.").startswith("mobile_app_")
             ],
             assistant=dict(data.get("assistant") or {}),
-            ring_message=dict(data.get("ring_message") or {}),
+            ring_message=data.get("ring_message") or RingMessage(),
             ring_picture=data.get("ring_picture") is True,
             notify_unlock=bool(push.get("unlock", False)),
         )
@@ -1692,19 +1704,13 @@ async def _ring_picture(
                 return await async_validate_picture(
                     hass, picture.content, picture.content_type
                 )
-            else:
-                from homeassistant.components.camera import async_get_image
+            from homeassistant.components.camera import async_get_image
 
-                live = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
-            return await async_validate_picture(
-                hass, live.content, live.content_type
-            )
+            live = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
+            return await async_validate_picture(hass, live.content, live.content_type)
         except Exception as err:  # noqa: BLE001 - third-party camera providers
             _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
             return None
-
-    async def stop() -> None:
-        await superseded.wait()
 
     tasks = [
         asyncio.create_task(read(entity, event))
@@ -1714,13 +1720,13 @@ async def _ring_picture(
         )
         if entity
     ]
-    cancel = asyncio.create_task(stop())
+    cancel = asyncio.create_task(superseded.wait())
     try:
         for future in asyncio.as_completed([*tasks, cancel], timeout=RING_TIMEOUT):
             result = await future
             if superseded.is_set():
                 return None
-            if result:
+            if isinstance(result, OutgoingMedia):
                 return result
             if all(task.done() and not task.result() for task in tasks):
                 break
@@ -2029,7 +2035,7 @@ class DoorbellManager:
             if self.visit is None:
                 self.visit = DoorVisit(self, profile, payload["event_id"])
                 payload["door_assistant"] = True
-        started = time.time()
+        started = float(payload.get("ring_changed_at") or time.time())
         targets = [] if test else self._ring_targets(profile)
         capture = (profile.ring_picture or bool(targets)) and not test
         ring_id = uuid.uuid4().hex if profile.notify_targets or capture else ""
@@ -2166,7 +2172,10 @@ class DoorbellManager:
         external = self.hass.config.external_url
         if not (external and profile.opener and profile.ring_message.get("link")):
             return text
-        base = urlsplit(external)
+        try:
+            base = urlsplit(external)
+        except ValueError:
+            return text
         if (
             base.scheme not in ("https", "http")
             or not base.hostname
@@ -2191,7 +2200,7 @@ class DoorbellManager:
         started: float,
         current: asyncio.Event,
         targets: list[str],
-        payload: dict[str, Any],
+        payload: Mapping[str, object],
         push: asyncio.Task[list[dict[str, str]]] | None,
         token: str | None,
     ) -> None:
@@ -2216,7 +2225,7 @@ class DoorbellManager:
                     )
                 if targets:
                     text = self._ring_text(
-                        profile, started, payload.get("event_id", "")
+                        profile, started, str(payload.get("event_id", ""))
                     )
                     text = await self._with_ring_link(profile, ring_id, text)
                     results = await async_send_ring(self.hass, targets, text, picture)
@@ -2236,7 +2245,7 @@ class DoorbellManager:
     async def _update_push(
         self,
         profile: DoorbellProfile,
-        payload: dict[str, Any],
+        payload: Mapping[str, object],
         push: asyncio.Task[list[dict[str, str]]],
         token: str | None,
         url: str,

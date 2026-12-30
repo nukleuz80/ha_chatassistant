@@ -230,7 +230,9 @@ class ChatAssistantSnapshotView(HomeAssistantView):
             path,
             headers={
                 "Cache-Control": "no-store" if door else "private, max-age=3600",
-                "Content-Type": "image/png" if filename.endswith(".png") else "image/jpeg",
+                "Content-Type": (
+                    "image/png" if filename.endswith(".png") else "image/jpeg"
+                ),
                 "X-Content-Type-Options": "nosniff",
             },
         )

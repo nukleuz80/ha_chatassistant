@@ -915,6 +915,8 @@ class CallsOptionsMixin(_OptionsBase):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Edit one normalized profile and save the complete list."""
+        if not _cf.is_admin_request():
+            return self.async_abort(reason="action_contacts_admin_only")
         current = {**self.config_entry.data, **self.config_entry.options}
         raw_profiles = list(
             current.get(CONF_DOORBELL_PROFILES) or migrate_legacy_doorbell(current)
@@ -925,8 +927,9 @@ class CallsOptionsMixin(_OptionsBase):
         model = DoorbellProfile.from_dict(profile)
         ring = model.ring_message
         contacts: list[SelectOptionDict] = [
-            chat.option(key)
+            chat.ring_option(key)
             for key, chat in chosen_contacts(self.config_entry.options)
+            if chat.account
         ]
         allowed = {contact["value"] for contact in contacts}
         settings = model.assistant

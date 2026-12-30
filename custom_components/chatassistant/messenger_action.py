@@ -186,6 +186,12 @@ class Chat:
             "label": f"{self.name} · {MESSENGERS[module]} ({self.chat_id})",
         }
 
+    def ring_option(self, module: str) -> SelectOptionDict:
+        """Keep a saved ring selection bound to its approved account."""
+        option = self.option(module)
+        option["value"] = f"{self.account}:{option['value']}"
+        return option
+
 
 def _invalid(key: str, **placeholders: str) -> ServiceValidationError:
     return ServiceValidationError(
@@ -357,10 +363,14 @@ async def async_send_ring(
     entry: ChatAssistantConfigEntry = entries[0]
     results: list[str] = []
     attempted: dict[str, list[str]] = {}
-    for target in targets:
+    hub = entry.runtime_data.messenger_hub
+    for selection in targets:
+        account, _, target = selection.partition(":")
         key, _, chat_id = target.partition(":")
         try:
-            module = entry.runtime_data.messenger_hub.modules.get(key)
+            module = hub.modules.get(key)
+            if not module or not account or hub.action_account(module) != account:
+                raise _invalid("messenger_action_unknown", messenger=key)
             previous = attempted.setdefault(key, [])
             if _duplicate(module, chat_id, previous):
                 results.append("duplicate")
@@ -369,8 +379,7 @@ async def async_send_ring(
             # Never split a ring into a photo and a second text message.
             media = (
                 picture
-                if module
-                and "media_send" in module.capabilities
+                if "media_send" in module.capabilities
                 and key not in _SEPARATE_PICTURE
                 else None
             )
@@ -385,7 +394,7 @@ async def async_send_ring(
 
 
 def _duplicate(
-    module: MessengerModule | None, chat_id: str, previous: list[str]
+    module: MessengerModule, chat_id: str, previous: list[str]
 ) -> bool:
     """A previous response may have just linked a WhatsApp LID to a phone."""
     if isinstance(module, WahaWhatsAppModule):

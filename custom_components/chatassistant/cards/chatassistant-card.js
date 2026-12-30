@@ -23002,6 +23002,8 @@ class ChatAssistantCard extends HTMLElement {
           .ca-camera-events { width: 100%; border-collapse: collapse; font-size: 0.9em; }
           .ca-camera-events :is(th, td) { text-align: start; padding: 6px 3px; overflow-wrap: anywhere; }
           .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
+          .ca-ring-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
+          .ca-ring-photo img { display: block; object-fit: cover; border-radius: 4px; }
           .ca-camera-events tr[aria-current] { outline: 2px solid var(--primary-color); outline-offset: -2px; }
           .ca-camera-events td { border-bottom: 1px solid var(--divider-color); }
           .ca-camera-events time { white-space: nowrap; }
@@ -24533,7 +24535,17 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
     };
     const history = root.querySelector('.ca-camera-history');
-    if (history) history.ontoggle = () => safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
+    if (history) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('ca_tab') === `cam:${camera.id}`) view.linkedRing = params.get('ca_ring');
+      history.ontoggle = () => {
+        if (history.open && view.openedByLink) {
+          view.openedByLink = false;
+          return;
+        }
+        safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
+      };
+    }
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
     if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
@@ -24668,8 +24680,20 @@ class ChatAssistantCard extends HTMLElement {
         const ring = rings.find(r => r.ring_id && r.ring_id === delivery.ring_id);
         if (ring) ring.messages = delivery.results;
       }
-      const params = new URLSearchParams(window.location.search);
-      const linkedRing = params.get('ca_tab') === `cam:${view.camera.id}` && params.get('ca_ring');
+      const linkedRing = view.linkedRing;
+      const history = view.root.querySelector('.ca-camera-history');
+      if (linkedRing && !view.linkChecked) {
+        if (rings.some(r => r.ring_id === linkedRing)) {
+          view.linkChecked = true;
+          if (!history.open) {
+            view.openedByLink = true;
+            history.open = true;
+          }
+        } else if (!view.historyTimer) {
+          // A link can arrive before Recorder commits the ring.
+          view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
+        }
+      }
       const days = new Map();
       for (const ring of rings) {
         const date = new Date(ring.timestamp * 1000);
@@ -24677,7 +24701,7 @@ class ChatAssistantCard extends HTMLElement {
         if (!days.has(day)) days.set(day, []);
         days.get(day).push(`<tr${linkedRing && ring.ring_id === linkedRing ? ' aria-current="true"' : ''}>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
-          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" style="display:block;padding:0;border:0;background:transparent" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" style="display:block;object-fit:cover" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" aria-haspopup="dialog" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
           <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || (ring.messages ? '' : '–')}${(ring.messages || []).map((result, index) =>
             `<div>${caT('Chat')} ${index + 1} · ${result === 'sent' ? caT('Übergeben') : result === 'duplicate' ? caT('Duplikat') : caT('Fehlgeschlagen')}</div>`).join('')}</td>
           <td>${Number(ring.stations)}</td></tr>`);
@@ -24690,25 +24714,36 @@ class ChatAssistantCard extends HTMLElement {
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
       for (const button of table.querySelectorAll('.ca-ring-photo')) {
         const path = button.dataset.path;
-        caSignedUrls(this._hass).get(this._hass, path, 3600).then(url => {
-          button.querySelector('img').src = url;
-          button.onclick = async () => {
-            if (!await caDialog(this.shadowRoot, {
-              title: caT('Besucher-Schnappschuss'), image: url, cancelText: caT('Schließen'),
+        const signed = () => caSignedUrls(this._hass).get(this._hass, path, 3600);
+        const img = button.querySelector('img');
+        img.onerror = () => button.remove();
+        signed().then(url => { img.src = url; }).catch(() => button.remove());
+        button.onclick = async () => {
+          try {
+            // The thumbnail can outlive its signed URL on an always-on tablet.
+            const image = await signed();
+            if (view !== this._cameraView || !await caDialog(this.shadowRoot, {
+              title: caT('Besucher-Schnappschuss'), image, cancelText: caT('Schließen'),
               confirmText: caT('Löschen'), danger: true, focusCancel: true,
             })) return;
-            try {
-              const { success } = await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
-                station_id: this._stationId, filename: path.split('/').pop() });
-              if (success) button.remove();
-              else caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error');
-            } catch { caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error'); }
-          };
-        }).catch(() => button.remove());
+            const { success } = await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
+              station_id: this._stationId, filename: path.split('/').pop() });
+            if (success) {
+              table.querySelectorAll('.ca-ring-photo').forEach(photo => {
+                if (photo.dataset.path === path) photo.remove();
+              });
+              return;
+            }
+          } catch { /* Show the same message for a rejected request. */ }
+          caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error');
+        };
       }
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');
+      if (rings.some(r => r.messages)) {
+        status.textContent += ' ' + caT('Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.');
+      }
     } catch {
       if (view === this._cameraView) status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
     }
@@ -39321,6 +39356,7 @@ function caEnTexts() {
     'Anderswo angenommen': 'Answered elsewhere',
     'Klicken für Großansicht': 'Click for full view',
     'Push und Chats': 'Push and chats',
+    'Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.': 'Chat numbers follow the order in the doorbell profile.',
     'Fehlgeschlagen': 'Failed',
     'Duplikat': 'Duplicate',
     'Schnappschuss': 'Snapshot',

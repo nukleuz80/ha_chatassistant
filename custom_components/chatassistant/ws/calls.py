@@ -841,7 +841,9 @@ def _camera_history(
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(("ring", "test_ring", "push", "messenger")),
+                data["action"].as_string().in_(
+                    ("ring", "test_ring", "push", "messenger")
+                ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
             .limit(10)
@@ -882,7 +884,7 @@ async def ws_camera_history(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Read ring, test ring and push outcomes without notification details."""
+    """Read ring, push and chat outcomes without notification details."""
     if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
         return
     recorder = hass.data.get(DATA_INSTANCE)

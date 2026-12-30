@@ -107,6 +107,7 @@ async def test_admin_only(hass, monkeypatch, tmp_path):
     user.is_admin = True
     response = await view.get({"hass_user": user}, filename)
     assert response.status == 200 and response.content_type == "image/png"
+    assert response.headers["Cache-Control"] == "no-store"
     assert await hass.async_add_executor_job(snapshots.delete_snapshot, hass, filename)
     assert (await view.get({"hass_user": user}, filename)).status == 404
 
@@ -117,7 +118,9 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     from custom_components.chatassistant import messenger_action
 
     wa = _wa()
-    await _ready(hass, wa)
+    entry, _ = await _ready(hass, wa)
+    account = entry.runtime_data.messenger_hub.action_account(wa)
+    target = f"{account}:whatsapp:c1"
     gate = asyncio.Event()
 
     async def delayed(*args, **kwargs):
@@ -146,7 +149,7 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     hass.services.async_register("notify", "mobile_app_mock", pushes.append)
     item.ring_message = {
         "link": True,
-        "targets": ["whatsapp:c1", "whatsapp:c1", "whatsapp:unapproved"],
+        "targets": [target, target, f"{account}:whatsapp:unapproved"],
         "text": "{doorbell} {time} {person} {visitor}",
     }
     item.name = "Demo"
@@ -186,7 +189,7 @@ async def test_ring_delivery(hass, monkeypatch, tmp_path):
     assert wa.sent[-1][2].endswith(f"&ca_ring={rings[1]}")
     wa.status = "offline"
     assert await messenger_action.async_send_ring(
-        hass, ["whatsapp:c1", "whatsapp:c1"], "demo", None
+        hass, [target, target], "demo", None
     ) == ["failed", "duplicate"]
     assert len(wa.sent) == 2
     await manager.unload()
@@ -235,6 +238,10 @@ async def test_picture_delivery_failures(hass, monkeypatch, caplog):
     ready.set_result([{"result": "sent", "target": "mobile_app_missing"}])
     await manager._update_push(item, payload, ready, None, "demo")
     assert "Ring picture update failed" in caplog.text
+    hass.services.async_register("notify", "mobile_app_missing", fail)
+    results = await manager._async_push(item, "demo", None)
+    assert results[0]["result"] == "failed"
+    assert "Doorbell push failed (OSError)" in caplog.text
     assert "private" not in caplog.text
     await manager.unload()
 
@@ -249,6 +256,8 @@ async def test_ring_link_guards(hass, monkeypatch):
         return await manager._with_ring_link(item, "abc", "demo")
 
     hass.config.external_url = None
+    assert await message() == "demo"
+    hass.config.external_url = "https://["
     assert await message() == "demo"
     hass.config.external_url = "https://user:pass@example.test"
     assert await message() == "demo"
@@ -267,3 +276,76 @@ async def test_ring_link_guards(hass, monkeypatch):
     item.unlock_script = "script.demo"
     item.ring_message.clear()
     assert await message() == "demo"
+
+
+async def test_ring_contacts_stay_bound_and_share_the_action_limit(hass, monkeypatch):
+    """Stale selections never resolve as names or as another account's chats."""
+    from test_messenger_action import JPEG, _Mod, _ready, _send, _wa
+
+    from custom_components.chatassistant import messenger_action as action
+
+    wa = _wa()
+    wa.chats.append({"id": "safe", "name": "removed"})
+    ps = _Mod("playstation", "PlayStation", [{"id": "~1", "name": "Demo"}])
+    entry, _ = await _ready(hass, wa, ps)
+    selections = {
+        chat.chat_id: chat.ring_option(key)["value"]
+        for key, chat in action.chosen_contacts(entry.options)
+    }
+    photo = await action.async_validate_picture(hass, JPEG, "image/jpeg")
+    monkeypatch.setattr(action, "RATE_LIMIT", 2)
+    await _send(hass, messenger="whatsapp", contact="c2", message="first")
+    wrong = "other:" + selections["c1"].partition(":")[2]
+    removed = selections["c1"].removesuffix("c1") + "removed"
+    results = await action.async_send_ring(
+        hass, [wrong, removed, selections["~1"], selections["c1"]], "ring", photo
+    )
+    assert results == ["failed", "failed", "sent", "failed"]
+    assert ps.sent == [("~1", "text", "ring")]
+    assert wa.sent == [("c2", "text", "first")]
+
+
+async def test_superseded_ring_and_test_ring(hass, monkeypatch, tmp_path):
+    """Only the newer real ring may attach a picture or update its push."""
+    from test_messenger_action import JPEG, _ready, _wa
+
+    from custom_components.chatassistant import messenger_action as action
+
+    wa = _wa()
+    entry, _ = await _ready(hass, wa)
+    key, chat = action.chosen_contacts(entry.options)[0]
+    item = profile()
+    item.ring_message = {
+        "targets": [chat.ring_option(key)["value"]],
+        "cooldown": 0,
+        "text": "ring",
+    }
+    item.notify_targets = ["mobile_app_mock"]
+    pushes = []
+    hass.services.async_register("notify", "mobile_app_mock", pushes.append)
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def delayed(*args, **kwargs):
+        waiting.set()
+        await release.wait()
+        return SimpleNamespace(content=JPEG, content_type="image/jpeg")
+
+    fetch = AsyncMock(side_effect=delayed)
+    monkeypatch.setattr(camera, "async_get_image", fetch)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda hass: tmp_path)
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    await manager.async_test_profile(item, push=False)
+    assert not manager.listeners and not wa.sent and not fetch.called
+    _, first = manager._ring(item, {}, test=False)
+    await first
+    await waiting.wait()
+    _, second = manager._ring(item, {}, test=False)
+    await second
+    release.set()
+    await asyncio.gather(*manager.listeners)
+    assert sorted(wa.sent) == [("c1", "photo", "ring"), ("c1", "text", "ring")]
+    assert len(pushes) == 3
+    assert ["image" in push.data["data"] for push in pushes] == [False, False, True]
+    assert len(list(tmp_path.glob("door_*"))) == 1
+    await manager.unload()

@@ -39,7 +39,8 @@ def test_snapshot_io_errors(storage, monkeypatch, caplog):
         assert not snapshots.delete_snapshot(storage, name)
         assert snapshots.prune_snapshots(storage, 1) == 0
         assert snapshots.clear_snapshots(storage) == 0
-    assert "denied" in caplog.text
+    assert "PermissionError" in caplog.text
+    assert "denied" not in caplog.text and name not in caplog.text
     assert snapshots.prune_snapshots(storage, 1) == 1
     assert snapshots.clear_snapshots(storage) == 1
 
@@ -81,7 +82,10 @@ def test_call_media_expiry_and_invalid_files(storage):
 def test_independent_ring_limits(storage, monkeypatch):
     monkeypatch.setattr(snapshots, "DOOR_MAX_FILES", 1)
     _, call = snapshots.save_snapshot(storage, b"call")
-    snapshots.save_door_snapshot(storage, "a" * 32, b"first")
+    other = call.parent / "door_notes.txt"
+    other.write_text("demo")
+    first = snapshots.save_door_snapshot(storage, "a" * 32, b"first")
+    os.utime(snapshots.snapshot_path(storage, first.split("/")[-1]), (1, 1))
     url = snapshots.save_door_snapshot(storage, "b" * 32, b"second")
     assert call.exists()
     assert not snapshots.door_snapshot_url(storage, "a" * 32)
@@ -93,3 +97,4 @@ def test_independent_ring_limits(storage, monkeypatch):
         snapshots.save_door_snapshot(storage, "../invalid", b"")
     snapshots.save_door_snapshot(storage, "c" * 32, b"third")
     assert snapshots.clear_snapshots(storage) == 2
+    assert other.exists()

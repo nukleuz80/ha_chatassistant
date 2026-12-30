@@ -346,6 +346,10 @@ async def test_camera_history_is_filtered_and_bounded(
     )
     assert response["success"], response
     events = response["result"]["events"]
+    from custom_components.chatassistant.ws.calls import _camera_history
+
+    public = await hass.async_add_executor_job(_camera_history, hass, RESTRICTED, False)
+    assert all("snapshot" not in event for event in public)
     assert events[3]["snapshot"] == url
     assert events[2]["results"] == ["sent", "failed"]
     assert len(events) == 10
