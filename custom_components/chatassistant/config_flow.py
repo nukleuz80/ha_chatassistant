@@ -176,6 +176,7 @@ PHONEBOOK_MANUAL = "manual"
 
 from .config_flow_steps import (
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     AnnounceOptionsMixin,
     CallsOptionsMixin,
     MessengerOptionsMixin,
@@ -802,6 +803,7 @@ _MENUS = {
         "playstation",
         "child_messenger",
         "xplora_access",
+        "action_contacts",
     ],
     "intelligence": ["transcription", "ai", "weekly_review"],
     "data_privacy": ["user_access", "privacy", "statistics"],
@@ -861,9 +863,18 @@ def _with_back(
     return vol.Schema(fields)
 
 
+def is_admin_request() -> bool:
+    """Check the requesting user before displaying or changing private grants."""
+    request = current_request.get()
+    return request is None or bool(
+        (user := request.get(KEY_HASS_USER)) and user.is_admin
+    )
+
+
 class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     PhoneOptionsMixin,
     AnnounceOptionsMixin,
     TranscriptionOptionsMixin,
@@ -951,18 +962,11 @@ class ChatAssistantOptionsFlow(
             step_id=step_id, data_schema=data_schema, **kwargs
         )
 
-    @staticmethod
-    def _sharing_admin() -> bool:
-        request = current_request.get()
-        return request is None or bool(
-            (user := request.get(KEY_HASS_USER)) and user.is_admin
-        )
-
     async def async_step_shared_entities(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose the household before displaying any existing grant."""
-        if not self._sharing_admin():
+        if not is_admin_request():
             return self.async_abort(reason="friend_admin_only")
         runtime = self._runtime_data()
         friends = runtime.session_manager.friends.friends if runtime else {}
@@ -1002,7 +1006,7 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Save one grant, or revoke it even if the peer is unreachable."""
-        if not self._sharing_admin():
+        if not is_admin_request():
             return self.async_abort(reason="friend_admin_only")
         runtime = self._runtime_data()
         manager = runtime.session_manager if runtime else None

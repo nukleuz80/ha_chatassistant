@@ -17,7 +17,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 | 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
-| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
+| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) · 🤖 Contacts for automations (`action_contacts`, see [Services and Events](Services-and-Events#chatassistantsend_messenger_message)) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
@@ -569,6 +569,14 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | --- | --- | --- |
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
 | **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
+
+### 🤖 Contacts for automations (`action_contacts`)
+
+By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
+
+Approvals are bound to the connected account using a local fingerprint. After switching accounts or upgrading from a version that saved approvals without a fingerprint, select the chats again while connected. Sending stays blocked until the account matches.
+
+The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
 
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 

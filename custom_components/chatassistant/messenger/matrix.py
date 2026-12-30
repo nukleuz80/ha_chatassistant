@@ -35,6 +35,7 @@ from ..const import (
     MESSENGER_UPLOAD_MAX_BYTES,
 )
 from ..texts import home_text
+from . import ACTION_ALLOWED, check_action_allowed
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -1517,6 +1518,11 @@ class MatrixModule(MessengerModule):
         chats.sort(key=lambda c: (c["invite"], c["last_ts"] or ""), reverse=True)
         return chats[:limit]
 
+    def can_send_automation(self, room_id: str) -> bool:
+        """Allow only joined rooms known to be unencrypted."""
+        room = self._rooms.get(room_id)
+        return room is not None and not room.invite and room.encrypted is False
+
     async def _ensure_joined(self, room_id: str) -> None:
         room = self._rooms.get(room_id)
         if room is None or not room.invite:
@@ -1720,6 +1726,7 @@ class MatrixModule(MessengerModule):
         event_type: str = "m.room.message",
     ) -> dict[str, Any]:
         self._check_writable(chat_id)
+        check_action_allowed()
         txn = uuid.uuid4().hex
         path = f"/_matrix/client/v3/rooms/{self._r(chat_id)}/send/{event_type}/{txn}"
         try:
@@ -1727,6 +1734,8 @@ class MatrixModule(MessengerModule):
                 "PUT", path, json_body=content, send=True
             )
         except MessengerSendUnconfirmedError:
+            if ACTION_ALLOWED.get() is not None:
+                raise
             # Same transaction ID: the homeserver keeps at most one event
             try:
                 result = await self._client.request(
@@ -1972,6 +1981,7 @@ class MatrixModule(MessengerModule):
                 if converted and len(converted.data) <= self._upload_limit
                 else replace(media, kind="audio")
             )
+        check_action_allowed()
         upload = await self._client.request(
             "POST",
             "/_matrix/media/v3/upload",

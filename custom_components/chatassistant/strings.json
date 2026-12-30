@@ -656,6 +656,7 @@
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
+          "action_contacts": "🤖 Contacts for automations",
           "init": "↩ Back"
         },
         "description": "Family group (experimental) – Use a bridge in the card to connect multiple chats. This feature is new and its behavior may change. Feedback via GitHub Issues is welcome."
@@ -1622,6 +1623,17 @@
           "restricted": "Off: the user can use everything as before.",
           "areas": "Nothing selected: only the device settings remain."
         }
+      },
+      "action_contacts": {
+        "title": "Contacts for automations",
+        "description": "Each approval applies to the selected chat and the connected account. After switching accounts, select the chats again. An empty selection blocks sending. All signed-in users can see the selected names and chat IDs.",
+        "data": {
+          "contacts": "Chats",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "contacts": "Choose chats from connected messengers. You can remove saved approvals even when offline. Check the chat ID if names match."
+        }
       }
     },
     "error": {
@@ -1736,7 +1748,10 @@
       "card_unchanged": "Nothing was changed.",
       "dashboard_gone": "This dashboard has no view that can take a card.",
       "browser_mod_missing": "Browser Mod is not installed or not loaded.",
-      "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything."
+      "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything.",
+      "no_action_contacts": "No messenger is connected, or none of them lists a chat. Connect a messenger first.",
+      "action_contacts_admin_only": "Only administrators can choose contacts for automations.",
+      "action_contacts_changed": "The contacts or connection changed. Reopen the contact list."
     }
   },
   "entity": {
@@ -2032,6 +2047,16 @@
         "cameras": "Cameras and doorbell",
         "history": "Call log, protocols and statistics",
         "messenger": "Children's messenger"
+      }
+    },
+    "action_messenger": {
+      "options": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "signal": "Signal",
+        "matrix": "Matrix",
+        "discord": "Discord",
+        "playstation": "PlayStation"
       }
     }
   },
@@ -2470,6 +2495,39 @@
     },
     "dream_post_tap_only": {
       "message": "At night a dream jar opens only when tapped."
+    },
+    "messenger_action_empty": {
+      "message": "Enter a message or choose a camera picture."
+    },
+    "messenger_action_disabled": {
+      "message": "{messenger} is not set up in ChatAssistant. Turn it on under Settings → ChatAssistant → Messengers."
+    },
+    "messenger_action_offline": {
+      "message": "{messenger} is not connected right now. Check its status in the card and try again later."
+    },
+    "messenger_action_no_picture": {
+      "message": "{messenger} cannot send pictures here. Send the message without a camera picture."
+    },
+    "messenger_action_caption": {
+      "message": "Shorten the Discord picture caption to {limit} characters or fewer."
+    },
+    "messenger_action_unknown": {
+      "message": "Choose an approved {messenger} chat under Contacts for automations. For Matrix, choose an unencrypted room you have joined."
+    },
+    "messenger_action_ambiguous": {
+      "message": "This name matches {count} approved chats. Use a chat ID."
+    },
+    "messenger_action_camera": {
+      "message": "No picture received. Check that the camera is available."
+    },
+    "messenger_action_picture": {
+      "message": "The camera picture must be a JPEG or PNG within the size limit."
+    },
+    "messenger_action_rate_limit": {
+      "message": "At most {limit} messages per minute can be sent by actions. Check the automation for a loop and try again in a minute."
+    },
+    "messenger_action_failed": {
+      "message": "Fully sent to {sent} chats. Recipient positions starting at 1. Failed {failed}. Partially sent {partial}. Unconfirmed {unclear}. Check delivery before resending."
     }
   },
   "services": {
@@ -2874,6 +2932,28 @@
         "push": {
           "name": "Send push",
           "description": "Also send the phone notification."
+        }
+      }
+    },
+    "send_messenger_message": {
+      "name": "Send messenger message",
+      "description": "Send text or a camera picture to approved chats. Available to administrators and to automations and scripts without a user context.",
+      "fields": {
+        "messenger": {
+          "name": "Messenger",
+          "description": "The messenger that sends the message."
+        },
+        "contact": {
+          "name": "Contact",
+          "description": "Choose up to 20 chats on the same messenger or enter saved names or chat IDs. Approve the chats first under Messengers → Contacts for automations."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The text. Required unless a camera picture is sent."
+        },
+        "camera_entity": {
+          "name": "Camera picture",
+          "description": "Send a current JPEG or PNG with the text as its caption. PlayStation sends the text separately."
         }
       }
     }

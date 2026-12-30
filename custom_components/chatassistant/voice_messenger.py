@@ -27,6 +27,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import CONF_VOICE_CONFIRM, CONF_VOICE_MESSAGES, DOMAIN
+from .messenger import MessengerHub
 from .read_aloud import async_mark_read, describe, read_options
 from .runtime_data import require_runtime_data
 
@@ -91,6 +92,23 @@ def norm(text: str) -> str:
     """Lower case, no punctuation, single spaces."""
     text = str(text or "").casefold().replace("ß", "ss")
     return " ".join(_NON_WORD.sub(" ", text).split())
+
+
+def listable(chat: Mapping[str, object]) -> bool:
+    """Whether a chat can be named: it has an ID and a name and is not imported."""
+    return (
+        chat.get("id") is not None
+        and not str(chat.get("id")).startswith("import_")
+        and bool(chat.get("name"))
+    )
+
+
+def emit_sent(hub: MessengerHub, module: str, sent: object) -> str:
+    """Show the message in open cards and return its ID."""
+    if not isinstance(sent, Mapping) or sent.get("id") is None:
+        return ""
+    hub.emit({"type": "sent", "module": module, "message": dict(sent)})
+    return str(sent["id"])
 
 
 @dataclass
@@ -322,13 +340,7 @@ class VoiceMessenger:
             except Exception as err:  # noqa: BLE001 - one module must not hide the rest
                 _LOGGER.debug("Voice: chats of %s failed: %s", module.key, err)
                 return []
-            return [
-                Target(module, chat)
-                for chat in chats
-                if chat.get("id") is not None
-                and not str(chat.get("id")).startswith("import_")
-                and chat.get("name")
-            ]
+            return [Target(module, chat) for chat in chats if listable(chat)]
 
         lists = await asyncio.gather(*(load(m) for m in modules))
         return [t for chunk in lists for t in chunk]
@@ -358,8 +370,7 @@ class VoiceMessenger:
             target.module.async_send_text(str(target.chat["id"]), text, None),
             SEND_TIMEOUT,
         )
-        if isinstance(sent, Mapping) and sent.get("id") is not None:
-            hub.emit({"type": "sent", "module": target.module.key, "message": dict(sent)})
+        emit_sent(hub, target.module.key, sent)
         return await self._text("voice_sent", name=target.label)
 
     async def _ask_or_send(self, slot: _Slot, target: Target, text: str) -> str:

@@ -24,6 +24,7 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import Store
 
 from ..const import DOMAIN
+from . import check_action_allowed
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -312,6 +313,7 @@ class _Client:
             }
             if upload is not None:
                 headers["Content-Type"] = _image_type(upload)
+            check_action_allowed()
             result = await self._request(
                 _GROUPS + path,
                 headers,

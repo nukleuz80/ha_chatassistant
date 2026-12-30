@@ -656,6 +656,7 @@
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
+          "action_contacts": "🤖 Kontakte für Automationen",
           "init": "↩ Zurück"
         },
         "description": "Familiengruppe (experimentell) – Verbinde in der Karte mehrere Chats mit einer Brücke. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen."
@@ -1622,6 +1623,17 @@
           "restricted": "Aus: Der Benutzer kann wie bisher alles nutzen.",
           "areas": "Nichts ausgewählt: Es bleiben nur die Geräteeinstellungen."
         }
+      },
+      "action_contacts": {
+        "title": "Kontakte für Automationen",
+        "description": "Jede Freigabe gilt für den ausgewählten Chat und das verbundene Konto. Wähle die Chats nach einem Kontowechsel erneut aus. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
+        "data": {
+          "contacts": "Chats",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "contacts": "Wähle Chats verbundener Messenger aus. Gespeicherte Freigaben kannst du auch offline entfernen. Prüfe bei gleichen Namen die Chat-ID."
+        }
       }
     },
     "error": {
@@ -1736,7 +1748,10 @@
       "card_unchanged": "Es wurde nichts geändert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen.",
-      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles."
+      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles.",
+      "no_action_contacts": "Kein Messenger ist verbunden oder keiner zeigt einen Chat. Verbinde zuerst einen Messenger.",
+      "action_contacts_admin_only": "Nur Administratoren dürfen Kontakte für Automationen auswählen.",
+      "action_contacts_changed": "Die Kontakte oder die Verbindung haben sich geändert. Öffne die Auswahl erneut."
     }
   },
   "entity": {
@@ -2032,6 +2047,16 @@
         "cameras": "Kameras und Türklingel",
         "history": "Anrufbuch, Protokolle und Statistik",
         "messenger": "Kinder-Messenger"
+      }
+    },
+    "action_messenger": {
+      "options": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "signal": "Signal",
+        "matrix": "Matrix",
+        "discord": "Discord",
+        "playstation": "PlayStation"
       }
     }
   },
@@ -2470,6 +2495,39 @@
     },
     "dream_post_tap_only": {
       "message": "Nachts öffnet sich ein Traumglas nur durch Antippen."
+    },
+    "messenger_action_empty": {
+      "message": "Gib eine Nachricht ein oder wähle ein Kamerabild."
+    },
+    "messenger_action_disabled": {
+      "message": "{messenger} ist in ChatAssistant nicht eingerichtet. Schalte es unter Einstellungen → ChatAssistant → Messenger ein."
+    },
+    "messenger_action_offline": {
+      "message": "{messenger} ist gerade nicht verbunden. Prüfe den Status in der Karte und versuche es später erneut."
+    },
+    "messenger_action_no_picture": {
+      "message": "{messenger} kann hier keine Bilder senden. Sende die Nachricht ohne Kamerabild."
+    },
+    "messenger_action_caption": {
+      "message": "Kürze die Discord-Bildunterschrift auf höchstens {limit} Zeichen."
+    },
+    "messenger_action_unknown": {
+      "message": "Wähle unter „Kontakte für Automationen“ einen freigegebenen Chat für {messenger}. Bei Matrix muss der Raum unverschlüsselt und dein Konto Mitglied sein."
+    },
+    "messenger_action_ambiguous": {
+      "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
+    },
+    "messenger_action_camera": {
+      "message": "Kein Bild empfangen. Prüfe, ob die Kamera erreichbar ist."
+    },
+    "messenger_action_picture": {
+      "message": "Das Kamerabild muss ein JPEG oder PNG innerhalb der Größengrenze sein."
+    },
+    "messenger_action_rate_limit": {
+      "message": "Aktionen können höchstens {limit} Nachrichten pro Minute senden. Prüfe die Automation auf eine Schleife und versuche es in einer Minute erneut."
+    },
+    "messenger_action_failed": {
+      "message": "Vollständig an {sent} Chats gesendet. Empfängerpositionen ab 1. Fehlgeschlagen {failed}. Teilweise gesendet {partial}. Unbestätigt {unclear}. Prüfe vor erneutem Versand den Verlauf."
     }
   },
   "services": {
@@ -2874,6 +2932,28 @@
         "push": {
           "name": "Push senden",
           "description": "Auch die Handy-Benachrichtigung schicken."
+        }
+      }
+    },
+    "send_messenger_message": {
+      "name": "Messenger-Nachricht senden",
+      "description": "Sendet Text oder ein Kamerabild an freigegebene Chats. Erlaubt für Administratoren sowie Automationen und Skripte ohne Benutzerkontext.",
+      "fields": {
+        "messenger": {
+          "name": "Messenger",
+          "description": "Der Messenger, der die Nachricht sendet."
+        },
+        "contact": {
+          "name": "Kontakt",
+          "description": "Wähle bis zu 20 Chats desselben Messengers oder gib gespeicherte Namen oder Chat-IDs ein. Gib die Chats zuerst unter „Messenger → Kontakte für Automationen“ frei."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Text. Pflicht, außer es wird ein Kamerabild gesendet."
+        },
+        "camera_entity": {
+          "name": "Kamerabild",
+          "description": "Sendet ein aktuelles JPEG oder PNG mit dem Text als Bildunterschrift. PlayStation sendet den Text getrennt."
         }
       }
     }
