@@ -25,6 +25,8 @@ rules:
     comment: >-
       Facebook prüft vor dem Matrix-Long-Poll die Bridge-Sitzung und wartet bei
       fehlender Anmeldung 30 Sekunden. Transportfehler nutzen Matrix-Backoff.
+      test_malformed_sync prüft, dass die Abfrage nach fehlerhaften Raumdaten
+      mit dem letzten gültigen Sync-Token wiederholt wird.
       Sender bündelt Melder für mindestens fünf Sekunden und Messwerte für
       eine Minute. Eine vollständige Liste alle fünf Minuten gleicht Verluste
       aus (test_sender_timing_and_identity). test_control_peer_upgrade prüft
@@ -261,6 +263,8 @@ rules:
     comment: >-
       FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
       test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
+      test_stop_during_send prüft den Abbruch vor dem Upload, nach dem Upload
+      und vor einem erneuten Sendeversuch.
       async_unload_entry bricht Messenger-Aktionen vor dem Entladen der Plattformen ab.
       test_unload_stops_batch_before_platforms_finish prüft den zweiten Empfänger.
       test_matrix_revoked_before_unload_starts und test_playstation_revoked_during_upload
@@ -415,6 +419,9 @@ rules:
     comment: >-
       Facebook löst bei abgelaufener Sitzung die Reparatur über den Hub aus.
       test_messenger_facebook.py prüft die Bindung an dasselbe Konto.
+      test_logout_during_repair prüft die Abmeldung während der Kopplung
+      und beider Anmeldeschritte. Verspätete Antworten stellen die Sitzung
+      nicht wieder her.
       Bei abgelehnter PlayStation-Anmeldung stoppt die Abfrage. Der Hub
       startet den Reparaturdialog einmal. test_reauth in test_messenger_playstation.py
       prüft auch, dass ein Kontowechsel die Sitzung nicht überschreibt.
@@ -434,9 +441,14 @@ rules:
       Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
       test_invalid_portal_state und test_stale_invitation prüfen ungültige
       Raumdaten und verfallene Einladungen. test_parallel_sync prüft beide
-      Konten mit derselben Raumkennung. ui.test.mjs prüft Text und Foto über
+      Konten mit derselben Raumkennung. test_late_history_after_revocation
+      prüft beide Verlaufsabfragen nach einem Kontowechsel. test_own_edits,
+      test_bot_redaction und test_read_marker_for_hidden_video prüfen
+      Änderungen, Löschungen und Lesebestätigungen bei ausgeblendeten Medien.
+      ui.test.mjs prüft Text und Foto über
       den Facebook-Reiter auf dem Handy. addon/meta/test-offline.sh prüft
-      die Kopplung, die erlaubten Anfragen und den Neustart ohne Netzwerk.
+      die Kopplung, die erlaubten Anfragen, den Widerruf des lokalen Tokens
+      im Gateway und in Synapse sowie den Neustart ohne Netzwerk.
       test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
       Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
       test_snapshot_storage.py prüft getrennte Speichergrenzen und das

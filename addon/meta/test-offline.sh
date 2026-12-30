@@ -10,6 +10,9 @@ for pass in 1 2; do
             sleep 1
         done
         exit 1'
+    if [ "$pass" = 2 ]; then
+        test "$initial" = "$(docker exec "$id" sha256sum access registration.yaml server.key)"
+    fi
     docker exec -i "$id" python - <<'PY'
 from pathlib import Path
 import secrets
@@ -25,15 +28,21 @@ for name in ("config.yaml", "registration.yaml", "server.key", "access", "passwo
     assert Path(name).stat().st_mode & 0o777 == 0o600
 assert requests.get(url + "/whoami").status_code == 401
 assert requests.post(url + "/health").status_code == 401
-nonce = secrets.token_hex(32)
-with open("/proc/1/fd/0", "w") as pipe:
-    pipe.write(nonce + "\n")
-time.sleep(0.3)
-auth = {"Authorization": "Bearer " + nonce}
-assert requests.post(url + "/access", headers=auth).status_code == 401
-token = requests.get(url + "/access", headers=auth).json()["access_token"]
-assert requests.get(url + "/access", headers=auth).status_code == 401
-auth = {"Authorization": "Bearer " + token}
+
+
+def pair():
+    nonce = secrets.token_hex(32)
+    with open("/proc/1/fd/0", "w") as pipe:
+        pipe.write(nonce + "\n")
+    time.sleep(0.3)
+    challenge = {"Authorization": "Bearer " + nonce}
+    assert requests.post(url + "/access", headers=challenge).status_code == 401
+    token = requests.get(url + "/access", headers=challenge).json()["access_token"]
+    assert requests.get(url + "/access", headers=challenge).status_code == 401
+    return {"Authorization": "Bearer " + token}
+
+
+auth = pair()
 assert requests.get(url + "/_matrix/client/v3/account/whoami", headers=auth).json()["user_id"] == "@chat:meta.local"
 assert requests.post(url + "/_matrix/client/v3/register", headers=auth).status_code == 404
 assert requests.post(url + "/_matrix/client/v3/logout", headers=auth).status_code == 404
@@ -62,13 +71,17 @@ step = requests.post(url + "/login/start/facebook", headers=auth, json={}).json(
 assert step["type"] == "cookies" and step["step_id"] == "fi.mau.meta.cookies"
 assert {f["id"] for f in step["cookies"]["fields"]} == {"xs", "datr", "c_user"}
 assert requests.post(url + "/logout/all", headers=auth, json={}).ok
+for endpoint in (url + "/whoami", base + "/messages", local + "/account/whoami"):
+    assert requests.get(endpoint, headers=auth).status_code == 401
+fresh = pair()
+assert fresh != auth
+assert requests.get(url + "/whoami", headers=auth).status_code == 401
+assert requests.get(url + "/whoami", headers=fresh).ok
+assert requests.get(base + "/messages", headers=fresh, params={"dir": "b"}).ok
 PY
-    current=$(docker exec "$id" sha256sum access registration.yaml server.key)
     if [ "$pass" = 1 ]; then
-        initial=$current
+        initial=$(docker exec "$id" sha256sum access registration.yaml server.key)
         docker restart "$id" >/dev/null
-    else
-        test "$initial" = "$current"
     fi
     echo "Offline pass $pass OK"
 done

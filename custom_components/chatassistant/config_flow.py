@@ -633,10 +633,17 @@ class ChatAssistantConfigFlow(
         if user_input is not None:
             if not all(str(user_input.get(key, "")).strip() for key in facebook.FIELDS):
                 errors["base"] = "facebook_fields"
-            elif error := await facebook.async_configure(self.hass, user_input):
-                errors["base"] = error
             else:
-                return self._reauth_done(entry, entry.options)
+                error = await facebook.async_configure(
+                    self.hass, user_input, reauth=entry
+                )
+                if error == "facebook_disabled" or not entry.options.get(
+                    CONF_MSG_FACEBOOK_ENABLED
+                ):
+                    return self.async_abort(reason="facebook_disabled")
+                if not error:
+                    return self._reauth_done(entry, entry.options)
+                errors["base"] = error
         return self.async_show_form(
             step_id="reauth_facebook",
             data_schema=vol.Schema(

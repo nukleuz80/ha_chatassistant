@@ -479,3 +479,229 @@ async def test_missing_app(
         assert "secret-cookie" not in caplog.text
     finally:
         await hub.async_stop()
+
+
+@pytest.mark.parametrize("stage", [0, 1, 2], ids=["pair", "start", "cookies"])
+async def test_logout_during_repair(
+    hass: HomeAssistant, app: MagicMock, stage: int
+) -> None:
+    """A delayed repair response cannot restore an explicitly removed session."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, options={FLAG: True})
+    entry.add_to_hass(hass)
+    await fb._store(hass).async_save(SESSION)
+    entry.async_start_reauth(hass, context={"module": "facebook"})
+    await hass.async_block_till_done()
+    api = hass.config_entries.flow
+    fid = api.async_progress_by_handler(DOMAIN)[0]["flow_id"]
+    options = hass.config_entries.options
+    oid = (await options.async_init(entry.entry_id))["flow_id"]
+    await options.async_configure(oid, {"next_step_id": "messengers"})
+    await options.async_configure(oid, {"next_step_id": "facebook"})
+    waiting, resume = asyncio.Event(), asyncio.Event()
+
+    responses = [PAIR, STEP, DONE]
+
+    async def delayed_response(**kwargs: object) -> object:
+        waiting.set()
+        await resume.wait()
+        return responses[stage]
+
+    pending = reply({})
+    pending.json.side_effect = delayed_response
+    app.request.side_effect = [
+        *(reply(data) for data in responses[:stage]),
+        pending,
+        reply(PAIR),
+        reply({}),
+    ]
+    with patch.object(hass.config_entries, "async_schedule_reload"):
+        task = asyncio.create_task(api.async_configure(fid, COOKIES.copy()))
+        try:
+            async with asyncio.timeout(5):
+                await waiting.wait()
+                await options.async_configure(
+                    oid, {FLAG: False, "facebook_forget": True}
+                )
+        finally:
+            resume.set()
+            result = await task
+    assert result["reason"] == "facebook_disabled"
+    assert not entry.options[FLAG] and not await fb.async_load_session(hass)
+    assert app.request.call_count == 3 + stage
+    assert app.request.call_args.args[1].endswith("/logout/all")
+
+
+async def connected_portal(hass: HomeAssistant) -> fb.FacebookModule:
+    hub = MagicMock()
+    hub.is_deleted.return_value = False
+    module = fb.FacebookModule(hass, hub, SESSION)
+    module.status = STATUS_CONNECTED
+    data = {"rooms": {"join": {ROOM: portal("dm")}}}
+    await module._prepare_sync(data)
+    module._apply_sync(data, False)
+    return module
+
+
+def message(sender: str = GHOST, kind: str = "m.text") -> dict[str, object]:
+    return {
+        "type": "m.room.message",
+        "event_id": "$original",
+        "sender": sender,
+        "origin_server_ts": 1000,
+        "content": {"msgtype": kind, "body": "before"},
+    }
+
+
+@pytest.mark.parametrize("before", [None, "ev:$original"])
+async def test_late_history_after_revocation(
+    hass: HomeAssistant, before: str | None
+) -> None:
+    module = await connected_portal(hass)
+
+    async def delayed(*args: object, **kwargs: object) -> dict[str, object]:
+        await module._prepare_sync({"rooms": {"join": {ROOM: portal("dm", "99")}}})
+        return {"chunk": [message()], "event": message()}
+
+    request = AsyncMock(side_effect=delayed)
+    module._client.request = request
+    with pytest.raises(HomeAssistantError):
+        await module.async_get_messages(ROOM, 10, before)
+    assert ROOM not in module._rooms and not module._events
+    with pytest.raises(HomeAssistantError):
+        await module.async_send_text(ROOM, "blocked")
+    request.assert_awaited_once()
+
+
+@pytest.mark.parametrize("stop_at", ["config", "upload", "retry"])
+async def test_stop_during_send(hass: HomeAssistant, stop_at: str) -> None:
+    module = await connected_portal(hass)
+
+    async def request(method: str, path: str, **kwargs: object) -> dict[str, object]:
+        if path.endswith("/config"):
+            if stop_at == "config":
+                await module.async_stop()
+            return {"m.upload.size": 4096}
+        if path.endswith("/upload") and stop_at == "upload":
+            await module.async_stop()
+            return {"content_uri": "mxc://meta.local/pic"}
+        if method == "PUT" and stop_at == "retry" and not module._stopping:
+            await module.async_stop()
+            raise matrix.MessengerSendUnconfirmedError()
+        pytest.fail("A stopped module issued another request")
+
+    module._client.request = AsyncMock(side_effect=request)
+    with pytest.raises(fb.MessengerError):
+        if stop_at == "retry":
+            await module.async_send_text(ROOM, "test")
+        else:
+            photo = OutgoingMedia(b"image", "image.png", "image/png", "photo")
+            await module.async_send_media(ROOM, photo, "caption")
+
+
+async def sync_events(module: fb.FacebookModule, *events: object) -> None:
+    data = {"rooms": {"join": {ROOM: {"timeline": {"events": list(events)}}}}}
+    await module._prepare_sync(data)
+    module._apply_sync(data, True)
+
+
+async def test_own_edits(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    original = message("@facebook_42:meta.local")
+    edit = {
+        **original,
+        "event_id": "$edit",
+        "origin_server_ts": 2000,
+        "content": {
+            "msgtype": "m.text",
+            "body": "* after",
+            "m.new_content": {"msgtype": "m.text", "body": "after"},
+            "m.relates_to": {"rel_type": "m.replace", "event_id": "$original"},
+        },
+    }
+    await sync_events(module, original)
+    await sync_events(module, {**edit, "sender": GHOST, "event_id": "$foreign"})
+    module._hub.emit_edit.assert_not_called()
+    await sync_events(module, edit)
+    module._hub.emit_edit.assert_called_once()
+    assert module._hub.emit_edit.call_args.args[3] == "after"
+    fresh = await connected_portal(hass)
+    fresh._client.request = AsyncMock(return_value={"chunk": [edit, original]})
+    history = await fresh.async_get_messages(ROOM, 10, None)
+    assert len(history) == 1 and history[0]["out"] and history[0]["text"] == "after"
+
+
+async def test_bot_redaction(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    await sync_events(module, message())
+    await sync_events(
+        module,
+        message(fb.BOT),
+        {"type": "m.room.redaction", "sender": fb.BOT, "redacts": "$original"},
+    )
+    module._hub.emit.assert_called_once()
+    module._hub.emit_deleted.assert_called_once()
+    assert module._hub.emit_deleted.call_args.args[:3] == (
+        "facebook",
+        ROOM,
+        "$original",
+    )
+
+
+async def test_read_marker_for_hidden_video(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    await sync_events(module, {**message(kind="m.video"), "event_id": "$video"})
+    request = AsyncMock(side_effect=[{"chunk": [message()]}, {}])
+    module._client.request = request
+    assert len(await module.async_get_messages(ROOM, 10, None)) == 1
+    assert module._rooms[ROOM].last_event is None
+    await module.async_mark_read(ROOM)
+    assert request.call_args.args[1].endswith("/read_markers")
+    assert request.call_args.kwargs["json_body"] == {
+        "m.read": "$video",
+        "m.fully_read": "$video",
+    }
+    assert not module._rooms[ROOM].unread
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        None,
+        {"join": []},
+        {"invite": {"!invalid": {"invite_state": {"events": 1}}}},
+        {"join": {ROOM: {"state": None}}},
+        {"join": {ROOM: {"timeline": []}}},
+        {"join": {ROOM: {"timeline": {"events": [{**message(), "content": [1]}]}}}},
+    ],
+)
+async def test_malformed_sync(hass: HomeAssistant, damaged: object) -> None:
+    """Retry a damaged batch with the previous cursor and keep syncing."""
+    module = await connected_portal(hass)
+    module._since = "previous"
+    valid = portal("dm")
+    valid["timeline"] = {"events": [None, message()]}
+    rooms = {
+        "invite": {"!invalid": {"invite_state": {"events": [None]}}},
+        "join": {ROOM: {"state": {"events": [None]}}, "!ok": valid},
+    }
+    online = {"logins": [{"id": "42", "state": {"state_event": "CONNECTED"}}]}
+    request = AsyncMock(
+        side_effect=[
+            online,
+            {"next_batch": "bad", "rooms": damaged},
+            online,
+            {"next_batch": "good", "rooms": rooms},
+            asyncio.CancelledError(),
+        ]
+    )
+    module._client.request = request
+    with (
+        patch.object(matrix.asyncio, "sleep", new_callable=AsyncMock) as sleep,
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await module._run()
+    sleep.assert_awaited_once_with(2)
+    assert request.await_args_list[3].kwargs["params"]["since"] == "previous"
+    assert "$original" in module._events
+    assert module._since == "good" and module.status == STATUS_CONNECTED
+    assert "!ok" in module._rooms

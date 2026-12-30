@@ -6,10 +6,11 @@ import re
 import secrets
 from typing import TYPE_CHECKING
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from ..const import DOMAIN
+from ..const import CONF_MSG_FACEBOOK_ENABLED, DOMAIN
 from .base import (
     STATUS_ERROR,
     STATUS_STARTING,
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from . import MessengerHub
 
 _LOGGER = logging.getLogger(__name__)
+_SESSION_LOCK = f"{DOMAIN}.facebook_session_lock"
+_LOGOUT = f"{DOMAIN}.facebook_logout"
 FIELDS = ("facebook_c_user", "facebook_xs", "facebook_datr")
 BOT = "@facebookbot:meta.local"
 USER = "@chat:meta.local"
@@ -90,18 +93,42 @@ async def _pair(hass: HomeAssistant) -> MatrixClient | None:
     return client
 
 
-async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str | None:
+async def async_configure(
+    hass: HomeAssistant,
+    form: dict[str, object],
+    *,
+    reauth: ConfigEntry | None = None,
+) -> str | None:
     """Submit only the three fields required by the Facebook cookie flow."""
     cookies = {key[9:]: str(form.pop(key, "")).strip() for key in FIELDS}
-    old = await async_load_session(hass)
+    forget = bool(form.get("facebook_forget"))
+    lock: asyncio.Lock = hass.data.setdefault(_SESSION_LOCK, asyncio.Lock())
+    if forget:
+        # Invalidate pending repairs even if Facebook is later enabled again.
+        hass.data[_LOGOUT] = object()
+    generation = hass.data.get(_LOGOUT)
+
+    def cancelled_login() -> str | None:
+        if generation is not hass.data.get(_LOGOUT) or (
+            reauth is not None and not reauth.options.get(CONF_MSG_FACEBOOK_ENABLED)
+        ):
+            return "facebook_disabled" if reauth is not None else "facebook_login"
+        return None
+
     try:
         client = await _pair(hass)
         if not client:
             return "facebook_missing"
-        if form.get("facebook_forget"):
-            await client.request("POST", "/logout/all", json_body={})
-            await _store(hass).async_remove()
+        if forget:
+            async with lock:
+                await client.request("POST", "/logout/all", json_body={})
+                await _store(hass).async_remove()
+                hass.data[_LOGOUT] = object()
             return None
+        async with lock:
+            old = await async_load_session(hass)
+            if error := cancelled_login():
+                return error
         if (
             not any(cookies.values())
             and old
@@ -113,6 +140,8 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
         if old and old.get("account") != cookies["c_user"]:
             return "facebook_account"
         step = await client.request("POST", "/login/start/facebook", json_body={})
+        if error := cancelled_login():
+            return error
         process = step.get("login_id")
         if (
             step.get("type") != "cookies"
@@ -144,14 +173,17 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
         if account != cookies["c_user"]:
             _LOGGER.warning("Messenger login identity mismatch")
             return "facebook_account"
-        await _store(hass).async_save(
-            {
-                "homeserver": client.homeserver,
-                "access_token": client.token,
-                "user_id": USER,
-                "account": account,
-            }
-        )
+        async with lock:
+            if error := cancelled_login():
+                return error
+            await _store(hass).async_save(
+                {
+                    "homeserver": client.homeserver,
+                    "access_token": client.token,
+                    "user_id": USER,
+                    "account": account,
+                }
+            )
     except MatrixApiError as err:
         if err.errcode in (
             "FI.MAU.META_CHECKPOINT_ERROR",
@@ -164,6 +196,15 @@ async def async_configure(hass: HomeAssistant, form: dict[str, object]) -> str |
         _LOGGER.warning("Messenger provisioning failed (%s)", type(err).__name__)
         return "facebook_missing"
     return None
+
+
+def _sync_events(batch: object, section: str) -> list[dict[str, object]]:
+    """Skip non-events but never interpret a broken state container as a delta."""
+    if isinstance(batch, dict) and isinstance(part := batch.get(section, {}), dict):
+        events = part.get("events", [])
+        if isinstance(events, list):
+            return [event for event in events if isinstance(event, dict)]
+    raise TypeError("Invalid bridge event list")
 
 
 class FacebookModule(MatrixModule):
@@ -250,16 +291,24 @@ class FacebookModule(MatrixModule):
         return False
 
     async def _prepare_sync(self, data: dict[str, object]) -> None:
-        rooms = data.get("rooms")
+        rooms = data.get("rooms", {})
         if not isinstance(rooms, dict):
-            return
+            raise TypeError("Invalid bridge rooms")
+        invites = rooms.pop("invite", {})
+        joined = rooms.get("join", {})
+        if not all(
+            isinstance(group, dict)
+            for group in (invites, joined, rooms.get("leave", {}))
+        ):
+            raise TypeError("Invalid bridge room list")
         # Stripped invite state often lacks m.bridge. Join only local bridge
         # invitations, then require the full portal state before publishing.
-        for room_id, invite in rooms.pop("invite", {}).items():
-            events = invite.get("invite_state", {}).get("events", [])
+        for room_id, invite in invites.items():
+            events = _sync_events(invite, "invite_state")
             if room_id != self._management and any(
                 e.get("state_key") == USER
-                and e.get("content", {}).get("membership") == "invite"
+                and isinstance(content := e.get("content"), dict)
+                and content.get("membership") == "invite"
                 and (
                     e.get("sender") == BOT
                     or str(e.get("sender")).startswith("@facebook_")
@@ -276,11 +325,11 @@ class FacebookModule(MatrixModule):
                     # An expired invitation must not block all other chats.
                     if err.status not in (403, 404):
                         raise
-        joined = rooms.get("join", {})
         for room_id, batch in list(joined.items()):
-            state = batch.setdefault("state", {}).setdefault("events", [])
-            timeline = batch.setdefault("timeline", {}).get("events", [])
+            state = _sync_events(batch, "state")
+            timeline = _sync_events(batch, "timeline")
             state.extend(e for e in timeline if "state_key" in e)
+            batch["state"] = {"events": state}
             marker = next(
                 (e for e in reversed(state) if e.get("type") == "m.bridge"), None
             )
@@ -323,13 +372,20 @@ class FacebookModule(MatrixModule):
                 del joined[room_id]
                 self._rooms.pop(room_id, None)
                 continue
-            batch["timeline"]["events"] = [
-                e
-                for e in timeline
-                if "state_key" not in e
-                and e.get("sender") != BOT
-                and e.get("type") in ("m.room.message", "m.room.redaction")
-            ]
+            visible = []
+            for event in timeline:
+                if "state_key" in event:
+                    continue
+                if event.get("type") == "m.room.redaction":
+                    visible.append(event)
+                elif (
+                    event.get("type") == "m.room.message" and event.get("sender") != BOT
+                ):
+                    # Even unsupported media can be the only event in initial sync.
+                    if isinstance(event_id := event.get("event_id"), str) and event_id:
+                        self._rooms[room_id].read_event_id = event_id
+                    visible.append(event)
+            batch["timeline"] = {"events": visible}
             batch.pop("ephemeral", None)
         data.pop("presence", None)
         data.pop("account_data", None)
@@ -348,12 +404,14 @@ class FacebookModule(MatrixModule):
         msg.mentions = msg.mentioned_me = None
         return msg
 
+    def _is_own_sender(self, sender: object) -> bool:
+        return super()._is_own_sender(sender) or (
+            sender == f"@facebook_{self.account_ids[0]}:meta.local"
+        )
+
     def _usable(self, events: list[object], room_id: str) -> list[dict[str, object]]:
-        # Messages sent on other devices arrive from our own ghost. Normalize
-        # before caching so history, previews and live notifications agree.
-        own = f"@facebook_{self.account_ids[0]}:meta.local"
         return [
-            {**e, "sender": self.user_id} if e.get("sender") == own else e
+            e
             for e in super()._usable(events, room_id)
             if e.get("sender") != BOT
             and e.get("type") == "m.room.message"
@@ -361,13 +419,20 @@ class FacebookModule(MatrixModule):
             and content.get("msgtype") in ("m.text", "m.image")
         ]
 
-    async def _ensure_joined(self, room_id: str) -> None:
-        if room_id not in self._rooms:
+    def _check_history_access(self, chat_id: str, room: _Room | None) -> None:
+        super()._check_history_access(chat_id, room)
+        if room is None or self._rooms.get(chat_id) is not room:
             raise messenger_action_error("facebook_portal")
 
+    async def _ensure_joined(self, room_id: str) -> None:
+        self._check_history_access(room_id, self._rooms.get(room_id))
+
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        await self._ensure_joined(chat_id)
-        return await super().async_get_media(chat_id, message_id)
+        room = self._rooms.get(chat_id)
+        self._check_history_access(chat_id, room)
+        media = await super().async_get_media(chat_id, message_id)
+        self._check_history_access(chat_id, room)
+        return media
 
     async def async_send_media(
         self,

@@ -178,9 +178,19 @@ async def serve(client: aiohttp.ClientSession) -> None:
             deadline = time.monotonic() + 30
 
     asyncio.get_running_loop().add_reader(sys.stdin, pair)
+    provisioning = asyncio.Lock()
 
     async def handle(request: web.Request) -> web.Response:
-        nonlocal code
+        # Serialize pairing and login changes, never the long-running sync.
+        if request.path == "/access" or (
+            request.method == "POST" and not request.path.startswith("/_matrix/")
+        ):
+            async with provisioning:
+                return await proxy(request)
+        return await proxy(request)
+
+    async def proxy(request: web.Request) -> web.Response:
+        nonlocal code, token
         path = request.path
         if path == "/health" and request.method == "GET":
             for endpoint in (HS + "/health", AS + "/_matrix/mau/ready"):
@@ -199,9 +209,12 @@ async def serve(client: aiohttp.ClientSession) -> None:
             and secrets.compare_digest(auth, f"Bearer {code}".encode())
         ):
             code = ""
+            if not token:
+                token = await account(client)
             return web.json_response({"access_token": token, "user_id": USER})
-        if not secrets.compare_digest(auth, f"Bearer {token}".encode()):
+        if not token or not secrets.compare_digest(auth, f"Bearer {token}".encode()):
             raise web.HTTPUnauthorized()
+        authorized = token
         if (request.method == "GET" and path == "/whoami") or (
             request.method == "POST"
             and (
@@ -227,16 +240,33 @@ async def serve(client: aiohttp.ClientSession) -> None:
             "Content-Type": request.content_type,
         }
         try:
+            body = await request.read()
+            if authorized != token:
+                raise web.HTTPUnauthorized()
             async with client.request(
                 request.method,
                 url,
-                data=await request.read(),
+                data=body,
                 headers=headers,
                 allow_redirects=False,
             ) as response:
+                payload = await response.read()
+                if authorized != token:
+                    raise web.HTTPUnauthorized()
+                if path == "/logout/all" and 200 <= response.status < 300:
+                    # Invalidate the gateway immediately and across restarts.
+                    # Recreate the local device only on a fresh pairing.
+                    token = code = ""
+                    await asyncio.to_thread(save, "access", "")
+                    async with client.post(
+                        HS + "/_matrix/client/v3/logout",
+                        headers={"Authorization": f"Bearer {authorized}"},
+                        json={},
+                    ) as logout:
+                        logout.raise_for_status()
                 return web.Response(
                     status=response.status,
-                    body=await response.read(),
+                    body=payload,
                     content_type=response.content_type,
                 )
         except (aiohttp.ClientError, TimeoutError) as err:
