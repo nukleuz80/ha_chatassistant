@@ -818,11 +818,13 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate."
         }
       },
       "camera_choose": {
@@ -838,12 +840,14 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
           "delete": "Diesen Reiter entfernen",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate."
         }
       },
       "door_assistant": {

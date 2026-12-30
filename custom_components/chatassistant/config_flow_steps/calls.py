@@ -476,12 +476,14 @@ class CallsOptionsMixin(_OptionsBase):
             entity_id = user_input.get("camera_entity") or ""
             if not valid_entity_id(entity_id) or not entity_id.startswith("camera."):
                 errors["camera_entity"] = "camera_entity_invalid"
+            talk_entity = user_input.get("talk_entity") or ""
             if not errors:
                 camera = {
                     "id": self._camera_id or f"camera_{uuid.uuid4().hex}",
                     "camera_entity": entity_id,
                     "name": user_input.get("name", "").strip()[:120],
                     "stream": stream,
+                    **({"talk_entity": talk_entity} if talk_entity else {}),
                 }
                 if selected:
                     cameras[cameras.index(selected)] = camera
@@ -506,6 +508,12 @@ class CallsOptionsMixin(_OptionsBase):
             vol.Optional(
                 "stream", description={"suggested_value": suggested.get("stream", "")}
             ): str,
+            vol.Optional(
+                "talk_entity",
+                description={"suggested_value": suggested.get("talk_entity")},
+            ): EntitySelector(
+                EntitySelectorConfig(domain="camera", integration="reolink")
+            ),
         }
         if selected:
             fields[vol.Optional("delete", default=False)] = bool

@@ -8193,6 +8193,12 @@ const CA_CAMERA_CSS = `
   }
   .ca-camera-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .ca-camera-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ca-camera-say { display: flex; gap: 8px; align-items: stretch; }
+  .ca-camera-say input {
+    flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; font: inherit; font-size: 16px;
+    color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 10px;
+  }
+  .ca-camera-say button { min-width: 48px; min-height: 44px; }
   .ca-camera-quick button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .ca-camera-actions button {
     display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -8281,20 +8287,28 @@ function caCameraTalkHtml(canTalk) {
     <ha-icon icon="mdi:microphone"></ha-icon><span>${caT('Sprechen')}</span></button>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false }) {
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
     ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
       <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}
     <section>
-      <div class="ca-section-title">${doorbell ? caT('Gegensprechen') : caT('Zuhören')}
+      <div class="ca-section-title">${doorbell || say ? caT('Gegensprechen') : caT('Zuhören')}
         ${doorbell ? `<small class="ca-listen-option">${caT('Experimentell')}</small>` : ''}
       </div>
       ${caCameraTilesHtml(`
         <button type="button" class="ca-quick-tile" id="cameraSound" aria-pressed="false" hidden disabled>
           <ha-icon icon="mdi:volume-off"></ha-icon>${caT('Zuhören')}</button>
-        ${talk}`, doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
+        ${talk}`, doorbell || say ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
           <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : '')}
     </section>
+    ${say ? `<section>
+      <div class="ca-section-title">${caT('Text sprechen lassen')}</div>
+      <form class="ca-set-group ca-camera-say" id="cameraSay">
+        <input type="text" maxlength="300" required autocomplete="off" enterkeyhint="send"
+          aria-label="${caT('Text sprechen lassen')}" placeholder="${caT('Was soll die Kamera sagen?')}">
+        <button type="submit" class="ca-quick-tile" aria-label="${caT('Senden')}" title="${caT('Senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
+      </form>
+    </section>` : ''}
     ${doorbell ? '<section id="cameraTranslate"></section>' : ''}
     ${quick ? `<section>
       <div class="ca-section-title">${caT('Kurzantworten')}</div>
@@ -8306,6 +8320,83 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
         <ha-icon icon="mdi:door-open"></ha-icon>${caT('Tür öffnen')}</button>
     </section>` : ''}
   </div>`;
+}
+
+/**
+ * Speak through a camera without a doorbell: live from the microphone, or a
+ * typed sentence. Returns the function that ends it.
+ */
+function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, onError }) {
+  const base = { station_id: stationId, camera_id: cameraId };
+  let ended = false, unsubscribe, context, microphone, source, capture, timer;
+  const finish = (failed = false, reason) => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    hass.connection.removeEventListener?.('disconnected', finish);
+    window.removeEventListener('pagehide', stop);
+    capture?.disconnect();
+    source?.disconnect();
+    microphone?.getTracks().forEach(track => track.stop());
+    context?.close().catch(() => {});
+    unsubscribe?.().catch(() => {});
+    onEnd();
+    if (failed === true) onError(reason);
+  };
+  const stop = () => finish();
+  const relay = () => {
+    const samples = new Int16Array(2048);
+    let offset = 0;
+    source = context.createMediaStreamSource(microphone);
+    capture = context.createScriptProcessor(2048, 1, 1);
+    source.connect(capture);
+    capture.connect(context.destination);
+    capture.onaudioprocess = event => {
+      for (const sample of event.inputBuffer.getChannelData(0)) {
+        samples[offset++] = Math.max(-32768, Math.min(32767, sample * 32768));
+        if (offset < samples.length) continue;
+        offset = 0;
+        if (!ended) {
+          hass.callWS({ type: 'chatassistant/camera_talk_audio', ...base, pcm: caBytesToBase64(new Uint8Array(samples.buffer)) })
+            .catch(() => finish(true));
+        }
+      }
+    };
+  };
+  const update = ({ phase }) => {
+    if (ended) return;
+    if (phase === 'live') {
+      clearTimeout(timer);
+      if (!text) relay();
+      onLive();
+    } else finish(phase === 'failed');
+  };
+  hass.connection.addEventListener?.('disconnected', finish);
+  window.addEventListener('pagehide', stop);
+  (async () => {
+    let reason = 'microphone';
+    try {
+      if (!text) {
+        // Both need the tap that started this, above all on an iPhone.
+        context = new AudioContext({ sampleRate: 16000 });
+        const resumed = context.resume();
+        const stream = await caCapture({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        if (ended) return stream.getTracks().forEach(track => track.stop());
+        microphone = stream;
+        await resumed;
+        if (ended) return;
+      }
+      reason = undefined;
+      timer = setTimeout(() => finish(true), 30000);
+      unsubscribe = await hass.connection.subscribeMessage(update, {
+        type: 'chatassistant/camera_talk', ...base, ...(text ? { text } : {}),
+      }, { resubscribe: false });
+      if (ended) await unsubscribe();
+    } catch (err) {
+      finish(true, reason || err?.code);
+    }
+  })();
+  return stop;
 }
 
 class CaCameraPlayer {
@@ -24459,7 +24550,8 @@ class ChatAssistantCard extends HTMLElement {
       </div>
       <button type="button" class="chip-btn" id="cameraResume" hidden><ha-icon icon="mdi:play"></ha-icon> ${caT('Weiter ansehen')}</button>
       ${caCameraActionsHtml({
-        doorbell, talk: doorbell && admin ? caCameraTalkHtml(camera.can_talk) : '',
+        doorbell, say: !doorbell && camera.can_talk,
+        talk: (doorbell ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
       })}
       ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
@@ -24559,7 +24651,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
-    if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
+    if (camera.kind !== 'doorbell') this._bindCameraSpeech(view, talk);
+    else if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
     if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);
@@ -24575,6 +24668,58 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _bindCameraSpeech(view, talk) {
+    const form = view.root.querySelector('#cameraSay');
+    if (!form) return;
+    const input = form.querySelector('input');
+    const send = form.querySelector('button');
+    const label = talk?.querySelector('span');
+    const speaking = active => {
+      if (!view.player) return;
+      view.player.speaking = active;
+      view.player._syncSound();
+    };
+    const start = text => {
+      if (view.live) return;
+      if (!text) label.textContent = caT('Abbrechen');
+      else talk && (talk.disabled = true);
+      send.disabled = true;
+      const live = view.live = {};
+      live.dispose = caSpeakThroughCamera({
+        hass: this._hass, stationId: this._stationId, cameraId: view.camera.id, text,
+        onLive: () => {
+          speaking(true);
+          if (text) return;
+          talk.setAttribute('aria-pressed', 'true');
+          label.textContent = caT('Stoppen');
+        },
+        onEnd: () => {
+          speaking(false);
+          if (view.live === live) view.live = null;
+          send.disabled = !view.player;
+          if (!talk) return;
+          talk.disabled = !view.player;
+          talk.setAttribute('aria-pressed', 'false');
+          label.textContent = caT('Sprechen');
+        },
+        onError: reason => {
+          if (text && !input.value) input.value = text;
+          caToast(this.shadowRoot, reason === 'busy' ? caT('An dieser Kamera spricht gerade jemand.')
+            : reason === 'microphone' ? caT('Mikrofon nicht verfügbar')
+              : caT('Sprechen über die Kamera ist fehlgeschlagen.'), 'error');
+        },
+      });
+    };
+    if (talk) talk.onclick = () => (view.live ? view.live.dispose() : start());
+    form.onsubmit = event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text || view.live) return;
+      input.value = '';
+      start(text);
+    };
+  }
+
   _cameraCommand(type, view) {
     return this._hass.callWS({
       type: `chatassistant/camera_${type}`, station_id: this._stationId, profile_id: view.camera.id,
@@ -24587,7 +24732,7 @@ class ChatAssistantCard extends HTMLElement {
     view.root.querySelector('#cameraResume').hidden = true;
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = false;
-    view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = false; });
+    view.root.querySelectorAll('#cameraQuick button, #cameraSay button').forEach(btn => { btn.disabled = false; });
     view.player = new CaCameraPlayer(view.root, view.camera, () => this._hass, true);
     view.player.bindSound(this._stationId, !!view.camera.listen);
     if (view.camera.kind === 'doorbell') this._cameraCommand('prepare', view).catch((err) => {
@@ -24625,7 +24770,7 @@ class ChatAssistantCard extends HTMLElement {
     view.closeTranslate?.();
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = true;
-    view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = true; });
+    view.root.querySelectorAll('#cameraQuick button, #cameraSay button').forEach(btn => { btn.disabled = true; });
     view.root.querySelector('#cameraResume').hidden = false;
   }
 
@@ -38604,6 +38749,11 @@ function caEnTexts() {
     'Kurzantworten': 'Quick replies',
     'Tür': 'Door',
     'Halb-Duplex': 'Half-duplex',
+    'Text sprechen lassen': 'Speak a text',
+    'Mikrofon nicht verfügbar': 'Microphone unavailable',
+    'Was soll die Kamera sagen?': 'What should the camera say?',
+    'An dieser Kamera spricht gerade jemand.': 'Somebody is already speaking through this camera.',
+    'Sprechen über die Kamera ist fehlgeschlagen.': 'Speaking through the camera failed.',
     'Kamera liefert keinen Ton': 'Camera provides no audio',
     'Experimentell': 'Experimental',
     'KI übernimmt': 'Let AI answer',

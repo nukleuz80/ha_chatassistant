@@ -818,11 +818,13 @@
           "camera_entity": "Camera",
           "name": "Tab name (optional)",
           "stream": "go2rtc stream name (optional)",
+          "talk_entity": "Speak through (optional)",
           "back": "↩ Back"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
-          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly."
+          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly.",
+          "talk_entity": "Only for Reolink cameras with a speaker: choose the camera from the Reolink integration if another picture is selected above, for example from Frigate."
         }
       },
       "camera_choose": {
@@ -838,12 +840,14 @@
           "camera_entity": "Camera",
           "name": "Tab name (optional)",
           "stream": "go2rtc stream name (optional)",
+          "talk_entity": "Speak through (optional)",
           "delete": "Remove this tab",
           "back": "↩ Back"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
-          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly."
+          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly.",
+          "talk_entity": "Only for Reolink cameras with a speaker: choose the camera from the Reolink integration if another picture is selected above, for example from Frigate."
         }
       },
       "door_assistant": {

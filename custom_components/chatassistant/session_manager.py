@@ -30,6 +30,7 @@ from .announce import (
 from .babyphone import Babyphones
 from .call_log import CallLog
 from .call_media import prune_media
+from .camera_talk import CameraTalk
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -258,6 +259,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._asymmetric_poll_task: asyncio.Task[None] | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
         self.cameras: list[dict[str, str]] = []
+        self.camera_talks: dict[str, tuple[CameraTalk, asyncio.Task[None]]] = {}
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -1420,6 +1422,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for source in list(self.babyphones.sessions):
             self.babyphones.stop(source)
         await self.babyphones.stop_music()
+        for _, talk in list(self.camera_talks.values()):
+            talk.cancel()
         self.brainstorm_auto_suggestions = False
         if self.scheduled_announcements:
             await self.scheduled_announcements.async_stop()
