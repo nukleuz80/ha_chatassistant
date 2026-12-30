@@ -57,7 +57,7 @@ Das Foto entsteht nur auf deinem Gerät, Home Assistant speichert es nicht. Der 
 
 Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. Deine Stimme kommt am Gerät im Kinderzimmer an. Lass los, um wieder zuzuhören. Beim ersten Mal fragt der Browser nach dem Mikrofon.
 
-> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
+> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. So lange zeigt der Sender „Pausiert“. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
 
 - **Wer sprechen darf.** Jedes Gerät, das zuhören darf. Es spricht immer nur eines.
 - **Sprechlautstärke.** Mit dem Regler unter dem Knopf stellst du ein, wie laut deine Stimme im Raum ankommt. Ganz stumm geht nicht. Dein Gerät merkt sich den Wert für jeden Raum. Er gilt ab dem nächsten Drücken. Die Grundlautstärke bestimmt das Gerät im Raum.

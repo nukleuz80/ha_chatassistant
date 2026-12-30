@@ -1457,7 +1457,7 @@ test('a single answer that takes very long only pauses the detection', async () 
   dog.monitor.close();
 });
 
-test('missing sound windows end the active state, talking does not', async () => {
+test('missing sound windows end the active state, talking only rests it', async () => {
   const { monitor, session, states, fields, calls, pill, state, model, hear, pass } = await sendingMonitor();
   model();
   hear();
@@ -1483,7 +1483,44 @@ test('missing sound windows end the active state, talking does not', async () =>
 
   session.talking = Infinity;
   for (let i = 0; i < 15; i++) { hear(); pass(1, 1000); }
+  session.updateStatus();
+  assert.equal(pill(), 'Pausiert');
+  assert.ok(!fields['[data-saver]'].disabled);
+  monitor.close();
+});
+
+test('the sender shows the rest while a parent talks, without reporting an outage', async () => {
+  const { monitor, session, states, fields, timers, pill, state, model, hear, pass } = await sendingMonitor();
+  model();
+  hear();
   assert.equal(pill(), 'Aktiv');
+  const before = [...states];
+  fields['[data-voice]'] = { play: async () => {}, pause() {} };
+  monitor.peers.set('mum', { voiceTrack: null, close() {} });
+  const talk = () => monitor.event({ action: 'talk', token: 'test', peer: 'mum', seconds: 60, quiet: 2 });
+  const end = () => monitor.event({ action: 'talk_end', token: 'test', quiet: 2 });
+
+  await talk();
+  assert.equal(pill(), 'Pausiert');
+  assert.equal(fields['[data-pill]'].dataset.pill, '', 'no warning colour');
+  assert.match(state(), /Geräuscherkennung pausiert/);
+  await end();
+  hear();
+  pass(1, 1000);
+  assert.equal(pill(), 'Pausiert', 'two more seconds');
+
+  // Talking again during that pause must not end the new rest early.
+  const stale = session.talkTimer;
+  await talk();
+  assert.ok(!timers.has(stale));
+  await end();
+  pass(2, 1000);
+  assert.equal(timers.get(session.talkTimer), 2000);
+  session.talkTimer();
+  assert.equal(pill(), 'Aktiv');
+  assert.match(state(), /Kamera und Mikrofon aktiv$/);
+  assert.equal(fields['[data-talking]'].textContent, '');
+  assert.deepEqual(states, before, 'nothing is reported, so no push');
   monitor.close();
 });
 
