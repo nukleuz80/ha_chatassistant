@@ -27,6 +27,7 @@ from .entity import ChatAssistantEntity
 from .friends import Friend
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entities import Mirror
 from .versioning import compat_level
 
 PARALLEL_UPDATES = 0
@@ -39,6 +40,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up ChatAssistant binary sensors from a config entry."""
     manager: SessionManager = entry.runtime_data.session_manager
+    if sharing := manager.remote.sharing:
+        sharing.platforms["binary_sensor"] = (SharedBinarySensor, async_add_entities)
     async_add_entities(
         [
             ChatAssistantRingingBinarySensor(manager, entry.entry_id),
@@ -328,3 +331,19 @@ class PhoneConnectedBinarySensor(ChatAssistantEntity, BinarySensorEntity):
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_PHONE_UPDATED, self.async_write_ha_state)
         )
+
+
+class SharedBinarySensor(Mirror, BinarySensorEntity):
+    """Read-only binary state from a shared household friend."""
+
+    _attr_icon = "mdi:checkbox-marked-circle-outline"
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.reading.value
+        return value if isinstance(value, bool) else None
+
+    @property
+    def device_class(self) -> BinarySensorDeviceClass | None:
+        value = self.reading.device_class
+        return BinarySensorDeviceClass(value) if value else None

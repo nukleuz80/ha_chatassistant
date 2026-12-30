@@ -65,6 +65,8 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/error_report",
     "chatassistant/friends/accept",
     "chatassistant/friends/add_room",
+    "chatassistant/friends/control",
+    "chatassistant/friends/display",
     "chatassistant/friends/invite",
     "chatassistant/friends/list",
     "chatassistant/friends/remove",

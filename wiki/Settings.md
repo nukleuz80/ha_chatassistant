@@ -14,7 +14,7 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
 | 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
 | 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) · 🤖 Contacts for automations (`action_contacts`, see [Services and Events](Services-and-Events#chatassistantsend_messenger_message)) |
@@ -147,6 +147,18 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Announce alerts on Echo devices** (`announce`) | Off | 🌍 Alexa speaks the alert type without a name. |
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
 | **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
+
+### 📡 Share entities (`shared_entities`)
+
+[Set up or revoke sharing](Friends-and-Remote-Connections#share-entities)
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Household (`friend`) | None | Only administrators can select a shared HA friend. |
+| Share states (`entities`) | None | Up to 50 numeric sensors, binary sensors or supported devices per friend. Everyone in the receiving home can see their states. |
+| Also allow control (`controls`) | None | Select individual devices again to allow this household to switch them. Clear this field to keep sharing states only. |
+| Allow HA actions and automations (`expose`) | None | In the receiving home, select incoming controls for use outside Chat. Voice assistants also require exposure in Home Assistant. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the shared states selection to revoke sharing. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -594,6 +606,7 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
+| **Allow friends in the home network** (`friend_origins`) | Empty (off) | Admins only. Enter one HTTPS host per entry, with port (default 443). Both sides must allow each other. Paths, HTTP, wildcards and networks are refused. Only friend requests can use these grants. |
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |

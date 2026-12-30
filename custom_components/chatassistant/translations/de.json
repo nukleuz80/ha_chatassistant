@@ -17,6 +17,15 @@
     "child_push_limit_24h": "{child} hat das Sendelimit für {contact} erreicht ({limit} in 24 Stunden).",
     "child_unnamed_child": "Das Kind",
     "child_unnamed_contact": "einen Kontakt",
+    "share_log_on": "Einschalten",
+    "share_log_off": "Ausschalten",
+    "share_log_open": "Öffnen",
+    "share_log_close": "Schließen",
+    "share_log_stop": "Stoppen",
+    "share_log_invalid": "Unbekannter Befehl",
+    "share_log_ok": "{action} angefordert",
+    "share_log_failed": "{action} abgelehnt oder fehlgeschlagen",
+    "shared_unnamed": "Sensor",
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
@@ -355,6 +364,7 @@
     "friend_error_friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
     "friend_error_not_found": "Freund nicht gefunden",
     "friend_error_edit": "Gemeinsame Kontakte ändern nur Administratoren",
+    "friend_error_share": "Dieser Kontakt lässt sich nicht sicher freigeben. Prüfe die Verbindung zum anderen Haushalt.",
     "friend_error_remove": "Gemeinsame Kontakte entfernen nur Administratoren",
     "privacy_remote": "Remote-Verbindungen & Freunde",
     "privacy_ai": "KI-Zusammenfassung (Conversation Agent)",
@@ -611,6 +621,7 @@
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "shared_entities": "📡 Entitäten teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
@@ -666,6 +677,29 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "shared_entities": {
+        "title": "Entitäten teilen",
+        "description": "Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
+        "data": {
+          "friend": "Haushalt",
+          "back": "Zurück zum Menü"
+        }
+      },
+      "share_selection": {
+        "title": "Mit {friend} teilen",
+        "description": "Alle im anderen Haus sehen die Namen und Zustände von bis zu 50 Entitäten. Fenster und Bewegung können Anwesenheit verraten. Der Verlauf bleibt dort. Ohne Datum gilt die Freigabe unbefristet. Leere die erste Auswahl zum Widerrufen. Speichern beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.\n\n⚠️ Wer im anderen Haus Schaltrechte hat, kann die zusätzlich ausgewählten Geräte hier bedienen, auch während deiner Abwesenheit. Wähle nur ungefährliche Einzelgeräte. Manche Gruppen sind nicht als solche erkennbar. Türen, Garagen und Tore sind ausgeschlossen.",
+        "data": {
+          "entities": "Zustände teilen (nur ansehen)",
+          "controls": "Zusätzlich hier schalten lassen (aus der ersten Auswahl)",
+          "expose": "Empfangene Geräte für HA-Aktionen und Automationen freigeben",
+          "until": "Freigeben bis (Tagesende hier)",
+          "back": "Speichern und zurück zum Menü"
+        },
+        "data_description": {
+          "controls": "Lichter, Schalter, boolesche Helfer, Ventilatoren und Abdeckungen. Leer lassen für reines Anzeigen.",
+          "expose": "Ohne Auswahl ist die Bedienung nur im Chat möglich. Für Sprachsteuerung zusätzlich in Home Assistant freigeben."
         }
       },
       "family_alerts": {
@@ -988,6 +1022,7 @@
         "title": "Fernverbindung & Raum-Code",
         "description": "Freunde mit eigenem Home Assistant lädst du am einfachsten in der Karte ein (Freunde → Hinzufügen). Hier stellst du nur Sonderfälle ein: eine feste Verbindung zu einem Partner, einen festen Raum-Code oder einen eigenen TURN-Server.\n\nErkannte eigene Nabu-Casa-Adresse: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Freunde im Heimnetz erlauben",
           "remote_enabled": "Feste Partner-Verbindung einschalten",
           "remote_provider": "Verbindungsweg",
           "remote_name": "Name des Partners",
@@ -996,6 +1031,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
+          "friend_origins": "Standardmäßig leer. Trage einzelne HTTPS-Adressen mit Port ein, ohne Pfad. Für Anrufe müssen beide Seiten die Adresse der jeweils anderen freigeben. Entferne den Eintrag, um den Zugriff zu sperren.",
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
@@ -1648,6 +1684,7 @@
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
+      "invalid_friend_origin": "Gib nur einzelne HTTPS-Adressen ohne Pfad, Platzhalter oder Netzbereich ein.",
       "remote_https_required": "Verwende für diesen Partner HTTPS. Neue HTTP-Adressen brauchen eine lokale IP-Adresse oder eine von Tailscale.",
       "turn_invalid_server": "Gib einen TURN-Server mit gültigem Host und optionalem Port ein, z. B. turn:relay.example:3478.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
@@ -1657,6 +1694,12 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "share_control_invalid": "Wähle nur verfügbare, erlaubte Geräte aus der Zustandsfreigabe.",
+      "share_past": "Wähle heute oder einen späteren Tag.",
+      "share_invalid": "Wähle gültige Zahlen- oder Binärsensoren oder unterstützte Geräte.",
+      "share_limit": "Wähle höchstens 50 verschiedene Entitäten.",
+      "share_update": "Der Freund braucht ein Update von ChatAssistant.",
+      "share_no_friend": "Kein gemeinsamer Home-Assistant-Freund vorhanden. Öffne in der Karte „Freunde“ und wähle bei deinem eigenen Kontakt „Für alle freigeben“ oder füge einen gemeinsamen Kontakt hinzu. Nur Admins können eigene Kontakte freigeben. Raum-Codes reichen dafür nicht aus.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
@@ -1699,6 +1742,7 @@
       "xplora_phone_invalid": "Gib eine gültige Telefonnummer ein, zum Beispiel +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Nur Administratoren dürfen diese Verbindungen konfigurieren.",
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
@@ -1710,6 +1754,9 @@
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online Stationen"
       },
@@ -1766,6 +1813,9 @@
       "ringing": {
         "name": "Anruf klingelt"
       },
+      "shared_reading": {
+        "name": "{name}"
+      },
       "friend_online": {
         "name": "{name} online"
       },
@@ -1773,7 +1823,15 @@
         "name": "Festnetz verbunden"
       }
     },
+    "cover": {
+      "shared_control": {
+        "name": "{name}"
+      }
+    },
     "switch": {
+      "shared_control": {
+        "name": "{name}"
+      },
       "quiet": {
         "name": "{name} lautlos"
       }
@@ -2001,6 +2059,12 @@
     }
   },
   "exceptions": {
+    "share_not_exposed": {
+      "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
+    },
+    "share_command_failed": {
+      "message": "Das andere Haus hat den Befehl nicht bestätigt. Prüfe den Zustand."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },
@@ -2034,8 +2098,17 @@
     "own_code": {
       "message": "Das ist eine Einladung von diesem Home Assistant."
     },
+    "friend_dns": {
+      "message": "Der Name der Gegenstelle konnte nicht aufgelöst werden. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_private": {
+      "message": "Die private Adresse ist nicht freigegeben. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_certificate": {
+      "message": "Das HTTPS-Zertifikat der Gegenstelle konnte nicht geprüft werden."
+    },
     "unreachable": {
-      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+      "message": "Keine Antwort von der Gegenstelle. Prüfe die Verbindung und versuche es erneut."
     },
     "invite_refused": {
       "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."

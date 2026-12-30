@@ -14,7 +14,7 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📡 Entitäten teilen (`shared_entities`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
 | 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) · 🤖 Kontakte für Automationen (`action_contacts`, siehe [Dienste und Ereignisse](Dienste-und-Ereignisse#chatassistantsend_messenger_message)) |
@@ -147,6 +147,18 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | **Alarm auf Echo ansagen** (`announce`) | Aus | 🌍 Alexa nennt die Alarmart ohne Namen. |
 | **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
 | **Hilfe-Knopf (Binärsensor)** (`help`), **Rauchmelder (Binärsensor)** (`smoke`) | Keiner | Je ein `binary_sensor`. |
+
+### 📡 Entitäten teilen (`shared_entities`)
+
+[Freigabe einrichten und widerrufen](Freunde-und-Remote-Verbindungen#entitäten-teilen)
+
+| Feld | Standard | Wirkung |
+| --- | --- | --- |
+| Haushalt (`friend`) | Keiner | Nur Admins können einen gemeinsamen HA-Freund wählen. |
+| Zustände teilen (`entities`) | Keine | Bis zu 50 Zahlenwerte, Melder oder unterstützte Geräte pro Freund. Alle im anderen Haushalt können die Zustände sehen. |
+| Zusätzlich hier schalten lassen (`controls`) | Keine | Wähle einzelne Geräte erneut aus, damit dieser Haushalt sie bedienen kann. Leere das Feld, um nur noch die Zustände zu teilen. |
+| Empfangene Geräte für HA-Aktionen und Automationen freigeben (`expose`) | Keine | Wähle im empfangenden Haus die Geräte für die Nutzung außerhalb des Chats. Sprachassistenten brauchen zusätzlich eine Freigabe in Home Assistant. |
+| Freigeben bis (`until`) | Leer | Optionaler letzter Tag in deiner Zeitzone. Eine leere Auswahl beendet die Freigabe. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
@@ -594,6 +606,7 @@ Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. 
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
+| **Freunde im Heimnetz erlauben** (`friend_origins`) | Leer (aus) | Nur für Administratoren. Pro Eintrag ein HTTPS-Host mit Port (Standard 443). Beide Seiten müssen einander freigeben. Pfade, HTTP, Platzhalter und Netze sind unzulässig. Nur Freundesanfragen und Signale zwischen Freunden nutzen diese Freigaben. |
 | **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
 | **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
 | **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |

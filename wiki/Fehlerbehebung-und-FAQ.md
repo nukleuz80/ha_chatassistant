@@ -116,3 +116,9 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 ## Was gehört in einen Fehlerbericht?
 
 Nenne die ChatAssistant-Version aus dem Kartenkopf, Browser oder Companion-App und die Schritte, mit denen sich der Fehler wiederholen lässt. Wenn er weiterhin auftritt, nutze den [Diagnose-Download](Datenschutz-und-DSGVO#diagnose-herunterladen).
+
+## Warum empfange ich Nachrichten eines Freundes, kann aber nicht antworten?
+
+Eingehende Nachrichten bestätigen nur eine Richtung. Prüft Freundemenü oder Chat auf beiden Seiten. Bei unbekanntem Namen oder gesperrter privater Adresse nutzt einen Raum-Code oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein. Im Heimnetz oder über Tailscale könnt ihr [beide Adressen gezielt freigeben](Freunde-und-Remote-Verbindungen#freunde-im-heimnetz-oder-über-tailscale). Fehlt laut QR-Hinweis die Adresse, richtet sie ein und erstellt vor dem Teilen einen neuen Code.
+
+Prüft bei Zertifikatsfehlern Namen, Zertifikatskette und Ablaufdatum. Bleibt die Antwort aus, kontrolliert Route, Firewall und Port. Gebt die zugehörige PIN erneut ein oder fordert bei abgelaufenem oder verbrauchtem Code eine neue Einladung an. Ohne Ping-Antwort erscheint „Nicht erreichbar“. Erst eine erfolgreiche Antwort ohne Versionsangabe deutet auf eine ältere Version hin.

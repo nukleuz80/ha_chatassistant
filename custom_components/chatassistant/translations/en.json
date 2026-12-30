@@ -17,6 +17,15 @@
     "child_push_limit_24h": "{child} reached the message limit for {contact} ({limit} in 24 hours).",
     "child_unnamed_child": "The child",
     "child_unnamed_contact": "a contact",
+    "share_log_on": "Turn on",
+    "share_log_off": "Turn off",
+    "share_log_open": "Open",
+    "share_log_close": "Close",
+    "share_log_stop": "Stop",
+    "share_log_invalid": "Unknown command",
+    "share_log_ok": "Requested {action}",
+    "share_log_failed": "{action} denied or failed",
+    "shared_unnamed": "Sensor",
     "family_title": "Grandparents network (beta)",
     "family_help": "The help button was pressed in the linked household.",
     "family_smoke": "The linked household reported a smoke alarm.",
@@ -355,6 +364,7 @@
     "friend_error_friend_busy": "Your friend has no free device right now.",
     "friend_error_not_found": "Friend not found",
     "friend_error_edit": "Only administrators can change shared contacts",
+    "friend_error_share": "Cannot share this contact safely. Check the connection to the other home.",
     "friend_error_remove": "Only administrators can remove shared contacts",
     "privacy_remote": "Remote connections & friends",
     "privacy_ai": "AI summary (conversation agent)",
@@ -611,6 +621,7 @@
           "screen_share": "🖥️ Screen sharing",
           "babyphone": "👶 Baby monitor (experimental)",
           "family_alerts": "🛟 Grandparents network (beta)",
+          "shared_entities": "📡 Share entities",
           "cameras": "📷 Cameras",
           "tablet_wake": "🖼️ Wake wall tablets (Browser Mod)",
           "init": "↩ Back"
@@ -666,6 +677,29 @@
           "privacy": "🛡️ Privacy & data retention",
           "statistics": "📊 Call log & statistics",
           "init": "↩ Back"
+        }
+      },
+      "shared_entities": {
+        "title": "Share entities",
+        "description": "Both households must save the connection as shared.",
+        "data": {
+          "friend": "Household",
+          "back": "Back to menu"
+        }
+      },
+      "share_selection": {
+        "title": "Share with {friend}",
+        "description": "Everyone in the other home can see the names and states of up to 50 entities. Windows and motion can reveal occupancy. History stays there. Leave the date blank for no limit. Clear the first selection to revoke. Saving ends active calls. Never rely on these readings for safety.\n\n⚠️ Users with control permission in the other home can operate the devices you additionally select, even while you are away. Choose only safe, individual devices. Some groups may be hard to identify. Doors, garages and gates are excluded.",
+        "data": {
+          "entities": "Share states (view only)",
+          "controls": "Also allow control here (from the first selection)",
+          "expose": "Allow HA actions and automations for received devices",
+          "until": "Share through (end of day here)",
+          "back": "Save and return to menu"
+        },
+        "data_description": {
+          "controls": "Lights, switches, input booleans, fans and covers. Leave empty for view only.",
+          "expose": "Leave empty for manual control in Chat only. Voice assistants also require exposure in Home Assistant."
         }
       },
       "family_alerts": {
@@ -988,6 +1022,7 @@
         "title": "Remote connection & room code",
         "description": "The easiest way to add friends with their own Home Assistant is the card (Friends → Add). Here you only set special cases: a fixed connection to a partner, a fixed room code or your own TURN server.\n\nDetected own Nabu Casa address: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Allow friends in the home network",
           "remote_enabled": "Turn on fixed partner connection",
           "remote_provider": "Connection type",
           "remote_name": "Partner name",
@@ -996,6 +1031,7 @@
           "back": "↩ Back"
         },
         "data_description": {
+          "friend_origins": "Empty by default. Enter individual HTTPS addresses with port and no path. For calls, both sides must allow each other’s address. Remove an entry to revoke access.",
           "remote_enabled": "Only needed for a fixed connection without an invite code.",
           "remote_provider": "How the partner's Home Assistant is reachable from outside.",
           "remote_name": "e.g. “Alex”. Shown in the station list.",
@@ -1648,6 +1684,7 @@
       "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
       "discord_cannot_connect": "Discord cannot be reached.",
       "remote_invalid_url": "The remote URL must use http or https with a valid host.",
+      "invalid_friend_origin": "Enter individual HTTPS origins without paths, wildcards or network ranges.",
       "remote_https_required": "Use HTTPS for this partner. New HTTP addresses must use a local or Tailscale IP address.",
       "turn_invalid_server": "Enter a TURN server with a valid host and optional port, for example turn:relay.example:3478.",
       "phone_secret_short": "The secret needs at least 16 characters.",
@@ -1657,6 +1694,12 @@
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "share_control_invalid": "Select only available, eligible devices from the shared states.",
+      "share_past": "Choose today or a later date.",
+      "share_invalid": "Choose valid numeric or binary sensors or supported devices.",
+      "share_limit": "Select at most 50 different entities.",
+      "share_update": "Your friend needs to update ChatAssistant.",
+      "share_no_friend": "No shared Home Assistant friend yet. In the card, open Friends and choose “Share with everyone” for your own contact or add a shared contact. Only administrators can share their own contacts. Room codes do not qualify.",
       "family_friend_required": "Select a shared Home Assistant friend.",
       "family_sensor_required": "Select at least one binary sensor to send alerts.",
       "family_duplicate": "Select different sensors for help and smoke.",
@@ -1699,6 +1742,7 @@
       "xplora_phone_invalid": "Enter a valid phone number, for example +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Only administrators can configure these connections.",
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
@@ -1710,6 +1754,9 @@
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online stations"
       },
@@ -1766,6 +1813,9 @@
       "ringing": {
         "name": "Call ringing"
       },
+      "shared_reading": {
+        "name": "{name}"
+      },
       "friend_online": {
         "name": "{name} online"
       },
@@ -1773,7 +1823,15 @@
         "name": "Landline connected"
       }
     },
+    "cover": {
+      "shared_control": {
+        "name": "{name}"
+      }
+    },
     "switch": {
+      "shared_control": {
+        "name": "{name}"
+      },
       "quiet": {
         "name": "{name} quiet"
       }
@@ -2001,6 +2059,12 @@
     }
   },
   "exceptions": {
+    "share_not_exposed": {
+      "message": "An administrator must first allow HA actions for this device under Share entities."
+    },
+    "share_command_failed": {
+      "message": "The other home did not confirm the command. Check the state."
+    },
     "announcement_phone": {
       "message": "Select distinct, registered Companion apps."
     },
@@ -2034,8 +2098,17 @@
     "own_code": {
       "message": "This invitation came from your own Home Assistant instance."
     },
+    "friend_dns": {
+      "message": "The other home’s name could not be resolved. Use a room code or set an external HTTPS address on the inviting side."
+    },
+    "friend_private": {
+      "message": "The private address is blocked. Use a room code or set an external HTTPS address on the inviting side."
+    },
+    "friend_certificate": {
+      "message": "The other home’s HTTPS certificate could not be verified."
+    },
     "unreachable": {
-      "message": "The other Home Assistant instance is currently unreachable."
+      "message": "No response from the other home. Check the connection and try again."
     },
     "invite_refused": {
       "message": "The invitation has expired or has already been used."

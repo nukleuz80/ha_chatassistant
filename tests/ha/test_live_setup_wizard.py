@@ -48,7 +48,7 @@ async def test_remote_step_sections_store_flat(hass: HomeAssistant) -> None:
     assert flow["menu_options"][-2:] == ["data_privacy", "finish"]
     page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remote"})
     keys = {str(k) for k in page["data_schema"].schema}
-    assert keys == {"back", "remote_enabled", "remote_provider", "remote_name", "remote_url", "shared_secret", *SECTIONS}
+    assert keys == {"back", "friend_origins", "remote_enabled", "remote_provider", "remote_name", "remote_url", "shared_secret", *SECTIONS}
     done = await hass.config_entries.options.async_configure(
         page["flow_id"],
         {
