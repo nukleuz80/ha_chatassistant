@@ -42,7 +42,6 @@ from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.json import JsonValueType
 
 from .const import CONF_ACTION_CONTACTS, DOMAIN, SNAPSHOT_MAX_BYTES, STATUS_CONNECTED
-from .messenger import MessengerHub
 from .messenger.base import (
     MessengerError,
     MessengerModule,
@@ -53,7 +52,14 @@ from .messenger.discord import MAX_TEXT as DISCORD_MAX_TEXT, split_text
 from .messenger.matrix import MatrixModule
 from .messenger.whatsapp_waha import WahaWhatsAppModule
 from .runtime_data import ChatAssistantConfigEntry
-from .voice_messenger import LIST_LIMIT, LIST_TIMEOUT, SEND_TIMEOUT, listable, norm
+from .voice_messenger import (
+    LIST_LIMIT,
+    LIST_TIMEOUT,
+    SEND_TIMEOUT,
+    emit_sent,
+    listable,
+    norm,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,7 +101,7 @@ class _Limit:
 
 _SENT: HassKey[_Limit] = HassKey(f"{DOMAIN}_action_sent")
 
-SEND_ERRORS = (
+_SEND_ERRORS = (
     MessengerError,
     HomeAssistantError,
     TimeoutError,
@@ -104,12 +110,23 @@ SEND_ERRORS = (
     aiohttp.ClientError,
 )
 
+
+def module_errors(key: str) -> tuple[type[Exception], ...]:
+    """Include client errors for both Telegram listing and delivery."""
+    if key == "telegram":
+        # A connected Telegram client has already loaded Telethon.
+        from telethon.errors import RPCError
+
+        return (*_SEND_ERRORS, RPCError)
+    return _SEND_ERRORS
+
+
 SCHEMA = vol.Schema(
     {
         vol.Required("messenger"): vol.In(list(MESSENGERS)),
         vol.Required("contact"): vol.All(
             cv.ensure_list,
-            [vol.All(cv.string, vol.Length(min=1, max=200))],
+            [vol.All(cv.string, vol.Length(min=1, max=512))],
             vol.Length(min=1, max=MAX_CONTACTS),
         ),
         vol.Optional("message", default=""): vol.All(
@@ -126,6 +143,13 @@ class Chat:
 
     chat_id: str
     name: str
+
+    def option(self, module: str) -> SelectOptionDict:
+        """Bind the editor choice to its messenger and distinguish namesakes."""
+        return {
+            "value": f"{module}:{self.chat_id}",
+            "label": f"{self.name} · {MESSENGERS[module]} ({self.chat_id})",
+        }
 
 
 def _invalid(key: str, **placeholders: str) -> ServiceValidationError:
@@ -168,12 +192,20 @@ async def async_list_chats(module: MessengerModule) -> list[Chat]:
     return [
         Chat(str(chat["id"]), str(chat["name"]))
         for chat in chats
-        if listable(chat) and not chat.get("invite")
+        if listable(chat)
+        and not chat.get("invite")
+        and _available(module, str(chat["id"]))
     ]
 
 
-def _match(text: str, known: list[Chat]) -> Chat | None:
+def _match(key: str, text: str, known: list[Chat]) -> Chat | None:
     """IDs win over names; a name must mean exactly one chat."""
+    prefix, sep, chat_id = text.partition(":")
+    if sep and prefix in MESSENGERS:
+        # Never reinterpret a stale selection as a name or another module's ID.
+        if prefix != key:
+            return None
+        return next((c for c in known if c.chat_id == chat_id), None)
     if chat := next((c for c in known if c.chat_id == text), None):
         return chat
     wanted = norm(text)
@@ -183,9 +215,8 @@ def _match(text: str, known: list[Chat]) -> Chat | None:
     return next(iter(named.values()), None)
 
 
-def _check_room(module: MessengerModule, chat_id: str) -> None:
-    if isinstance(module, MatrixModule) and not module.is_joined(chat_id):
-        raise _invalid("messenger_action_unknown", messenger=module.name)
+def _available(module: MessengerModule, chat_id: str) -> bool:
+    return not isinstance(module, MatrixModule) or module.can_send_automation(chat_id)
 
 
 def _resolve(
@@ -194,10 +225,9 @@ def _resolve(
     """Only approved recipients, retaining input positions for private errors."""
     found: dict[str, tuple[str, Chat]] = {}
     for position, query in enumerate(contacts, 1):
-        chat = _match(query.strip(), chosen)
-        if chat is None:
+        chat = _match(module.key, query.strip(), chosen)
+        if chat is None or not _available(module, chat.chat_id):
             raise _invalid("messenger_action_unknown", messenger=module.name)
-        _check_room(module, chat.chat_id)
         key = (
             module.canonical_chat_id(chat.chat_id)
             if isinstance(module, WahaWhatsAppModule)
@@ -239,14 +269,6 @@ async def _snapshot(hass: HomeAssistant, entity_id: str) -> OutgoingMedia:
     return OutgoingMedia(image.content, name, mime, "photo")
 
 
-def _emit(hub: MessengerHub, module: MessengerModule, sent: object) -> str:
-    """Show the message in open cards and return its ID."""
-    if not isinstance(sent, Mapping) or sent.get("id") is None:
-        return ""
-    hub.emit({"type": "sent", "module": module.key, "message": dict(sent)})
-    return str(sent["id"])
-
-
 async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
     """Run separately so unloading cancels the send, never the calling script."""
     entries = call.hass.config_entries.async_loaded_entries(DOMAIN)
@@ -268,7 +290,9 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
         hub.action_tasks.discard(task)
 
 
-async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> ServiceResponse:
+async def _deliver(
+    call: ServiceCall, entry: ChatAssistantConfigEntry
+) -> ServiceResponse:
     """Check all targets and reserve the complete batch before sending."""
     hass = call.hass
     hub = entry.runtime_data.messenger_hub
@@ -284,6 +308,7 @@ async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> Servic
         raise _failed("messenger_action_offline", messenger=module.name)
     if camera and "media_send" not in module.capabilities:
         raise _invalid("messenger_action_no_picture", messenger=module.name)
+    approved = entry.options.get(CONF_ACTION_CONTACTS)
     chosen = [chat for _, chat in chosen_contacts(entry.options, key)]
     chats = _resolve(module, call.data["contact"], chosen)
     if camera and key == "discord" and len(text) > DISCORD_MAX_TEXT:
@@ -302,12 +327,7 @@ async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> Servic
     failed: list[str] = []
     unclear: list[str] = []
     partial: list[str] = []
-    errors: tuple[type[Exception], ...] = SEND_ERRORS
-    if key == "telegram":
-        # The connected Telegram client has already loaded Telethon.
-        from telethon.errors import RPCError
-
-        errors = (*errors, RPCError)
+    errors = module_errors(key)
     limit = hass.data.setdefault(_SENT, _Limit())
     remaining = len(chats) * len(parts)
     limit.reserve(remaining)
@@ -315,12 +335,16 @@ async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> Servic
         for position, chat in chats:
             message_id = ""
             for index, (picture, body) in enumerate(parts):
+                # A snapshot or an earlier delivery may have yielded to a reload
+                # or a revocation. Report skipped parts without charging attempts.
                 if (
                     hub.modules.get(key) is not module
                     or module.status != STATUS_CONNECTED
+                    or entry.options.get(CONF_ACTION_CONTACTS) != approved
+                    or not _available(module, chat.chat_id)
                 ):
-                    raise _failed("messenger_action_offline", messenger=module.name)
-                _check_room(module, chat.chat_id)
+                    (partial if index else failed).append(position)
+                    break
                 remaining -= 1
                 limit.pending -= 1
                 limit.sent.append(time.monotonic())
@@ -346,7 +370,7 @@ async def _deliver(call: ServiceCall, entry: ChatAssistantConfigEntry) -> Servic
                     elif not index:
                         failed.append(position)
                     break
-                message_id = _emit(hub, module, sent) or message_id
+                message_id = emit_sent(hub, key, sent) or message_id
             else:
                 results.append(
                     {
@@ -375,8 +399,7 @@ def async_update_contact_selector(
     if not hass.services.has_service(DOMAIN, SERVICE_SEND_MESSENGER):
         return
     choices: list[SelectOptionDict] = [
-        {"value": chat.chat_id, "label": f"{chat.name} · {MESSENGERS[module]}"}
-        for module, chat in chosen_contacts(options)
+        chat.option(module) for module, chat in chosen_contacts(options)
     ]
     async_set_service_schema(
         hass,

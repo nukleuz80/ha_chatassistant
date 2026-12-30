@@ -23,6 +23,7 @@ from custom_components.chatassistant.messenger.base import (
 )
 from custom_components.chatassistant.messenger.matrix import MatrixModule, _Room
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from homeassistant.components.http.const import KEY_HASS_USER
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import (
@@ -31,8 +32,12 @@ from homeassistant.exceptions import (
     Unauthorized,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.http import current_request
 from homeassistant.helpers.script import Script
-from homeassistant.helpers.service import async_get_all_descriptions
+from homeassistant.helpers.service import (
+    async_get_all_descriptions,
+    async_set_service_schema,
+)
 
 DOMAIN = "chatassistant"
 SERVICE = "send_messenger_message"
@@ -77,7 +82,12 @@ class _Mod:
         if chat_id in self.fail:
             raise self.fail[chat_id]
         self.sent.append((chat_id, kind, text))
-        return {"id": f"m{len(self.sent)}", "chat_id": chat_id, "out": True}
+        return {
+            "id": f"m{len(self.sent)}",
+            "chat_id": chat_id,
+            "out": True,
+            "text": text,
+        }
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None, mentions: Any = None
@@ -436,13 +446,22 @@ async def test_chosen_contacts_need_no_list(hass: HomeAssistant) -> None:
     assert messenger_action.chosen_contacts({CONF_ACTION_CONTACTS: "junk"}) == []
 
 
+def _isolate_descriptions(hass: HomeAssistant) -> None:
+    """Avoid loading unrelated HA service YAML and optional camera/TTS packages."""
+    for domain, services in hass.services.async_services().items():
+        if domain != DOMAIN:
+            for service in services:
+                async_set_service_schema(hass, domain, service, {})
+
+
 async def test_selector_lists_only_chosen_chats(hass: HomeAssistant) -> None:
     entry, _ = await _ready(hass, _wa(), **{CONF_ACTION_CONTACTS: CHOSEN})
+    _isolate_descriptions(hass)
     descriptions = await async_get_all_descriptions(hass)
     fields = descriptions[DOMAIN][SERVICE]["fields"]
     assert fields["contact"]["selector"]["select"]["options"] == [
-        {"value": "c9", "label": "Neighbour · WhatsApp"},
-        {"value": "t1", "label": "Team · Telegram"},
+        {"value": "whatsapp:c9", "label": "Neighbour · WhatsApp (c9)"},
+        {"value": "telegram:t1", "label": "Team · Telegram (t1)"},
     ]
     assert descriptions[DOMAIN][SERVICE]["response"] == {"optional": True}
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -698,6 +717,7 @@ async def test_setup_retry(hass, hass_ws_client, hass_read_only_access_token):
         side_effect=HomeAssistantError("disk"),
     ):
         assert not await hass.config_entries.async_reload(entry.entry_id)
+    _isolate_descriptions(hass)
     fields = (await async_get_all_descriptions(hass))[DOMAIN][SERVICE]["fields"]
     assert fields["contact"]["selector"]["select"]["options"] == []
     await hass.config_entries.async_remove(entry.entry_id)
@@ -747,7 +767,8 @@ async def test_matrix_unload(hass, monkeypatch):
     assert all(method != "PUT" for method, _ in steps)
 
 
-async def test_matrix_invite(hass):
+@pytest.mark.parametrize("state", ["invite", "encrypted", "pending"])
+async def test_matrix_unavailable(hass, state):
     entry = await _setup(hass, action_contacts=_chosen("matrix", "!a:example.invalid"))
     hub = entry.runtime_data.messenger_hub
     mod = MatrixModule(
@@ -756,7 +777,8 @@ async def test_matrix_invite(hass):
     mod.status = "connected"
     hub.modules[mod.key] = mod
     room = mod._rooms["!a:example.invalid"] = _Room()
-    room.invite = True
+    room.invite = state == "invite"
+    room.encrypted = None if state == "pending" else state == "encrypted"
     room.name = "NewRoom"
     mod._client.request = AsyncMock()
     assert not await messenger_action.async_list_chats(mod)
@@ -816,7 +838,7 @@ async def test_module_removed_between_parts(hass, monkeypatch):
         return {"id": "picture"}
 
     monkeypatch.setattr(ps, "async_send_media", photo)
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as err:
         await _send(
             hass,
             messenger=ps.key,
@@ -825,4 +847,129 @@ async def test_module_removed_between_parts(hass, monkeypatch):
             camera_entity="camera.front",
         )
     assert not ps.sent
+    assert err.value.translation_placeholders["partial"] == "1"
     assert hass.data[messenger_action._SENT].pending == 0
+
+
+async def test_action_in_script_reaches_subscribed_card(hass, hass_ws_client):
+    """Use a real options save, service descriptions, script and card subscription."""
+    entry = await _setup(hass)
+    wa = _wa()
+    entry.runtime_data.messenger_hub.modules[wa.key] = wa
+    with pytest.raises(ServiceValidationError):
+        await _send(hass, messenger=wa.key, contact="c2", message="test")
+    form = await _contacts_form(hass, entry)
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {"contacts": ["whatsapp:c2"]}
+    )
+    await hass.async_block_till_done()
+    entry.runtime_data.messenger_hub.modules[wa.key] = wa
+    _isolate_descriptions(hass)
+    fields = (await async_get_all_descriptions(hass))[DOMAIN][SERVICE]["fields"]
+    selector = fields["contact"]["selector"]["select"]
+    assert selector["multiple"] and selector["custom_value"]
+    (choice,) = selector["options"]
+    assert choice["value"] == "whatsapp:c2"
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "chatassistant/messenger/subscribe"})
+    assert (await ws.receive_json())["success"]
+    seq = cv.SCRIPT_SCHEMA(
+        [
+            {
+                "action": DOMAIN + "." + SERVICE,
+                "data": {
+                    "messenger": wa.key,
+                    "contact": [choice["value"], "c2"],
+                    "message": "Test {{ 1 + 1 }}",
+                },
+            }
+        ]
+    )
+    await Script(hass, seq, "synthetic", "script").async_run({}, Context())
+    event = (await asyncio.wait_for(ws.receive_json(), 3))["event"]
+    assert event["type"] == "sent" and event["module"] == wa.key
+    assert event["message"]["chat_id"] == "c2"
+    assert event["message"]["text"] == "Test 2"
+    assert wa.sent == [("c2", "text", "Test 2")]
+    await ws.close()
+
+    form = await _contacts_form(hass, entry)
+    await hass.config_entries.options.async_configure(form["flow_id"], {"contacts": []})
+    await hass.async_block_till_done()
+    assert entry.options[CONF_ACTION_CONTACTS] == []
+    fields = (await async_get_all_descriptions(hass))[DOMAIN][SERVICE]["fields"]
+    assert not fields["contact"]["selector"]["select"]["options"]
+    await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(ServiceValidationError) as err:
+        await _send(hass, messenger=wa.key, contact="c2", message="test")
+    assert err.value.translation_key == "not_loaded"
+
+
+async def test_selector_is_bound_to_messenger_and_id(hass):
+    """Do not reinterpret another account's ID or a removed choice as a name."""
+    wa = _wa()
+    wa.chats.append({"id": "c7", "name": "whatsapp:gone"})
+    tg = _Mod("telegram", "Telegram", [{"id": "c2", "name": "Other"}])
+    await _ready(hass, wa, tg)
+    for wrong in ("telegram:c2", "whatsapp:gone"):
+        with pytest.raises(ServiceValidationError):
+            await _send(hass, messenger=wa.key, contact=["c1", wrong], message="Hi")
+    assert not wa.sent and not tg.sent
+    await _send(hass, messenger=wa.key, contact="whatsapp:c3", message="Hi")
+    assert wa.sent == [("c3", "text", "Hi")]
+
+
+async def test_options_admin_only(hass, hass_read_only_user):
+    wa = _wa()
+    entry, _ = await _ready(hass, wa, action_contacts=[])
+    form = await _contacts_form(hass, entry)
+    token = current_request.set({KEY_HASS_USER: hass_read_only_user})
+    try:
+        assert (await _contacts_form(hass, entry))[
+            "reason"
+        ] == "action_contacts_admin_only"
+        result = await hass.config_entries.options.async_configure(
+            form["flow_id"], {"contacts": ["whatsapp:c1"]}
+        )
+        assert result["reason"] == "action_contacts_admin_only"
+    finally:
+        current_request.reset(token)
+    assert wa.listed == 1
+    assert not entry.options[CONF_ACTION_CONTACTS]
+
+
+async def test_stale_options_cannot_restore_revoked_contacts(hass):
+    tg = _Mod("telegram", "Telegram", [])
+    tg.list_error = ChatWriteForbiddenError(None)
+    entry, _ = await _ready(hass, _wa(), tg)
+    form = await _contacts_form(hass, entry)
+    assert form["type"] == FlowResultType.FORM
+    hass.config_entries.async_update_entry(entry, options={CONF_ACTION_CONTACTS: []})
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"], {"contacts": ["whatsapp:c1"]}
+    )
+    assert result["reason"] == "action_contacts_changed"
+    assert not entry.options[CONF_ACTION_CONTACTS]
+
+
+async def test_caller_cancellation_releases_unattempted_slots(hass):
+    wa = _wa()
+    entry, _ = await _ready(hass, wa)
+    started = asyncio.Event()
+
+    async def blocked(*args):
+        started.set()
+        await asyncio.Event().wait()
+
+    wa.async_send_text = blocked
+    task = asyncio.create_task(
+        _send(hass, messenger=wa.key, contact=["c1", "c2"], message="test")
+    )
+    await asyncio.wait_for(started.wait(), 3)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not entry.runtime_data.messenger_hub.action_tasks
+    limit = hass.data[messenger_action._SENT]
+    assert len(limit.sent) == 1 and not limit.pending

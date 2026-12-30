@@ -570,6 +570,12 @@ Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit a
 | **Home-Assistant-Benutzer** (`users`) | Keine zusätzliche Freigabe | Gibt den Chat der gewählten Uhr für ausgewählte aktive, nicht systemgenerierte Benutzer ohne Administratorrechte frei. Eine leere Auswahl hebt zusätzliche Freigaben für diese Uhr auf. |
 | **Telefonnummer der Uhr** (`phone`) | Leer | Unter **Anrufen** im Uhrenchat erscheint diese Nummer. Lass das Feld leer, wenn du die Uhr nicht anrufen möchtest. |
 
+### 🤖 Kontakte für Automationen (`action_contacts`)
+
+Ab Werk kann die [Messenger-Aktion](Dienste-und-Ereignisse#chatassistantsend_messenger_message) niemandem schreiben. Öffne als Administrator **Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen**, wähle Chats aus und speichere. Prüfe vor der Freigabe den Messenger und die Chat-ID. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs im Aktionseditor.
+
+Die Liste bietet bis zu 200 aktuelle Chats je verbundenem Messenger an. Gespeicherte Einträge bleiben auch offline verfügbar. Entferne die Auswahl eines Chats und speichere, um die Freigabe zu widerrufen. Eine leere Auswahl sperrt den gesamten Versand über diese Aktion. Für Sprachbefehle gelten eigene Einstellungen.
+
 ## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
 
 Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an. Richte zuerst die App mit der FRITZ!Box-Anmeldung ein. [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox)

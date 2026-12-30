@@ -237,16 +237,15 @@ Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und 
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
 | `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
-| `contact` | ja | Ein oder mehrere Chats, per gespeichertem Namen oder per Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen; bei Namen zählt Groß- und Kleinschreibung nicht. |
-| `message` | ja, außer es wird ein Bild gesendet | Text; Templates funktionieren wie in jeder Aktion |
-| `camera_entity` | nein | Nimmt ein Bild dieser Kamera auf und sendet es mit dem Text als Bildunterschrift |
+| `contact` | ja | 1–20 freigegebene Chats. Wähle aus der Liste oder gib gespeicherte Namen oder Chat-IDs ein. IDs haben Vorrang. Bei Namen spielt die Groß- und Kleinschreibung keine Rolle. |
+| `message` | außer bei einem Bild | Bis zu 4.096 Zeichen nach Auswertung der Vorlage |
+| `camera_entity` | nein | Aktuelles JPEG oder PNG bis 5 MiB. Der Messenger kann eine kleinere Grenze vorgeben. |
 
-- **Freigabe** durch einen Administrator unter *Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen* ist auch für eingetippte Namen und IDs erforderlich. Ohne Auswahl ist der Versand gesperrt. Matrix-Einladungen sind ausgeschlossen. Alle angemeldeten Benutzer können freigegebene Namen und IDs im Aktionseditor sehen.
-- **Nichts wird geraten:** Ein unbekannter oder mehrdeutiger Name, ein ausgeschalteter oder nicht verbundener Messenger, eine leere Nachricht oder ein unbrauchbares Bild bricht die Aktion ab, bevor etwas gesendet wird.
-- **Versandfehler** nennen die Position in der Eingabeliste, beginnend bei 1. Jeder Chat erhält die Nachricht einmal. Nach einem Fehler geht der Versand an die übrigen Empfänger weiter. Prüfe bei teilweiser oder unbestätigter Zustellung vor erneutem Versand den Verlauf.
-- **PlayStation** sendet Bild und Text als zwei Nachrichten.
-- **Versandgrenze** von 20 Nachrichten in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten.
-- **Datenschutz** Home Assistant übermittelt die Eingaben im internen Ereignis zum Dienstaufruf auch bei abgewiesenen Aufrufen.
+- **Empfänger freigeben** unter [Kontakte für Automationen](Einstellungen#-kontakte-für-automationen-action_contacts). Ab Werk ist der Versand gesperrt. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs. Der Editor speichert die Auswahl als `messenger:chat_id`. Sie muss zum gewählten Messenger passen. Auch manuell eingegebene Empfänger brauchen eine Freigabe.
+- **Vor dem Versand** prüft die Aktion alle Empfänger und holt das Bild einmal ab. Mehrdeutige Namen, ein nicht verfügbarer Messenger, fehlender Text ohne Bild oder ein unbrauchbares Bild stoppen den gesamten Auftrag. Bei Matrix musst du dem Raum beigetreten sein und er muss nachweislich unverschlüsselt sein.
+- Beim **Versand** überspringt die Aktion doppelte Empfänger und fährt nach einzelnen Fehlern mit den übrigen Chats fort. Die Fehlermeldung nennt fehlgeschlagene, teilweise gesendete oder unbestätigte Zustellungen anhand der Position in der Eingabeliste, beginnend bei 1. Prüfe vor erneutem Versand den Verlauf. Die Aktion wiederholt unklare Sendungen nie automatisch.
+- Die **Versandgrenze** liegt bei 20 Sendeversuchen in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten. PlayStation akzeptiert Bilder bis 1 MiB und sendet den Text getrennt.
+- Home Assistant übermittelt die Eingaben im **internen Ereignis zum Dienstaufruf** auch bei abgewiesenen Aufrufen.
 
 ```yaml
 action: chatassistant.send_messenger_message
@@ -257,7 +256,7 @@ data:
 response_variable: gesendet
 ```
 
-Die optionale Antwort nennt unter `messages` je Chat `messenger`, `chat_id` und `message_id`. Fertige Automationen: [Automationen und Beispiele](Automationen-und-Beispiele#8-waschmaschine-fertig-als-messenger-nachricht).
+Die optionale Antwort nennt unter `messages` je Chat `messenger`, `chat_id` und `message_id`. Die ID gehört zum letzten Teil mit ID und bleibt leer, falls der Messenger keine liefert. Offene Karten zeigen jeden Teil mit ID sofort an. Siehe [Automationen und Beispiele](Automationen-und-Beispiele#8-waschmaschine-fertig-als-messenger-nachricht).
 
 ### `chatassistant.send_broadcast_message`
 

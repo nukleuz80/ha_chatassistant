@@ -1632,7 +1632,7 @@
           "back": "↩ Back"
         },
         "data_description": {
-          "contacts": "Only chats of connected messengers are listed."
+          "contacts": "Choose chats from connected messengers. You can remove saved approvals even when offline. Check the chat ID if names match."
         }
       }
     },
@@ -1749,7 +1749,9 @@
       "dashboard_gone": "This dashboard has no view that can take a card.",
       "browser_mod_missing": "Browser Mod is not installed or not loaded.",
       "no_restrictable_users": "There is no user to restrict. Administrators always have access to everything.",
-      "no_action_contacts": "No messenger is connected, or none of them lists a chat. Connect a messenger first."
+      "no_action_contacts": "No messenger is connected, or none of them lists a chat. Connect a messenger first.",
+      "action_contacts_admin_only": "Only administrators can choose contacts for automations.",
+      "action_contacts_changed": "The contacts or connection changed. Reopen the contact list."
     }
   },
   "entity": {
@@ -2510,7 +2512,7 @@
       "message": "Shorten the Discord picture caption to {limit} characters or fewer."
     },
     "messenger_action_unknown": {
-      "message": "Choose an approved {messenger} chat under Contacts for automations. Matrix rooms must already be joined."
+      "message": "Choose an approved {messenger} chat under Contacts for automations. For Matrix, choose an unencrypted room you have joined."
     },
     "messenger_action_ambiguous": {
       "message": "This name matches {count} approved chats. Use a chat ID."
@@ -2935,7 +2937,7 @@
     },
     "send_messenger_message": {
       "name": "Send messenger message",
-      "description": "Sends a text, a camera picture or both to one or more chats. Only administrators and automations may send.",
+      "description": "Send text or a camera picture to approved chats. Available to administrators and to automations and scripts without a user context.",
       "fields": {
         "messenger": {
           "name": "Messenger",
@@ -2943,7 +2945,7 @@
         },
         "contact": {
           "name": "Contact",
-          "description": "One or more approved chats by saved name or chat ID. A chat ID wins over a name."
+          "description": "Choose up to 20 chats on the same messenger or enter saved names or chat IDs. Approve the chats first under Messengers → Contacts for automations."
         },
         "message": {
           "name": "Message",
@@ -2951,7 +2953,7 @@
         },
         "camera_entity": {
           "name": "Camera picture",
-          "description": "Takes a picture of this camera and sends it with the text as caption."
+          "description": "Send a current JPEG or PNG with the text as its caption. PlayStation sends the text separately."
         }
       }
     }

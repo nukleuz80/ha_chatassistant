@@ -1632,7 +1632,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "contacts": "Aufgeführt sind nur Chats verbundener Messenger."
+          "contacts": "Wähle Chats verbundener Messenger aus. Gespeicherte Freigaben kannst du auch offline entfernen. Prüfe bei gleichen Namen die Chat-ID."
         }
       }
     },
@@ -1749,7 +1749,9 @@
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen.",
       "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles.",
-      "no_action_contacts": "Kein Messenger ist verbunden oder keiner zeigt einen Chat. Verbinde zuerst einen Messenger."
+      "no_action_contacts": "Kein Messenger ist verbunden oder keiner zeigt einen Chat. Verbinde zuerst einen Messenger.",
+      "action_contacts_admin_only": "Nur Administratoren dürfen Kontakte für Automationen auswählen.",
+      "action_contacts_changed": "Die Kontakte oder die Verbindung haben sich geändert. Öffne die Auswahl erneut."
     }
   },
   "entity": {
@@ -2510,7 +2512,7 @@
       "message": "Kürze die Discord-Bildunterschrift auf höchstens {limit} Zeichen."
     },
     "messenger_action_unknown": {
-      "message": "Wähle unter Kontakte für Automationen einen freigegebenen Chat für {messenger}. Matrix-Räumen musst du vorher beitreten."
+      "message": "Wähle unter „Kontakte für Automationen“ einen freigegebenen Chat für {messenger}. Bei Matrix muss der Raum unverschlüsselt und dein Konto Mitglied sein."
     },
     "messenger_action_ambiguous": {
       "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
@@ -2935,7 +2937,7 @@
     },
     "send_messenger_message": {
       "name": "Messenger-Nachricht senden",
-      "description": "Sendet einen Text, ein Kamerabild oder beides an einen oder mehrere Chats. Senden dürfen nur Administratoren und Automationen.",
+      "description": "Sendet Text oder ein Kamerabild an freigegebene Chats. Erlaubt für Administratoren sowie Automationen und Skripte ohne Benutzerkontext.",
       "fields": {
         "messenger": {
           "name": "Messenger",
@@ -2943,7 +2945,7 @@
         },
         "contact": {
           "name": "Kontakt",
-          "description": "Ein oder mehrere freigegebene Chats per gespeichertem Namen oder Chat-ID. Eine Chat-ID hat Vorrang vor einem Namen."
+          "description": "Wähle bis zu 20 Chats desselben Messengers oder gib gespeicherte Namen oder Chat-IDs ein. Gib die Chats zuerst unter „Messenger → Kontakte für Automationen“ frei."
         },
         "message": {
           "name": "Nachricht",
@@ -2951,7 +2953,7 @@
         },
         "camera_entity": {
           "name": "Kamerabild",
-          "description": "Nimmt ein Bild dieser Kamera auf und sendet es mit dem Text als Bildunterschrift."
+          "description": "Sendet ein aktuelles JPEG oder PNG mit dem Text als Bildunterschrift. PlayStation sendet den Text getrennt."
         }
       }
     }

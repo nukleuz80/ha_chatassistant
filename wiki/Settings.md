@@ -570,6 +570,12 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
 | **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
 
+### 🤖 Contacts for automations (`action_contacts`)
+
+By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
+
+The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
+
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
 The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone. First configure the app with your FRITZ!Box login. [Landline via FRITZ!Box](Landline-via-FRITZBox)

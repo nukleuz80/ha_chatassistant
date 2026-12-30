@@ -1517,10 +1517,10 @@ class MatrixModule(MessengerModule):
         chats.sort(key=lambda c: (c["invite"], c["last_ts"] or ""), reverse=True)
         return chats[:limit]
 
-    def is_joined(self, room_id: str) -> bool:
-        """Automation targets must already be joined."""
+    def can_send_automation(self, room_id: str) -> bool:
+        """Allow only joined rooms known to be unencrypted."""
         room = self._rooms.get(room_id)
-        return room is not None and not room.invite
+        return room is not None and not room.invite and room.encrypted is False
 
     async def _ensure_joined(self, room_id: str) -> None:
         room = self._rooms.get(room_id)

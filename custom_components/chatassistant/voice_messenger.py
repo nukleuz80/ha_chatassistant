@@ -27,6 +27,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import CONF_VOICE_CONFIRM, CONF_VOICE_MESSAGES, DOMAIN
+from .messenger import MessengerHub
 from .read_aloud import async_mark_read, describe, read_options
 from .runtime_data import require_runtime_data
 
@@ -100,6 +101,14 @@ def listable(chat: Mapping[str, object]) -> bool:
         and not str(chat.get("id")).startswith("import_")
         and bool(chat.get("name"))
     )
+
+
+def emit_sent(hub: MessengerHub, module: str, sent: object) -> str:
+    """Show the message in open cards and return its ID."""
+    if not isinstance(sent, Mapping) or sent.get("id") is None:
+        return ""
+    hub.emit({"type": "sent", "module": module, "message": dict(sent)})
+    return str(sent["id"])
 
 
 @dataclass
@@ -361,8 +370,7 @@ class VoiceMessenger:
             target.module.async_send_text(str(target.chat["id"]), text, None),
             SEND_TIMEOUT,
         )
-        if isinstance(sent, Mapping) and sent.get("id") is not None:
-            hub.emit({"type": "sent", "module": target.module.key, "message": dict(sent)})
+        emit_sent(hub, target.module.key, sent)
         return await self._text("voice_sent", name=target.label)
 
     async def _ask_or_send(self, slot: _Slot, target: Target, text: str) -> str:
