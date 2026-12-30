@@ -284,7 +284,7 @@ async def test_camera_history_is_filtered_and_bounded(
     hass_ws_client: Any,
     tmp_path: Path,
 ) -> None:
-    """Expose the latest ten persisted actions for one allowed doorbell."""
+    """Keep the latest ten rings and their outcomes for one allowed doorbell."""
     async_initialize_recorder(hass)
     # Commit each event as it is processed. async_wait_recording_done can
     # request a commit before the recorder has processed the first event.
@@ -320,6 +320,7 @@ async def test_camera_history_is_filtered_and_bounded(
     for profile_id, action, extra in [
         ("other", "ring", {}),
         (RESTRICTED, "unlock", {}),
+        *[(RESTRICTED, "push", {"ring_id": ring, "result": "sent"})] * 9,
         (RESTRICTED, "messenger", {"ring_id": ring, "results": ["sent", "private"]}),
         (RESTRICTED, "test_ring", {"stations": 3}),
         (
@@ -348,20 +349,22 @@ async def test_camera_history_is_filtered_and_bounded(
     events = response["result"]["events"]
     from custom_components.chatassistant.ws.calls import _camera_history
 
+    assert await hass.async_add_executor_job(_camera_history, hass, "empty") == []
     public = await hass.async_add_executor_job(_camera_history, hass, RESTRICTED, False)
     assert all("snapshot" not in event for event in public)
-    assert events[3]["snapshot"] == url
+    assert events[12]["snapshot"] == url
     assert events[2]["results"] == ["sent", "failed"]
-    assert len(events) == 10
+    assert len(events) == 21
     assert [event["action"] for event in events] == [
         "push",
         "test_ring",
         "messenger",
-        *["ring"] * 7,
+        *["push"] * 9,
+        *["ring"] * 9,
     ]
     assert [event["stations"] for event in events if "stations" in event] == [
         3,
-        *range(11, 4, -1),
+        *range(11, 2, -1),
     ]
     assert events[0]["ring_id"] == "demo"
     assert events[0]["result"] == "failed"

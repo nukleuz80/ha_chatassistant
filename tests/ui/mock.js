@@ -702,6 +702,9 @@ async function callWS(message) {
         { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'ring', stations: 0, ring_id: 'a', snapshot: window.ringPhoto },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24, 1) / 1000, action: 'push', result: 'failed' },
         { timestamp: Date.UTC(2026, 0, 14, 17, 24) / 1000, action: 'ring', stations: 2 },
+        ...(params.has('ca_ring') ? [{
+          timestamp: Date.UTC(2026, 0, 14, 16, 24) / 1000, action: 'ring', stations: 3, ring_id: 'b',
+        }] : []),
       ] };
     case 'chatassistant/doorbell_setup/options':
       return {

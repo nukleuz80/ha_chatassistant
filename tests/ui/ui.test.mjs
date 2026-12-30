@@ -6664,6 +6664,21 @@ for (const theme of themes) test(`Ring link at 360 px in ${theme}`, async t => {
   await page.click(inCard('.ca-dialog [data-act="cancel"]'));
   assert.equal(await unlocks(), 0);
 
+  const navigate = ring => page.evaluate(value => {
+    const url = new URL(location.href);
+    url.searchParams.set('ca_ring', value);
+    history.pushState(null, '', url);
+    window.dispatchEvent(new Event('location-changed'));
+  }, ring);
+  await navigate('b');
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-camera-events [aria-current] td:last-child')?.textContent === '3', {}, card);
+  await navigate('expired');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current]'), { hidden: true });
+  await navigate('a');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current="true"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+
   await open('demo_front', 'expired');
   await waitForCard(page, '.ca-camera-events td');
   await waitForCard(page, '.doorbell-player webrtc-camera');

@@ -834,8 +834,10 @@ def _camera_history(
             if session.get_bind().dialect.name == "postgresql"
             else type_coerce(EventData.shared_data, JSON)
         )
+        # Limit the number of rings, not the number of delivery results.
+        # Equal timestamps are ordered by event ID, just like the final rows.
         query = (
-            select(Events.time_fired_ts, EventData.shared_data)
+            select(Events.time_fired_ts, Events.event_id, EventData.shared_data)
             .join(EventData, Events.data_id == EventData.data_id)
             .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
             .where(
@@ -846,10 +848,19 @@ def _camera_history(
                 ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
-            .limit(10)
+        )
+        rings = session.execute(
+            query.where(data["action"].as_string().in_(("ring", "test_ring"))).limit(10)
+        ).all()
+        if not rings:
+            return []
+        oldest, first_id, _ = rings[-1]
+        query = query.where(
+            (Events.time_fired_ts > oldest)
+            | ((Events.time_fired_ts == oldest) & (Events.event_id >= first_id))
         )
         events = []
-        for timestamp, raw in session.execute(query):
+        for timestamp, _, raw in session.execute(query):
             event = json.loads(raw)
             row = {"timestamp": timestamp, "action": event["action"]}
             if isinstance(event.get("ring_id"), str):

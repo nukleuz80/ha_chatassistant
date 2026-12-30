@@ -16,6 +16,7 @@ else:
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant, valid_entity_id
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -982,8 +983,8 @@ class CallsOptionsMixin(_OptionsBase):
                     "link": bool(opener and user_input.get("ring_link")),
                     "cooldown": int(user_input.get("ring_cooldown", 60)),
                     "away": user_input.get("ring_away", []),
-                    "start": user_input.get("ring_start", "00:00:00"),
-                    "end": user_input.get("ring_end", "00:00:00"),
+                    "start": cv.time(user_input.get("ring_start", "00:00")).isoformat(),
+                    "end": cv.time(user_input.get("ring_end", "00:00")).isoformat(),
                 },
                 "id": model.id,
                 "enabled": bool(user_input["enabled"]),

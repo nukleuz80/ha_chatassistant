@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from io import BytesIO
@@ -354,7 +354,12 @@ async def async_send_messenger_message(call: ServiceCall) -> ServiceResponse:
 
 
 async def async_send_ring(
-    hass: HomeAssistant, targets: list[str], text: str, picture: OutgoingMedia | None
+    hass: HomeAssistant,
+    targets: list[str],
+    text: str,
+    picture: OutgoingMedia | None,
+    *,
+    allowed: Callable[[], bool] | None = None,
 ) -> list[str]:
     """Attempt one message per selected chat, reporting only anonymous outcomes."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -384,7 +389,14 @@ async def async_send_ring(
                 else None
             )
             # Preserve the qualified ID so a revoked chat cannot match a name.
-            await _deliver(hass, entry, key, _Delivery([target], text, None), media)
+            await _deliver(
+                hass,
+                entry,
+                key,
+                _Delivery([target], text, None),
+                media,
+                ring_allowed=allowed,
+            )
         except Exception as err:  # noqa: BLE001 - isolate provider failures
             _LOGGER.warning("Ring message failed (%s)", type(err).__name__)
             results.append("failed")
@@ -410,6 +422,8 @@ async def _deliver(
     key: str,
     delivery: _Delivery,
     media: OutgoingMedia | None = None,
+    *,
+    ring_allowed: Callable[[], bool] | None = None,
 ) -> ServiceResponse:
     """Check all targets and reserve the complete batch before sending."""
     hub = entry.runtime_data.messenger_hub
@@ -432,6 +446,7 @@ async def _deliver(
     def allowed(recipient: Chat) -> bool:
         return (
             entry.state is ConfigEntryState.LOADED
+            and (ring_allowed is None or ring_allowed())
             and hub.modules.get(key) is module
             and module.status == STATUS_CONNECTED
             and hub.action_account(module) == account

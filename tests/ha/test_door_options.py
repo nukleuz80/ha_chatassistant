@@ -394,11 +394,15 @@ async def test_ring_message_options(hass: HomeAssistant) -> None:
             "ring_text": "{doorbell} {time} {person} {visitor}",
             "ring_targets": ["mock:signal:demo"],
             "ring_picture": True,
+            "ring_start": "8:00",
+            "ring_end": "18:00",
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
     saved = entry.options["doorbell_profiles"][0]
     assert saved["ring_picture"]
+    assert saved["ring_message"]["start"] == "08:00:00"
+    assert saved["ring_message"]["end"] == "18:00:00"
     assert saved["ring_message"]["targets"] == ["mock:signal:demo"]
 
 

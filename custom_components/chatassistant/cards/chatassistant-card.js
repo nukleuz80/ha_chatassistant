@@ -24508,8 +24508,21 @@ class ChatAssistantCard extends HTMLElement {
   _bindCameraView(container) {
     const root = container.querySelector('.ca-camera-view');
     const camera = this._cameraForTab();
-    if (!root || !camera || this._cameraView?.root === root) return;
-    const view = { root, camera, key: this._cameraViewKey(camera) };
+    if (!root || !camera) return;
+    const linkedRing = this._navLink === `cam:${camera.id}` ? this._navRing : null;
+    const current = this._cameraView;
+    if (current?.root === root) {
+      if (camera.kind === 'doorbell' && current.linkedRing !== linkedRing) {
+        clearTimeout(current.linkTimer);
+        current.linkTimer = null;
+        current.linkedRing = linkedRing;
+        current.linkChecked = false;
+        root.querySelector('.ca-camera-events [aria-current]')?.removeAttribute('aria-current');
+        this._loadCameraHistory(current);
+      }
+      return;
+    }
+    const view = { root, camera, key: this._cameraViewKey(camera), linkedRing };
     this._cameraView = view;
     const fullscreen = root.querySelector('#cameraFullscreen');
     const media = root.querySelector('.doorbell-media');
@@ -24536,8 +24549,6 @@ class ChatAssistantCard extends HTMLElement {
     };
     const history = root.querySelector('.ca-camera-history');
     if (history) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('ca_tab') === `cam:${camera.id}`) view.linkedRing = params.get('ca_ring');
       history.ontoggle = () => {
         if (history.open && view.openedByLink) {
           view.openedByLink = false;
@@ -24623,6 +24634,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!view) return;
     this._pauseCameraView();
     clearTimeout(view.historyTimer);
+    clearTimeout(view.linkTimer);
     clearTimeout(view.ringTimer);
     this._cameraView = null;
   }
@@ -24689,9 +24701,9 @@ class ChatAssistantCard extends HTMLElement {
             view.openedByLink = true;
             history.open = true;
           }
-        } else if (!view.historyTimer) {
+        } else if (!view.linkTimer) {
           // A link can arrive before Recorder commits the ring.
-          view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
+          view.linkTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
         }
       }
       const days = new Map();
@@ -25534,9 +25546,12 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-empty" role="status">${caT('Verbindet …')}</div></div>`;
     }
     const navigation = this._navigation();
-    const link = new URLSearchParams(window.location.search).get('ca_tab');
-    if (link !== this._navLink) {
+    const params = new URLSearchParams(window.location.search);
+    const link = params.get('ca_tab');
+    const ring = params.get('ca_ring');
+    if (link !== this._navLink || ring !== this._navRing) {
       this._navLink = link;
+      this._navRing = ring;
       this._navLinked = null;
       this._navLinkPending = link;
     }
@@ -27908,8 +27923,9 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _refreshNavLink() {
-    const link = new URLSearchParams(window.location.search).get('ca_tab');
-    if (link !== this._navLink && !this._call && !this._directChat) this._updateView();
+    const params = new URLSearchParams(window.location.search);
+    if (!this._call && !this._directChat &&
+        (params.get('ca_tab') !== this._navLink || params.get('ca_ring') !== this._navRing)) this._updateView();
   }
 
   _refreshTranscriptLink() {

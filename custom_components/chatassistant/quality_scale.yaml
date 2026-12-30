@@ -303,6 +303,9 @@ rules:
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
       test_parallel_rings_and_unload prüft für #774 den Abbruch laufender
       Bildabfragen beim Entladen und die Trennung gleichzeitiger Klingeln.
+      test_unload_drains_snapshot_write_before_clear prüft, dass beim Entladen
+      ein laufender Schreibauftrag vor dem anschließenden Löschen endet.
+      test_cooldown_survives_reload prüft die Versandpause nach dem Neuladen.
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
       der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung
@@ -412,12 +415,15 @@ rules:
       test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
       Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
       test_snapshot_storage.py prüft getrennte Speichergrenzen und das
-      Löschen während der Bereinigung. Coverage.py erfasst in den gezielten
-      HA-Tests alle 272 geänderten ausführbaren Backend-Zeilen gegenüber
-      adf3acdc.
+      Löschen während der Bereinigung. test_ring_picture.py prüft außerdem
+      zwischengespeicherte Kamerabilder, Gruppenmitglieder, Heimkehr während
+      der Aufnahme, lokale Zeitfenster, Dashboardfehler und den Versand ohne
+      Bildpfad oder Öffnerkennung auf dem Dienstbus. test_ring_rechecks_each_recipient
+      prüft Kontowechsel, Widerruf, Entladen und Heimkehr zwischen zwei Chats.
       test_live_camera_tabs.py prüft den Zugriff auf Bilder, Türrechte und
-      Ablauf. ui.test.mjs prüft Vorschau, Löschen, die Zuordnung zum Klingeln
-      und den Abbruch vor dem Öffnen bei 360 px in beiden Farbschemata.
+      Ablauf sowie neun Push-Ergebnisse und ein Chat-Ergebnis pro Klingeln.
+      ui.test.mjs prüft Vorschau, Löschen, den Linkwechsel bei geöffneter
+      Kamera und den Abbruch vor dem Öffnen bei 360 px in beiden Farbschemata.
       test_action_in_script_reaches_subscribed_card prüft für #771 den Weg
       von der Kontaktfreigabe über ein HA-Skript mit Vorlage bis zum
       WebSocket der Karte. test_parallel_slow_batch und
