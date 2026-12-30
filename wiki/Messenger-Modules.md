@@ -1,13 +1,15 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Messenger-Module)
 
-ChatAssistant brings five messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), plus classic **doorbell snapshot bridges**.
+ChatAssistant brings seven messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **Facebook**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
 
 > [!NOTE]
 > **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). The card loads Telegram and WhatsApp chats live. ChatAssistant keeps Signal history [locally](#setting-up-signal). If you turn on the local archive, Home Assistant also stores messages on disk. The archive is off by default.
 
 ---
 
-## The five messenger modules
+<a name="the-five-messenger-modules"></a>
+
+## Messenger modules
 
 | Module | Connection | Extra Add-on? | Highlights |
 | :--- | :--- | :--- | :--- |
@@ -16,6 +18,8 @@ ChatAssistant brings five messenger clients as **dedicated tabs** inside the car
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Yes (`addon/signal`) | Register a new number or link your phone; local history (max 500/chat) |
 | 🟩 **Matrix** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
 | 🎮 **Discord** **🧪 Experimental** | Dedicated Discord bot | No | Server text channels & DMs; requires Message Content Intent |
+| 💬 **Facebook** 🧪 | Private Matrix bridge | Messenger Bridge | Direct and group chats, text and pictures |
+| 🕹️ **PlayStation** **🧪 Experimental** | Unofficial access via NPSSO | No | Existing direct and group conversations, text and photos |
 
 ---
 
@@ -110,6 +114,35 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ---
 
+## Setting up Facebook Messenger
+
+**Unofficial and off by default.** Meta may lock or restrict the account.
+A second account is safest for the first test. Two-factor sign-in lowers the risk.
+
+1. Install and start **Messenger Bridge (ChatAssistant)** in Home Assistant. It needs Supervisor and no port mapping. Use a trusted app network. Your Matrix account stays separate.
+2. Sign in to your own account on Facebook in your browser. Open developer tools and select **Application** (Firefox **Storage**) → Cookies → Facebook. Copy only the individual values of **c_user**, **xs** and **datr**. They grant access to your session. Never share them and clear the clipboard afterwards.
+3. Enable **ChatAssistant → Configure → Messengers → Facebook** and paste the three values. Never enter your Facebook password. The local bridge stores the login and history. Protect your backups.
+4. For a checkpoint, open Facebook and confirm the sign-in. If the session expires, use the Home Assistant repair with fresh values. If the app is unreachable, first check whether it is running.
+
+The **Facebook** tab shows the connection status, existing direct and group chats and unread counts. Open a chat and type your reply. Choose **+ → Photos** to send a picture with an optional caption. On a phone you can also choose **Camera**. Older encrypted history may be missing. Calls, stories and reels are unsupported.
+
+**Disabling and signing out** are separate. Turning Facebook off keeps the bridge signed in. Leave all three fields blank when enabling it again to reuse the saved session. To sign out, keep the app running and choose **Sign out of the bridge and disable Facebook**. Local messages and pictures remain in the app data. Before switching accounts, uninstall the app and delete its data. This leaves any separate ChatAssistant archive intact.
+
+## Setting up PlayStation
+
+> [!WARNING]
+> Sony may block this unofficial access or restrict your account. We recommend a separate account. The module is off by default and has only been tested with simulated responses.
+
+1. Sign in to your own PlayStation account in a browser. In the same browser, open [Sony’s NPSSO page](https://ca.account.sony.com/api/v1/ssocookie). Copy only the value of `npsso` without quotes. Protect it like a password and never share it.
+2. Open **ChatAssistant → Configure → Messengers → PlayStation**. Enable chat and paste the NPSSO token. Never enter your PlayStation password in ChatAssistant.
+3. Open an existing conversation in the card. Send text or a JPEG or PNG up to 1 MiB. Send captions separately. Reactions, quoted replies, editing, deletion and voice parties are unavailable. Read markers stay local.
+
+ChatAssistant checks the 200 most recent chats every three minutes. The card checks a visible conversation about every 20 seconds. The module waits longer after server errors or rate limits. If delivery is uncertain, check the conversation before sending again.
+
+ChatAssistant exchanges the NPSSO token for a session. Only the account ID and session details go into private storage at `.storage/chatassistant.playstation_session`. If sign-in is refused, polling stops. Open the Home Assistant repair and supply a fresh NPSSO token for the same account. Disabling chat keeps the session. **Forget the saved session and disable chat** removes it locally.
+
+---
+
 ## Chat Features Across All Messengers
 
 * **➕ Attachments:** Tap the plus next to the message field. It offers everything the service supports, such as photos, file, location, contact and poll. On a phone, the camera button opens the camera directly. On narrow screens, **Send later** and **Translate** are in the plus menu too, once you have typed some text.
@@ -138,6 +171,18 @@ Use **Search all messengers** to find messages across chats. **Search chats** fi
 - **Emoji.** Use the smiley next to the text field, choose a category or open your recently used emojis. Selecting an emoji inserts it where you are typing.
 - **Mentions.** In a supported group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The card highlights mentioned names and messages that mention you. An `@` appears next to the chat in the list.
 - **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, tap the plus. Choose **Location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
+
+## Answer messenger messages in the push
+
+When somebody writes to you on Telegram, WhatsApp, Signal, Matrix or Discord, your phone notifies you through the Home Assistant app. You answer right in the notification. The other person gets a normal message in the same messenger.
+
+Choose your phone under *Configure → 🔔 Notifications & announcements → 📱 Push to phones → Phones for messenger messages*. Under **Messages from**, leave out the messengers whose app you already have on the phone. Otherwise every message notifies you twice.
+
+* **Reply:** On an iPhone, press and hold the notification. On Android, tap **Reply …**. The chat then counts as read.
+* **Open:** Tapping the notification opens the chat in ChatAssistant.
+* **Silent:** Muted and archived chats do not notify you. If your device is set to **Quiet**, the notification makes no sound.
+* **Gone:** Once you read the chat or answer elsewhere, the notification disappears.
+* **Not sent:** If the messenger was disconnected or Home Assistant has restarted in the meantime, you get a notification about it.
 
 ## Message actions
 
@@ -176,7 +221,7 @@ WhatsApp, Matrix, Discord and Telegram groups have no view-once function. There 
 | Telegram | Set and turn off | Photos and videos in direct chats | View, photo, delete | Show, decline |
 | WhatsApp | Phone only | Phone only | View, text, photo, delete | Show, decline |
 | Signal | Set, gateway 0.90 or later | Photos and videos, gateway 0.94 or later | Not supported | Show |
-| Matrix, Discord | Not supported | Not supported | Not supported | Not supported |
+| Matrix, Discord, PlayStation | Not supported | Not supported | Not supported | Not supported |
 
 | Module | Reactions | Edit or delete your own message for everyone | Forward | Group management | Polls |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +230,7 @@ WhatsApp, Matrix, Discord and Telegram groups have no view-once function. There 
 | Signal | Yes | When the gateway supports the action. Up to 24 hours, with at most ten edits. | Copy | Not supported | Not supported |
 | Matrix | In unencrypted rooms | In unencrypted rooms, subject to room permissions | Copy | Unencrypted rooms (name, topic, avatar, invite/kick, moderator level, leave) | Unencrypted rooms (`m.poll`) |
 | Discord | With bot permissions | The bot's own messages | Native within Discord, otherwise a copy | Not supported | Create & display (bots cannot vote) |
+| PlayStation | Not supported | Not supported | Not supported | Not supported | Not supported |
 
 Forwarding as a copy sends a new message to the selected chat, which can be on another service. The destination picker shows which mode it will use. A copy needs access to the text or attachment. Check the recipient before confirming. Imported, deleted or archive-only messages may have fewer available actions.
 

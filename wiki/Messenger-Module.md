@@ -1,13 +1,15 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Messenger-Modules)
 
-ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
+ChatAssistant bringt sieben Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **Facebook**, 🧪 **PlayStation**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
 > **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Den Signal-Verlauf speichert ChatAssistant [lokal](#signal-einrichten). Schaltest du das lokale Archiv ein, speichert Home Assistant Nachrichten zusätzlich auf dem Datenträger. Es ist ab Werk aus.
 
 ---
 
-## Die fünf Messenger-Module
+<a name="die-fünf-messenger-module"></a>
+
+## Messenger-Module
 
 | Modul | Technik / Anbindung | Zusatz-Add-on nötig? | Besonderheiten |
 | :--- | :--- | :--- | :--- |
@@ -16,6 +18,8 @@ ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Teleg
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
 | 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
 | 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
+| 💬 **Facebook** 🧪 | Private Matrix-Brücke | Messenger-Brücke | Einzel- und Gruppenchats, Text und Bilder |
+| 🕹️ **PlayStation** **🧪 Experimentell** | Inoffizieller Zugang über NPSSO | Nein | Bestehende Einzel- und Gruppenchats, Text und Bilder |
 
 ---
 
@@ -110,6 +114,35 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ---
 
+## Facebook Messenger einrichten
+
+**Inoffiziell und ab Werk aus.** Meta kann das Konto sperren oder einschränken.
+Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko.
+
+1. Installiere und starte die App **Messenger-Brücke (ChatAssistant)** in Home Assistant. Sie benötigt Supervisor und keine Portfreigabe. Verwende nur ein vertrauenswürdiges App-Netz. Dein Matrix-Konto bleibt getrennt.
+2. Melde dich mit deinem eigenen Konto im Browser auf Facebook an. Öffne in den Entwicklerwerkzeugen unter **Anwendung** (Firefox **Web-Speicher**) die Cookies für Facebook. Kopiere einzeln nur die Werte von **c_user**, **xs** und **datr**. Sie ermöglichen Zugriff auf deine Sitzung. Gib sie nie weiter und lösche danach die Zwischenablage.
+3. Aktiviere **ChatAssistant → Konfigurieren → Messenger → Facebook** und füge die drei Werte ein. Kein Facebook-Passwort eingeben. Die lokale Brücke speichert die Anmeldung und den Verlauf. Schütze deine Backups.
+4. Bei einer Sicherheitsprüfung öffne Facebook und bestätige die Anmeldung. Bei abgelaufener Sitzung nutze die Reparatur in Home Assistant mit frischen Werten. Ist die App nicht erreichbar, prüfe zuerst, ob sie läuft.
+
+Im Reiter **Facebook** siehst du die Verbindung, vorhandene Einzel- und Gruppenchats und die Zahl ungelesener Nachrichten. Öffne einen Chat und tippe deine Antwort ein. Über **+ → Fotos** kannst du ein Bild mit optionaler Bildunterschrift senden. Auf dem Handy steht auch **Kamera** zur Verfügung. Ältere verschlüsselte Nachrichten können fehlen. Anrufe, Stories und Reels werden nicht unterstützt.
+
+**Ausschalten und Abmelden** sind getrennt. Beim Ausschalten bleibt die Brücke angemeldet. Lass beim erneuten Einschalten alle drei Felder leer, um die gespeicherte Sitzung zu verwenden. Zum Abmelden wähle bei laufender App **Von der Brücke abmelden und Facebook ausschalten**. Lokale Nachrichten und Bilder bleiben in den App-Daten. Lösche diese vor einem Kontowechsel durch Deinstallation mit Datenlöschung. Ein separat aktiviertes ChatAssistant-Archiv bleibt davon unberührt.
+
+## PlayStation einrichten
+
+> [!WARNING]
+> Sony kann diesen inoffiziellen Zugang sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Das Modul ist ab Werk aus und wurde bisher nur mit simulierten Antworten getestet.
+
+1. Melde dich im Browser mit deinem eigenen PlayStation-Konto an. Öffne im selben Browser die [NPSSO-Seite von Sony](https://ca.account.sony.com/api/v1/ssocookie). Kopiere nur den Wert von `npsso` ohne Anführungszeichen. Behandle ihn wie ein Passwort und teile ihn mit niemandem.
+2. Öffne **ChatAssistant → Konfigurieren → Messenger → PlayStation**. Aktiviere den Chat und füge das NPSSO-Token ein. Gib in ChatAssistant niemals dein PlayStation-Passwort ein.
+3. Öffne in der Karte einen vorhandenen Chat. Schreibe Text oder sende ein JPEG oder PNG bis 1 MiB. Sende die Bildunterschrift separat. Reaktionen, Zitate, Bearbeiten, Löschen und Sprachpartys sind nicht verfügbar. Lesemarkierungen bleiben lokal.
+
+ChatAssistant fragt die letzten 200 Chats alle drei Minuten ab. Einen sichtbaren Chat prüft die Karte etwa alle 20 Sekunden. Bei Serverfehlern oder zu vielen Anfragen wartet das Modul länger. Ist der Versand unklar, prüfe erst den Verlauf, bevor du erneut sendest.
+
+ChatAssistant tauscht das NPSSO-Token gegen eine Sitzung ein. Nur die Konto-ID und die Sitzungsdaten liegen im privaten Speicher `.storage/chatassistant.playstation_session`. Bei abgelehnter Anmeldung stoppt das Modul. Öffne die Reparatur in Home Assistant und verwende ein frisches NPSSO-Token desselben Kontos. Ausschalten behält die Sitzung. **Gespeicherte Anmeldung löschen und Chat deaktivieren** entfernt sie lokal.
+
+---
+
 ## Chat-Funktionen in allen Messengern
 
 * **➕ Anhänge:** Tippe auf das Plus neben dem Textfeld. Dort findest du alles, was der Dienst kann, zum Beispiel Fotos, Datei, Standort, Kontakt und Umfrage. Am Handy öffnet der Kameraknopf direkt die Kamera. Auf schmalen Bildschirmen stehen auch **Später senden** und **Übersetzen** im Plus-Menü, sobald du Text eingegeben hast.
@@ -138,6 +171,18 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 - **Emojis.** Öffne den Smiley neben dem Eingabefeld und wähle eine Kategorie oder die zuletzt verwendeten Emojis. Beim Antippen erscheint das Emoji an der Schreibmarke.
 - **Erwähnungen.** Tippe in einem unterstützten Gruppenchat `@` am Anfang oder nach einem Leerzeichen und danach einen Teil des Namens. Wähle einen Vorschlag per Tipp oder mit den Pfeiltasten und Enter oder Tab aus. Welche Personen erscheinen, hängt von den Teilnehmerdaten des verbundenen Kontos ab. Die Karte hebt erwähnte Namen und Nachrichten hervor, in denen du erwähnt wirst. In der Chatliste erscheint ein `@` am Chat.
 - **Standort.** Empfangene Standorte erscheinen als kleine Karte mit Koordinaten und, falls vorhanden, Name, Home-Assistant-Zone oder Adresse. Ein Tipp darauf öffnet OpenStreetMap in einem neuen Tab. Um als Administrator einen Standort in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat zu senden, tippe auf das Plus. Wähle **Standort**, bestätige und erlaube dem Browser die Standortabfrage, oder wähle eine Home-Assistant-Zone. Gesendet wird eine einzelne Position.
+
+## Messenger-Nachrichten in der Push beantworten
+
+Schreibt dir jemand über Telegram, WhatsApp, Signal, Matrix oder Discord, meldet sich dein Handy über die Home-Assistant-App. Du antwortest direkt in der Meldung. Dein Gegenüber bekommt eine normale Nachricht im selben Messenger.
+
+Wähle dein Handy unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Handy → Handys für Messenger-Nachrichten*. Unter **Nachrichten aus** lässt du die Messenger weg, deren App du schon auf dem Handy hast. Sonst meldet sich jede Nachricht doppelt.
+
+* **Antworten:** Auf dem iPhone die Meldung gedrückt halten, unter Android auf **Antworten …** tippen. Der Chat gilt danach als gelesen.
+* **Öffnen:** Ein Tipp auf die Meldung öffnet den Chat in ChatAssistant.
+* **Still:** Stummgeschaltete und archivierte Chats melden sich nicht. Ist dein Gerät auf **Lautlos** gestellt, kommt die Meldung ohne Ton.
+* **Weg:** Sobald du den Chat liest oder anderswo antwortest, verschwindet die Meldung.
+* **Nicht gesendet:** War der Messenger gerade getrennt oder wurde Home Assistant inzwischen neu gestartet, bekommst du dazu eine Meldung.
 
 ## Nachrichtenaktionen
 
@@ -176,7 +221,7 @@ In WhatsApp, Matrix, Discord und Telegram-Gruppen gibt es kein einmaliges Ansehe
 | Telegram | Setzen und ausschalten | Fotos und Videos in Direktchats | Ansehen, Foto, Löschen | Anzeigen, ablehnen |
 | WhatsApp | Nur am Handy | Nur am Handy | Ansehen, Text, Foto, Löschen | Anzeigen, ablehnen |
 | Signal | Setzen ab Gateway 0.90 | Fotos und Videos ab Gateway 0.94 | Nicht unterstützt | Anzeigen |
-| Matrix, Discord | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
+| Matrix, Discord, PlayStation | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
 
 | Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung | Umfragen |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +230,7 @@ In WhatsApp, Matrix, Discord und Telegram-Gruppen gibt es kein einmaliges Ansehe
 | Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie | Nicht unterstützt | Nicht unterstützt |
 | Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie | In unverschlüsselten Räumen (Name, Thema, Bild, Einladen/Kicken, Moderator-Level, Verlassen) | In unverschlüsselten Räumen (`m.poll`) |
 | Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie | Nicht unterstützt | Erstellen & anzeigen (Bots dürfen nicht abstimmen) |
+| PlayStation | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt | Nicht unterstützt |
 
 Beim Weiterleiten als Kopie wird eine neue Nachricht im ausgewählten Chat gesendet, gegebenenfalls auch an einen anderen Dienst. Die Zielauswahl zeigt den Modus an. Die Kopie braucht Zugriff auf den Text oder die Datei. Überprüfe vor dem Bestätigen den Empfänger. Importierte, gelöschte oder nur im Archiv verfügbare Nachrichten können von Aktionen ausgeschlossen sein.
 

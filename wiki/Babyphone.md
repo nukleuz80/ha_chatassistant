@@ -57,7 +57,7 @@ Das Foto entsteht nur auf deinem Gerät, Home Assistant speichert es nicht. Der 
 
 Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. Deine Stimme kommt am Gerät im Kinderzimmer an. Lass los, um wieder zuzuhören. Beim ersten Mal fragt der Browser nach dem Mikrofon.
 
-> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
+> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. So lange zeigt der Sender „Pausiert“. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
 
 - **Wer sprechen darf.** Jedes Gerät, das zuhören darf. Es spricht immer nur eines.
 - **Sprechlautstärke.** Mit dem Regler unter dem Knopf stellst du ein, wie laut deine Stimme im Raum ankommt. Ganz stumm geht nicht. Dein Gerät merkt sich den Wert für jeden Raum. Er gilt ab dem nächsten Drücken. Die Grundlautstärke bestimmt das Gerät im Raum.
@@ -140,6 +140,22 @@ Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät
 Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv** und schaltest das [Nachtlicht](#nachtlicht-und-raumklima), ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
+
+### Traumglas-Post: eine Stimme im goldenen Glas
+
+Oma, Opa oder ein Elternteil auf Reisen spricht einen Gruß in ein Traumglas. Im Motiv **Traumgläser (3D)** leuchtet dann ein goldenes Glas. Tippt dein Kind es an, kommen Stimme und Traum heraus.
+
+1. Ein Administrator öffnet **Babyphone → Traumglas-Post** und schaltet sie ein. Ab Werk ist sie aus.
+2. Wer etwas sagen möchte, öffnet dort dasselbe Fenster, wählt einen Traum und nimmt höchstens 60 Sekunden auf. Das geht mit jedem Benutzer, der das Babyphone verwenden darf.
+3. Ein Administrator hört die Aufnahme an und gibt sie frei. Vorher ist sie im Kinderzimmer weder zu sehen noch zu hören. Wartet ein Glas, steht das in den Benachrichtigungen von Home Assistant. Eigene Aufnahmen eines Administrators stehen sofort bereit.
+4. Im Kinderzimmer muss das Babyphone laufen und als Bildschirmschoner **Traumgläser (3D)** zeigen. Ein neues Glas erscheint dort nach höchstens einer Minute.
+
+* **Öffnen:** Antippen öffnet das Glas, noch einmal antippen schließt es. Ein neues Glas öffnet sich auch, wenn die Einschlafmusik startet. In der Nacht (ab Werk 21 bis 6 Uhr) zählt nur das Antippen.
+* **Lautstärke:** Es gilt der Regler der Einschlafmusik. Die Musik wird leiser, solange die Stimme spricht.
+* **Weinerkennung:** Sie läuft weiter. Schlägt sie an, macht die Stimme eine kurze Pause. Weint dein Kind dann wirklich, kommt der Alarm wie gewohnt.
+* **Noch einmal hören:** Ein geöffnetes Glas leuchtet schwächer und lässt sich wieder antippen. Es verschwindet 30 Tage nach dem ersten Öffnen, außer du wählst **Behalten**. Mehr als 30 Gläser gibt es nicht.
+
+Alle Babyphones im Haus zeigen dieselben Gläser. Ohne WebGL 2 leuchtet das Glas im einfacheren Bild.
 
 ### Eigene Bilder und Videos
 
@@ -307,7 +323,7 @@ Alle Optionen: [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant
 
 ## Was wird gespeichert?
 
-Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Zu offenen Alarmen hält Home Assistant abstrakte Klangmerkmale nur im Arbeitsspeicher. Erst wenn du einen Alarm bewertest, speichert es sie, höchstens 2.000 Beispiele für Weinen und 2.000 für Hunde. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus und laufen über externe Dienste.
+Vom Babyphone selbst speichert ChatAssistant keine Tonaufnahmen. Nur die [Traumglas-Post](#traumglas-post-eine-stimme-im-goldenen-glas) legt ab, was jemand dafür aufnimmt, und zwar in Home Assistant. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Zu offenen Alarmen hält Home Assistant abstrakte Klangmerkmale nur im Arbeitsspeicher. Erst wenn du einen Alarm bewertest, speichert es sie, höchstens 2.000 Beispiele für Weinen und 2.000 für Hunde. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus und laufen über externe Dienste.
 
 ## Wenn etwas nicht klappt
 

@@ -230,6 +230,34 @@ data:
   max_chats: 5
 ```
 
+### `chatassistant.send_messenger_message`
+
+Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und Skripte dürfen ohne Benutzerkontext senden. Bei einem Aufruf mit Benutzerkontext sind Administratorrechte erforderlich.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
+| `contact` | ja | 1–20 freigegebene Chats. Wähle aus der Liste oder gib gespeicherte Namen oder Chat-IDs ein. IDs haben Vorrang. Gib Namen mit den gleichen Satzzeichen und Emojis ein. Groß- und Kleinschreibung spielt keine Rolle. Wähle Namen, die wie Chat-IDs aussehen, aus der Liste aus. |
+| `message` | außer bei einem Bild | Bis zu 4.096 Zeichen nach Auswertung der Vorlage |
+| `camera_entity` | nein | Aktuelles JPEG oder PNG bis 5 MiB. Der Messenger kann eine kleinere Grenze vorgeben. |
+
+- **Empfänger freigeben** unter [Kontakte für Automationen](Einstellungen#-kontakte-für-automationen-action_contacts). Ab Werk ist der Versand gesperrt. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs. Der Editor speichert die Auswahl als `messenger:chat_id`. Sie muss zum gewählten Messenger passen. Auch manuell eingegebene Empfänger brauchen eine Freigabe.
+- **Vor dem Versand** prüft die Aktion alle Empfänger und holt das Bild einmal ab. Mehrdeutige Namen, ein nicht verfügbarer Messenger, fehlender Text ohne Bild oder ein unbrauchbares Bild stoppen den gesamten Auftrag. Bei Matrix musst du dem Raum beigetreten sein und er muss nachweislich unverschlüsselt sein.
+- Beim **Versand** überspringt die Aktion doppelte Empfänger und fährt nach einzelnen Fehlern mit den übrigen Chats fort. Die Fehlermeldung nennt fehlgeschlagene, teilweise gesendete oder unbestätigte Zustellungen anhand der Position in der Eingabeliste, beginnend bei 1. Prüfe vor erneutem Versand den Verlauf. Die Aktion wiederholt unklare Sendungen nie automatisch.
+- Die **Versandgrenze** liegt bei 20 Sendeversuchen in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten. PlayStation akzeptiert Bilder bis 1 MiB und sendet den Text getrennt.
+- Das **interne Ereignis zum Dienstaufruf** enthält als Eingabe nur den Messenger. Bei Fehlern im Hintergrund bleiben Nachricht, Empfänger und Kamera aus dem Fehlerprotokoll des Dienstes heraus. Automationen und ihre Ablaufverfolgung können weiterhin private Daten enthalten. Übergib bei Aufrufen aus Python jedes Mal ein neues Dictionary, da die Prüfung die privaten Felder daraus entfernt.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Familiengruppe
+  message: "Die Waschmaschine ist fertig."
+response_variable: gesendet
+```
+
+Die optionale Antwort nennt unter `messages` je Chat `messenger`, `chat_id` und `message_id`. Die ID gehört zum letzten Teil mit ID und bleibt leer, falls der Messenger keine liefert. Offene Karten zeigen jeden Teil mit ID sofort an. Siehe [Automationen und Beispiele](Automationen-und-Beispiele#8-waschmaschine-fertig-als-messenger-nachricht).
+
 ### `chatassistant.send_broadcast_message`
 
 Speist eine externe Textnachricht (max. 2000 Zeichen) in den In-Call-Chat-Drawer aller verbundenen lokalen Stationen ein.

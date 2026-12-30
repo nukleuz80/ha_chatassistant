@@ -25,6 +25,7 @@ const files = new Map([
   ]],
   ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/door-sign.mjs', ['../../custom_components/chatassistant/cards/door-sign.mjs', 'text/javascript; charset=utf-8']],
+  ['/chatassistant_card/door-translate.mjs', ['../../custom_components/chatassistant/cards/door-translate.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/doorbell-setup.mjs', ['../../custom_components/chatassistant/cards/doorbell-setup.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/system-check.mjs', ['../../custom_components/chatassistant/cards/system-check.mjs', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
@@ -137,8 +138,11 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   });
   const sceneQuery = {
     'report-logs': '&cameras&phone',
+    'chat-tiles': '&shared_sensors&xplora_viewer&areas=chat,calls',
+    'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
-    kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell',
+    kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
+    facebook: '&messengers&facebook',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
@@ -1464,6 +1468,82 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+test('Facebook tab sends text and a photo through the selected chat on mobile', async (t) => {
+  const page = await openMessengerChat(t, 'facebook', 'dark', viewports.mobile, 'facebook');
+  await page.waitForSelector(inMessenger('.chat-head .name'));
+  assert.match(await page.$eval(inMessenger('.status'), (el) => el.textContent), /Facebook ist verbunden/);
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    window.facebookRequests = [];
+    const callWS = chat._hass.callWS.bind(chat._hass);
+    chat._hass = {
+      ...chat._hass,
+      async callWS(message) {
+        if (message.type !== 'chatassistant/messenger/send') return callWS(message);
+        window.facebookRequests.push(message);
+        return {};
+      },
+      async fetchWithAuth(path, { method, body }) {
+        window.facebookRequests.push({ path, method, mime: body.get('file').type, caption: body.get('caption') });
+        return Response.json({});
+      },
+    };
+  });
+  const input = inMessenger('.composer textarea');
+  await page.type(input, 'Test');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 1);
+  await page.tap(inMessenger('.attach'));
+  assert.deepEqual(await page.$$eval(inMessenger('.attach-pop button'), (buttons) =>
+    buttons.filter((b) => b.offsetParent).map((b) => b.dataset.loc)), ['photos', 'camera']);
+  const [chooser] = await Promise.all([
+    page.waitForFileChooser(), page.tap(inMessenger('[data-loc="photos"]')),
+  ]);
+  assert.equal(await page.$eval(inMessenger('.file-input'), (el) => el.accept), 'image/*');
+  await chooser.accept([join(import.meta.dirname, 'camera-poster.png')]);
+  await page.type(input, 'Bild');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.facebookRequests), [
+    { type: 'chatassistant/messenger/send', module: 'facebook', chat_id: 'demo-chat', text: 'Test' },
+    { path: '/api/chatassistant/messenger/upload/facebook/demo-chat', method: 'POST', mime: 'image/png', caption: 'Bild' },
+  ]);
+});
+
+test('Gemeinsamer Posteingang: ein Reiter, Antwort über den Messenger des Chats', async (t) => {
+  for (const [size, viewport] of Object.entries(viewports)) {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openMock(page, size === 'mobile' ? 'dark' : 'light', viewport, 'messenger');
+    const tabs = () => page.$$eval(inCard('[data-home-tab^="chat:"]'), (els) => els.map((el) => el.dataset.homeTab));
+    await page.waitForSelector(inCard('#tabChat_telegram'));
+    assert.deepEqual(await tabs(), ['chat:telegram', 'chat:discord', 'chat:text_only']);
+    await page.click(inCard('#tabSettings'));
+    await page.locator(inCard('#btnInbox')).click();
+    await page.waitForSelector(inCard('#btnInbox[aria-pressed="true"]'));
+    assert.ok(await page.$eval(inCard('#btnInbox'), (el) => el.matches(':focus')));
+    assert.deepEqual(await tabs(), ['chat:all']);
+    await page.reload();
+    await waitForStart(page);
+    await page.locator(inCard('#tabChat_all')).click();
+    const modules = await page.waitForSelector(inMessenger('.chat')).then(() => page.$$eval(inMessenger('.chat'), (els) => els.map((el) => el.dataset.module)));
+    assert.deepEqual([...modules].sort(), ['discord', 'telegram', 'text_only']);
+    if (process.env.CA_SHOTS) await page.screenshot({ path: `${process.env.CA_SHOTS}/inbox-${size}.png` });
+    for (const module of ['telegram', 'discord']) {
+      await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
+      await page.waitForFunction((host, wanted) => {
+        const el = document.querySelector(host)?.shadowRoot.querySelector('chatassistant-messenger');
+        return el?._open?.module === wanted;
+      }, {}, card, module);
+      if (viewport.width < 700) await page.locator(inMessenger('.chat-head .back')).click();
+    }
+    assert.ok(await page.$(inCard('#tabChat_all[aria-selected="true"]')));
+    assert.deepEqual(errors, []);
+  }
+});
+
 test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachricht', async (t) => {
   for (const theme of ['light', 'dark']) {
     const page = await openMessengerChat(t, 'telegram', theme, viewports.mobile);
@@ -1562,8 +1642,7 @@ async function openPolishedChat(t, { theme = 'light', viewport = viewports.mobil
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#6b9bb8'; ctx.fillRect(0, 0, 320, 110);
     ctx.fillStyle = '#6f8f5a'; ctx.fillRect(0, 110, 320, 70);
-    const media = chat._mediaHtml.bind(chat);
-    chat._mediaHtml = (m) => m.media === 'photo' ? `<img class="photo" alt="Foto" src="${canvas.toDataURL()}">` : media(m);
+    chat._signedMedia = async () => canvas.toDataURL();
     const at = (minute) => new Date(Date.UTC(2026, 0, 15, 8, minute)).toISOString();
     chat._messages = [
       { ...base, id: 'long', sender: 'Mika', ts: at(1), text: `Packliste für das Wochenende:\n${'Schlafsack, Taschenlampe, Regenjacke und Brettspiele nicht vergessen. '.repeat(20)}\nMehr: https://example.org/liste` },
@@ -1577,6 +1656,7 @@ async function openPolishedChat(t, { theme = 'light', viewport = viewports.mobil
     ];
     chat._renderMessages(true);
     chat._renderComposer();
+    await Promise.resolve(); // let _loadMedia assign the signed URLs
     await Promise.all([...box.querySelectorAll('img.photo')].map((img) => img.decode()));
   }, capabilities);
   const toEnd = () => page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = box.scrollHeight; });
@@ -2046,6 +2126,7 @@ test('Messenger sendet WebP-Sticker und GIF-Dateien und rendert beide Medienform
   await page.waitForSelector(`${sticker} img[src$=".webp"]`);
   await page.waitForSelector(`${gif}[src$=".webm"]`);
   assert.equal(await page.$eval(sticker, (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.deepEqual(await page.$eval(gif, (el) => [el.offsetWidth, el.offsetHeight]), [200, 120]);
   assert.deepEqual(await page.$eval(gif, (el) => [el.muted, el.loop, el.autoplay, el.playsInline]), [true, true, true, true]);
   await page.waitForSelector(inMessenger('.msg[data-id="gif-image"] img[src$=".gif"]'));
   assert.equal(await page.$eval(inMessenger('.msg[data-id="contact"] .contact-call'), (button) => button.hidden), true);
@@ -3249,6 +3330,174 @@ test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t)
   }
 });
 
+async function chatPictures(page) {
+  await page.evaluate(() => {
+    const picture = (width, height) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas.toDataURL('image/jpeg');
+    };
+    window.pictures = [picture(1200, 4800), picture(4800, 1200), picture(12, 8)];
+  });
+}
+
+async function checkThumbnails(page, selector, name) {
+  const sizes = await page.$$eval(selector, async (images) => Promise.all(images.map(async (img) => {
+    await img.decode();
+    const { width, height, left, right } = img.getBoundingClientRect();
+    const bubble = img.closest('.chat-bubble, .msg, .bubble-box').getBoundingClientRect();
+    return { width, height, inside: left >= bubble.left && right <= bubble.right,
+      w: img.naturalWidth, h: img.naturalHeight };
+  })));
+  assert.deepEqual(sizes.map(({ w }) => w), [1200, 4800, 12], name);
+  for (const { width, height, inside, w, h } of sizes) {
+    const label = `${name} ${w}×${h} rendered at ${width}×${height}`;
+    assert.ok(inside && width > 0 && width <= Math.min(w, 320), label);
+    assert.ok(height > 0 && height <= Math.min(h, 240), label);
+    assert.ok(Math.abs(width - height * w / h) < 1, label);
+  }
+}
+
+async function checkPhotoViewer(page, selector, dialog, touch) {
+  if (touch) await page.tap(selector);
+  else {
+    await page.focus(selector);
+    await page.keyboard.press('Enter');
+  }
+  const large = await page.waitForSelector(`${dialog} img`, { visible: true });
+  assert.ok(await large.evaluate(async (img) => {
+    await img.decode();
+    const r = img.getBoundingClientRect();
+    return (img.naturalHeight > img.naturalWidth ? r.height > 240 : r.width > 280)
+      && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  }));
+  if (touch) await page.tap(`${dialog} button`);
+  else await page.keyboard.press('Escape');
+  await page.waitForSelector(dialog, { hidden: true });
+}
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Chat thumbnails in direct, friend, in-call and conference chats / ${size} / ${theme}`, async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await openMock(page, theme, viewport, 'chat');
+      await chatPictures(page);
+      for (const mode of ['station', 'friend', 'call', 'conference']) {
+        const before = await page.$eval(card, (el, mode) => {
+          el._initChat();
+          const direct = mode === 'station' || mode === 'friend';
+          const id = mode === 'conference' ? 'all' : mode === 'friend' ? 'friend_demo' : mode;
+          el._isConference = mode === 'conference';
+          el._directChat = direct ? { id, name: mode, direct: true } : null;
+          el._call = direct ? null : { state: 'connected', mode: 'video', peerId: id, peerName: mode };
+          el._isChatOpen = true;
+          el._chat.activate(id);
+          window.pictures.forEach((src, i) => el._chat.addMessage(mode, '', src, i === 1,
+            'intercom', null, id, { mid: String(i), reply: i ? { mid: '0', text: 'Photo' } : null }));
+          if (!direct) el._chat.addMessage(mode, '', null, false, 'intercom', { kind: 'video' }, id);
+          el._updateView();
+          const list = el.shadowRoot.querySelector('#chatList');
+          list.scrollTop = 0;
+          return list.scrollHeight;
+        }, mode);
+        await checkThumbnails(page, inCard('#chatList img.chat-img'), mode);
+        assert.deepEqual(await page.$eval(inCard('#chatList'), (list) =>
+          [list.scrollHeight, list.scrollTop]), [before, 0], mode);
+        if (mode === 'station') {
+          await checkPhotoViewer(page, inCard('#chatList button:has(img)'), inCard('.ca-dialog'), viewport.hasTouch);
+        } else if (mode === 'call' || mode === 'conference') {
+          const video = await page.$eval(card, (el) => {
+            const chat = el._chat;
+            chat._messages.at(-1).media.src = '/api/chatassistant/call_media/demo';
+            const list = el.shadowRoot.querySelector('#chatList');
+            chat.renderMessages(list);
+            const clip = list.querySelector('video.chat-video');
+            return [list.scrollHeight, list.scrollTop, clip.offsetWidth <= clip.parentElement.clientWidth,
+              getComputedStyle(clip).objectFit];
+          });
+          assert.deepEqual(video, [before, 0, true, 'scale-down']);
+        }
+      }
+    });
+
+    test(`Chat thumbnails in all messenger modules / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'deletions');
+      await page.waitForSelector(inMessenger('.msg'));
+      await chatPictures(page);
+      // Exercise the common renderer with module keys even when a bridge is not shipped on this branch.
+      for (const module of ['whatsapp', 'signal', 'telegram', 'matrix', 'discord', 'facebook', 'playstation']) {
+        const before = await page.$eval(inCard('chatassistant-messenger'), (chat, module) => {
+          chat._open = { ...chat._open, module };
+          chat._noMore = true;
+          chat._signedMedia = async (path) => window.pictures[Number(path.split('/').at(-1))];
+          chat._messages = window.pictures.map((_, id) => ({
+            module, chat_id: chat._open.id, id, media: 'photo', out: id === 1,
+            reply: id ? { id: 0, text: 'Photo' } : null,
+          }));
+          chat._renderMessages(true);
+          const box = chat.shadowRoot.querySelector('.msgs');
+          box.scrollTop = 0;
+          return box.scrollHeight;
+        }, module);
+        await checkThumbnails(page, inMessenger('.msgs img.photo'), module);
+        assert.deepEqual(await page.$eval(inMessenger('.msgs'), (box) =>
+          [box.scrollHeight, box.scrollTop]), [before, 0], module);
+      }
+      await checkPhotoViewer(page, inMessenger('.msg button:has(img)'), inMessenger('.ca-dialog'), viewport.hasTouch);
+      await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+        chat._open = { ...chat._open, module: 'telegram' };
+        chat._messages.forEach((m, i) => {
+          m.module = 'telegram';
+          m.kind = ['sticker', 'gif', 'sticker'][i];
+        });
+        chat._renderMessages(true);
+      });
+      await page.$$eval(inMessenger('.msgs img.photo'), (images) => Promise.all(images.map((img) => img.decode())));
+      assert.deepEqual(await page.$$eval(inMessenger('.msgs .ca-chat-photo'), (buttons) =>
+        buttons.map((button) => [button.offsetWidth, button.offsetHeight])), [[120, 120], [200, 120], [120, 120]]);
+      assert.deepEqual(await page.$$eval(inMessenger('.msgs img.photo'), (images) =>
+        images.map((img) => [img.offsetWidth, getComputedStyle(img).objectFit])),
+      [[120, 'contain'], [200, 'contain'], [120, 'contain']]);
+      const beforeFailure = await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+        chat._signedMedia = async () => { throw new Error('Unavailable'); };
+        const box = chat.shadowRoot.querySelector('.msgs');
+        const height = box.scrollHeight;
+        chat._renderMessages(true);
+        return height;
+      });
+      await page.waitForSelector(inMessenger('.msg button:disabled .media'));
+      assert.equal(await page.$eval(inMessenger('.msgs'), (box) => box.scrollHeight), beforeFailure);
+    });
+
+    test(`Chat thumbnails in Xplora / ${size} / ${theme}`, async (t) => {
+      const page = await browser.newPage();
+      t.after(() => page.close());
+      await openMock(page, theme, viewport, 'xplora');
+      await chatPictures(page);
+      await page.click(inCard('#tabXplora'));
+      const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+      await page.waitForSelector(view('ol li'), { visible: true });
+      const before = await page.$eval(view('ol'), (list) => {
+        const chat = list.getRootNode().host;
+        chat.controller.command = async (_, { message_id }) =>
+          ({ content_base64: window.pictures[message_id].split(',')[1] });
+        list.replaceChildren(...window.pictures.map((_, id) =>
+          chat.bubble({ id: String(id), kind: 'image', outgoing: id === 1 }, false)));
+        list.scrollTop = 20;
+        const height = list.scrollHeight;
+        list.querySelectorAll('.load-media').forEach((button) => button.click());
+        return height;
+      });
+      await page.waitForSelector(view('li:last-child img'));
+      await checkThumbnails(page, view('li img'), 'Xplora');
+      assert.deepEqual(await page.$eval(view('ol'), (list) => [list.scrollHeight, list.scrollTop]), [before, 20]);
+      await checkPhotoViewer(page, view('li button:has(img)'), inCard('.ca-dialog'), viewport.hasTouch);
+    });
+  }
+}
+
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {
     test(`Messenger-Tipp-Anzeige und Präsenz / ${size} / ${theme}`, async (t) => {
@@ -4030,6 +4279,7 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
 });
 
 for (const [module, title, photoChat, emptyChat] of [
+  ['facebook', 'Facebook', '!portal:meta.local', '!empty:meta.local'],
   ['matrix', 'Matrix', '!room:example.org', '!empty:example.org'],
   ['whatsapp', 'WhatsApp', '15550000001@c.us', '120363000000000001@g.us'],
 ]) test(`${title} shows chat photos and retains initials when an image fails`, async () => {
@@ -5310,9 +5560,9 @@ for (const [size, viewport] of Object.entries(viewports)) {
         await page.keyboard.press('Enter');
       }
     };
-    await page.evaluate(() => { window.open = (url) => { window.openedPhoto = url; }; });
     await activate(inMessenger('.msg[data-id="3"] .album-photo'));
-    assert.match(await page.evaluate(() => window.openedPhoto), /camera-poster\.png$/);
+    assert.match(await page.$eval(inMessenger('.ca-dialog-img'), (img) => img.src), /camera-poster\.png$/);
+    await activate(inMessenger('.ca-dialog [data-act="ok"]'));
     await activate(reply);
     await activate(inMessenger('.msg-menu [data-act="reply"]'));
     assert.equal(await page.$eval(reply, (el) => el.getRootNode().host._reply.id), 3);
@@ -6078,6 +6328,15 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
       ['Mein Status', 'Anna <Demo>']);
     await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger')
       .shadowRoot.querySelector('.status-item img')?.naturalWidth > 0, {}, card);
+    const statusPhoto = inMessenger('.status-item .ca-chat-photo');
+    await checkPhotoViewer(page, statusPhoto, inMessenger('.status-dialog .ca-dialog-backdrop .ca-dialog'), viewports[view].hasTouch);
+    assert.ok(await page.$(inMessenger('.status-dialog[open] .ca-chat-photo:focus')));
+    assert.equal(await messenger.evaluate((chat) => {
+      const row = document.createElement('div');
+      row.innerHTML = chat._msgHtml({ module: 'telegram', chat_id: 'demo', id: 'once', media: 'photo',
+        album_id: 'private', view_once: true });
+      return !!row.querySelector('[data-media], [data-album], .ca-chat-photo, .msg-forward');
+    }), false, 'view-once photos must not load, open, group or forward');
     await snap('status');
     await page.locator(inMessenger('[data-status="new"]')).click();
     await page.type(inMessenger('.status-form textarea'), 'Hallo');
@@ -6227,4 +6486,311 @@ test('Startseite zeigt laufende Babyphones als Kachel und öffnet sie mit einem 
       assert.equal(await page.$(tile), null);
     }
   }
+});
+
+test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'uebersetzen');
+  const talking = () => page.evaluate(() => window.uiMock.subscribed('chatassistant/door_translate'));
+  const run = async (at) => {
+    await page.waitForSelector(at('#cameraTranslateOpen'), { visible: true });
+    await page.$eval(at('#cameraTranslateOpen'), (el) => el.click());
+    await page.waitForSelector(at('#cameraTranslate [data-language=pl]'), { visible: true });
+    await page.$eval(at('#cameraTranslate [data-language=pl]'), (el) => el.click());
+    await page.waitForFunction(() => window.uiMock.subscribed('chatassistant/door_translate'));
+    assert.match(await page.$eval(at('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
+    assert.ok(await page.$eval(at('#cameraQuick button'), (el) => el.disabled), 'Kurzantworten warten so lange');
+  };
+  await page.locator(inCard('[id="cam:demo_front"]')).click();
+  await run(inCard);
+  await page.click(inCard('#tabStations'));
+  await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
+
+  await page.evaluate(() => { window.uiMock.leaveCard(); window.uiMock.ringDoorbell(); });
+  await run(inDock);
+  // A second ring keeps the conversation, closing the window ends it.
+  await page.evaluate(() => window.uiMock.ringDoorbell());
+  assert.ok(await talking());
+  assert.match(await page.$eval(inDock('.ca-translate-log'), (el) => el.innerText), /Ich habe ein Paket/);
+  await page.$eval(inDock('#doorbellClose'), (el) => el.click());
+  await page.waitForFunction(() => !window.uiMock.subscribed('chatassistant/door_translate'));
+});
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`shared chat sensors / ${size} / ${theme}`, async (t) => {
+      const context = await browser.createBrowserContext();
+      t.after(() => context.close());
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await openMock(page, theme, viewport, 'chat-tiles');
+      const mobile = size === 'mobile';
+      const press = async selector => {
+        const target = inCard(selector);
+        await page.waitForSelector(target, { visible: true });
+        const box = await page.$eval(target, el => {
+          const { width, height, left, right } = el.getBoundingClientRect();
+          return { width, height, left, right };
+        });
+        assert.ok(box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= viewport.width,
+          selector + JSON.stringify(box));
+        await (mobile ? page.tap(target) : page.click(target));
+      };
+      const shot = async name => {
+        assert.ok(await page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+          && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-dialog, .ca-sensor-list')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1)));
+        if (process.env.CA_UI_SHOTS) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: join(process.env.CA_UI_SHOTS, `chat-${name}-${size}-${theme}.png`), fullPage: true });
+        }
+      };
+      const values = selector => page.$$eval(inCard(selector + ' [data-reading]'), els => els.map(el => el.textContent));
+      const popup = '.ca-sensor-list';
+      const tile = '.ca-readings';
+      const cancel = '.ca-dialog [data-act=cancel]';
+      const save = '.ca-dialog [data-act=ok]';
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      if (mobile) await press('[data-row-more=friend_home]');
+      await shot('list');
+      await press('[data-friend-menu=home]');
+      await page.select(inCard('.ca-dialog select'), 'sensors');
+      await press(save);
+      await waitForCard(page, popup);
+      assert.deepEqual(await values(popup), ['21 °C', '45 %', 'Aus', 'Nicht verfügbar']);
+      await press(cancel);
+      if (mobile) await press('[data-row-more=friend_home]');
+      await press('[data-layout=tiles]');
+      await waitForCard(page, tile);
+      assert.equal((await page.$$(inCard(tile))).length, 1);
+      assert.deepEqual(await values(tile), ['21 °C', '45 %', 'Aus']);
+      await shot('tiles');
+      await press(tile);
+      await shot('popup');
+      await press('.ca-sensor-row:nth-child(4) [data-step="-1"]');
+      await page.keyboard.press('ArrowUp');
+      await page.$eval(card, el => {
+        const hass = el.hass || el._hass;
+        el.hass = { ...hass, states: { ...hass.states, 'sensor.ui_demo_temperature': { state: '22', attributes: { unit_of_measurement: '°C' } } } };
+      });
+      assert.deepEqual(await values(popup), ['22 °C', 'Nicht verfügbar', '45 %', 'Aus']);
+      assert.deepEqual(await values(tile), ['22 °C', '45 %', 'Aus']);
+      assert.equal(await page.$eval(card, el => el.shadowRoot.activeElement.closest('[data-index]').dataset.index), '1');
+      await press(save);
+      await page.waitForFunction(() => {
+        const root = document.querySelector('chatassistant-card').shadowRoot;
+        return root.activeElement === root.querySelector('.ca-readings')
+          && root.activeElement?.innerText.includes('Wassertank');
+      });
+      await page.reload();
+      await waitForCard(page, tile);
+      assert.deepEqual(await values(tile), ['21 °C', 'Nicht verfügbar', '45 %']);
+      await press(tile);
+      await page.evaluate(() => window.uiMock.clearSensors());
+      await page.waitForSelector(inCard(popup), { hidden: true });
+      await page.waitForSelector(inCard(tile), { hidden: true });
+      await press('[data-layout=list]');
+      await waitForCard(page, '[data-layout=list][aria-pressed=true]');
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+
+test('shared chat sensors / chat-only access at 320px, English and revocation', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  const action = inCard('[data-sensors=home]');
+  await page.tap(inCard('[data-row-more=friend_home]'));
+  await page.waitForSelector(action, { visible: true });
+  assert.equal(await page.$(inCard('[data-friend-menu]')), null);
+  assert.equal(await page.$eval(action, el => el.title), 'Shared sensors');
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  assert.equal(await page.$(inCard('[data-step]')), null);
+  assert.match(await page.$eval(inCard('.ca-sensor-list'), el => el.innerText), /Unavailable/);
+  const fits = () => page.$eval(card, el => document.documentElement.scrollWidth <= innerWidth
+    && [...el.shadowRoot.querySelectorAll('.ca-contacts, .ca-row, .ca-readings, .ca-dialog, .ca-sensor-list')]
+      .every(node => node.scrollWidth <= node.clientWidth + 1));
+  assert.ok(await fits());
+  await page.keyboard.press('Escape');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  assert.ok(await fits());
+  await page.tap(action);
+  await waitForCard(page, '.ca-sensor-list');
+  await page.evaluate(() => window.uiMock.setAreas(['babyphone']));
+  await page.waitForSelector(inCard('.ca-sensor-list'), { hidden: true });
+  assert.equal(await page.$(inCard('[data-reading]')), null);
+});
+
+test('shared chat controls / mobile tiles, popup, keyboard, real state and failure', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openMock(page, 'dark', { ...viewports.mobile, width: 320 }, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    const hass = el._hass;
+    const callWS = hass.callWS.bind(hass);
+    window.commands = [];
+    hass.callWS = async msg => {
+      if (msg.type !== 'chatassistant/friends/control') return callWS(msg);
+      window.commands.push(msg);
+      if (msg.operation === 'stop') throw new Error('failed');
+    };
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Lamp <1>', key: '1'.repeat(32), entity_id: 'switch.test', control: 'switch' },
+      { name: 'Blind', key: '2'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close', 'stop'] },
+      { name: 'Read only', key: '3'.repeat(32), entity_id: 'binary_sensor.test' },
+      { name: 'Temperature', key: '4'.repeat(32), entity_id: 'sensor.test' },
+    ];
+    el.hass = { ...hass, states: { ...hass.states, 'switch.test': { state: 'off' },
+      'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const tile = '.ca-readings ';
+  const popup = '.ca-sensor-list ';
+  const on = '[data-operation="on"]';
+  await waitForCard(page, tile + on);
+  assert.equal(await page.$eval(inCard(tile + on), el => el.getAttribute('aria-label')), 'Lamp <1> · Turn on');
+  assert.equal(await page.$(inCard('.ca-readings button button')), null);
+  const check = async selector => {
+    const targets = await page.$$eval(inCard(selector + '[data-operation]'), buttons =>
+      buttons.map(el => {
+        const { width, height, left, right } = el.getBoundingClientRect();
+        return width >= 44 && height >= 44 && left >= 0 && right <= innerWidth;
+      }));
+    assert.deepEqual(targets, Array(5).fill(true));
+  };
+  await check(tile);
+  await page.tap(inCard(tile + on));
+  assert.equal(await page.$(inCard('.ca-sensor-list')), null);
+  assert.equal(await page.$eval(inCard(tile + '[data-reading]'), el => el.textContent), 'Off');
+  await page.tap(inCard(tile + '[data-sensors]'));
+  await waitForCard(page, popup + on);
+  await check(popup);
+  const focused = () => page.$eval(card, el => el.shadowRoot.activeElement.dataset.step);
+  assert.equal(await focused(), '1');
+  await page.focus(inCard(popup + '.ca-sensor-row:nth-child(2) [data-step="-1"]'));
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(), '1');
+  await page.keyboard.press('ArrowDown');
+  await page.focus(inCard(popup + '[data-operation="stop"]'));
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-toast.error');
+  assert.match(await page.$eval(inCard('.ca-toast.error'), el => el.innerText), /not confirmed/);
+  assert.deepEqual(await page.evaluate(() => window.commands), [
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '1'.repeat(32), operation: 'on' },
+    { type: 'chatassistant/friends/control', friend_id: 'home', key: '2'.repeat(32), operation: 'stop' },
+  ]);
+  await page.$eval(card, el => {
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'switch.test': { state: 'on' },
+      'cover.test': { state: 'unavailable' } } };
+  });
+  for (const selector of [tile, popup]) {
+    assert.equal(await page.$eval(inCard(selector + '[data-reading]'), el => el.textContent), 'On');
+    assert.equal((await page.$$(inCard(selector + '[data-operation]:disabled'))).length, 3);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('shared chat controls / cover actions match the source in tiles and popup', async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'chat-only');
+  await page.tap(inCard('[data-layout=tiles]'));
+  await waitForCard(page, '.ca-readings');
+  await page.$eval(card, el => {
+    el._friends.find(friend => friend.friend_id === 'home').sensors = [
+      { name: 'Shade', key: '1'.repeat(32), entity_id: 'cover.test', control: 'cover', actions: ['open', 'close'] },
+    ];
+    el.hass = { ...el._hass, states: { ...el._hass.states, 'cover.test': { state: 'closed' } } };
+    el._updateView();
+  });
+  const actions = async selector => {
+    await waitForCard(page, selector + ' [data-operation]');
+    return page.$$eval(inCard(selector + ' [data-operation]'), buttons => buttons.map(el => el.dataset.operation));
+  };
+  assert.deepEqual(await actions('.ca-readings'), ['open', 'close']);
+  await page.tap(inCard('.ca-readings [data-sensors]'));
+  assert.deepEqual(await actions('.ca-sensor-list'), ['open', 'close']);
+});
+
+for (const theme of themes) test(`Ring picture at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  await page.evaluate(() => { window.ringPhoto = '/api/chatassistant/snapshot/door_demo.jpg'; });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await waitForCard(page, '.ca-ring-photo img[src]');
+  await page.$eval(inCard('#cameraHistoryTitle'), el => el.click());
+  assert.ok(await page.$eval(inCard('.ca-camera-events'), el => el.getBoundingClientRect().right <= 360));
+  assert.match(await page.$eval(inCard('.ca-camera-events'), el => el.textContent), /Chat 2 · Fehlgeschlagen/);
+  await page.$eval(inCard('.ca-ring-photo'), el => { el.scrollIntoView(); el.focus(); });
+  await page.keyboard.press('Enter');
+  await waitForCard(page, '.ca-dialog-img');
+  await page.$eval(inCard('.ca-dialog-img'), img => img.decode());
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await page.evaluate(() => window.deletedRing), undefined);
+  await page.click(inCard('.ca-ring-photo'));
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction(() => window.deletedRing === 'door_demo.jpg');
+  await page.waitForSelector(inCard('.ca-ring-photo'), { hidden: true });
+});
+
+for (const theme of themes) test(`Ring link at 360 px in ${theme}`, async t => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+  const base = page.url();
+  const open = (id, ring) => page.goto(`${base}&ca_tab=cam%3A${id}&ca_ring=${ring}`);
+  const unlocks = () => page.evaluate(() => window.uiMock.cameraCommands.filter(
+    cmd => cmd.type === 'chatassistant/camera_unlock').length);
+  await open('demo_front', 'a');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current="true"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('#cameraUnlock'));
+  await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await unlocks(), 0);
+
+  const navigate = ring => page.evaluate(value => {
+    const url = new URL(location.href);
+    url.searchParams.set('ca_ring', value);
+    history.pushState(null, '', url);
+    window.dispatchEvent(new Event('location-changed'));
+  }, ring);
+  await navigate('b');
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-camera-events [aria-current] td:last-child')?.textContent === '3', {}, card);
+  await navigate('expired');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current]'), { hidden: true });
+  await navigate('a');
+  await page.waitForSelector(inCard('.ca-camera-events tr[aria-current="true"]'), { visible: true });
+  assert.equal(await unlocks(), 0);
+
+  await open('demo_front', 'expired');
+  await waitForCard(page, '.ca-camera-events td');
+  await waitForCard(page, '.doorbell-player webrtc-camera');
+  assert.equal(await page.$(inCard('.ca-camera-events tr[aria-current]')), null);
+  assert.equal(await page.$eval(inCard('.ca-camera-history'), history => history.open), false);
+  assert.equal(await unlocks(), 0);
+
+  await open('unknown', 'a');
+  await waitForCard(page, '[id="cam:demo_front"]');
+  assert.equal(await page.$(inCard('.ca-camera-view')), null);
+  assert.equal(await unlocks(), 0);
 });

@@ -720,7 +720,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: large photos are reduced before publishing instead of failing with "HTTP 413" (12/25) | Card | ✅ Done `v1.1.0-rc.10` |
 | **P2 – Fix** | View once: own entry in the paperclip menu, labeled button, also for HEIC photos; photos the server refuses as too large are reduced (12/25) | Card | ✅ Done `v1.1.0-rc.11` |
-| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months; after 1.3.0 at the earliest (Jan 12/25) | Integration | 💡 Idea |
+| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months (12/25, #766), test with a real account pending | – | Card + integration | ✅ Done `v1.1.0-rc.29` |
 | **P1 – Fix** | The baby monitor survives a Home Assistant restart: deadlines start once HA is fully up, an undelivered outage warning is repeated, and a nursery device that reports back later keeps monitoring (Jan 12/25) | Integration + card | ✅ Done `v1.1.0-rc.12` |
 | **P2 – Fix** | Baby monitor: battery and room climate warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.13` |
@@ -791,3 +791,16 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Bark detection learns from the ratings (request 12/28, #755) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
 | **P2 – Baby monitor** | Noise filter for listening, switchable in the live view (request 12/28, #753) | – | Card | ✅ Done `v1.1.0-rc.26` |
 | **P1 – Fix** | WhatsApp: one conversation shows up as several chats, one called "None" (#756, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Dream jar post: spoken greeting in a golden jar (#688), device test pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Doorbell** | Live translation at the door, e.g. for couriers (request 12/28, #759), test at the doorbell pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Chat** | One-time text for all messengers (request 12/28, #757) | – | Card + integration | 🔎 In review |
+| **P2 – Chat** | "Invite to video call" button: invitation link to the chat partner (12/28, for 1.2.0) | – | Card + integration | ⏳ Open |
+| **P3 – Fix** | WhatsApp, rare case: a message deleted right after a restart stays readable in the archive (found in #756) | – | Integration | ⏳ Open |
+| **P3 – Friends** | Neighbourhood network: report a smoke alarm or parcel to chosen neighbours | – | Integration | 💡 Idea |
+| **P3 – Phone** | Phone screening: take over a running call in the card | – | Card + integration | 💡 Idea |
+| **P2 – Chat** | Answer messenger messages right from the push (request 12/29, #760), iPhone test pending | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
+| **P2 – Chat** | Optional shared inbox (request 12/29, #761) | – | Card | ✅ Done `v1.1.0-rc.28` |
+| **P4 – Idea** | Receive and answer messages of one messenger in your favourite messenger (12/29); WhatsApp does not notify about own messages, needs a second number | – | Integration | 💡 Idea |
+| **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762, #765) | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
+| **P1 – Bug** | PlayStation chat: the chat list did not load because the language was missing; failure reason in card and log (12/29, #767). History, sending and pictures with a real account still open | – | Integration + card | ✅ Done `v1.1.0-rc.30` |
+| **P1 – Bug** | PlayStation chat: direct chats were missing because their ID contains `~` and a dot (12/29, #768). List and history checked with a real account, sending and pictures still open | – | Integration | ✅ Done `v1.1.0-rc.31` |

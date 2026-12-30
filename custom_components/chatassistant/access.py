@@ -55,7 +55,8 @@ def _commands() -> dict[str, frozenset[str]]:
             ("automations/list automations/prepare automations/mark"
             " babyphone_server babyphone_stats/clear"
             " bridge/list bridge/save bridge/delete bridge/send"
-            " call_log/clear delete_snapshot door_flow door_settings door_visit"
+            " call_log/clear delete_snapshot door_flow door_settings door_translate"
+            " door_visit"
             " door_sign/list door_sign/save door_sign/change"
             " doorbell_setup/options doorbell_setup/test doorbell_setup/save"
             " error_report my_addresses phone/contacts_refresh"
@@ -81,7 +82,10 @@ def _commands() -> dict[str, frozenset[str]]:
             " transcript_consent transcription"),
         ),
         # chat_message is narrowed further by the state of the sending station
-        (frozenset({CHAT, CALLS}), "chat_message friends/list ping_remote"),
+        (
+            frozenset({CHAT, CALLS}),
+            "chat_message friends/list friends/display friends/control ping_remote",
+        ),
         (
             frozenset({PHONE}),
             ("phone/config phone/contacts phone/dialing phone/answered phone/hold"
@@ -92,6 +96,8 @@ def _commands() -> dict[str, frozenset[str]]:
             frozenset({BABYPHONE}),
             "babyphone babyphone_music babyphone_search babyphone_stats/list",
         ),
+        # Releasing, keeping and the settings are checked for administrators
+        (frozenset({BABYPHONE}), "dream_post"),
         (
             frozenset({CAMERAS}),
             ("cameras camera_prepare camera_unlock camera_ring camera_history"

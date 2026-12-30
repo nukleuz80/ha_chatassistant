@@ -28,6 +28,7 @@ function open(local, session = storage(), adopt = 'st_old') {
   const window = { localStorage: local, sessionStorage: session, location: { reload() { reloads++; } } };
   const context = { window, console: { log() {}, error() {}, debug() {} }, CA_VERSION: 'test', CA_PROTOCOL: 1, setTimeout() {} };
   vm.runInNewContext(code + '\nthis.SignalingClient = SignalingClient;', context);
+  const adopted = [];
   const hass = { connection: {
     async sendMessagePromise(request) {
       requests.push(request);
@@ -38,7 +39,8 @@ function open(local, session = storage(), adopt = 'st_old') {
     addEventListener() {},
   } };
   const client = new context.SignalingClient(hass, 'st_new', 'iPhone', event => events.push(event));
-  return { client, requests, events, reloads: () => reloads };
+  client.onAdopt = (id) => adopted.push(id);
+  return { client, requests, events, adopted, reloads: () => reloads };
 }
 
 test('a device takes its known id over once, with its settings', async () => {
@@ -49,7 +51,8 @@ test('a device takes its known id over once, with its settings', async () => {
   const session = storage();
   const first = open(local, session);
   assert.equal(await first.client.init(), false);
-  assert.equal(first.reloads(), 1);
+  assert.deepEqual(first.adopted, ['st_old']);
+  assert.equal(first.reloads(), 0, 'the page may hold unsaved work');
   assert.deepEqual(first.events, [], 'nothing starts under the discarded id');
   assert.deepEqual({ ...local }, {
     chatassistant_station_id: 'st_old', chatassistant_dnd_st_old: 'true',
@@ -59,7 +62,41 @@ test('a device takes its known id over once, with its settings', async () => {
   const second = open(local, session);
   assert.equal(await second.client.init(), true);
   assert.equal(second.requests[0].adopt, undefined);
-  assert.equal(second.reloads(), 0, 'never a reload loop');
+  assert.deepEqual(second.adopted, [], 'never a loop');
+});
+
+test('a device that cannot store the known id keeps working under its own', async () => {
+  const saved = storage({ chatassistant_station_id: 'st_new' });
+  const local = { getItem: saved.getItem, setItem() { throw new Error('full'); }, removeItem() {} };
+  const page = open(local);
+  assert.equal(await page.client.init(), true);
+  assert.deepEqual(page.requests.filter(r => r.type === 'chatassistant/register').map(r => Boolean(r.adopt)), [true, false]);
+  assert.deepEqual(page.adopted, []);
+});
+
+test('the runtime restarts the station under the known id without a reload', async () => {
+  const runtime = source.slice(source.indexOf('  adoptStation(stationId) {'), source.indexOf('  stationTabsUnavailable('));
+  const log = [];
+  const context = { safeGetStorage: (key) => ({ chatassistant_dnd_st_old: 'true' })[key] ?? '',
+    CaChatE2ee: class { constructor(id) { this.id = id; } } };
+  vm.runInNewContext(`this.Runtime = class { ${runtime} };`, context);
+  const rt = Object.assign(new context.Runtime(), {
+    tabs: { stop: () => log.push('tabs') }, state: { _stationId: 'st_new' },
+    engine: { _armDndTimer() {}, async _stopStation() { log.push('stop'); throw new Error('offline'); } },
+    updateStationTabs: () => log.push('start'), broadcastUi: () => log.push('view'),
+  });
+  await rt.adoptStation('st_old');
+  assert.deepEqual(log, ['tabs', 'stop', 'start', 'view']);
+  assert.equal(rt.state._stationId, 'st_old');
+  assert.equal(rt.state._isDnd, true);
+  assert.equal(rt.state._chatCrypto.id, 'st_old');
+  assert.equal(rt.tabs, null);
+});
+
+test('no page reload without a click', () => {
+  const calls = source.split('\n').filter(line => line.includes('location.reload()'));
+  assert.equal(calls.length, 2);
+  for (const line of calls) assert.match(line, /onclick = \(\) =>|action: \(\) =>/);
 });
 
 test('a fixed id in the card setup and blocked storage are left alone', async () => {

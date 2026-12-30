@@ -36,6 +36,7 @@ from ..const import (
     CONF_PHONEBOOK_PASSWORD,
     CONF_PHONEBOOK_USER,
     CONF_XPLORA_ACCESS,
+    CONF_XPLORA_PHONES,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_GUARD_DELAY,
     DEFAULT_PHONE_HOST,
@@ -316,6 +317,9 @@ class PhoneOptionsMixin(_OptionsBase):
             if user.is_active and not user.system_generated and not user.is_admin
         }
         grants = dict(self.config_entry.options.get(CONF_XPLORA_ACCESS) or {})
+        phones = dict(self.config_entry.options.get(CONF_XPLORA_PHONES) or {})
+        errors: dict[str, str] = {}
+        phone = phones.get(entry.id, "")
         if user_input is not None:
             self._read_form(user_input)
             permitted = [user_id for user_id in user_input["users"] if user_id in users]
@@ -323,7 +327,16 @@ class PhoneOptionsMixin(_OptionsBase):
                 grants[entry.id] = permitted
             else:
                 grants.pop(entry.id, None)
-            return self._save({CONF_XPLORA_ACCESS: grants})
+            phone = str(user_input.get("phone") or "").strip()
+            number = _cf.clean_watch_number(phone)
+            if number or not phone:
+                phones.pop(entry.id, None)
+                if number:
+                    phones[entry.id] = number
+                return self._save(
+                    {CONF_XPLORA_ACCESS: grants, CONF_XPLORA_PHONES: phones}
+                )
+            errors["phone"] = "xplora_phone_invalid"
 
         selected = [user_id for user_id in grants.get(entry.id, []) if user_id in users]
         choices: list[SelectOptionDict] = [
@@ -339,8 +352,12 @@ class PhoneOptionsMixin(_OptionsBase):
                     vol.Required("users", default=selected): SelectSelector(
                         SelectSelectorConfig(options=choices, multiple=True)
                     ),
+                    vol.Optional(
+                        "phone", description={"suggested_value": phone}
+                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEL)),
                 }
             ),
+            errors=errors,
             description_placeholders={
                 "watch": _cf.async_xplora_thread_name(self.hass, entry)
             },

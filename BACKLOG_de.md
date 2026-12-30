@@ -758,7 +758,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: Große Fotos werden vor dem Veröffentlichen verkleinert, statt mit „HTTP 413“ zu scheitern (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.10` |
 | **P2 – Fix** | Einmal ansehen: eigener Eintrag im Büroklammer-Menü, beschrifteter Knopf, auch für HEIC-Fotos; zu große Fotos werden nach einer Ablehnung durch den Server verkleinert (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.11` |
-| **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate; frühestens nach 1.3.0 (Jan 25.12.) | Integration | 💡 Idee |
+| **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate (25.12., #766), Test mit echtem Konto offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.29` |
 | **P1 – Fix** | Babyphone übersteht einen HA-Neustart: Die Fristen laufen erst, wenn HA fertig gestartet ist, eine nicht zugestellte Ausfallwarnung wird wiederholt, und ein Kindergerät, das sich erst später zurückmeldet, überwacht weiter (Jan 25.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-rc.12` |
 | **P2 – Fix** | Babyphone: Warnungen zu Akku und Raumklima gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
 | **P1 – Fix** | Babyphone am Elterngerät: Das Feld „Alarm per Mobile-App für diesen Sender“ war leer, kein Handy wählbar; die Handyliste landete in der Motiv-Auswahl (Jan 26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
@@ -829,3 +829,16 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Hundegebell lernt aus den Bewertungen (Wunsch 28.12., #755) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
 | **P2 – Babyphone** | Rauschfilter beim Zuhören, in der Live-Ansicht schaltbar (Wunsch 28.12., #753) | – | Karte | ✅ Erledigt `v1.1.0-rc.26` |
 | **P1 – Fix** | WhatsApp: eine Unterhaltung erscheint als mehrere Chats, einer heißt „None“ (#756, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Traumglas-Post: gesprochener Gruß im goldenen Glas (#688), Test am Gerät offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Türklingel** | An der Tür live übersetzen, z. B. für Paketboten (Wunsch 28.12., #759), Test an der Klingel offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Chat** | Einmal-Text für alle Messenger (Wunsch 28.12., #757) | – | Karte + Integration | 🔎 Im PR |
+| **P2 – Chat** | Knopf „Videoanruf einladen“: Einladungslink an den Chatpartner (28.12., für 1.2.0) | – | Karte + Integration | ⏳ Offen |
+| **P3 – Fix** | WhatsApp, seltener Fall: direkt nach einem Neustart gelöschte Nachricht bleibt im Archiv lesbar (Fund aus #756) | – | Integration | ⏳ Offen |
+| **P3 – Freunde** | Nachbarschaftsnetz: Rauchalarm oder Paket gezielt an Nachbarn melden | – | Integration | 💡 Idee |
+| **P3 – Telefon** | Telefon-Türsteher: laufendes Gespräch in der Karte übernehmen | – | Karte + Integration | 💡 Idee |
+| **P2 – Chat** | Messenger-Nachrichten direkt aus der Push beantworten (Wunsch 29.12., #760), Test am iPhone offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
+| **P2 – Chat** | Gemeinsamer Posteingang als Option (Wunsch 29.12., #761) | – | Karte | ✅ Erledigt `v1.1.0-rc.28` |
+| **P4 – Idee** | Nachrichten eines Messengers im Lieblings-Messenger empfangen und dort beantworten (29.12.); WhatsApp meldet eigene Nachrichten nicht, bräuchte zweite Nummer | – | Integration | 💡 Idee |
+| **P1 – Architektur** | Nur öffentliche Schnittstellen von Xplora und Telegram-Bot, kein automatisches Neuladen (29.12., #762, #765) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
+| **P1 – Fehler** | PlayStation-Chat: Chatliste lud nicht, weil die Sprachangabe fehlte; Fehlergrund in Karte und Protokoll (29.12., #767). Verlauf, Senden und Bilder mit echtem Konto noch offen | – | Integration + Karte | ✅ Erledigt `v1.1.0-rc.30` |
+| **P1 – Fehler** | PlayStation-Chat: Einzelchats fehlten in der Liste, weil ihre Kennung `~` und einen Punkt enthält (29.12., #768). Liste und Verlauf mit echtem Konto geprüft, Senden und Bilder noch offen | – | Integration | ✅ Erledigt `v1.1.0-rc.31` |

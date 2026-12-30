@@ -57,7 +57,7 @@ The photo is created only on your device. Home Assistant does not store it. Zoom
 
 Press and hold **Hold to talk** on the parent device and speak. Your voice comes out of the device in the nursery. Release to listen again. The first time, the browser asks for the microphone.
 
-> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
+> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Until then the sender shows “Paused”. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
 
 - **Who can talk.** Every device that may listen. Only one talks at a time.
 - **Volume of your voice.** The slider below the button sets how loud your voice is in the room. It cannot be fully muted. Your device remembers the value for each room. It applies from the next press. The device in the room sets the overall volume.
@@ -140,6 +140,22 @@ Under **Fine-tuning → Screensaver**, choose what the device in the nursery sho
 While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** and switch the [night light](#night-light-and-room-climate) without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
+
+### Dream jar post: a voice in a golden jar
+
+A grandparent or a parent on a trip speaks a greeting into a dream jar. A golden jar then glows in the scene **Dream jars (3D)**. When your child taps it, the voice and the dream come out.
+
+1. An administrator opens **Baby monitor → Dream jar post** and switches it on. It is off by default.
+2. Anyone who wants to say something opens the same window, chooses a dream and records up to 60 seconds. Every user who may use the baby monitor can do this.
+3. An administrator listens to the recording and releases it. Until then, it can be neither seen nor heard in the nursery. Home Assistant shows a notification while a jar is waiting. An administrator's own recordings are ready at once.
+4. In the nursery, the baby monitor has to run with **Dream jars (3D)** as its screensaver. A new jar appears there within a minute.
+
+* **Opening:** a tap opens the jar, another tap closes it. A new jar also opens when the sleep music starts. At night (9 pm to 6 am by default), only a tap counts.
+* **Volume:** the slider of the sleep music applies. The music gets quieter while the voice speaks.
+* **Cry detection:** it keeps running. If it reacts, the voice pauses briefly. If your child is really crying, the alert comes as usual.
+* **Listening again:** an opened jar glows more softly and can be tapped again. It disappears 30 days after it was first opened, unless you choose **Keep**. There are never more than 30 jars.
+
+All baby monitors in the home show the same jars. Without WebGL 2, the jar glows in the simpler picture.
 
 ### Your own pictures and videos
 
@@ -307,7 +323,7 @@ All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/main
 
 ## What is stored?
 
-ChatAssistant does not store audio recordings. Detection runs in the browser of the nursery device or in the app, without a cloud. For open alerts, Home Assistant keeps abstract sound features in memory only. It stores them once you rate an alert, up to 2,000 examples for crying and 2,000 for dogs. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
+ChatAssistant stores no audio recordings from the baby monitor itself. Only the [dream jar post](#dream-jar-post-a-voice-in-a-golden-jar) keeps what somebody records for it, in Home Assistant. Detection runs in the browser of the nursery device or in the app, without a cloud. For open alerts, Home Assistant keeps abstract sound features in memory only. It stores them once you rate an alert, up to 2,000 examples for crying and 2,000 for dogs. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
 
 ## If something does not work
 

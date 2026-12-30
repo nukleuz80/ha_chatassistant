@@ -14,10 +14,10 @@ Unter **Erweitert** findest du die Mitschrift des klassischen KI-Assistenten, de
 
 | Hauptmenü | Seiten und Schritt-IDs |
 | --- | --- |
-| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
+| 🏠 Hausfunk & Karte | 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard) (`card`) · 🌐 Erreichbarkeit auf allen HA-Seiten (`reachability`) · 🖥️ Bildschirmfreigabe (`screen_share`) · 👶 Babyphone (experimentell) (`babyphone`) · 🛟 Großeltern-Netz (Beta) (`family_alerts`) · 📡 Entitäten teilen (`shared_entities`) · 📷 Kameras (`cameras`) · 🖼️ Wandtablets aufwecken (Browser Mod) (`tablet_wake`, nur mit Browser Mod) |
 | 🔔 Benachrichtigungen & Ansagen | 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`) · 📢 Ansagen auf Echo & Benutzernamen (`announce`) · 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`) |
 | 🚪 Türassistent | 🔔 Klingeln, Betriebsart und autonomer Dialog (`doorbell`) · 🤖 Klassischer KI-Assistent an der Station (`door_assistant`) · 💬 Eigener autonomer Gesprächsablauf (`door_dialog`) |
-| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) |
+| 💬 Messenger | ✈️ Telegram (eigenes Konto) (`telegram`) · 🟢 WhatsApp (gekoppeltes Gerät) (`whatsapp`) · 💬 Signal (neue Nummer oder gekoppeltes Gerät) (`signal`) · 🟩 Matrix (beliebiger Homeserver, auch Bridges) (`matrix`) · 🎮 Discord (eigener Bot) (`discord`) · 🧒 Kinder-Messenger (`child_messenger`) · ⌚ Xplora-Freigaben (`xplora_access`) · 🤖 Kontakte für Automationen (`action_contacts`, siehe [Dienste und Ereignisse](Dienste-und-Ereignisse#chatassistantsend_messenger_message)) |
 | 📞 Telefon | ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`) · 🤵 Telefon-Türsteher (`phone_guard`, nur mit Festnetz) |
 | 🌍 Freunde & Fernzugriff | 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene) (`remote`) |
 | 🤖 KI & Mitschrift | 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`) · 🤖 KI-Assistent (Zusammenfassung & Protokolle) (`ai`) · 📅 Wochenrückblick (`weekly_review`) |
@@ -148,6 +148,18 @@ Im eigenständigen Modus bleiben bei Verbindungsabbruch nur die Alarmwege aktiv.
 | **An diesen Freund senden** (`send`) | Aus | Meldet den Wechsel der folgenden Sensoren von aus auf an. |
 | **Hilfe-Knopf (Binärsensor)** (`help`), **Rauchmelder (Binärsensor)** (`smoke`) | Keiner | Je ein `binary_sensor`. |
 
+### 📡 Entitäten teilen (`shared_entities`)
+
+[Freigabe einrichten und widerrufen](Freunde-und-Remote-Verbindungen#entitäten-teilen)
+
+| Feld | Standard | Wirkung |
+| --- | --- | --- |
+| Haushalt (`friend`) | Keiner | Nur Admins können einen gemeinsamen HA-Freund wählen. |
+| Zustände teilen (`entities`) | Keine | Bis zu 50 Zahlenwerte, Melder oder unterstützte Geräte pro Freund. Alle im anderen Haushalt können die Zustände sehen. |
+| Zusätzlich hier schalten lassen (`controls`) | Keine | Wähle einzelne Geräte erneut aus, damit dieser Haushalt sie bedienen kann. Leere das Feld, um nur noch die Zustände zu teilen. |
+| Empfangene Geräte für HA-Aktionen und Automationen freigeben (`expose`) | Keine | Wähle im empfangenden Haus die Geräte für die Nutzung außerhalb des Chats. Sprachassistenten brauchen zusätzlich eine Freigabe in Home Assistant. |
+| Freigeben bis (`until`) | Leer | Optionaler letzter Tag in deiner Zeitzone. Eine leere Auswahl beendet die Freigabe. |
+
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
 Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet Text und lehnt den Anruf ab. Für verpasste Anrufe gibt es **Zurückrufen**. Android zeigt höchstens drei Knöpfe. Unter iOS die Meldung gedrückt halten, um alle Knöpfe zu sehen.
@@ -160,6 +172,9 @@ Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet
 | **Antwort-Knöpfe (eine pro Zeile)** (`push_replies`) | „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“, „Rufe gleich zurück“ | Legt die Schnellantworten fest. Bis zu 10 Zeilen mit je höchstens 60 Zeichen. |
 | **Xplora-Nachrichten melden** (`xplora_notify`) | Aus | Meldet neue Nachrichten von Xplora-Uhren außerhalb der Ruhezeit für Echo-Ansagen. Der Benutzer des Handys muss den Uhrenchat lesen dürfen und erhält keine Meldung, solange er ihn geöffnet hat. |
 | **Handys für Xplora-Nachrichten** (`xplora_notify_targets`) | Keine | Wähle die Handys mit Companion-App unabhängig von den Anrufmeldungen aus. Ohne Auswahl erhält kein Handy Xplora-Meldungen. 🌍 Uhrenname und Nachrichtentext können über Apple oder Google laufen. Unter **Datenschutz** kannst du beides ausblenden. |
+| **Handys für Messenger-Nachrichten** (`messenger_push_targets`) | Keine | Meldet neue Messenger-Nachrichten. Du antwortest direkt in der Meldung, die Antwort geht über denselben Messenger zurück. Nur für Handys von Administratoren. 🌍 Name und Nachrichtentext laufen über Apple oder Google. Unter **Datenschutz** kannst du beides ausblenden, dann fehlt das Antwortfeld. |
+| **Nachrichten aus** (`messenger_push_modules`) | Alle | Wählt die Messenger. Lass weg, was sich auf dem Handy schon mit der eigenen App meldet. |
+| **Auch Gruppen und Kanäle** (`messenger_push_groups`) | Aus | Aus: Gruppen melden sich nur, wenn dich jemand erwähnt. |
 
 ## 5. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
 
@@ -270,9 +285,9 @@ Der Assistent nennt sich zuerst, hört dann jeweils sechs Sekunden lang zu und w
 
 **Gegensprechen.** Tippe während der KI-Unterhaltung an einer zweiten angemeldeten Admin-Station im Zielkreis auf **Annehmen**. KI und Mitschrift enden sofort. Erlaube das Mikrofon. Zuerst hörst du den Besucher. Mit **Sprechen** und **Zuhören** wechselst du die Richtung. Schließen oder Verbindungsverlust an einer der beiden Stationen beendet das Gespräch. Ohne zweite Station oder vor KI-Start bleibt bei Annahme nur das Kamerabild.
 
-**Foto und Mitschrift.** Mit Kamerafoto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Ziel für die Zusammenfassung entfällt das Foto. Ohne Telegram-Chat erscheint die Mitschrift, falls eingeschaltet, als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. ChatAssistant speichert keinen Ton.
+**Foto und Mitschrift.** Mit Kamerafoto ruft der Assistent nach dem Hinweis und der ersten gesprochenen Antwort ein JPEG der Klingelkamera ab. Bei Stopp, fehlendem Bild oder ohne Ziel für die Zusammenfassung entfällt das Foto. Ohne Telegram-Chat erscheint die Mitschrift, falls eingeschaltet, als HA-Benachrichtigung für alle Nutzer mit Benachrichtigungszugriff. Sie verschwindet nach spätestens 24 Stunden, beim Neuladen oder Neustart. Für den Versand per Telegram-Bot legt ChatAssistant das Bild vorübergehend in einem zugelassenen Medienordner ab und löscht es nach dem Sendeversuch. Ohne geeigneten Ordner sendet der Bot nur Text. ChatAssistant speichert keinen Ton.
 
-**Telegram optional freigeben.** Wähle unter **Telegram-Zielchat** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit @Botname) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe den gewählten Chat und wähle für jede gewünschte Besuchsart unter **Benachrichtigung** den Eintrag **Telegram-Zielchat**. Bei **Aus** wird für diese Besuchsart nichts verschickt.
+**Telegram optional freigeben.** Wähle unter **Telegram-Zielchat** einen in Home Assistant zugelassenen Chat eines Telegram-Bots mit Polling oder Webhook (angezeigt mit dem Namen des Integrationseintrags und der Chat-ID) oder lade die Chats des verbundenen Telegram-Benutzerkontos. Dafür muss das lokale Messenger-Archiv aus sein. Prüfe den gewählten Chat und wähle für jede gewünschte Besuchsart unter **Benachrichtigung** den Eintrag **Telegram-Zielchat**. Bei **Aus** wird für diese Besuchsart nichts verschickt.
 
 Alle Chatmitglieder sehen die laufend aktualisierte Nachricht mit Mitschrift, Kurztexten und gegebenenfalls Foto. Im Einzelchat darf der Kontakt antworten. Trage für Gruppen die numerischen Telegram-Nutzer-IDs der freigegebenen Bewohner kommagetrennt ein. Nur diese Personen dürfen an der Tür sprechen. Ein Bot zeigt die Kurztexte der aktuellen Besuchsart als Schaltflächen, ein Benutzerkonto als nummerierte Liste. Nutze **Antworten** auf genau diese Nachricht für eine Nummer wie **1** oder einen kurzen Satz. Nach einer Korrektur gelten die neuen Kurztexte. Telegram verwaltet seine eigene Aufbewahrung. Die lokale Löschung entfernt keine Telegram-Kopien.
 
@@ -340,6 +355,14 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Tür aufziehen statt nur aufschließen** (`lock_open`) | Aus | Zieht die Tür bei Schlössern auf, die das können. Sonst wird nur aufgeschlossen. |
 | **Overlay schließen nach** (`timeout_s`) | 45 Sekunden | Schließt die Klingelansicht nach 10 bis 180 Sekunden. |
 | **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
+| **Beim Klingeln ein Bild aufnehmen** (`ring_picture`) | Aus | Speichert pro echtem Klingeln höchstens ein Bild, bis zu 50 für alle Klingeln zusammen. Nur den eigenen Eingang aufnehmen. [Klingelbilder und Versand](Türklingel#klingelbilder) |
+| **Messenger-Kontakte beim Klingeln** (`ring_targets`) | Keine | Wähle zuvor unter [Kontakte für Automationen](#-kontakte-für-automationen-action_contacts) freigegebene Chats. Nach einem Kontowechsel erneut freigeben und im Profil auswählen. 🌍 Der Messenger erhält Text und ggf. Bild. |
+| **Klingelnachricht** (`ring_text`) | Klingelname und Uhrzeit | Bis zu 500 Zeichen. `{doorbell}` ist der Name, `{time}` die Ortszeit, `{person}` die freigegebene Anrede und `{visitor}` die letzte bekannte Aussage mit Zustimmung zur Abschrift. Fehlende Werte bleiben leer. |
+| **Anmelde-Link zur Türansicht hinzufügen** (`ring_link`) | Aus | Erst den Türöffner speichern, dann das Profil erneut öffnen. Der Link zur Türansicht enthält kein Token. Ohne externe URL entfällt er. 🌍 Der Messenger erhält die externe Adresse und die Kennungen von Tür und Klingeln. |
+| **Pause zwischen Nachrichten in Sekunden** (`ring_cooldown`) | 60 | Gilt pro Klingel nur für Chats. 0 schaltet die Pause aus. Das gemeinsame Sendelimit für Automationen gilt weiterhin. |
+| **Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen** (`ring_away`) | Keine | Bei Anwesenheit oder unbekanntem Status eines ausgewählten Ziels entfällt der Chatversand. |
+| **Nachrichten ab** (`ring_start`) | 00:00 | Beginn des lokalen Zeitfensters für Chats. Auch über Mitternacht möglich. |
+| **Nachrichten bis** (`ring_end`) | 00:00 | Ab dieser Uhrzeit endet der Versand. Gleiche Zeiten erlauben den ganzen Tag. |
 | **Push aufs Handy (Companion-App)** (`notify_targets`) | Keine | Sendet Klingelmeldungen mit Bild an Geräte mit Companion-App, auch wenn keine HA-Seite geöffnet ist. Das Feld erscheint bei verfügbaren oder bereits gespeicherten Push-Zielen. 🌍 Die Meldung kann über einen Push-Dienst zugestellt werden. |
 | **Knopf „Tür öffnen“ in der Push-Nachricht** (`notify_unlock`) | Aus | Fügt der Push-Meldung einen Türöffner-Knopf hinzu. Benötigt ein Push-Ziel und ein Türöffner-Skript. Die Aktion gilt nur während des Klingelns, höchstens drei Minuten. iOS verlangt vorher das Entsperren. |
 | **Türassistent (experimentell)** (`dialog_mode`) | **Aus** | **Klassische KI (Station)** nutzt Mikrofon und Lautsprecher einer Station. **Autonom (Klingel)** spricht direkt über eine Eufy-Klingel. [Autonomer Türassistent](Autonomer-Türassistent) |
@@ -548,11 +571,20 @@ Die Freigabe setzt eine in Home Assistant eingerichtete Xplora-Integration mit a
 | --- | --- | --- |
 | **Uhr und Xplora-Konto** (`watch`) | Keine Vorauswahl | Wählt den Chat einer Uhr unter dem richtigen Xplora-Konto. |
 
-### Benutzer für die ausgewählte Uhr (`xplora_users`)
+### Benutzer und Telefonnummer für die ausgewählte Uhr (`xplora_users`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
 | **Home-Assistant-Benutzer** (`users`) | Keine zusätzliche Freigabe | Gibt den Chat der gewählten Uhr für ausgewählte aktive, nicht systemgenerierte Benutzer ohne Administratorrechte frei. Eine leere Auswahl hebt zusätzliche Freigaben für diese Uhr auf. |
+| **Telefonnummer der Uhr** (`phone`) | Leer | Unter **Anrufen** im Uhrenchat erscheint diese Nummer. Lass das Feld leer, wenn du die Uhr nicht anrufen möchtest. |
+
+### 🤖 Kontakte für Automationen (`action_contacts`)
+
+Ab Werk kann die [Messenger-Aktion](Dienste-und-Ereignisse#chatassistantsend_messenger_message) niemandem schreiben. Öffne als Administrator **Konfigurieren → 💬 Messenger → 🤖 Kontakte für Automationen**, wähle Chats aus und speichere. Prüfe vor der Freigabe den Messenger und die Chat-ID. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs im Aktionseditor.
+
+Jede Freigabe ist über einen lokalen Fingerabdruck an das verbundene Konto gebunden. Wähle die Chats nach einem Kontowechsel oder bei älteren Freigaben ohne Fingerabdruck erneut aus, während der Messenger verbunden ist. Bis das Konto zur Freigabe passt, bleibt der Versand gesperrt.
+
+Die Liste bietet bis zu 200 aktuelle Chats je verbundenem Messenger an. Gespeicherte Einträge bleiben auch offline verfügbar. Entferne die Auswahl eines Chats und speichere, um die Freigabe zu widerrufen. Eine leere Auswahl sperrt den gesamten Versand über diese Aktion. Für Sprachbefehle gelten eigene Einstellungen.
 
 ## 19. ☎️ Festnetz (FRITZ!Box über die App Telefon) (`phone`)
 
@@ -590,6 +622,7 @@ Für feste Partnerverbindungen, feste Raum-Codes und einen eigenen TURN-Server. 
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
+| **Freunde im Heimnetz erlauben** (`friend_origins`) | Leer (aus) | Nur für Administratoren. Pro Eintrag ein HTTPS-Host mit Port (Standard 443). Beide Seiten müssen einander freigeben. Pfade, HTTP, Platzhalter und Netze sind unzulässig. Nur Freundesanfragen und Signale zwischen Freunden nutzen diese Freigaben. |
 | **Feste Partner-Verbindung einschalten** (`remote_enabled`) | Aus | Aktiviert eine fest eingetragene Verbindung zu einem anderen Home Assistant ohne Einladungscode. |
 | **Verbindungsweg** (`remote_provider`) | Nabu Casa oder aus der eigenen externen URL erkannt | Legt den Verbindungsweg zum Partner fest. Verfügbar sind Nabu Casa, Cloudflare Tunnel, Tailscale und eine eigene URL. |
 | **Name des Partners** (`remote_name`) | `Kumpel (Remote)` | Benennt den festen Partner in der Stationsliste. |

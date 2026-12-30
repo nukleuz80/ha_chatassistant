@@ -52,6 +52,10 @@ call sensors directly. You can leave the page open without refreshing it.
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_quiet`<br>`switch.chatassistant_hub_<station>_lautlos` | Quiet mode per local station | `on` = calls arrive without ringtone, Echo announcement, or push sound (until turned off; set duration via `chatassistant.set_quiet`). Attributes: `station_id`, `until`, `connected`. Stations unseen for 30 days are cleaned up. |
 
+## Incoming switches and covers
+
+When a friend [allows control](Friends-and-Remote-Connections#let-a-friend-control-a-device), lights, switches, input booleans and fans appear as `switch` entities and covers as `cover` entities. HA actions require a local administrator to opt in per device. The other home supplies the state. Mirrors remain unavailable after a restart until the first update.
+
 ## Presence selector
 
 `select.chatassistant_hub_presence_mode` (German default `select.chatassistant_hub_prasenzstatus`) sets hub presence to `online`, `away`, `dnd` or `invisible`. When a timed status is set in the card or via `chatassistant.set_presence`, the selector exposes `until`.
@@ -74,6 +78,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 
 ### Protected Store Files under `/config/.storage/`
 
+* `chatassistant.shared_entities.<entry_id>` – [Shared entities](Friends-and-Remote-Connections#share-entities) live on a separate device per friend. ChatAssistant stores descriptions, deadlines and delivery bookkeeping without readings or command sessions. The selection lives in the integration options.
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
 * `chatassistant.quiet` – Known local stations & active quiet timers
 * `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
@@ -83,6 +88,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
 * `chatassistant.child_unread` – Unread counts of the child messenger (user, account and contact IDs, counts only)
 * `chatassistant.babyphone` – Learned sound features of the baby monitor, no audio
+* `chatassistant.dream_post` – List of the [dream jar post](Baby-Monitor#dream-jar-post-a-voice-in-a-golden-jar), its recordings are in `/config/chatassistant/dream_post`
 * `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts
 * `chatassistant.door` – Settings and public texts of the classic door assistant
 * `chatassistant.door_flows` – Custom conversation flows of the autonomous door assistant

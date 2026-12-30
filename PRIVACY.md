@@ -24,6 +24,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 3. **URL Obfuscation & Log Hygiene:**
    * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
    * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * **Optional home network access** is off by default. Home Assistant stores the exact HTTPS origins entered by administrators in integration options. The QR warning uses a local address check and normal DNS only. Each friend request checks the current list and pins the resolved addresses. Link previews get no exception. The return ping reports success or failure without the address or error details.
    * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
    * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
    * `sender_nabu_url` is omitted from friend signals and routine signaling packets (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription`, etc.).
@@ -52,7 +53,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
 | **FRITZ!Box Landline & Phonebook** | Phone numbers, call direction, phonebook contact names | Landline calling and caller identification | Art. 6(1)(b)/(f) |
 | **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |
-| **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings. A music search with Music Assistant goes to the music services set up in it. |
+| **Baby Monitor** | Live video and audio, abstract sound features after a rating | Watching over children or pets in the household | Art. 6(1)(a)/(f). ChatAssistant makes no audio recordings, except the greetings somebody records for the dream jar post. A music search with Music Assistant goes to the music services set up in it. |
 | **Family Group** | Messages, media and display names of the connected chats | Shared conversation across messengers | Art. 6(1)(a) (each chat agrees with YES and withdraws with STOP) |
 | **Child Messenger** | The child's HA user, approved contacts, text messages, number of unread messages per contact, send counters in memory | Limited messenger access for children | Art. 6(1)(a)/(f) (set up by the parents or guardians) |
 | **Grandparents Network** | Alert type (help or smoke), household name, time received | Alerting a befriended household | Art. 6(1)(a)/(d) |
@@ -67,13 +68,13 @@ Depending on configuration, the following external services may be involved:
 2. **WebRTC ICE / STUN / TURN:** STUN/TURN servers observe the public IP addresses of connecting browsers (IP addresses constitute personal data under GDPR). When using `stun:stun.l.google.com:19302` or `stun:stun.cloudflare.com:3478` (or Nabu Casa's Cloudflare TURN), requests traverse external infrastructure. Operators seeking full data sovereignty can deploy a self-hosted **`coturn`** server with 12-hour `use-auth-secret` credentials.
 3. **Room Code (`0.peerjs.com`):** The public broker `wss://0.peerjs.com/peerjs` receives the room code, names, version, connection data (including IP addresses) and, through the browser, the Home Assistant address used to open the card. Quick replies and shared captions can pass through as readable text. The other side can learn the IP address too; media streams remain encrypted with WebRTC and may travel through TURN.
 4. **Speech-to-Text (STT) & AI Summaries:** Local engines (e.g., **Whisper**, **Ollama**) keep all data on-premises; cloud STT/LLM integrations forward audio or text to the configured provider. Long transcripts are sent to the selected assistant in several requests, up to about 200,000 characters per evaluation. Entries under **Names and terms** go to the selected assistant in full with every evaluation. **Your keywords** for a transcript go to the selected assistant only when their author runs the evaluation. The autonomous door assistant sends speech and replies to the selected Assist pipeline, and the same rules apply. The phone doorman sends what callers say after the tone to the selected Assist pipeline; unless every part is known to be local, its announcement mentions the online service.
-5. **Notifications & Echo Announcements:** Companion App push uses Apple APNs / Google FCM; `alexa_media` announcements transmit announcement text (including caller names) to Amazon servers.
+5. **Notifications & Echo Announcements:** Companion App push uses Apple APNs / Google FCM and, if phones for messenger messages are chosen (off by default), includes name and message text; `alexa_media` announcements transmit announcement text (including caller names) to Amazon servers.
 6. **Messenger Modules & Doorbell Bridges:** Telegram, WhatsApp (via local WAHA gateway), Signal (via local `signal-cli` container), Matrix, and Discord communicate with their respective messaging networks. Home Assistant loads WhatsApp profile pictures directly from WhatsApp's servers when a chat appears in the card, and keeps them only in memory. Your browser does not contact WhatsApp for this.
 
 7. **Xplora watch:** The external Xplora integration supplies watch data and sends messages, media and synced changes to Xplora.
 8. **Brainstorm suggestions and weekly review:** If enabled, ChatAssistant sends transcript text and, for suggestions, relevant context such as names and categories to the selected assistant. A cloud assistant sends this data to its provider. Confirmed suggestions are handed to Brainstorm.
 9. **Messenger locations:** The selected messenger receives coordinates and, for a Home Assistant zone, its name. Opening a location card in a new tab passes the coordinates to OpenStreetMap.
-10. **Live translation:** The selected AI task receives messages, replies and captions. With a cloud AI, the texts are sent to its provider. Without an AI task, the feature is off.
+10. **Live translation:** The selected AI task receives messages, replies and captions. With a cloud AI, the texts are sent to its provider. Without an AI task, the feature is off. **Translate at the door** (off by default) also sends what visitor and resident say to the speech recognition, and the answers to the speech synthesis, of the selected Assist pipeline. The visitor hears a notice first. ChatAssistant stores neither sound nor text of it.
 11. **Family group:** Every messenger service involved receives the forwarded messages and media.
 
 ---
@@ -98,6 +99,7 @@ Depending on configuration, the following external services may be involved:
 | **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
 | **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat. Hidden after 30 days and pruned on the next save. | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
+| **Dream jar post** | `.storage/chatassistant.dream_post`, `/config/chatassistant/dream_post` | Off by default. Up to 30 greetings of up to 60 seconds that people recorded themselves, with user ID, dream and times. Deleted 30 days after first being opened unless kept, otherwise by hand or together with the user | Administrators see all, senders their own, others with baby monitor access only after the release and without the sender |
 | **Baby Monitor Training** | `.storage/chatassistant.babyphone` | Max. 2,000 rated examples per sound (crying, dog) as sound features and personal weights, no audio. Can be reset at any time. | Not displayed; reset by administrators |
 | **Family Groups** | `.storage/chatassistant.bridges` | Names, members and approvals. Invitations expire after 7 days. | Administrators |
 | **Door Assistant** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, messages left at the door in `/config/chatassistant/call_media/` | Settings and conversation flows until changed. Message audio available for **24 hours**, then the next cleanup deletes the file (every 6 hours and at startup) | Settings for administrators; messages for the selected phones |
@@ -122,3 +124,13 @@ Both participants confirm strict storage encryption for new direct-chat messages
 2. **Prefer local processing:** For transcription and AI summaries, choose local engines (e.g., Whisper + Ollama) instead of cloud providers.
 3. **Your own TURN server:** For remote calls behind CGNAT, run your own `coturn` with `turn_secret`.
 4. **Enable Home Assistant security:** Turn on `http: ip_ban_enabled: true` in Home Assistant to block brute-force attempts permanently.
+
+## Doorbell pictures
+
+Capture, chat delivery and the sign-in link are off by default for each doorbell. Record only your own entrance. Private storage keeps up to 50 doorbell pictures separately from call snapshots under the same retention period. Only administrators can view and delete pictures in ring history. Deleting a picture locally leaves delivered copies intact.
+
+Selected messengers and chats receive the text and any picture. Depending on the template, this can include the doorbell name, local time, approved form of address and a visitor statement already available from the matching door dialogue. Visitor speech requires consent to transcription. History shows outcomes in selection order without chat names or IDs.
+
+The optional link shares the external Home Assistant address and the door and ring IDs. It carries no token and grants no access. Opening the door requires sign-in, door permission and confirmation.
+
+Phone notifications go through Apple or Google. With capture enabled, the update includes a protected picture path. The Companion app needs administrator access to fetch it.

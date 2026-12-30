@@ -230,6 +230,34 @@ data:
   max_chats: 5
 ```
 
+### `chatassistant.send_messenger_message`
+
+Sends text, a camera picture or both to approved chats. Automations and scripts may send without a user context. If a user context is present, the user must be an administrator.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `messenger` | yes | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` or `playstation` |
+| `contact` | yes | 1–20 approved chats. Pick from the list or enter a saved name or chat ID. IDs take precedence. Enter names with the same punctuation and emoji. Letter case is ignored. For a name that looks like a chat ID, use the picker. |
+| `message` | unless sending a picture | Up to 4,096 characters, including the rendered result of any template |
+| `camera_entity` | no | Current JPEG or PNG snapshot up to 5 MiB, subject to the messenger’s own limit |
+
+- **Approve recipients first** under [Contacts for automations](Settings#-contacts-for-automations-action_contacts). Sending is off by default. All signed-in users can see approved names and IDs. The editor saves each choice as `messenger:chat_id`. It must match the selected messenger. Manually entered recipients need the same approval.
+- **Before sending**, the action checks all recipients and obtains the picture once. Ambiguous names, an unavailable messenger, missing text and picture, or an invalid snapshot stop the whole batch. Matrix requires a joined room confirmed to be unencrypted.
+- The action skips **duplicate recipients** and continues after individual failures. Errors identify failed, partially sent or unconfirmed deliveries by their position in the input list, starting at 1. Check delivery before resending. The action never retries an uncertain send.
+- The **rate limit** allows 20 delivery attempts per rolling minute across all calls. Each Discord text part counts separately. Discord captions are limited to 2,000 characters. PlayStation accepts pictures up to 1 MiB and sends the text separately.
+- The **internal service call event** contains only the messenger as input. The action keeps the message, recipient and camera out of background service error logs. Automation definitions and traces may still contain private data. Python callers should pass a fresh data dictionary for each call because validation removes the private fields in place.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Family group
+  message: "The washing machine is done."
+response_variable: sent
+```
+
+The optional response lists `messenger`, `chat_id` and `message_id` per chat under `messages`. The ID refers to the last part with an ID and is empty if the messenger returned none. Open cards display each part with an ID immediately. See [Automations and Examples](Automations-and-Examples#8-washing-machine-done-as-a-messenger-message).
+
 ### `chatassistant.send_broadcast_message`
 
 Injects an external text message (max 2000 chars) into the in-call chat drawer of all connected local stations.

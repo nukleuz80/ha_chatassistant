@@ -24,6 +24,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 3. **URL-Verschleierung & Log-Hygiene:**
    * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
    * In sämtlichen Protokollen/Logs (`_LOGGER`) sowie Fehler- und Exception-Meldungen werden URLs, Hostnamen, Tailnet-IPs, Einladungscodes und Authentifizierungsschlüssel automatisch durch nicht umkehrbare Kurz-Hashes maskiert (z. B. `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * **Zugriff im Heimnetz** ist ab Werk aus. Home Assistant speichert die von Administratoren eingetragenen HTTPS-Adressen in den Integrationsoptionen. Der QR-Hinweis nutzt nur die lokale Adressprüfung und die normale Namensauflösung. Jede Freundesanfrage prüft die aktuelle Liste und verwendet die geprüften IP-Adressen. Linkvorschauen erhalten keine Ausnahme. Der Rücktest meldet nur Erfolg oder Misserfolg, ohne Adresse oder Fehlerdetails.
    * Gespeicherte Freundes-URLs werden im privaten Speicher (`.storage/chatassistant.friends`) verschlüsselt abgelegt (`enc:v1:…` via lokalem Schlüssel in `.storage/chatassistant.privacy_key`).
    * Freundes- und Stations-URLs werden **nicht** in Home-Assistant-Entitäten (`sensor.*`), nicht in der Recorder-Datenbank und nicht in der WebSocket-Liste für Dashboard-Karten ausgegeben.
    * `sender_nabu_url` wird bei Freundes- und Routine-Signalen (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription` usw.) nicht mitgesendet.
@@ -52,7 +53,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 | **Anrufbuch & Statistik** | Teilnehmer, Richtung, Status, Start-/Endzeit, Gesprächsdauer | Übersicht über verpasste/geführte Anrufe im Haushalt | Art. 6 Abs. 1 lit. f / a |
 | **FRITZ!Box-Festnetz & Telefonbuch** | Rufnummern, Anrufrichtung, Telefonbuch-Kontaktnamen | Führen von Festnetzanrufen und Anzeige bekannter Anrufer | Art. 6 Abs. 1 lit. b / f |
 | **Messenger-Module** | Konto-/Bot-Sitzungsdaten, Chat-IDs, Nachrichten, Medien, optionale Zähler | Integration eigener Messenger-Konten im Admin-Dashboard | Art. 6 Abs. 1 lit. a (bewusste Aktivierung und Anmeldung) |
-| **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant. Eine Musiksuche über Music Assistant geht an die dort eingerichteten Musikdienste. |
+| **Babyphone** | Live-Bild und -Ton, abstrakte Klangmerkmale nach einer Bewertung | Aufsicht über Kinder oder Haustiere im eigenen Haushalt | Art. 6 Abs. 1 lit. a / f. Keine Tonaufnahmen durch ChatAssistant, außer den Grüßen, die jemand für die Traumglas-Post selbst aufnimmt. Eine Musiksuche über Music Assistant geht an die dort eingerichteten Musikdienste. |
 | **Familiengruppe** | Nachrichten, Medien und Anzeigenamen der verbundenen Chats | Gemeinsame Unterhaltung über mehrere Messenger | Art. 6 Abs. 1 lit. a (Zustimmung jedes Chats mit JA, Widerruf mit STOPP) |
 | **Kinder-Messenger** | HA-Benutzer des Kindes, freigegebene Kontakte, Textnachrichten, Zahl ungelesener Nachrichten pro Kontakt, Sendezähler im Arbeitsspeicher | Begrenzter Messenger-Zugang für Kinder | Art. 6 Abs. 1 lit. a / f (Einrichtung durch die Sorgeberechtigten) |
 | **Großeltern-Netz** | Art der Meldung (Hilfe oder Rauch), Haushaltsname, Empfangszeit | Benachrichtigung eines befreundeten Haushalts | Art. 6 Abs. 1 lit. a / d |
@@ -82,7 +83,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Der autonome Türassistent sendet Sprache und Antworten an die gewählte Assist-Pipeline. Es gelten dieselben Regeln für lokale und Cloud-Dienste.
    * Der Telefon-Türsteher sendet das nach dem Ton Gesprochene an die gewählte Assist-Pipeline. Laufen nicht alle Teile nachweislich lokal, weist die Ansage auf den Online-Dienst hin.
 5. **Benachrichtigungen & Echo-Ansagen:**
-   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).
+   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM). Sind Handys für Messenger-Nachrichten gewählt, gehören dazu Name und Nachrichtentext, ab Werk aus.
    * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
@@ -91,7 +92,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
 8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.
 9. **Messenger-Standorte:** Der gewählte Messenger erhält Koordinaten und bei einer Home-Assistant-Zone deren Namen. Beim Öffnen einer Standortkarte in einem neuen Tab erhält OpenStreetMap die Koordinaten.
-10. **Live-Übersetzung:** Die gewählte KI-Aufgabe erhält Nachrichten, Antworten und Untertitel. Bei einer Cloud-KI gehen die Texte an deren Anbieter. Ohne KI-Aufgabe ist die Funktion aus.
+10. **Live-Übersetzung:** Die gewählte KI-Aufgabe erhält Nachrichten, Antworten und Untertitel. Bei einer Cloud-KI gehen die Texte an deren Anbieter. Ohne KI-Aufgabe ist die Funktion aus. **An der Tür übersetzen** (ab Werk aus) sendet zusätzlich das Gesagte von Besuch und Bewohner an die Spracherkennung und die Antworten an die Sprachausgabe der gewählten Assist-Pipeline. Der Besuch hört vorher einen Hinweis. ChatAssistant speichert davon weder Ton noch Text.
 11. **Familiengruppe:** Jeder beteiligte Messenger-Dienst erhält die weitergeleiteten Nachrichten und Medien.
 
 ---
@@ -116,6 +117,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Messenger-Sternmarkierungen** | `.storage/chatassistant.starred` | Backend-Funktion, bis zu 2.000 Einträge je Benutzer mit Textvorschauen | Zugeordneter Home-Assistant-Benutzer |
 | **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat. Nach 30 Tagen ausgeblendet und beim nächsten Speichern bereinigt. | Aktueller Browser |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
+| **Traumglas-Post** | `.storage/chatassistant.dream_post`, `/config/chatassistant/dream_post` | Ab Werk aus. Höchstens 30 selbst aufgenommene Grüße bis 60 Sekunden mit Benutzerkennung, Traum und Zeitpunkten. Gelöscht 30 Tage nach dem ersten Öffnen, wenn nicht behalten, sonst von Hand oder mit dem Benutzer | Administratoren alle, Absender eigene, andere mit Babyphone-Recht erst nach der Freigabe und ohne Absender |
 | **Babyphone-Training** | `.storage/chatassistant.babyphone` | Max. 2.000 bewertete Beispiele je Geräusch (Weinen, Hund) als Klangmerkmale und persönliche Gewichte, kein Ton. Jederzeit zurücksetzbar. | Wird nicht angezeigt; Zurücksetzen durch Administratoren |
 | **Familiengruppen** | `.storage/chatassistant.bridges` | Namen, Mitglieder und Zustimmungen. Einladungen verfallen nach 7 Tagen. | Administratoren |
 | **Türassistent** | `.storage/chatassistant.door`, `.storage/chatassistant.door_flows`, hinterlassene Nachrichten unter `/config/chatassistant/call_media/` | Einstellungen und Gesprächsabläufe bis zur Änderung. Ton der Nachrichten **24 Stunden** abrufbar, danach löscht die nächste Bereinigung die Datei (alle 6 Stunden und beim Start) | Einstellungen für Administratoren; Nachrichten für die gewählten Handys |
@@ -140,3 +142,13 @@ Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direkt
 2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
 3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
 4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.
+
+## Klingelbilder
+
+Aufnahme, Chatversand und Anmelde-Link sind pro Klingel ab Werk aus. Nimm nur den eigenen Eingang auf. Bis zu 50 Klingelbilder liegen getrennt von Anrufbildern im privaten Speicher. Es gilt dieselbe Aufbewahrungsdauer. Nur Administratoren können die Bilder in der Klingelhistorie ansehen und löschen. Bereits zugestellte Kopien bleiben erhalten.
+
+Die ausgewählten Messenger und Chats erhalten den Text und gegebenenfalls das Bild. Je nach Vorlage können Name der Klingel, Ortszeit, freigegebene Anrede und eine bereits bekannte Besucheraussage enthalten sein. Letztere setzt die Zustimmung zur Abschrift im zugehörigen Türdialog voraus. Die Historie zeigt die Ergebnisse nach Auswahlreihenfolge ohne Chatnamen oder Chat-IDs.
+
+Der optionale Link enthält die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Er enthält kein Token und erteilt keine Rechte. Für das Öffnen der Tür gelten Anmeldung, Türberechtigung und Bestätigung.
+
+Handy-Benachrichtigungen laufen über Apple oder Google. Bei aktivierter Aufnahme enthält die Aktualisierung einen geschützten Bildpfad. Die Companion-App braucht zum Abruf Administratorrechte.

@@ -7,8 +7,11 @@ CONF_CHILD_MESSENGER = "child_messenger"
 # window first so a daily block does not also trigger short-term alerts.
 CHILD_SEND_LIMITS = (("limit_24h", 86400, 200), ("limit_10min", 600, 20))
 CONF_XPLORA_ACCESS = "xplora_access"
+CONF_XPLORA_PHONES = "xplora_phones"
 # {user id: allowed areas}; a user without an entry is not restricted
 CONF_USER_AREAS = "user_areas"
+# Answer buttons of the door assistant, skipped by the Telegram chat bridge
+DOOR_BUTTON = "ca-door/"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
 
@@ -133,7 +136,9 @@ SNAPSHOT_DIR = ("chatassistant", "snapshots")
 SNAPSHOT_URL_PREFIX = "/api/chatassistant/snapshot/"
 SNAPSHOT_MAX_FILES = 50
 SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024
-SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"
+SNAPSHOT_FILENAME_RE = (
+    r"^(?:snap_[0-9]+_[0-9a-f]{16}\.jpg|door_[0-9a-f]{32}\.(?:jpg|png))$"
+)
 
 # Messenger modules (each one can be switched on and off in the options)
 SIGNAL_MESSENGER_EVENT = f"{DOMAIN}_messenger_event"
@@ -170,6 +175,9 @@ CONF_MATRIX_HOMESERVER = "matrix_homeserver"
 CONF_MATRIX_USER = "matrix_user"
 MATRIX_SESSION_STORE_KEY = f"{DOMAIN}.matrix_session"
 MATRIX_SESSION_STORE_VERSION = 1
+CONF_MSG_FACEBOOK_ENABLED = "messenger_facebook_enabled"
+CONF_MSG_PLAYSTATION_ENABLED = "messenger_playstation_enabled"
+
 MESSENGER_DISCORD = "discord"
 CONF_MSG_DISCORD_ENABLED = "messenger_discord_enabled"
 DISCORD_SESSION_STORE_KEY = f"{DOMAIN}.discord_session"
@@ -284,6 +292,12 @@ CONF_PUSH_REPLIES = "push_replies"
 PUSH_EVENT_INCOMING = "incoming"
 PUSH_EVENT_MISSED = "missed"
 
+# Push for messenger messages, answered from the notification
+CONF_MESSENGER_PUSH_TARGETS = "messenger_push_targets"
+CONF_MESSENGER_PUSH_MODULES = "messenger_push_modules"
+CONF_MESSENGER_PUSH_GROUPS = "messenger_push_groups"
+MESSENGER_PUSH_MODULES = ["whatsapp", "telegram", "signal", "matrix", "discord"]
+
 # Landline through the Asterisk app "Telefon (ChatAssistant)" (v2.32.0)
 SIGNAL_PHONE_UPDATED = f"{DOMAIN}_phone_updated"
 CONF_PHONE_ENABLED = "phone_enabled"
@@ -331,6 +345,8 @@ CONF_READ_SENDER = "read_sender"
 CONF_READ_SKIP_MUTED = "read_skip_muted"
 # Messengers by voice through Assist (#478)
 CONF_VOICE_MESSAGES = "voice_messages"
+# Chats an administrator offers to automations (#771)
+CONF_ACTION_CONTACTS = "action_contacts"
 CONF_VOICE_CONFIRM = "voice_confirm"
 DEFAULT_READ_LONG = 300
 

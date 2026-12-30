@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.26
+ * Version: 1.1.0-rc.31
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.26';
+const CA_VERSION = '1.1.0-rc.31';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -912,7 +912,8 @@ const CA_UI_CSS = `
   .ca-dialog:has([data-copy]) { max-height: 85vh; overflow: auto; box-sizing: border-box; width: min(100%, 560px); }
   .ca-dialog:has([data-copy]) textarea { min-height: 120px; }
   .ca-toast button.ca-report, #btnErrorReport { min-height: 44px; min-width: 44px; }
-  .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
+  .ca-dialog[data-focus-cancel] { min-width: 0; max-height: 80dvh; overflow: auto; overflow-wrap: anywhere; }
+  .ca-dialog:is([data-multiline], [data-focus-cancel]) .ca-dialog-actions button { min-height: 44px; }
   .ca-choice-dialog { max-height: 90dvh; overflow: auto; }
   .ca-dialog.ca-choice-dialog input, .ca-dialog.ca-choice-dialog button { min-height: 44px; }
   .ca-choice-list { display: grid; gap: 4px; max-height: 42dvh; overflow: auto; }
@@ -927,7 +928,18 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
   .ca-dialog:has(.ca-upload-meter) { max-height: 90dvh; overflow: auto; overflow-wrap: anywhere; }
   .ca-dialog:has(.ca-upload-meter) .ca-dialog-actions button { min-height: 44px; }
+  /* Reserve the same space before signing, decoding and displaying a chat picture. */
+  .ca-chat-photo, .chat-video, .msg video.video {
+    display: block; width: 280px; max-width: 100%; height: 192px;
+    margin: 2px 0 4px; padding: 0; border: 0; border-radius: var(--ca-r-sm); object-fit: scale-down;
+  }
+  .ca-chat-photo { display: flex; align-items: center; justify-content: center; background: transparent; cursor: zoom-in; }
+  .ca-chat-photo:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .ca-chat-photo img { flex: none; max-width: 100%; max-height: 100%; border-radius: inherit; }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
+  .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) { box-sizing: border-box; max-height: 100%; }
+  .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) .ca-dialog-img { flex-shrink: 1; min-height: 0; }
+  .ca-dialog:has(.ca-dialog-img) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
@@ -1380,6 +1392,13 @@ function caKeywordsHint() {
   return caT('Nur für dich, nicht für die anderen im Gespräch. Gespeichert nur auf diesem Gerät. Wenn du auswerten lässt, gehen sie an den gewählten KI-Assistenten; ist das ein Cloud-Dienst, verlassen sie das Haus.');
 }
 
+async function caShowChatPhoto(root, button) {
+  const image = button.querySelector('img')?.src;
+  if (!image) return;
+  await caDialog(root, { title: caT('Foto'), image, confirmText: caT('Schließen'), cancelText: '' });
+  button.focus({ preventScroll: true });
+}
+
 /**
  * Modal dialog. Resolves with true/false (confirm), the entered text or the
  * chosen value (prompt with input/options), or null when cancelled.
@@ -1414,6 +1433,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
+    if (focusCancel) back.querySelector('.ca-dialog').dataset.focusCancel = '';
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
@@ -1483,7 +1503,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       if (act === confirm && onConfirm) onConfirm(field.value);
       else if (act) finish(act.dataset.act === 'ok');
     });
-    const trapFocus = input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
+    const trapFocus = image || input?.multiline || input?.label || focusCancel || choices || wikiPage || content;
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
         ev.preventDefault(); // a native dialog around this one stays open
@@ -1505,7 +1525,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       }
     });
     root.appendChild(back);
-    const initialFocus = content?.querySelector('button:enabled')
+    const initialFocus = content?.querySelector('button:enabled:not([data-operation])')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
     (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
   });
@@ -1808,6 +1828,17 @@ function caExistingStationId() {
   return safeGetStorage('chatassistant_station_id', '');
 }
 
+// Unsaved work may be open anywhere in Home Assistant: never reload by
+// ourselves, offer it in Home Assistant's own notice instead.
+function caOfferReload(message) {
+  document.querySelector('home-assistant')?.dispatchEvent(new CustomEvent('hass-notification', {
+    detail: {
+      message, duration: -1, dismissable: true,
+      action: { text: caT('Neu laden'), action: () => window.location.reload() },
+    },
+  }));
+}
+
 // Home Assistant knows this device by its login under another id, for example
 // because the app uses separate storage at home and away. Take that id over.
 const CA_ADOPTED_KEY = 'chatassistant_adopted';
@@ -1820,18 +1851,21 @@ function caCanAdopt(stationId) {
   }
 }
 
+/** Move everything saved for this device to its known id; true when it worked. */
 function caAdoptStation(oldId, newId) {
   try {
     const { localStorage, sessionStorage } = window;
-    sessionStorage.setItem(CA_ADOPTED_KEY, newId); // reload at most once per tab
+    sessionStorage.setItem(CA_ADOPTED_KEY, newId); // at most once per tab
     for (const key of Object.keys(localStorage).filter(k => k.includes(oldId))) {
       const target = key.replace(oldId, newId);
       if (localStorage.getItem(target) === null) localStorage.setItem(target, localStorage.getItem(key));
       localStorage.removeItem(key);
     }
     localStorage.setItem('chatassistant_station_id', newId);
-    if (caExistingStationId() === newId) window.location.reload();
-  } catch (_err) { /* keep the current id */ }
+    return caExistingStationId() === newId;
+  } catch (_err) {
+    return false; // keep the current id
+  }
 }
 
 function caGlobalReachability(stationId = caExistingStationId()) {
@@ -2500,10 +2534,12 @@ class SignalingClient {
         ...(publicKey ? { public_key: publicKey } : {}),
         version: CA_VERSION,
         protocol: CA_PROTOCOL,
-        ...(!this.pinned && caCanAdopt(this._stationId) ? { adopt: true } : {}),
+        ...(!this.pinned && !this._adopted && caCanAdopt(this._stationId) ? { adopt: true } : {}),
       });
       if (reg.adopt) {
-        caAdoptStation(this._stationId, reg.adopt);
+        this._adopted = true;
+        if (!caAdoptStation(this._stationId, reg.adopt)) return this._connect();
+        this.onAdopt?.(reg.adopt);
         return false;
       }
 
@@ -6242,7 +6278,11 @@ class ChatOverlay {
     const dur = md.duration ? ` · ${Math.floor(md.duration / 60)}:${String(Math.round(md.duration % 60)).padStart(2, '0')}` : '';
     const meta = `<div class="chat-media-meta">${label}${dur}${md.size ? ` · ${caMsgSize(md.size)}` : ''}</div>`;
     if (md.error || md.until <= Date.now()) return `${meta}<div class="chat-media-note">${caT('Nicht mehr verfügbar')}</div>`;
-    if (!src) return `${meta}<div class="chat-media-note">${m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …')}</div>`;
+    if (!src) {
+      const note = m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …');
+      if (md.kind !== 'video') return `${meta}<div class="chat-media-note">${note}</div>`;
+      return `${meta}<div class="chat-video chat-media-note">${note}</div><span class="chat-dl">${caT('Herunterladen')}</span>`;
+    }
     const name = md.name || (md.kind === 'video' ? 'video' : caT('sprachnachricht'));
     const player = md.kind === 'video'
       ? `<video class="chat-video" data-key="${m.key}" controls playsinline preload="metadata" src="${this._escape(src)}"></video>`
@@ -6252,6 +6292,8 @@ class ChatOverlay {
 
   renderMessages(listElement) {
     if (!listElement) return;
+    const previousTop = listElement.scrollTop;
+    const atEnd = listElement.scrollHeight - previousTop - listElement.clientHeight < 2;
     // Re-rendering replaces the players: keep a running one going (v2.12.0)
     const playing = new Map();
     listElement.querySelectorAll('audio[data-key], video[data-key]').forEach((el) => {
@@ -6279,6 +6321,7 @@ class ChatOverlay {
         badge = '<span class="ca-msg-badge ca-badge-system"><ha-icon class="ca-i" icon="mdi:home-assistant"></ha-icon> System</span>';
       }
       const hasMenu = Boolean(this.onAction);
+      const image = caSafeImageSrc(m.image);
       const quotedMessage = m.reply?.mid ? messagesById.get(m.reply.mid) : null;
       const quoteAuthor = (quotedMessage && !quotedMessage.isMe && quotedMessage.senderName) || m.reply?.name || '';
       const quote = m.reply
@@ -6301,7 +6344,7 @@ class ChatOverlay {
           ${quote}
           ${m.text ? `<div class="chat-text${long ? ' long' : ''}${open ? ' open' : ''}">${this._escape(text)}</div>` : ''}
           ${long ? `<button type="button" class="chat-more" data-more="${m.key}" aria-expanded="${open}">${open ? caT('Weniger anzeigen') : caT('Mehr lesen')}</button>` : ''}
-          ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" role="button" tabindex="0" />` : ''}
+          ${image ? `<button type="button" class="ca-chat-photo" aria-haspopup="dialog"><img class="chat-img" src="${this._escape(image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" /></button>` : ''}
           ${m.media ? this._mediaHtml(m) : ''}
           ${m.failed ? `<div class="chat-failed">${caT('Nicht zugestellt')}</div>` : ''}
           ${this._reactionsHtml(m)}
@@ -6317,13 +6360,7 @@ class ChatOverlay {
       } else el.currentTime = state.t;
       if (state.on) el.play().catch(() => {});
     });
-    listElement.scrollTop = listElement.scrollHeight;
-    // Photos get their height only once loaded: scroll again then (v2.11.42)
-    listElement.querySelectorAll('img.chat-img').forEach((img) => {
-      if (!img.complete) {
-        img.addEventListener('load', () => { listElement.scrollTop = listElement.scrollHeight; }, { once: true });
-      }
-    });
+    listElement.scrollTop = atEnd ? listElement.scrollHeight : previousTop;
     if (!listElement._caReactBound) {
       // Message menu like WhatsApp (v2.51.0): long press, right click or the
       // small arrow; reactions on top, actions below
@@ -6333,7 +6370,7 @@ class ChatOverlay {
       listElement.addEventListener('pointerdown', (ev) => {
         if (ev.pointerType === 'mouse' || !this.onAction) return;
         const bubble = ev.target.closest && ev.target.closest('.chat-bubble[data-key]');
-        if (!bubble || ev.target.closest('audio, video, a, button')) return;
+        if (!bubble || ev.target.closest('audio, video, a, button:not(.ca-chat-photo)')) return;
         cancelPress();
         press = {
           x: ev.clientX,
@@ -6414,6 +6451,8 @@ class ChatOverlay {
           return;
         }
         if (old && !(t.closest && t.closest('.chat-menu'))) old.remove();
+        const photo = t.closest && t.closest('.ca-chat-photo');
+        if (photo) caShowChatPhoto(listElement.getRootNode(), photo);
       });
       listElement.addEventListener('keydown', (ev) => {
         if (ev.key === 'Escape') {
@@ -6421,18 +6460,6 @@ class ChatOverlay {
           if (old) old.remove();
         }
       });
-    }
-    if (!listElement._caZoomBound) {
-      listElement._caZoomBound = true;
-      const zoom = (ev) => {
-        const img = ev.target.closest && ev.target.closest('img.chat-img');
-        if (!img) return;
-        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
-        ev.preventDefault();
-        caDialog(listElement.getRootNode(), { title: caT('Foto'), image: img.getAttribute('src'), confirmText: caT('Schließen'), cancelText: '' });
-      };
-      listElement.addEventListener('click', zoom);
-      listElement.addEventListener('keydown', zoom);
     }
   }
 
@@ -6992,9 +7019,9 @@ const CA_SHARED_PROPS = [
   '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
   '_chatCrypto', '_directChat',
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
-  '_messengerTabs', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
+  '_messengerTabs', '_openedMessengerLink', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
   '_iceTimer', '_dndTimer', '_modulesReady',
-  '_stations', '_friends', '_friendsLoaded', '_userMutes',
+  '_stations', '_friends', '_friendsRequest', '_chatTiles', '_sensorDialog', '_userMutes',
   '_call', '_pendingOffer', '_remoteStream',
   '_doorbell',
   '_isConference', '_conferenceId', '_confHost', '_isConfHost', '_confPeers',
@@ -7088,7 +7115,7 @@ function caMakeInitialState() {
     _modulesReady: false,
     _stations: [],
     _friends: [],
-    _friendsLoaded: false,
+    _chatTiles: false,
     _userMutes: { contacts: {}, chats: {} },
     _call: null,
     _doorbell: null,
@@ -7346,6 +7373,7 @@ class CaStationTabs {
       return;
     }
     if (message.type === 'ring') this._showMirror(message.ring, message.sender);
+    if (message.type === 'friends') this.rt.engine._onSignalingEvent({ event_type: 'friends_changed' });
     if (message.type === 'stations') {
       this.rt.engine._onSignalingEvent(message.event);
     }
@@ -7721,6 +7749,7 @@ class ChatAssistantRuntime {
           this.broadcastUi('_refreshTranscriptLink');
           this.broadcastUi('_refreshNavLink');
           if (!this.engine) return;
+          this.engine._openMessengerLink();
           if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
           this.engine._handleDialLink();
         });
@@ -7777,13 +7806,17 @@ class ChatAssistantRuntime {
     if (user && known && user !== known) {
       // Calls, dialogs and answers on their way still belong to the previous
       // account. Home Assistant reloads the page on logout, so this is rare.
-      if (!this._reloading) {
-        this._reloading = true;
-        window.location.reload();
+      if (!this._reloadOffered) {
+        this._reloadOffered = true;
+        caOfferReload(caT('Es ist jetzt ein anderer Benutzer angemeldet. Lade die Seite neu, um ChatAssistant weiter zu nutzen.'));
       }
       return;
     }
+    const previous = this.state._hass?.states;
     this.state._hass = hass;
+    if ((this.state._chatTiles || this.state._sensorDialog) && previous !== hass.states) {
+      this.broadcastUi('_refreshChatReadings', previous);
+    }
     if (user && !known) {
       this.state._callHistoryUser = user;
       this.state._callHistory = caLoadCallHistory(user);
@@ -7844,6 +7877,25 @@ class ChatAssistantRuntime {
     void this.engine._startStation();
   }
 
+  /** Restart the station under the id this device already had, without a page reload. */
+  adoptStation(stationId) {
+    const tabs = this.tabs;
+    this.tabs = null;
+    tabs?.stop();
+    const { state } = this;
+    state._stationId = stationId;
+    state._isDnd = safeGetStorage(`chatassistant_dnd_${stationId}`, 'false') === 'true';
+    state._dndUntil = Number(safeGetStorage(`chatassistant_dnd_until_${stationId}`, '0')) || null;
+    state._chatCrypto = new CaChatE2ee(stationId); // its key is stored per id
+    this.engine._armDndTimer();
+    this._stationYield = Promise.resolve(this.engine._stopStation()).catch(() => {}).finally(() => {
+      this._stationYield = null;
+      this.updateStationTabs();
+      this.broadcastUi('_updateView');
+    });
+    return this._stationYield;
+  }
+
   stationTabsUnavailable(tabs, err) {
     if (tabs && this.tabs !== tabs) return;
     console.debug('[ChatAssistant] Station tab coordination unavailable:', err?.name);
@@ -7878,6 +7930,11 @@ class ChatAssistantRuntime {
     if (!caMay(hass, 'messenger')) engine._stopMessenger();
     if (!caMay(hass, 'cameras')) this.dock?.closeDoorbell();
     if (!caMay(hass, 'chat')) this.broadcastUi('_leaveDirectChat');
+    if (!caMay(hass, 'chat', 'calls')) {
+      this.state._friendsRequest = null;
+      this.state._friends = [];
+      this.state._sensorDialog?.close();
+    }
     if (!caMay(hass, 'history')) {
       this.state._transcripts = [];
       this.state._callLog = null;
@@ -8296,6 +8353,7 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
         ${talk}`, doorbell ? `<div class="ca-set-row ca-listen-option">${caT('Halb-Duplex')}
           <ha-switch id="cameraHalfDuplex" aria-label="${caT('Halb-Duplex')}"></ha-switch></div>` : '')}
     </section>
+    ${doorbell ? '<section id="cameraTranslate"></section>' : ''}
     ${quick ? `<section>
       <div class="ca-section-title">${caT('Kurzantworten')}</div>
       <div class="ca-set-group ca-camera-quick" id="cameraQuick" role="group" aria-label="${caT('Kurztexte')}"></div>
@@ -9225,6 +9283,8 @@ class ChatAssistantDock extends HTMLElement {
     const profileId = event.profile_id || event.event_id;
     const previous = this._doorbellEvents.get(profileId);
     if (previous && previous.event_id === event.event_id) return;
+    // Ringing again at the same door must not cut off the translated conversation.
+    if (this._ringAudio?.translating && this._doorbell?.profile_id === profileId) return;
     this._doorbellEvents.set(profileId, { ...event });
     this._rt?.broadcastUi?.('_refreshTabBar');
     if (this._doorbell && this._doorbell.profile_id !== profileId
@@ -9253,7 +9313,7 @@ class ChatAssistantDock extends HTMLElement {
       void this._ringTalkback(this.shadowRoot.querySelector('#ringTalkback'), event.profile_id);
     }
     const timeout = Math.max(10, Number(event.timeout_seconds) || 45);
-    this._doorbellTimer = setTimeout(() => this.closeDoorbell(), timeout * 1000);
+    this._closeDoorbellIn(timeout * 1000);
     performance.mark?.(`chatassistant-doorbell-overlay-${event.event_id}`);
     if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
@@ -9301,6 +9361,65 @@ class ChatAssistantDock extends HTMLElement {
     });
   }
 
+  /** Offer to interpret at the door. The view stays open while it runs. */
+  _bindTranslate(view, host) {
+    if (!host || !view.camera.translate) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'cameraTranslateOpen';
+    button.className = 'ca-ring';
+    button.innerHTML = `<ha-icon icon="mdi:translate"></ha-icon><span>${caT('Übersetzen')}</span>`;
+    const title = document.createElement('div');
+    title.className = 'ca-section-title';
+    title.innerHTML = `${caT('Übersetzen')} <small>${caT('Experimentell')}</small>`;
+    const pane = document.createElement('div');
+    host.replaceChildren(title, button, pane);
+    const others = () => [...host.parentElement.querySelectorAll('#cameraTalk, #cameraQuick button')];
+    const mute = active => {
+      if (!view.player) return;
+      view.player.speaking = active;
+      view.player._syncSound();
+    };
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const { openTranslate } = await import(`/chatassistant_card/door-translate.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+        if (!host.isConnected || view.translate) return;
+        button.hidden = true;
+        view.translate = openTranslate(pane, {
+          hass: () => this._rt.state._hass, stationId: this._rt.state._stationId,
+          camera: view.camera, lang: caIsGerman() ? 'de' : 'en', capture: caCapture, base64: caBytesToBase64,
+          toast: (text, kind) => caToast(this.shadowRoot, text, kind),
+          onMute: mute,
+          onActive: active => {
+            if (active) view.live?.dispose();
+            view.translating = active;
+            others().forEach(btn => { btn.disabled = active; });
+          },
+        });
+      } catch {
+        caToast(this.shadowRoot, caT('Die Übersetzung konnte nicht geladen werden.'), 'error');
+      } finally {
+        button.disabled = false;
+      }
+    };
+    view.closeTranslate = () => {
+      const open = view.translate;
+      view.translate = null;
+      open?.dispose();
+      button.hidden = false;
+    };
+  }
+
+  /** Close the pop-up later, but never in the middle of a translated conversation. */
+  _closeDoorbellIn(ms) {
+    clearTimeout(this._doorbellTimer);
+    this._doorbellTimer = setTimeout(() => {
+      if (this._ringAudio?.translating) this._closeDoorbellIn(45000);
+      else this.closeDoorbell();
+    }, ms);
+  }
+
   async _ringTalkback(host, profileId) {
     if (!this._rt.state._hass?.user?.is_admin) return;
     if (!this._rt.cameras?.some(camera => camera.id === profileId)) {
@@ -9315,6 +9434,7 @@ class ChatAssistantDock extends HTMLElement {
     const talk = host.querySelector('#cameraTalk');
     if (talk) talk.hidden = !camera.can_talk;
     this._bindTalkback(view, talk, host.querySelector('#cameraQuick'));
+    this._bindTranslate(view, host.querySelector('#cameraTranslate'));
   }
 
   async _watchVisit(host, live = null) {
@@ -9471,8 +9591,8 @@ class ChatAssistantDock extends HTMLElement {
         if (['ended', 'accepted', 'failed'].includes(phase)) {
           if (phase === 'failed') fail();
           else dispose();
-          if (phase === 'ended') this.closeDoorbell();
-          else this._doorbellTimer = setTimeout(() => this.closeDoorbell(), 45000);
+          if (phase === 'ended' && !this._ringAudio?.translating) this.closeDoorbell();
+          else this._closeDoorbellIn(45000);
           return;
         }
         if (phase !== 'ready') {
@@ -9701,6 +9821,7 @@ class ChatAssistantDock extends HTMLElement {
 
   _stopDoorbellPlayer() {
     this._ringAudio?.live?.dispose();
+    this._ringAudio?.closeTranslate?.();
     this._ringAudio = null;
     this._disposeVisit?.();
     this._disposeVisit = null;
@@ -10387,8 +10508,8 @@ class CaMusicCheck {
 
   // Older hits can still contain music for a moment after it ended.
   playing(now = performance.now()) {
-    const music = this.session.saver?.music;
-    if (music?.active && music.hush) this.until = now + 3000;
+    const { music, jars } = this.session.saver ?? {};
+    if ((music?.active && music.hush) || jars?.active) this.until = now + 3000;
     return now < this.until;
   }
 
@@ -10408,7 +10529,8 @@ class CaMusicCheck {
     this.items ??= new Map();
     this.items.set(key, { evidence, strength, rearm, windows: 0, hits: 0 });
     if (this.timer) return;
-    this.session.saver.music.hush();
+    this.session.saver.music.hush?.();
+    this.session.saver.jars?.hush();
     this.quietAt = now + CA_HUSH_SETTLE_MS;
     this.timer = setTimeout(() => this.finish(), CA_HUSH_MS);
   }
@@ -10429,6 +10551,7 @@ class CaMusicCheck {
     clearTimeout(this.timer);
     this.items = this.timer = null;
     this.session.saver?.music.release?.();
+    this.session.saver?.jars?.release();
     const now = performance.now();
     for (const [key, item] of items) {
       if (key === heard || (!heard && !item.windows)) {
@@ -10923,6 +11046,11 @@ function caNightScenes() {
 
 function caSleepSongs() {
   return import(`/chatassistant_card/babyphone/songs.mjs?v=${encodeURIComponent(CA_VERSION)}`);
+}
+
+// Greetings of the family in the scene "Dream jars".
+function caDreamPost() {
+  return import(`/chatassistant_card/babyphone/dream-post.mjs?v=${encodeURIComponent(CA_VERSION)}`);
 }
 
 // Sender preferences stay on this device, outside the station protocol.
@@ -11738,6 +11866,9 @@ class CaSleepMusic {
     this.release();
   }
 
+  // The same for the voice from a dream jar.
+  soften(on) { this.talk(on); }
+
   duck() {
     if (!this.source || !this.settings.duck || this.talking) return;
     const now = this.session.context.currentTime;
@@ -11835,6 +11966,15 @@ class CaSleepSpeaker {
     this.call('duck').catch(() => this.error());
   }
 
+  // Home Assistant restores the volume by itself, also if this device disappears.
+  soften(on) {
+    clearInterval(this.softer);
+    const ask = () => { if (this.active && !this.stopping) this.call('duck').catch(() => this.error()); };
+    if (!on) return;
+    ask();
+    this.softer = setInterval(ask, 8000);
+  }
+
   stopped(success) {
     this.active = false;
     if (!success) this.error();
@@ -11853,6 +11993,7 @@ class CaSleepSpeaker {
 
   close(preserve) {
     this.closed = true;
+    clearInterval(this.softer);
     this.preserve = preserve;
     if (!preserve) void this.stop();
   }
@@ -11908,6 +12049,10 @@ function caNightHtml(settings) {
     .sky .ca-lamp-bar {width:clamp(110px,28vmin,240px)}
     @media (prefers-reduced-motion:reduce) {.ca-lamp-bar b {transition:none}}
     @media (prefers-reduced-motion:reduce) {.sky [data-room] {animation:none}}
+    .night [data-jar] {position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;min-height:72px;padding:0;
+      border:0;border-radius:50%;background:none;cursor:pointer}
+    .night [data-jar][hidden] {display:none}
+    .night [data-jar]:focus-visible {outline:3px solid #ffd98a}
     .night [data-controls]:not([hidden]) {position:absolute;inset:auto 0 0;max-height:100%;box-sizing:border-box;
       display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
       padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
@@ -11941,6 +12086,7 @@ function caNightHtml(settings) {
         </span>
       </span>
     </button>
+    <button type="button" data-jar hidden></button>
     <div data-controls hidden>
       <button type="button" data-back>${caT('Zurück')}</button>
       <button type="button" data-music>${caT('Musik starten')}</button>
@@ -11960,6 +12106,7 @@ function caNightHtml(settings) {
       <button type="button" data-stop>${caT('Babyphone stoppen')}</button>
       <span role="status"></span>
       <span data-night-error role="alert"></span>
+      <span data-jar-error role="alert"></span>
     </div>
   </div>`;
 }
@@ -11994,6 +12141,11 @@ class CaBabyScreensaver {
     };
     d.querySelector('[data-back]').onclick = () => this.hide();
     d.querySelector('[data-stop]').onclick = () => d.close();
+    this.jar = d.querySelector('[data-jar]');
+    this.jar.onclick = () => {
+      this.wakeAudio();
+      void this.jars?.tap();
+    };
     const brightness = this.controls.querySelector('[data-brightness]');
     brightness.oninput = () => {
       settings.brightness = Number(brightness.value);
@@ -12014,6 +12166,7 @@ class CaBabyScreensaver {
       settings.volume = Number(volume.value);
       // Send just the committed slider value over the network.
       if (settings.source !== 'speaker') this.music.setVolume();
+      this.jars?.setVolume();
     };
     volume.onchange = () => {
       if (settings.source === 'speaker') void this.music.setVolume();
@@ -12043,6 +12196,8 @@ class CaBabyScreensaver {
     this.message = '';
     const music = new Music(session, settings, (active, message = '') => {
       if (this.musicKey !== own) return; // still fading out after a change
+      if (active && !this.playing) this.musicStarted();
+      this.playing = active;
       this.played ||= active;
       this.message = message;
       panel.querySelector('[data-music]').textContent = active ? caT('Musik stoppen') : caT('Musik starten');
@@ -12052,6 +12207,8 @@ class CaBabyScreensaver {
     });
     music.changed = () => { if (this.musicKey === own) this.changed(); };
     this.music = music;
+    this.playing = false;
+    if (this.jars?.active) music.soften(true);
     clearInterval(this.titles);
     // Players report the next song through their entity only.
     if (settings.source === 'speaker') this.titles = setInterval(music.changed, 5000);
@@ -12060,6 +12217,53 @@ class CaBabyScreensaver {
   // Load early, so the scene is there even if the connection drops later.
   loadScenes() {
     if (CA_NIGHT_SCENES[this.settings.scene]) this.scenes ??= caNightScenes().catch(() => this.scenes = null);
+    if (this.settings.scene === 'jars') this.post ??= this.loadJars().catch(() => this.post = null);
+  }
+
+  async loadJars() {
+    const { JarPlayer } = await caDreamPost();
+    if (this.closed) return;
+    const { session, settings } = this;
+    this.jars = new JarPlayer({
+      hass: () => session.card._hass, session, german: caIsGerman(),
+      volume: () => settings.volume / 100,
+      // The voice reaches the detection only through the microphone, so echo cancellation comes first.
+      echo: async () => {
+        const ready = () => caEchoEnabled(session.stream.getAudioTracks()[0]);
+        if (!ready()) await session.enableEcho();
+        return ready();
+      },
+      quiet: on => this.music.soften(on),
+      music: () => !!this.music.active,
+      changed: () => this.placeJar(this.spot),
+      failed: text => { this.controls.querySelector('[data-jar-error]').textContent = text; },
+    });
+    if (this.playing) this.jars.musicStarted();
+    this.showJars();
+  }
+
+  showJars() {
+    if (!this.jars) return;
+    if (this.showing && this.settings.scene === 'jars') return void this.jars.show();
+    this.jars.hide();
+    this.placeJar(null);
+  }
+
+  musicStarted() { void this.jars?.musicStarted(); }
+
+  // The scene says where the golden jar stands. An invisible button follows it.
+  placeJar(spot) {
+    this.spot = spot;
+    const { jar, jars } = this;
+    jar.hidden = !spot || !jars?.view();
+    if (jar.hidden) return;
+    const place = spot.map(v => (100 * v).toFixed(1));
+    if (String(place) !== this.place) {
+      this.place = String(place);
+      Object.assign(jar.style, { left: place[0] + '%', top: place[1] + '%', height: 2 * place[2] + '%' });
+    }
+    const label = jars.busy ? jars.t.shut : jars.t.open;
+    if (jar.getAttribute('aria-label') !== label) jar.setAttribute('aria-label', label);
   }
 
   selectScene(id) {
@@ -12072,6 +12276,7 @@ class CaBabyScreensaver {
     panel.querySelector('[data-scene]').hidden = true;
     panel.querySelector('.sky svg').toggleAttribute('hidden', id !== 'moon');
     this.loadScenes();
+    this.showJars();
     this.changed();
     if (this.showing) return this.draw();
   }
@@ -12134,6 +12339,7 @@ class CaBabyScreensaver {
       settings.volume = Math.min(settings.volumeMax, Math.max(settings.volumeMin, volume));
       this.controls.querySelector('[data-volume]').value = settings.volume;
       void this.music.setVolume();
+      this.jars?.setVolume();
     } else return;
     this.save();
     this.changed();
@@ -12236,6 +12442,7 @@ class CaBabyScreensaver {
     this.panel.classList.add('sleeping');
     this.toolbar(false);
     void this.draw();
+    this.showJars();
     // By itself, the screensaver starts the music once. After the timer or a stop
     // by hand, it stays quiet until somebody starts the screensaver.
     const { music, musicSaver } = this.settings;
@@ -12255,11 +12462,13 @@ class CaBabyScreensaver {
     // The scene draws the song itself and keeps it below the room climate.
     const room = this.panel.querySelector('[data-room]');
     this.endScene = scenes.play(this.panel.querySelector('[data-scene]'), this.settings.scene, () => this.song || '',
-      () => room.offsetHeight ? room.offsetTop + room.offsetHeight + 12 : 0);
+      () => room.offsetHeight ? room.offsetTop + room.offsetHeight + 12 : 0,
+      () => this.settings.scene === 'jars' && this.jars?.view() || null, spot => this.placeJar(spot));
   }
 
   hide() {
     this.showing = false;
+    this.showJars();
     this.endScene?.();
     this.endScene = null;
     this.panel.classList.remove('sleeping');
@@ -12273,6 +12482,7 @@ class CaBabyScreensaver {
     clearTimeout(this.interrupted);
     clearInterval(this.titles);
     this.showing = false;
+    this.jars?.end();
     this.endScene?.();
     this.panel.onpointerdown = this.panel.onpointermove = this.panel.onkeydown = this.panel.oninput = this.panel.oncancel = null;
     this.music.close(preserve);
@@ -13250,7 +13460,7 @@ class CaBabyphone {
       .baby-menu button {font:inherit;cursor:pointer;min-width:44px;min-height:44px}
       .baby-menu [data-close],.baby-menu [data-reset] {border:0;background:none;color:var(--secondary-text-color)}
       .baby-menu [data-close] {font-size:1.25rem}
-      .baby-menu [data-watch] {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
+      .baby-menu :is([data-watch],[data-dream-post]) {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
         border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
       .baby-body label:has([role=switch]) {cursor:pointer}
       .baby-body [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
@@ -13578,6 +13788,9 @@ class CaBabyphone {
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+      <button type="button" data-dream-post ${this.card._hass.user?.is_admin ? '' : 'hidden'}>
+        <ha-icon icon="mdi:creation" aria-hidden="true"></ha-icon>
+        <span>${caT('Traumglas-Post')}<small data-dream-waiting hidden></small></span></button>
       <form>
         ${note ? `<p role="alert">${note}</p>` : ''}
         <p>${caT('Wer darf zusehen, mithören und Alarme erhalten?')}</p>
@@ -13776,6 +13989,7 @@ class CaBabyphone {
     for (const section of d.querySelectorAll('details')) {
       section.addEventListener('invalid', () => { section.open = true; }, true);
     }
+    this.bindDreamPost(d);
     for (const b of d.querySelectorAll('[data-watch]')) b.onclick = () => {
       d.close();
       this.watch(b.dataset.watch, sources[b.dataset.watch]);
@@ -13842,6 +14056,33 @@ class CaBabyphone {
         listener_warning: f.has('listener_warning'),
       });
     };
+  }
+
+  // Others see the entry only once an administrator has switched the dream jar post on.
+  bindDreamPost(d) {
+    const button = d.querySelector('[data-dream-post]');
+    button.onclick = async () => {
+      d.close();
+      try {
+        const { openPost } = await caDreamPost();
+        void openPost({
+          hass: () => this.card._hass, german: caIsGerman(), capture: () => caCapture({ audio: true }),
+          recorder: stream => caVoiceRecorder(stream, this.card._hass),
+        });
+      } catch { this.error(); }
+    };
+    void this.dreamPostState(button);
+  }
+
+  async dreamPostState(button) {
+    try {
+      const { settings, jars } = await this.card._hass.callWS({ type: 'chatassistant/dream_post', action: 'list' });
+      if (settings.enabled) button.hidden = false;
+      const waiting = jars.filter(jar => !jar.released).length;
+      const line = button.querySelector('[data-dream-waiting]');
+      line.hidden = !waiting;
+      line.textContent = caT('Warten auf Freigabe: {0}', waiting);
+    } catch { button.hidden = true; /* an older Home Assistant part */ }
   }
 
   listen() {
@@ -14394,11 +14635,13 @@ class CaBabyphone {
         resume.hidden = ctx.state === 'running' || held;
         restart.hidden = reason !== 'nosound';
         hearing.hidden = paused;
-        status.textContent = this.cameraStatus(!paused, reason);
+        // Resting on purpose while a parent talks: shown here, never reported.
+        const talking = !paused && performance.now() < session.talking;
+        status.textContent = this.cameraStatus(!paused && !talking, reason);
         // The pill already says it. Screen readers still get the full sentence.
         (status.dataset ??= {}).state = paused ? 'paused' : 'ok';
-        pill.textContent = starting ? caT('Startet …') : paused ? caT('Pausiert') : still ? caT('Kein Ton') : caT('Aktiv');
-        (pill.dataset ??= {}).pill = starting ? '' : paused || still ? 'paused' : 'on';
+        pill.textContent = starting ? caT('Startet …') : paused || talking ? caT('Pausiert') : still ? caT('Kein Ton') : caT('Aktiv');
+        (pill.dataset ??= {}).pill = starting || talking ? '' : paused || still ? 'paused' : 'on';
         if (paused !== lastPaused) {
           lastPaused = paused;
           void this.reportDetection(session, paused);
@@ -14437,8 +14680,8 @@ class CaBabyphone {
       // held: the context is suspended by a repair, not from outside.
       // tried: a repair ran and no window came since.
       let healing = false, held = false, tried = false, healedAt = 0, stage = 0, rounds = 0, pauseUntil = 0;
-      // Sleep music lives in this context, also while it starts.
-      const music = () => Boolean(session.saver?.music?.active || session.saver?.music?.pending);
+      // Sleep music and dream jars live in this context, also while they start.
+      const music = () => Boolean(session.saver?.music?.active || session.saver?.music?.pending || session.saver?.jars?.busy);
       // WebKit may never settle resume() or getUserMedia() outside a tap.
       // A late result is cleaned up instead of being used.
       const within = (promise, ms, late = () => {}) => new Promise((resolve, reject) => {
@@ -15032,12 +15275,15 @@ class CaBabyphone {
   // The sending device: play the one voice Home Assistant announced.
   hearTalk(s, { peer, seconds, quiet, volume = CA_VOICE_LEVEL }) {
     this.endHearTalk(s);
+    clearTimeout(s.talkTimer); // the pause after the previous turn
     const track = this.peers.get(peer)?.voiceTrack;
     s.talking = performance.now() + 1000 * (seconds + quiet);
+    s.saver?.jars?.stop();
     s.saver?.music.talk?.(true);
     // Only a safety net. Home Assistant says when the turn is over.
     s.talkTimer = setTimeout(() => this.endHearTalk(s), 1000 * (seconds + quiet));
     s.panel.querySelector('[data-talking]').textContent = caT('{0} spricht. Geräuscherkennung kurz pausiert.', this.name(peer));
+    s.updateStatus?.();
     const audio = s.voiceOut = s.panel.querySelector('[data-voice]');
     const blocked = () => {
       if (s.voiceOut === audio && this.session === s) {
@@ -15077,7 +15323,11 @@ class CaBabyphone {
     s.talking = performance.now() + 1000 * quiet;
     s.saver?.music.talk?.(false);
     // The detection stays paused until the room is quiet again.
-    s.talkTimer = setTimeout(() => { s.panel.querySelector('[data-talking]').textContent = ''; }, 1000 * quiet);
+    s.talkTimer = setTimeout(() => {
+      s.talking = 0;
+      s.panel.querySelector('[data-talking]').textContent = '';
+      s.updateStatus?.();
+    }, 1000 * quiet);
   }
 
   resetViewer(s) {
@@ -15782,6 +16032,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this.shadowRoot.querySelector('.ca-sensor-list')) this._sensorDialog?.close();
     this._cancelNavDrag?.();
     clearTimeout(this._txSearchTimer);
     if (this._hass) caSignedUrls(this._hass).unwatch(this._onSnapshotUrlsReset);
@@ -15955,6 +16206,7 @@ class ChatAssistantCard extends HTMLElement {
         })
       );
       this._signaling.pinned = Boolean(this._config?.station_id); // set in the card setup
+      this._signaling.onAdopt = (id) => this._rt.adoptStation(id);
       if (this._roomId) this._initRoomClient();
     }
     return this._signaling.init().catch((err) => {
@@ -16013,8 +16265,8 @@ class ChatAssistantCard extends HTMLElement {
       const cards = this._rt ? this._rt.uiCards() : [this];
       for (const card of cards) {
         const hidden = card._rt?._nav?.value?.hidden;
-        if (hidden && this._messengerTabs.some((t) => hidden.includes(`chat:${t.key}`))) card._refreshTabBar();
-        for (const t of this._messengerTabs) {
+        if (hidden && [{ key: 'all' }, ...this._messengerTabs].some((t) => hidden.includes(`chat:${t.key}`))) card._refreshTabBar();
+        for (const t of [{ key: 'all' }, ...this._messengerTabs]) {
           const tab = card.shadowRoot && card.shadowRoot.getElementById(card._chatTabEl(t.key));
           const label = tab && tab.querySelector('.tab-label');
           if (label) {
@@ -16022,7 +16274,7 @@ class ChatAssistantCard extends HTMLElement {
             tab.title = label.textContent;
             tab.setAttribute('aria-label', label.textContent);
             const count = tab.querySelector('.tab-count');
-            if (count) count.textContent = card._messengerUnread[t.key] || '';
+            if (count) count.textContent = (t.key === 'all' ? card._inboxUnread() : card._messengerUnread[t.key]) || '';
           }
         }
       }
@@ -16032,6 +16284,22 @@ class ChatAssistantCard extends HTMLElement {
     await this._loadBridges();
     if (this._rt) this._rt.broadcastUi('_updateView');
     else this._updateView();
+    this._openMessengerLink();
+  }
+
+  // A tapped message push names its chat by a mark, never by a number
+  _openMessengerLink() {
+    const { search } = window.location;
+    const params = new URLSearchParams(search);
+    const tab = params.get('ca_tab') || '';
+    const ref = params.get('ca_chat');
+    if (!ref || search === this._openedMessengerLink || !this._messengerEl || this._isPreviewMode()
+      || this._call || !(this._messengerTabs || []).some((t) => `chat:${t.key}` === tab)) return;
+    this._openedMessengerLink = search;
+    for (const card of this._rt ? this._rt.uiCards() : [this]) {
+      if (card._currentTab !== tab && !card._directChat) card._goHomeTab(tab);
+    }
+    this._messengerEl.openReference(tab.slice(5), ref);
   }
 
   // Family group (#439): one tab per bridge
@@ -16097,7 +16365,7 @@ class ChatAssistantCard extends HTMLElement {
       rt.dock.setMode('expanded');
       const card = rt.dock.expandedCard;
       if (!card) return;
-      card._currentTab = `chat:${chat.module}`;
+      card._currentTab = card._chatTabId(chat.module);
       card._updateView();
       void messenger._openChat(chat.module, chat.id, chat);
       rt.dock.shadowRoot.getElementById('btnDockMinimize').focus();
@@ -16116,9 +16384,14 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _inboxUnread() {
+    return Object.values(this._messengerUnread || {}).reduce((sum, n) => sum + n, 0);
+  }
+
   _chatsTabLabel(tab) {
-    const unread = (this._messengerUnread || {})[tab.key] || 0;
-    return `${tab.name}${unread ? ` (${unread})` : ''}`;
+    const all = tab.key === 'all';
+    const unread = all ? this._inboxUnread() : (this._messengerUnread || {})[tab.key] || 0;
+    return `${all ? caT('Posteingang') : tab.name}${unread ? ` (${unread})` : ''}`;
   }
 
   _chatTabEl(key) {
@@ -16635,6 +16908,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'friends_changed':
+        if (this._rt?.tabs?.leader) this._rt.tabs.post('friends', {});
         if (this._rt?.uiCards().length) this._loadFriends();
         break;
 
@@ -22335,8 +22609,9 @@ class ChatAssistantCard extends HTMLElement {
             color: var(--ca-amber);
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
-          .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; cursor: zoom-in; display: block; }
-          .chat-video { width: 100%; max-height: 260px; border-radius: var(--ca-r-sm); margin-top: 4px; display: block; background: #000; }
+          video.chat-video { background: #000; }
+          .chat-video.chat-media-note { display: grid; place-items: center; }
+          .chat-video.chat-media-note + .chat-dl { visibility: hidden; }
           .chat-audio { width: 100%; min-width: 200px; height: 40px; margin-top: 4px; display: block; }
           .chat-media-meta { font-size: 0.78rem; opacity: 0.85; margin-top: 2px; }
           .chat-media-note { font-size: 0.82rem; font-style: italic; opacity: 0.8; margin-top: 4px; }
@@ -22379,7 +22654,6 @@ class ChatAssistantCard extends HTMLElement {
           .chat-plus-menu button:hover { background: rgba(255, 255, 255, 0.08); }
           .chat-plus-menu ha-icon { color: var(--ca-primary, var(--primary-color)); }
           #btnVoice .rec-clock { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-          .chat-img:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
 
           .chat-bottom {
@@ -22786,6 +23060,9 @@ class ChatAssistantCard extends HTMLElement {
           .ca-camera-events { width: 100%; border-collapse: collapse; font-size: 0.9em; }
           .ca-camera-events :is(th, td) { text-align: start; padding: 6px 3px; overflow-wrap: anywhere; }
           .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
+          .ca-ring-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
+          .ca-ring-photo img { display: block; object-fit: cover; border-radius: 4px; }
+          .ca-camera-events tr[aria-current] { outline: 2px solid var(--primary-color); outline-offset: -2px; }
           .ca-camera-events td { border-bottom: 1px solid var(--divider-color); }
           .ca-camera-events time { white-space: nowrap; }
           .ca-camera-events time, .ca-camera-history-status { color: var(--ca-subtext); }
@@ -22808,6 +23085,10 @@ class ChatAssistantCard extends HTMLElement {
             font-size: 0.72rem;
             letter-spacing: 0.04em;
             text-transform: none;
+          }
+          .ca-link[data-friend-share] {
+            min-height: 44px; min-width: 44px; max-width: 100%;
+            white-space: normal; overflow-wrap: anywhere; text-align: start;
           }
           #setPanel-help .chip-btn {
             display: inline-flex; align-items: center; box-sizing: border-box;
@@ -22949,6 +23230,48 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-1);
             border: 1px solid var(--ca-border);
           }
+          .ca-contact-layout { display: flex; padding: 2px; background: var(--ca-surface-1); border-radius: var(--ca-r-full); }
+          .ca-contact-layout button, .ca-contacts .ca-icon-btn, .ca-sensor-row button {
+            width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
+          }
+          .ca-contact-layout button { background: transparent; color: var(--ca-subtext); }
+          .ca-contact-layout [aria-pressed=true] { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
+          .ca-list.ca-contact-tiles {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-items: start;
+          }
+          .ca-contact-tiles .ca-empty { grid-column: 1 / -1; }
+          .ca-contact-tiles .ca-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 8px; padding: 12px; }
+          .ca-contact-tiles .ca-row-name { white-space: normal; overflow-wrap: anywhere; flex-wrap: wrap; }
+          .ca-contact-tiles .ca-row-actions { grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; }
+          @container (max-width: 520px) {
+            .ca-list.ca-contact-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); }
+            .ca-contact-tiles .ca-row-actions.collapsible:not(.open) > [data-chat] { display: inline-flex; }
+          }
+          .ca-readings {
+            grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 8px; min-height: 44px;
+            padding: 10px; background: var(--ca-bg); color: var(--ca-text); border-radius: var(--ca-r-sm);
+            font-size: var(--ca-fs-sm); text-align: start; white-space: normal;
+          }
+          .ca-reading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; min-width: 0; overflow-wrap: anywhere; }
+          .ca-reading > span { color: var(--ca-subtext); font-weight: 500; }
+          .ca-readings .ca-reading strong { margin-inline-start: auto; }
+          .ca-reading .ca-control { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 4px; }
+          .ca-control .ca-icon-btn { background: var(--ca-surface-1); color: var(--ca-primary-text); }
+          .ca-control .ca-icon-btn:disabled { opacity: .5; }
+          button.ca-reading-more { min-height: 44px; padding: 0; background: transparent; white-space: normal; text-align: start; }
+          .ca-reading-more { display: flex; font-size: var(--ca-fs-xs); overflow-wrap: anywhere; align-items: center; justify-content: space-between; color: var(--ca-primary-text); }
+          .ca-dialog:has(.ca-sensor-list, option[value=sensors]) { box-sizing: border-box; max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
+          .ca-dialog:has(.ca-sensor-list, option[value=sensors]) .ca-dialog-actions button,
+          .ca-dialog:has(option[value=sensors]) select { min-width: 0; min-height: 44px; }
+          @container (min-width: 521px) {
+            .ca-contacts .ca-sensor-shortcut { display: none; }
+          }
+          .ca-sensor-list { overflow: auto; }
+          .ca-sensor-row { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--ca-border); }
+          .ca-sensor-row .ca-reading { flex: 1; flex-direction: column; }
+          .ca-sensor-row button { flex: none; }
+          .ca-sensor-row:nth-child(3):has([data-step]) { border-bottom: 2px solid var(--ca-primary); }
+          .ca-sensor-list [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
           .ca-row.room { border-color: rgba(168, 85, 247, 0.4); }
           .ca-row-main { flex: 1; min-width: 0; }
           .ca-row-name { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -24243,8 +24566,21 @@ class ChatAssistantCard extends HTMLElement {
   _bindCameraView(container) {
     const root = container.querySelector('.ca-camera-view');
     const camera = this._cameraForTab();
-    if (!root || !camera || this._cameraView?.root === root) return;
-    const view = { root, camera, key: this._cameraViewKey(camera) };
+    if (!root || !camera) return;
+    const linkedRing = this._navLink === `cam:${camera.id}` ? this._navRing : null;
+    const current = this._cameraView;
+    if (current?.root === root) {
+      if (camera.kind === 'doorbell' && current.linkedRing !== linkedRing) {
+        clearTimeout(current.linkTimer);
+        current.linkTimer = null;
+        current.linkedRing = linkedRing;
+        current.linkChecked = false;
+        root.querySelector('.ca-camera-events [aria-current]')?.removeAttribute('aria-current');
+        this._loadCameraHistory(current);
+      }
+      return;
+    }
+    const view = { root, camera, key: this._cameraViewKey(camera), linkedRing };
     this._cameraView = view;
     const fullscreen = root.querySelector('#cameraFullscreen');
     const media = root.querySelector('.doorbell-media');
@@ -24270,10 +24606,19 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
     };
     const history = root.querySelector('.ca-camera-history');
-    if (history) history.ontoggle = () => safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
+    if (history) {
+      history.ontoggle = () => {
+        if (history.open && view.openedByLink) {
+          view.openedByLink = false;
+          return;
+        }
+        safeSetStorage(this._cameraHistoryKey(camera), history.open ? '1' : '0');
+      };
+    }
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
     if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
+    if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);
     const unlock = root.querySelector('#cameraUnlock');
@@ -24307,7 +24652,11 @@ class ChatAssistantCard extends HTMLElement {
       console.debug('[ChatAssistant] Camera prepare unavailable:', err?.code);
     });
     view.player.start();
-    view.stopTimer = setTimeout(() => this._pauseCameraView(), CA_CAMERA_VIEW_MS);
+    const pause = () => {
+      if (view.translating) view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
+      else this._pauseCameraView();
+    };
+    view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
   }
 
   _pauseCameraView() {
@@ -24331,6 +24680,7 @@ class ChatAssistantCard extends HTMLElement {
     sound.setAttribute('aria-pressed', 'false');
     sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
     view.live?.dispose();
+    view.closeTranslate?.();
     const talk = view.root.querySelector('#cameraTalk');
     if (talk) talk.disabled = true;
     view.root.querySelectorAll('#cameraQuick button').forEach(btn => { btn.disabled = true; });
@@ -24342,6 +24692,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!view) return;
     this._pauseCameraView();
     clearTimeout(view.historyTimer);
+    clearTimeout(view.linkTimer);
     clearTimeout(view.ringTimer);
     this._cameraView = null;
   }
@@ -24363,7 +24714,11 @@ class ChatAssistantCard extends HTMLElement {
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
     // Allow the Recorder's regular commit to make the ring available.
-    view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
+    view.historyTimer = setTimeout(() => {
+      this._loadCameraHistory(view);
+      // A battery camera can still be waking up at the first Recorder commit.
+      view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 16000);
+    }, 6000);
     return true;
   }
 
@@ -24391,26 +24746,74 @@ class ChatAssistantCard extends HTMLElement {
             && r.timestamp <= push.timestamp && push.timestamp - r.timestamp <= 60);
         if (ring) ring.pushes.push(typeof push.result === 'string' && Object.hasOwn(results, push.result) ? push.result : 'unknown');
       }
+      for (const delivery of events.filter(e => e.action === 'messenger')) {
+        const ring = rings.find(r => r.ring_id && r.ring_id === delivery.ring_id);
+        if (ring) ring.messages = delivery.results;
+      }
+      const linkedRing = view.linkedRing;
+      const history = view.root.querySelector('.ca-camera-history');
+      if (linkedRing && !view.linkChecked) {
+        if (rings.some(r => r.ring_id === linkedRing)) {
+          view.linkChecked = true;
+          if (!history.open) {
+            view.openedByLink = true;
+            history.open = true;
+          }
+        } else if (!view.linkTimer) {
+          // A link can arrive before Recorder commits the ring.
+          view.linkTimer = setTimeout(() => this._loadCameraHistory(view), 6000);
+        }
+      }
       const days = new Map();
       for (const ring of rings) {
         const date = new Date(ring.timestamp * 1000);
         const day = date.toDateString() === today.toDateString() ? caT('Heute') : formatDay.format(date);
         if (!days.has(day)) days.set(day, []);
-        days.get(day).push(`<tr>
+        days.get(day).push(`<tr${linkedRing && ring.ring_id === linkedRing ? ' aria-current="true"' : ''}>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
-          <td>${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
-          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || '–'}</td>
+          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" aria-haspopup="dialog" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || (ring.messages ? '' : '–')}${(ring.messages || []).map((result, index) =>
+            `<div>${caT('Chat')} ${index + 1} · ${result === 'sent' ? caT('Übergeben') : result === 'duplicate' ? caT('Duplikat') : caT('Fehlgeschlagen')}</div>`).join('')}</td>
           <td>${Number(ring.stations)}</td></tr>`);
       }
       view.root.querySelector('#cameraHistoryTitle span').textContent = `(${rings.length})`;
       table.innerHTML = rings.length ? `<thead><tr>
         <th scope="col">${caT('Zeit')}</th><th scope="col">${caT('Ereignis')}</th>
-        <th scope="col">${caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
+        <th scope="col">${rings.some(r => r.messages) ? caT('Push und Chats') : caT('Push')}</th><th scope="col">${caT('Stationen')}</th>
         </tr></thead>` + [...days].map(([day, rows]) =>
         `<tbody><tr><th scope="rowgroup" colspan="4">${caEscape(day)}</th></tr>${rows.join('')}</tbody>`).join('') : '';
+      for (const button of table.querySelectorAll('.ca-ring-photo')) {
+        const path = button.dataset.path;
+        const signed = () => caSignedUrls(this._hass).get(this._hass, path, 3600);
+        const img = button.querySelector('img');
+        img.onerror = () => button.remove();
+        signed().then(url => { img.src = url; }).catch(() => button.remove());
+        button.onclick = async () => {
+          try {
+            // The thumbnail can outlive its signed URL on an always-on tablet.
+            const image = await signed();
+            if (view !== this._cameraView || !await caDialog(this.shadowRoot, {
+              title: caT('Besucher-Schnappschuss'), image, cancelText: caT('Schließen'),
+              confirmText: caT('Löschen'), danger: true, focusCancel: true,
+            })) return;
+            const { success } = await this._hass.callWS({ type: 'chatassistant/delete_snapshot',
+              station_id: this._stationId, filename: path.split('/').pop() });
+            if (success) {
+              table.querySelectorAll('.ca-ring-photo').forEach(photo => {
+                if (photo.dataset.path === path) photo.remove();
+              });
+              return;
+            }
+          } catch { /* Show the same message for a rejected request. */ }
+          caToast(this.shadowRoot, caT('Eintrag konnte nicht gelöscht werden.'), 'error');
+        };
+      }
       status.textContent = rings.length
         ? caT('„Stationen“ zählt offene ChatAssistant-Stationen. „Push“ zeigt die Übergabe an Home Assistant. Der Empfang am Handy wird nicht bestätigt.')
         : caT('Keine Klingel-Ereignisse im Logbuch');
+      if (rings.some(r => r.messages)) {
+        status.textContent += ' ' + caT('Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.');
+      }
     } catch {
       if (view === this._cameraView) status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
     }
@@ -24599,6 +25002,7 @@ class ChatAssistantCard extends HTMLElement {
     const arrivalClip = this._arrivalClip;
     this._arrivalClip = null;
     const ready = this._xploraChat.configure({
+      showPhoto: (button) => caShowChatPhoto(this.shadowRoot, button),
       callWS: (command) => {
         if (this._hass?.user?.id !== owner || this._hass?.connection !== connection) {
           return Promise.reject(new Error('unauthorized'));
@@ -24711,7 +25115,7 @@ class ChatAssistantCard extends HTMLElement {
         callDevice: caT('Telefon-App auf diesem Gerät'),
         callDeviceHint: (number) => caT('Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}', number),
         callLine: (line) => caT('ChatAssistant-Telefon · {0}', line),
-        callMissing: caT('Für diese Uhr ist keine Rufnummer verfügbar.'),
+        callMissing: caT('Für diese Uhr ist noch keine Telefonnummer eingetragen. Ein Administrator trägt sie unter Konfigurieren → Messenger → Xplora-Freigaben ein.'),
         callFailed: caT('Die Rufnummer konnte nicht abgerufen werden.'),
         closeCall: caT('Schließen'),
         schoolTab: caT('Schulzeiten'),
@@ -24728,6 +25132,9 @@ class ChatAssistantCard extends HTMLElement {
         remindersEmpty: caT('Für diese Uhr sind keine Erinnerungen hinterlegt.'),
         remindersUnavailable: caT('Erinnerungen sind für diese Uhr nicht verfügbar.'),
         remindersReadFailed: caT('Die Erinnerungen konnten nicht geladen werden.'),
+        scheduleDisabled: caT('Der zugehörige Sensor der Xplora-Integration ist ausgeschaltet.'),
+        scheduleEnable: caT('Sensor einschalten'),
+        scheduleEnabling: caT('Der Sensor wird eingeschaltet. Aktualisiere in etwa einer Minute.'),
         scheduleEdit: caT('Bearbeiten'),
         scheduleDelete: caT('Löschen'),
         scheduleDeleteConfirm: caT('Diesen Eintrag wirklich löschen?'),
@@ -24858,12 +25265,48 @@ class ChatAssistantCard extends HTMLElement {
     return { tabs, hidden };
   }
 
-  _saveNavigation(order, hidden) {
+  _saveNavigation(order, hidden, inbox = this._inboxMode()) {
     const profile = this._navProfile();
-    const value = { order, hidden: [...hidden] };
+    const value = { order: [...order], hidden: [...hidden] };
+    if (inbox) {
+      value.inbox = true;
+      // The editor only knows the inbox: keep the choices for the single tabs
+      if (order.length) for (const key of ['order', 'hidden']) {
+        value[key].push(...(profile.value?.[key] || []).filter((id) => !value[key].includes(id)
+          && (this._messengerTabs || []).some((t) => `chat:${t.key}` === id)));
+      }
+    }
     if (profile.save) profile.save(this, value);
     else profile.value = value;
     this._refreshNavigation();
+  }
+
+  // One tab for all messengers instead of one each, chosen per user
+  _inboxMode() {
+    return !!this._navProfile().value?.inbox && (this._messengerTabs || []).length > 1;
+  }
+
+  _chatTabId(module) {
+    return this._inboxMode() ? 'chat:all' : `chat:${module}`;
+  }
+
+  // Links and saved places name a messenger; in the inbox they lead there
+  _shownTab(tab) {
+    const module = tab?.startsWith('chat:') ? tab.slice(5) : '';
+    return (this._messengerTabs || []).some((t) => t.key === module) ? this._chatTabId(module) : tab;
+  }
+
+  _toggleInbox() {
+    const { order = [], hidden = [] } = this._navProfile().value || {};
+    const on = !this._inboxMode();
+    const single = this._messengerTabs.map((t) => `chat:${t.key}`);
+    const stored = order.filter((id) => single.includes(id));
+    // The inbox takes the place of the first messenger and gives it back later
+    const from = on ? order.findIndex((id) => single.includes(id)) : order.indexOf('chat:all');
+    const before = order.slice(0, Math.max(from, 0)).filter((id) => id !== 'chat:all' && (on || !single.includes(id)));
+    const after = order.slice(Math.max(from, 0)).filter((id) => id !== 'chat:all' && (on || !single.includes(id)));
+    const place = from < 0 ? [] : on ? ['chat:all'] : [...stored, ...single.filter((id) => !stored.includes(id))];
+    this._saveNavigation([...before, ...place, ...after], hidden.filter((id) => id !== 'chat:all'), on);
   }
 
   _refreshNavigation() {
@@ -24871,6 +25314,14 @@ class ChatAssistantCard extends HTMLElement {
     for (const card of cards) {
       if (!card.shadowRoot?.querySelector?.('.ca-tabs')) continue;
       const navigation = card._navigation();
+      if (card._currentTab === 'chat:all' && !card._inboxMode()) {
+        card._goHomeTab(`chat:${card._messengerTabs[0].key}`);
+        continue;
+      }
+      if (card._shownTab(card._currentTab) !== card._currentTab) {
+        card._goHomeTab(card._currentTab);
+        continue;
+      }
       if (card._currentTab === 'stations' && navigation.hidden.has('stations')
           && card._navLinked !== 'stations' && !card._call && !card._directChat) {
         card._goHomeTab(card._firstVisibleTab(navigation));
@@ -24923,7 +25374,17 @@ class ChatAssistantCard extends HTMLElement {
     }).join('') + `<li class="ca-set-row">${caT('Einstellungen')} · ${caT('Immer sichtbar, letzter Reiter')}</li>`;
   }
 
+  _bindInbox(container) {
+    const button = container.querySelector('#btnInbox');
+    if (button) button.onclick = () => {
+      this._toggleInbox();
+      this._updateView();
+      this.shadowRoot.getElementById('btnInbox')?.focus();
+    };
+  }
+
   _bindNavSettings(container) {
+    this._bindInbox(container);
     const opener = container.querySelector('#btnNavSettings');
     if (!opener) return;
     opener.onclick = async () => {
@@ -25092,7 +25553,10 @@ class ChatAssistantCard extends HTMLElement {
     if (isAdmin) tabs.push({ id: 'automations', el: 'tabAutomations', icon: 'mdi:robot-outline', label: caT('Automationen') });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: caT('Statistik') });
     if (this._messengerAvailable && this._may('messenger')) {
-      for (const t of this._messengerTabs || []) {
+      if (this._inboxMode()) {
+        const count = this._inboxUnread();
+        tabs.push({ id: 'chat:all', el: this._chatTabEl('all'), icon: 'mdi:inbox-multiple-outline', label: this._chatsTabLabel({ key: 'all' }), count });
+      } else for (const t of this._messengerTabs || []) {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
       for (const b of this._bridges || []) {
@@ -25140,20 +25604,24 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-empty" role="status">${caT('Verbindet …')}</div></div>`;
     }
     const navigation = this._navigation();
-    const link = new URLSearchParams(window.location.search).get('ca_tab');
-    if (link !== this._navLink) {
+    const params = new URLSearchParams(window.location.search);
+    const link = params.get('ca_tab');
+    const ring = params.get('ca_ring');
+    if (link !== this._navLink || ring !== this._navRing) {
       this._navLink = link;
+      this._navRing = ring;
       this._navLinked = null;
       this._navLinkPending = link;
     }
-    if (this._navLinkPending && navigation.tabs.some((t) => t.id === link)) {
+    const target = this._shownTab(link);
+    if (this._navLinkPending && navigation.tabs.some((t) => t.id === target)) {
       this._navLinkPending = null;
-      this._navLinked = link;
-      if (link !== 'xplora' && this._currentTab !== link) {
+      this._navLinked = target;
+      if (target !== 'xplora' && this._currentTab !== target) {
         this._disposeCameraView();
         this._cameraPaused = false;
-        this._currentTab = link;
-        this._loadHomeTab(link);
+        this._currentTab = target;
+        this._loadHomeTab(target);
       }
     }
     const xploraLink = this._xploraLinkPath();
@@ -25167,6 +25635,7 @@ class ChatAssistantCard extends HTMLElement {
         this._currentTab = 'xplora';
       }
     }
+    this._currentTab = this._shownTab(this._currentTab);
     if (this._currentTab !== 'settings' && !navigation.tabs.some((t) => t.id === this._currentTab)) {
       this._currentTab = this._may('chat', 'calls', 'babyphone') ? 'stations' : this._firstVisibleTab(navigation);
     }
@@ -25179,7 +25648,7 @@ class ChatAssistantCard extends HTMLElement {
     let body;
     if (tab.startsWith('chat:bridge:') && this._messengerAvailable) body = '<div id="caBridgeSlot"></div>';
     else if (tab.startsWith('chat:') && this._messengerAvailable) {
-      if (this._messengerEl) this._messengerEl.module = tab.slice(5);
+      if (this._messengerEl) this._messengerEl.module = tab === 'chat:all' ? '' : tab.slice(5);
       body = '<div id="caMessengerSlot"></div>';
     }
     else if (tab === 'xplora') body = '<div id="caXploraSlot"></div>';
@@ -25677,8 +26146,14 @@ class ChatAssistantCard extends HTMLElement {
           </button>
         ` : ''}
       </div>
-      ${contacts ? `<div class="ca-section-title"><span>${caT('Stationen')}</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
-      <div class="ca-list">
+      ${contacts ? `<div class="ca-section-title">
+        <span>${caT('Stationen')} · ${plain.length + (roomPartner ? 1 : 0)}</span>
+        <span class="ca-contact-layout" role="group" aria-label="${caT('Kontaktansicht')}">
+          <button type="button" data-layout="list" aria-pressed="${!this._chatTiles}" title="${caT('Listenansicht')}" aria-label="${caT('Listenansicht')}"><ha-icon icon="mdi:format-list-bulleted"></ha-icon></button>
+          <button type="button" data-layout="tiles" aria-pressed="${!!this._chatTiles}" title="${caT('Kachelansicht')}" aria-label="${caT('Kachelansicht')}"><ha-icon icon="mdi:view-grid-outline"></ha-icon></button>
+        </span>
+      </div>
+      <div class="ca-list ca-contacts${this._chatTiles ? ' ca-contact-tiles' : ''}">
         ${roomPartner}
         ${plain.length === 0 && !roomPartner ? `
           <div class="ca-empty"><ha-icon icon="mdi:tablet-cellphone"></ha-icon>
@@ -25813,18 +26288,164 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _roomFriends() {
-    return (this._friendList || []).filter((f) => f.kind === 'room');
+    return (this._friends || []).filter((f) => f.kind === 'room');
+  }
+
+  _friendSensors(id) {
+    return this._friends?.find(f => f.friend_id === id)?.sensors || [];
   }
 
   async _loadFriends() {
     if (!this._may('chat', 'calls')) return;
+    const request = this._friendsRequest = this._hass.callWS({ type: 'chatassistant/friends/list' });
+    const res = await request.catch(() => null);
+    if (this._friendsRequest !== request || !this._may('chat', 'calls')) return;
+    this._friendsRequest = null;
+    this._friends = res?.friends || [];
+    if (res) this._chatTiles = res.tiles === true;
+    const dialog = this._sensorDialog;
+    if (dialog && JSON.stringify(this._friendSensors(dialog.id)) !== dialog.snapshot) dialog.close();
+    if (!this._call && !this._directChat && this._currentTab === 'stations') this._queueView();
+  }
+
+  async _saveChatDisplay(change) {
     try {
-      const res = await this._hass.callWS({ type: 'chatassistant/friends/list' });
-      this._friendList = res.friends || [];
-    } catch (err) {
-      this._friendList = [];
+      await this._hass.callWS({ type: 'chatassistant/friends/display', ...change });
+      if (this._rt?.tabs?.leader) this._rt.tabs.post('friends', {});
+    } catch {
+      caToast(this.shadowRoot, caT('Speichern fehlgeschlagen.'), 'error');
     }
-    if (!this._call && this._currentTab === 'stations') this._queueView();
+    await this._loadFriends();
+    // Wait for the queued redraw before returning focus to the new control.
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+
+  _readingValue(id) {
+    const state = this._hass.states?.[id];
+    if (!state || ['unknown', 'unavailable'].includes(state.state)) return caT('Nicht verfügbar');
+    if (this._hass.formatEntityState) return this._hass.formatEntityState(state);
+    if (state.state === 'on') return caT('An');
+    if (state.state === 'off') return caT('Aus');
+    return [state.state, state.attributes?.unit_of_measurement].filter(v => v != null && v !== '').join(' ');
+  }
+
+  _readingAvailable(id) {
+    const value = this._hass.states?.[id]?.state;
+    return value != null && !['unknown', 'unavailable'].includes(value);
+  }
+
+  _readingHtml(sensor, friendId) {
+    const actions = sensor.control === 'cover'
+      ? [['open', 'arrow-up', caT('Öffnen')], ['stop', 'stop', caT('Stopp')], ['close', 'arrow-down', caT('Schließen')]]
+      : sensor.control === 'switch'
+        ? [['on', 'power-on', caT('Einschalten')], ['off', 'power-off', caT('Ausschalten')]] : [];
+    const supported = actions.filter(([op]) => sensor.control !== 'cover' || sensor.actions?.includes(op));
+    const controls = supported.map(([op, icon, label]) => `<button type="button" class="ca-icon-btn"
+      data-operation="${op}" data-key="${caEscape(sensor.key)}" data-household="${caEscape(friendId)}"
+      aria-label="${caEscape(sensor.name)} · ${label}" title="${label}" ${this._readingAvailable(sensor.entity_id) ? '' : 'disabled'}>
+      <ha-icon icon="mdi:${icon}"></ha-icon></button>`).join('');
+    return `<span class="ca-reading"><span>${caEscape(sensor.name)}</span>
+      <strong data-reading="${caEscape(sensor.entity_id)}">${caEscape(this._readingValue(sensor.entity_id))}</strong>
+      ${controls ? `<span class="ca-control">${controls}</span>` : ''}</span>`;
+  }
+
+  _readingTile(id, sensors) {
+    const shown = sensors.slice(0, 3);
+    const rows = shown.map(sensor => this._readingHtml(sensor, id)).join('');
+    const more = `${caT('Alle Sensoren ({0})', sensors.length)} <ha-icon class="ca-i" icon="mdi:chevron-right"></ha-icon>`;
+    // Keep the popup opener separate from the individual device buttons.
+    if (shown.some(sensor => sensor.control)) {
+      return `<div class="ca-readings">${rows}
+        <button type="button" class="ca-reading-more" data-sensors="${caEscape(id)}">${more}</button></div>`;
+    }
+    return `<button type="button" class="ca-readings" data-sensors="${caEscape(id)}">
+      ${rows}<span class="ca-reading-more">${more}</span></button>`;
+  }
+
+  async _controlReading(button) {
+    const { household, key, operation } = button.dataset;
+    if (button.disabled || button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await this._hass.callWS({ type: 'chatassistant/friends/control', friend_id: household, key, operation });
+    } catch {
+      caToast(this.shadowRoot, caT('Befehl nicht bestätigt. Bitte Zustand prüfen.'), 'error');
+    } finally {
+      button.removeAttribute('aria-busy');
+    }
+  }
+
+  _refreshChatReadings(previous) {
+    // Preserve keyboard focus and unsaved moves while HA reports real state.
+    for (const el of this.shadowRoot.querySelectorAll('[data-reading]')) {
+      const id = el.dataset.reading;
+      if (previous?.[id] === this._hass.states?.[id]) continue;
+      el.textContent = this._readingValue(id);
+      for (const button of el.parentElement.querySelectorAll('[data-operation]')) {
+        button.disabled = !this._readingAvailable(id);
+      }
+    }
+  }
+
+  async _showFriendSensors(id, opener) {
+    const sensors = this._friendSensors(id);
+    const station = this._stations.find(s => s.friend_id === id);
+    if (!station || !sensors.length || this._sensorDialog) return;
+    const editable = sensors.length > 3;
+    const content = document.createElement('section');
+    content.className = 'ca-sensor-list';
+    const rows = [...sensors];
+    const list = document.createElement('div');
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    content.append(list, status);
+    const render = () => {
+      list.innerHTML = rows.map((sensor, i) => `
+        <div class="ca-sensor-row" data-index="${i}">
+          ${this._readingHtml(sensor, id)}
+          ${editable ? [-1, 1].map(step => `<button type="button" class="ca-icon-btn" data-step="${step}"
+            aria-label="${caEscape(sensor.name)} · ${step < 0 ? caT('Nach oben verschieben') : caT('Nach unten verschieben')}"
+            ${rows[i + step] ? '' : 'disabled'}><ha-icon icon="mdi:arrow-${step < 0 ? 'up' : 'down'}"></ha-icon></button>`).join('') : ''}
+        </div>`).join('');
+    };
+    const move = (button, step) => {
+      const from = Number(button.closest('[data-index]').dataset.index);
+      const to = from + step;
+      if (!rows[to]) return;
+      [rows[from], rows[to]] = [rows[to], rows[from]];
+      render();
+      const row = list.children[to];
+      (row.querySelector(`[data-step="${step}"]:enabled`) || row.querySelector('[data-step]:enabled')).focus();
+      status.textContent = caT('{0} auf Position {1} von {2}', rows[to].name, to + 1, rows.length);
+    };
+    content.onclick = event => {
+      const control = event.target.closest('button[data-operation]');
+      if (control) return this._controlReading(control);
+      const button = event.target.closest('button[data-step]');
+      if (button) move(button, Number(button.dataset.step));
+    };
+    content.onkeydown = event => {
+      if (!event.target.matches('[data-step]') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      move(event.target, event.key === 'ArrowUp' ? -1 : 1);
+    };
+    render();
+    this._sensorDialog = {
+      id, snapshot: JSON.stringify(sensors),
+      close: () => content.closest('.ca-dialog-backdrop')?.click(),
+    };
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Sensoren von {0}', station.name), content,
+      message: editable ? caT('Die ersten drei Sensoren erscheinen auf der Kachel.') : '',
+      confirmText: editable ? caT('Speichern') : caT('Schließen'),
+      cancelText: editable ? caT('Abbrechen') : '',
+    });
+    this._sensorDialog = null;
+    if (ok && rows.some((sensor, i) => sensor !== sensors[i])) {
+      await this._saveChatDisplay({ friend_id: id, order: rows.map(sensor => sensor.key) });
+    }
+    const selector = opener?.hasAttribute('data-friend-menu') ? 'data-friend-menu' : 'data-sensors';
+    this.shadowRoot.querySelector(`[${selector}="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
 
   _roomFriendHtml(f) {
@@ -25850,6 +26471,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-row-main">
           <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> ${caT('Raum{0}', f.shared ? caT(' · gemeinsam') : '')}</span>${caVersionChip(ver)}</div>
           <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${text}</div>
+          ${this._friendShareButton(f)}
         </div>
         <div class="ca-row-actions${this._rowMoreCls('rf_' + f.friend_id)}">${this._rowMoreBtn('rf_' + f.friend_id, f.name)}
           ${actions}
@@ -25953,6 +26575,7 @@ class ChatAssistantCard extends HTMLElement {
       const crit = Boolean(ver && ver.level === 'critical');
       const off = s.status !== 'idle' || !s.online || crit;
       const name = this._escape(s.name);
+      const sensors = this._friendSensors(s.friend_id);
       const muted = this._isContactMuted(s.station_id);
       return `
         <div class="ca-row">
@@ -25960,18 +26583,21 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-row-main">
             <div class="ca-row-name">${name}${muted ? ` <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="${caT('Stummgeschaltet')}"></ha-icon>` : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? caT('Gemeinsam') : caT('Nur ich')}</span>${caVersionChip(ver)}</div>
             <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? caT('Version passt nicht, Update nötig') : st.text}</div>
+            ${this._friendShareButton(s)}
           </div>
+          ${this._chatTiles && sensors.length ? this._readingTile(s.friend_id, sensors) : ''}
           <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: off })}
             ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: off })}
+            ${!this._chatTiles && sensors.length ? `<button type="button" class="ca-icon-btn ${this._may('calls') ? 'ca-sensor-shortcut' : ''}" data-sensors="${this._escape(s.friend_id)}" title="${caT('Geteilte Sensoren')}" aria-label="${caT('Sensoren von {0}', name)}"><ha-icon icon="mdi:gauge"></ha-icon></button>` : ''}
             ${!this._may('calls') ? '' : `<button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="${caT('Mehr')}" aria-label="${caT('Mehr zu {0}', name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>`}
           </div>
         </div>`;
     }).join('');
     return `
       <div class="ca-section-title"><span>${caT('Freunde')}</span>${this._may('calls') ? `<button class="ca-link" id="btnAddFriend"><ha-icon class="ca-i" icon="mdi:account-plus-outline"></ha-icon> ${caT('Hinzufügen')}</button>` : ''}</div>
-      <div class="ca-list">
+      <div class="ca-list ca-contacts${this._chatTiles ? ' ca-contact-tiles' : ''}">
         ${rows || `<div class="ca-empty"><ha-icon icon="mdi:account-heart-outline"></ha-icon>
           <div>${caT('Noch keine Freunde.')}</div>
           <small>${caT('Lade jemanden mit einem eigenen Home Assistant und ChatAssistant ein. Danach reicht ein Tipp zum Anrufen.')}</small></div>`}
@@ -26027,10 +26653,13 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (what === 'invite') {
         const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared, card_path: window.location.pathname });
+        const warning = res.warning === 'private' ? caT('Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.')
+          : res.warning === 'dns' ? caT('Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.')
+          : res.warning === 'missing' ? caT('HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.') : '';
         const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
         const copy = await caDialog(root, {
           title: caT('Einladungscode'),
-          message: (res.qr
+          message: res.warning === 'missing' ? warning : (warning ? warning + '\n\n' : '') + (res.qr
             ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
             : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
@@ -26055,33 +26684,49 @@ class ChatAssistantCard extends HTMLElement {
           if (!pin) return;
         }
         const res = await this._hass.callWS({ type: 'chatassistant/friends/accept', code, shared, ...(pin ? { pin } : {}) });
-        caToast(root, caT('{0} ist jetzt dein Freund.', res.friend.name), 'success');
+        caToast(root, caT('{0} gespeichert. Beide Verbindungsrichtungen werden geprüft.', res.friend.name), 'info');
       }
     } catch (err) {
       caToast(root, (err && err.message) || caT('Das hat nicht geklappt.'), 'error', 7000);
     }
   }
 
-  async _friendMenu(friendId) {
+  _canShareFriend(friend) {
+    // Both directories contain only this account's personal and shared contacts.
+    return this._hass?.user?.is_admin === true && friend.shared === false && this._may('calls');
+  }
+
+  _friendShareButton(friend) {
+    if (!this._canShareFriend(friend)) return '';
+    return `<button type="button" class="ca-link" data-friend-share="${this._escape(friend.friend_id)}" aria-label="${caT('{0} für alle freigeben', this._escape(friend.name))}">${caT('Für alle freigeben')}</button>`;
+  }
+
+  async _friendMenu(friendId, share = false, opener = null) {
     const root = this.shadowRoot;
     const room = this._roomFriends().find((f) => f.friend_id === friendId);
     const st = this._stations.find((s) => s.friend_id === friendId) || (room && { name: room.name, device_name: room.name, shared: room.shared });
     if (!st) return;
     const options = [{ value: 'rename', label: caT('Umbenennen') }];
-    if (!room && !st.shared) options.push({ value: 'share', label: caT('In gemeinsame Kontakte verschieben') });
+    if (!room && this._friendSensors(friendId).length) options.unshift({ value: 'sensors', label: caT('Geteilte Sensoren') });
+    if (this._canShareFriend(st)) options.push({ value: 'share', label: caT('In gemeinsame Kontakte verschieben') });
     if (!room) options.push({ value: 'visibility', label: caT('Online-Status für diesen Freund') });
     if (st.station_id || (!room && friendId)) options.push({ value: 'mute', label: caT('🔕 Stummschalten / Benachrichtigungen') });
     options.push({ value: 'remove', label: caT('Entfernen') });
-    const act = await caDialog(root, { title: st.name, confirmText: caT('Weiter'), options });
+    const act = share ? 'share' : await caDialog(root, { title: st.name, message: this._friendProblem(st), confirmText: caT('Weiter'), options });
     if (!act) return;
+    if (act === 'sensors') return this._showFriendSensors(friendId, opener);
     try {
       if (act === 'rename') {
         const name = await caDialog(root, { title: caT('Umbenennen'), confirmText: caT('Speichern'), input: { value: st.device_name || st.name } });
         if (name) await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, name });
       } else if (act === 'share') {
-        if (await caDialog(root, { title: caT('Gemeinsam nutzen?'), message: caT('{0} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.', st.name), confirmText: caT('Verschieben') })) {
-          await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
-        }
+        if (!this._canShareFriend(st)) return;
+        const message = room
+          ? caT('Alle im Haus sehen dann {0} und können mit dem Raum-Code beitreten. Bisherige Verläufe werden nicht freigegeben. Das lässt sich nicht rückgängig machen.', st.name)
+          : caT('Alle im Haus sehen dann {0} und können neue Nachrichten und Anrufe empfangen. Bisherige Verläufe werden nicht freigegeben. Im anderen Haushalt ändert sich nichts. Das lässt sich nicht rückgängig machen.', st.name);
+        if (!await caDialog(root, { title: caT('Gemeinsam nutzen?'), message, confirmText: caT('Für alle freigeben'), focusCancel: true })) return;
+        await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
+        caToast(root, caT('Kontakt freigegeben.'), 'success');
       } else if (act === 'visibility') {
         const vis = await caDialog(root, {
           title: caT('Sichtbarkeit für {0}', st.name),
@@ -26540,6 +27185,12 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Navigation anpassen')}</div><small id="navSummary">${this._navSummary()}</small></div>
           <button type="button" class="chip-btn" id="btnNavSettings" aria-haspopup="dialog" aria-label="${caT('Navigation anpassen')}">${caT('Anpassen')}</button>
         </div>
+        ${this._messengerAvailable && this._may('messenger') && (this._messengerTabs || []).length > 1 ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:inbox-multiple-outline"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Gemeinsamer Posteingang')}</div><small>${caT('Chats aller Messenger in einem Reiter. Antworten gehen über den Messenger des Chats.')}</small></div>
+            <button type="button" class="chip-btn ${this._inboxMode() ? 'dnd-active' : ''}" id="btnInbox" aria-pressed="${this._inboxMode()}">${this._inboxMode() ? caT('Ausschalten') : caT('Einschalten')}</button>
+          </div>` : ''}
         ${this._may('calls') ? this._systemCheckRows() : ''}
         <div class="ca-set-row">
           <ha-icon icon="mdi:numeric-1-circle-outline"></ha-icon>
@@ -27330,8 +27981,9 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _refreshNavLink() {
-    const link = new URLSearchParams(window.location.search).get('ca_tab');
-    if (link !== this._navLink && !this._call && !this._directChat) this._updateView();
+    const params = new URLSearchParams(window.location.search);
+    if (!this._call && !this._directChat &&
+        (params.get('ca_tab') !== this._navLink || params.get('ca_ring') !== this._navRing)) this._updateView();
   }
 
   _refreshTranscriptLink() {
@@ -27386,6 +28038,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _goHomeTab(tab) {
+    tab = this._shownTab(tab);
     if (this._currentTab !== tab) {
       this._navLinked = null;
       this._xploraRefreshOnMount = tab === 'xplora';
@@ -27640,7 +28293,9 @@ class ChatAssistantCard extends HTMLElement {
         ? previousInput : null;
       const hadFocus = draftInput && this.shadowRoot.activeElement === draftInput;
       this._chat.activate(this._directChat.id);
+      const problem = this._friendProblem(this._stations.find(s => s.station_id === this._directChat.id));
       container.innerHTML = `
+        ${problem ? `<div role="status">${this._escape(problem)}</div>` : ''}
         <div class="standalone-chat">
           ${this._chatDrawerHtml({
             title: this._directChat.name,
@@ -28019,8 +28674,25 @@ class ChatAssistantCard extends HTMLElement {
       container.querySelectorAll('[data-room-call]').forEach((btn) => {
         btn.onclick = () => this._startCall('room_partner', this._roomName || btn.dataset.name, btn.dataset.roomCall);
       });
+      container.querySelectorAll('[data-layout]').forEach((btn) => {
+        btn.onclick = async () => {
+          const tiles = btn.dataset.layout === 'tiles';
+          if (tiles === this._chatTiles) return;
+          await this._saveChatDisplay({ tiles });
+          container.querySelector('[data-layout][aria-pressed=true]')?.focus({ preventScroll: true });
+        };
+      });
+      container.querySelectorAll('.ca-readings [data-operation]').forEach((btn) => {
+        btn.onclick = () => this._controlReading(btn);
+      });
+      container.querySelectorAll('[data-sensors]').forEach((btn) => {
+        btn.onclick = () => this._showFriendSensors(btn.dataset.sensors, btn);
+      });
       container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
-        btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
+        btn.onclick = () => this._friendMenu(btn.dataset.friendMenu, false, btn);
+      });
+      container.querySelectorAll('[data-friend-share]').forEach((btn) => {
+        btn.onclick = () => this._friendMenu(btn.dataset.friendShare, true);
       });
       container.querySelectorAll('[data-contact-mute]').forEach((btn) => {
         btn.onclick = () => this._muteContactPrompt(btn.dataset.contactMute, btn.dataset.name);
@@ -28620,11 +29292,11 @@ class ChatAssistantCard extends HTMLElement {
 
   /** Version fit of a station or friend; null when nothing needs saying. */
   _stationVersionCompat(s) {
-    if (!s || s.status === 'offline') return null;
+    if (!s || s.status === 'offline' || (s.friend_id && !s.online)) return null;
     const peer = caCleanPeerVersion(s);
     if (s.friend_id) {
       // A friend that was never reachable has not told us anything yet
-      return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.online !== false, name: s.name });
+      return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.online === true, name: s.name });
     }
     if (s.is_remote) return null;
     // Local stations report the card version in the browser
@@ -28674,8 +29346,21 @@ class ChatAssistantCard extends HTMLElement {
         </div>`;
   }
 
+  _friendProblem(s) {
+    if (!s?.friend_id || s.online) return '';
+    switch (s.friend_error) {
+      case 'friend_dns': return caT('Von hier nicht erreichbar. Name nicht gefunden.');
+      case 'friend_private': return caT('Von hier nicht erreichbar. Private Adresse nicht freigegeben.');
+      case 'friend_certificate': return caT('Von hier nicht erreichbar. HTTPS-Zertifikat ungültig.');
+      case 'friend_return': return caT('Die Gegenstelle kann uns nicht erreichen. Prüft die Rückverbindung.');
+      case 'unreachable': return caT('Von hier nicht erreichbar. Keine Antwort.');
+      default: return caT('Nicht erreichbar');
+    }
+  }
+
   /** Dot colour and status line of a station in the list (v2.11.18). */
   _stationState(s) {
+    if (s.friend_id && !s.online) return { cls: 'offline', text: this._friendProblem(s) };
     if (s.status === 'offline') return { cls: 'offline', text: caT('Nicht erreichbar') };
     if (s.presence === 'invisible' || s.availability === 'invisible') return { cls: 'offline', text: caT('Unsichtbar') };
     if (s.dnd || s.status === 'dnd' || s.availability === 'dnd') return { cls: 'dnd', text: caT('Bitte nicht stören aktiv') };
@@ -28683,7 +29368,7 @@ class ChatAssistantCard extends HTMLElement {
     if (s.status === 'ringing') return { cls: 'busy', text: caT('Klingelt gerade') };
     if (s.status === 'conference') return { cls: 'busy', text: caT('In der Hauskonferenz') };
     if (s.status && s.status !== 'idle') return { cls: 'busy', text: caT('Im Gespräch') };
-    if (s.friend_id) return s.online ? { cls: '', text: caT('Online') } : { cls: 'offline', text: caT('Nicht erreichbar') };
+    if (s.friend_id) return { cls: '', text: caT('Online') };
     if (!(s.last_seen > 0)) return { cls: 'offline', text: caT('Nicht erreichbar') };
     if (s.quiet) return { cls: '', text: caT('Bereit · lautlos') };
     return { cls: '', text: s.is_remote ? caT('Remote Online') : caT('Bereit') };
@@ -28737,6 +29422,8 @@ const CA_MESSENGER_MODULES = caTable({
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: caK('Signal'), icon: '💬', color: '#3a76f0' },
   matrix: { label: caK('Matrix'), icon: '🟩', color: '#0dbd8b' },
+  facebook: { label: caK('Facebook'), icon: '💬', color: 'var(--primary-color)' },
+  playstation: { label: caK('PlayStation'), icon: '🕹️', color: 'var(--primary-color)' },
   discord: { label: caK('Discord'), icon: '🎮', color: '#5865f2' },
 });
 
@@ -28745,6 +29432,8 @@ const CA_MESSENGER_TAB_ICONS = {
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
   matrix: 'mdi:matrix',
+  facebook: 'mdi:message-outline',
+  playstation: 'mdi:gamepad-variant-outline',
   discord: 'mdi:controller',
 };
 
@@ -29831,7 +30520,8 @@ class ChatAssistantMessenger extends HTMLElement {
     // Rows that are still there from before the view was closed
     this.shadowRoot.querySelectorAll('.chat-avatar-photo:not([src])').forEach((img) => this._reloadAvatar(img));
     this._reactionPollTimer = setInterval(
-      () => this._pollTelegramReactions(), CA_TELEGRAM_REACTION_POLL_MS
+      () => this._open?.module === 'playstation' ? this._pollPlayStation() : this._pollTelegramReactions(),
+      CA_TELEGRAM_REACTION_POLL_MS
     );
     await this._reload();
   }
@@ -29957,6 +30647,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderList();
     this._renderActivityHeader();
     this._emitUnread();
+    this._openWanted();
   }
 
   _emitUnread() {
@@ -30517,7 +31208,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const canDelete = this._canDelete(m);
     const canForward = this._canForward(m);
     const canStar = this._canStar(m);
-    const canReply = this._open.kind !== 'channel';
+    const canReply = this._open.kind !== 'channel' && !['playstation', 'facebook'].includes(this._open.module);
     const transcript = el.querySelector('.tr-slot') && this._transcriptAction(m);
     const translate = this._translationAction(m);
     const arrival = m.media === 'voice' && this._hass?.user?.is_admin
@@ -30934,7 +31625,23 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  openReference(module, ref) {
+    this._wantedChat = { module, ref };
+    if (!this._openWanted() && this._modules.length) this._loadChats();
+  }
+
+  _openWanted() {
+    const wanted = this._wantedChat;
+    const chat = wanted && this._chats.find((c) => c.module === wanted.module && c.ref === wanted.ref);
+    if (!chat) return false;
+    this._wantedChat = null;
+    if (this._isOpen(chat.module, chat.id)) this.showLatest();
+    else this._openChat(chat.module, chat.id);
+    return true;
+  }
+
   async _openChat(module, id, fallbackChat = null, searchHit = null) {
+    this._wantedChat = null;
     this._closeMsgMenu();
     const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;
@@ -31132,9 +31839,11 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _uploadLimit() {
     // const.py MESSENGER_UPLOAD_MAX_BYTES, capped by Matrix media config.
-    if (this._open?.module !== 'matrix') return CA_MSG_UPLOAD_MAX;
+    if (this._open?.module === 'playstation') return 1024 * 1024;
+    const module = this._open?.module;
+    if (!['matrix', 'facebook'].includes(module)) return CA_MSG_UPLOAD_MAX;
     const server = this._open.upload_max_bytes
-      || this._chats.find((chat) => chat.module === 'matrix' && chat.upload_max_bytes)?.upload_max_bytes;
+      || this._chats.find((chat) => chat.module === module && chat.upload_max_bytes)?.upload_max_bytes;
     return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
   }
 
@@ -31142,6 +31851,14 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     const error = reportError || ((text) => this._toast(text));
+    if (chat.module === 'facebook' && !file.type.startsWith('image/')) {
+      error(caT('Facebook unterstützt nur Bilder als Anhänge.'));
+      return false;
+    }
+    if (chat.module === 'playstation' && (caption || !['image/jpeg', 'image/png'].includes(file.type))) {
+      error(caT('Bitte wähle ein JPEG oder PNG und sende den Text separat.'));
+      return false;
+    }
     if (file.size > this._uploadLimit()) {
       error(caT('Die Datei ist zu groß (höchstens {0}).', caUploadSize(this._uploadLimit())));
       return false;
@@ -31222,6 +31939,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _setReply(m) {
+    if (m && ['playstation', 'facebook'].includes(this._open?.module)) return;
     this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? caT('Du') : (m.sender || this._open?.name || '') } : null;
     const bar = this.shadowRoot.querySelector('.reply-bar');
     bar.hidden = !this._reply;
@@ -31490,6 +32208,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (mod?.status !== 'connected') return false;
     if (kind === 'once-text') return this._onceTextAsPhoto() || !!mod.capabilities?.includes('delete_for_all');
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
+    if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
   }
@@ -31536,7 +32255,7 @@ class ChatAssistantMessenger extends HTMLElement {
         { tool: true, name: `${caT('Übersetzen')}: ${caT('In {0} übersetzen', String(lang || '').toUpperCase())} (${caT('Experimentell')})` }) : ''}
       ${media ? option('photos', 'image-multiple', '--blue-color, #2196f3', caT('Fotos')) : ''}
       ${this._offersCamera() ? option('camera', 'camera', '--pink-color, #e91e63', caT('Kamera')) : ''}
-      ${media ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
+      ${media && !['playstation', 'facebook'].includes(this._open.module) ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
       ${this._richAttachmentSupported('once-text') ? option('once-text', 'form-textbox-password', '--teal-color, #009688', caT('Einmal-Text'),
@@ -32606,6 +33325,8 @@ class ChatAssistantMessenger extends HTMLElement {
     dialog.querySelector('[data-status="new"]').hidden = !this._statusModules('status_photo').length;
     dialog.onclick = (ev) => {
       if (ev.target === dialog) { dialog.close(); return; }
+      const photo = ev.target.closest('.ca-chat-photo');
+      if (photo) { caShowChatPhoto(dialog, photo); return; }
       const play = ev.target.closest('.play');
       if (play) { this._play(play); return; }
       const act = ev.target.closest('[data-status]');
@@ -33216,7 +33937,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _openGlobalHit(hit) {
     if (!hit) return;
     this._closeGlobalSearch();
-    if (this._modules.some((mod) => mod.key === hit.module) && this._only !== hit.module) {
+    if (this._modules.some((mod) => mod.key === hit.module) && this._only && this._only !== hit.module) {
       const card = this.getRootNode().host;
       if (card?._messengerEl === this) {
         card._currentTab = `chat:${hit.module}`;
@@ -33487,14 +34208,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const path = el.dataset.media || el._caPath;
     if (!path || !this._hass) return;
     el._caPath = path; // the chat list drops data-media
-    // Pictures arrive after the first scroll; stay at the end if we were there
     const avatar = el.classList.contains('chat-avatar-photo');
     if (el._caRetry) clearTimeout(el._caRetry);
-    if (!avatar) {
-      el.addEventListener(el.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', () => {
-        if (this._stick && !this._jumped) this._scrollEnd();
-      }, { once: true });
-    }
     el.onerror = () => {
       this._mediaUrls.delete(path);
       if (avatar) { this._retryAvatar(el); return; }
@@ -33502,6 +34217,12 @@ class ChatAssistantMessenger extends HTMLElement {
       note.className = 'media';
       note.textContent = el.classList.contains('msg-gif') ? caT('GIF nicht verfügbar')
         : el.classList.contains('msg-sticker') ? caT('Sticker nicht verfügbar') : caT('📷 Foto nicht verfügbar');
+      const preview = el.closest('.ca-chat-photo');
+      if (preview) {
+        preview.disabled = true;
+        preview.removeAttribute('aria-haspopup');
+      }
+      if (el.classList.contains('msg-gif')) note.classList.add('msg-gif');
       el.replaceWith(note);
     };
     try {
@@ -33551,7 +34272,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _chatAvatar(chat, withBadge = false) {
     const id = chat.avatar_id;
-    const path = ['matrix', 'signal', 'whatsapp'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
+    const path = ['matrix', 'signal', 'whatsapp', 'playstation', 'facebook'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
@@ -33568,6 +34289,11 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.key === 'facebook' && m.status === 'connected' && this._only === m.key) lines.push(caT('Facebook ist verbunden.'));
+      else if (m.key === 'facebook' && m.error === 'checkpoint') lines.push(caT('Öffne Facebook und bestätige die Anmeldung.'));
+      else if (m.key === 'facebook' && m.error === 'app_missing') lines.push(caT('Facebook: Installiere oder starte die Messenger-Brücke.'));
+      else if (m.key === 'facebook' && m.error === 'bridge_offline') lines.push(caT('Facebook: Die Brücke ist offline.'));
+      else if (m.key === 'facebook' && m.status === 'unauthorized') lines.push(caT('Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.'));
       else if (m.status === 'unauthorized' && m.error === 'choose_account') lines.push(caT('{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_required') lines.push(caT('{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_confirmation') lines.push(caT('{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.', name));
@@ -33584,7 +34310,7 @@ class ChatAssistantMessenger extends HTMLElement {
           : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
         lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
       }
-      else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || '')));
+      else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || caT('Unbekannter Fehler'))));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
       if (key === 'all') {
@@ -33593,6 +34319,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
+      // A disconnected bridge already has a translated status above.
+      if (key === 'facebook' && mod?.status !== 'connected') continue;
       // The expired QR code already explains why there are no chats
       if (mod && mod.status === 'error' && mod.error === 'qr_expired') continue;
       const label = caEscape((mod && mod.name) || key);
@@ -33711,8 +34439,13 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-info dd { margin: 0; overflow-wrap: anywhere; }
         .msg.mentioned-me { border-left: 3px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #2a2a2a)); }
         .msg.sticker-message { background: transparent; box-shadow: none; }
-        .msg img.photo.msg-sticker { max-width: min(100%, 160px); max-height: 160px; object-fit: contain; }
-        .msg video.msg-gif { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); }
+        .msg.sticker-message .ca-chat-photo { width: 120px; height: 120px; background: rgba(127,127,127,.15); }
+        .msg video.msg-gif, .msg .media.msg-gif, .msg .ca-chat-photo:has(.msg-gif) {
+          width: 200px; max-width: 100%; height: 120px; margin: 0; border-radius: var(--ca-r-sm);
+        }
+        .msg video.msg-gif { display: block; object-fit: contain; }
+        .msg img:is(.msg-gif, .msg-sticker) { width: 100%; height: 100%; object-fit: contain; }
+        .msg .ca-chat-photo:disabled { color: inherit; cursor: default; }
         .msg .sticker-download { min-height: 48px; }
         .msg-contact strong, .msg-contact li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
         .msg-contact ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
@@ -33797,8 +34530,6 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; }
         .msg .meta .read { color: var(--ca-primary-text, var(--primary-color)); }
         .msg a { color: var(--ca-primary-text, var(--primary-color)); }
-        .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; min-height: 60px; min-width: 80px;
-          background: rgba(127,127,127,.15); cursor: zoom-in; }
         .msg .media { font-size: var(--ca-fs-sm); color: var(--ca-sub, var(--secondary-text-color)); }
         .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
           border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
@@ -33908,10 +34639,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .album .msg.out { margin-left: 44px; }
         .album .msg.tail { border-radius: var(--ca-r-md); }
         .album .msg.tail::after { display: none; }
-        .album-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; min-width: 44px; min-height: 44px; max-width: 100%; }
-        .album .album-photo, .album .msg img.photo { width: 100%; }
-        .album .msg img.photo { aspect-ratio: 1; object-fit: cover; min-width: 44px; }
-        .album .msg:focus-visible, .album button:focus-visible, .album-photo:focus-visible { outline: 2px solid var(--primary-color); }
+        .album .album-photo { width: 100%; height: auto; aspect-ratio: 1; min-height: 44px; }
+        .album .msg:focus-visible, .album button:focus-visible { outline: 2px solid var(--primary-color); }
         .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
         .msg-menu[hidden] { display: none; }
         .msg-menu-box { position: absolute; max-width: calc(100% - 24px); display: flex; flex-direction: column; min-width: 190px; padding: 6px; border-radius: var(--ca-r-md);
@@ -33959,7 +34688,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--ca-sub, var(--secondary-text-color)); }
         .msg .transcript.error { color: var(--error-color, #db4437); display: flex; align-items: center; gap: 6px; }
         .msg audio.audio { display: block; width: min(280px, 62vw, 100%); height: 44px; margin: 2px 0 4px; }
-        .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; background: #000; }
+        .msg video.video { background: #000; }
         .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           color: inherit; text-decoration: none; cursor: pointer; }
         .msg a.file small { color: var(--ca-sub, var(--secondary-text-color)); }
@@ -34044,14 +34773,14 @@ class ChatAssistantMessenger extends HTMLElement {
         .status-dialog :is(.status-form, button)[hidden], .status-dialog .status-error:empty { display: none; }
         .status-dialog .status-error { color: var(--error-color); overflow-wrap: anywhere; }
         .status-dialog > .ca-dialog > .ca-dialog-actions { position: sticky; bottom: 0; padding-block: 12px; background: var(--card-background-color); }
-        .status-dialog .ca-dialog-backdrop .ca-dialog { width: min(360px, 100%); }
+        .status-dialog .ca-dialog-backdrop .ca-dialog:not(:has(.ca-dialog-img)) { width: min(360px, 100%); }
         .bar-text .once-note { white-space: normal; }
         .status-group h4 { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; font-size: var(--ca-fs-md); }
         .status-group .avatar { color: #fff; }
         .status-item .tr-slot { display: none; }
         .status-item { padding: 8px 12px; margin-bottom: 8px; border-radius: var(--ca-r-md); background: var(--secondary-background-color, rgba(127,127,127,.12)); }
         .status-item p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-        .status-item :is(img, video) { max-width: 100%; max-height: 50dvh; border-radius: var(--ca-r-sm); }
+        .status-item video { max-width: 100%; max-height: 50dvh; border-radius: var(--ca-r-sm); }
         .status-meta { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--ca-sub, var(--secondary-text-color)); font-size: var(--ca-fs-xs); }
         .call-bar { flex: none; }
         .call-bar[hidden] { display: none; }
@@ -34485,7 +35214,7 @@ class ChatAssistantMessenger extends HTMLElement {
     let pickOnce = false;
     const pickFile = (kind) => {
       pickOnce = kind === 'once';
-      fileInput.accept = kind === 'file' ? '' : 'image/*,video/*';
+      fileInput.accept = this._open?.module === 'facebook' ? 'image/*' : this._open?.module === 'playstation' ? 'image/jpeg,image/png' : kind === 'file' ? '' : 'image/*,video/*';
       fileInput.toggleAttribute('capture', kind === 'camera');
       fileInput.click();
     };
@@ -34634,8 +35363,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (forward) { this._forwardMessage(this._msgById(forward.closest('.msg').dataset.id)); return; }
       const actions = ev.target.closest('.msg-actions');
       if (actions) { this._openMsgMenu(actions.closest('.msg'), actions); return; }
-      const img = ev.target.closest('img.photo') || ev.target.closest('.album-photo')?.querySelector('img');
-      if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
+      const photo = ev.target.closest('.ca-chat-photo');
+      if (photo) { caShowChatPhoto(this.shadowRoot, photo); return; }
       const quote = ev.target.closest('.quote');
       if (quote) { this._scrollToMessage(quote.dataset.reply); return; }
       const play = ev.target.closest('button.play');
@@ -35597,18 +36326,20 @@ class ChatAssistantMessenger extends HTMLElement {
       return `<div class="media"><ha-icon class="ca-i" icon="mdi:numeric-1-circle-outline"></ha-icon> ${caT('Einmal ansehen (nur am Handy)')}</div>`;
     }
     const path = caEscape(this._mediaPath(m));
+    const photo = (extra, label) => `<button type="button" class="ca-chat-photo${m.album_id ? ' album-photo' : ''}" aria-haspopup="dialog">
+      <img class="photo${extra}" alt="${label}" loading="lazy" data-media="${path}"></button>`;
     const mime = m.file?.mime || '';
     if (m.kind === 'gif' || mime === 'image/gif') {
       const label = caT('GIF');
       if (mime !== 'image/gif' && (m.media === 'video' || mime.startsWith('video/'))) {
         return `<video class="msg-gif" data-media="${path}" aria-label="${label}" autoplay muted loop playsinline controls disablepictureinpicture></video>`;
       }
-      return `<img class="photo msg-gif" alt="${label}" loading="lazy" data-media="${path}">`;
+      return photo(' msg-gif', label);
     }
     const sticker = m.kind === 'sticker' || m.media === 'sticker';
     const tgs = sticker && (mime === 'application/x-tgsticker' || /\.tgs$/i.test(m.file?.name || ''));
     if (!tgs && (m.media === 'photo' || sticker)) {
-      return `<img class="photo${sticker ? ' msg-sticker' : ''}" alt="${sticker ? caT('Sticker') : caT('Foto')}" loading="lazy" data-media="${path}">`;
+      return photo(sticker ? ' msg-sticker' : '', sticker ? caT('Sticker') : caT('Foto'));
     }
     // Inside the bubble the MDI icons speak; the emoji stay for text previews
     const label = (CA_MSG_MEDIA_LABELS[m.media] || caT('📎 Anhang')).replace(/^\S+\s/, '');
@@ -35650,6 +36381,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const module = this._modules.find((mod) => mod.key === this._open?.module);
     return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
       && !String(this._open.id).startsWith('import_')
+      && !['playstation', 'facebook'].includes(module.key)
       && !(module.key === 'matrix' && m.reaction_allowed === false)
       && (!!m.text || !!m.media || module.capabilities?.includes('forward'));
   }
@@ -35898,6 +36630,21 @@ class ChatAssistantMessenger extends HTMLElement {
     m.own_reactions = event.own_reactions;
     this._updateReactionBar(m);
     this._updateReactionPicker(m);
+  }
+
+  async _pollPlayStation() {
+    const chat = this._open;
+    if (!this._started || chat?.module !== 'playstation' || !this._visible()
+      || String(chat.id).startsWith('import_') || !this.shadowRoot.querySelector('.msgs')?.offsetHeight
+      || !this._modules.some((m) => m.key === chat.module && m.status === 'connected')) return;
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/messages', module: chat.module,
+        chat_id: String(chat.id), poll_open_chat: true,
+      });
+    } catch {
+      // The hub reports outages and enforces backoff across displays.
+    }
   }
 
   async _pollTelegramReactions() {
@@ -36205,7 +36952,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
-          ${albumId ? `<button type="button" class="album-photo">${media}</button>` : media}
+          ${media}
           ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
           <span class="msg-text${long ? ` long${this._expanded.has(String(m.id)) ? ' open' : ''}` : ''}"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>${long ? this._readMoreHtml(m) : ''}
@@ -37211,6 +37958,8 @@ function caEnTexts() {
     'Einhorn auf der Wolke': 'Unicorn on a cloud',
     'Schwebende Trauminseln (3D)': 'Floating dream islands (3D)',
     'Traumgläser (3D)': 'Dream jars (3D)',
+    'Traumglas-Post': 'Dream jar post',
+    'Warten auf Freigabe: {0}': 'Waiting for release: {0}',
     'Steinzeitnacht (3D)': 'Stone Age night (3D)',
     'Nachtriff mit Schildkröten (3D)': 'Night reef with turtles (3D)',
     'Schneekugel-Spieluhr (3D)': 'Snow globe music box (3D)',
@@ -37488,6 +38237,9 @@ function caEnTexts() {
     'Navigation anpassen': 'Customize navigation',
     'Anpassen': 'Customize',
     '{0} von {1} Reitern sichtbar': '{0} of {1} tabs visible',
+    'Gemeinsamer Posteingang': 'Shared inbox',
+    'Posteingang': 'Inbox',
+    'Chats aller Messenger in einem Reiter. Antworten gehen über den Messenger des Chats.': 'Chats of all messengers in one tab. Replies go through the messenger of the chat.',
     'Reiter direkt ziehen, auf dem Handy vorher kurz gedrückt halten. In der Liste mit ↑ und ↓ verschieben.': 'Drag tabs directly. On a phone, press and hold first. Use ↑ and ↓ to move tabs in the list.',
     'Standard wiederherstellen': 'Restore defaults',
     'Standard wiederhergestellt': 'Defaults restored',
@@ -37545,7 +38297,11 @@ function caEnTexts() {
     'Telefon-App auf diesem Gerät': 'Phone app on this device',
     'Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}': 'Opening the phone app. If nothing happens, no phone app is set up here. Number: {0}',
     'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',
-    'Für diese Uhr ist keine Rufnummer verfügbar.': 'No phone number is available for this watch.',
+    'Für diese Uhr ist noch keine Telefonnummer eingetragen. Ein Administrator trägt sie unter Konfigurieren → Messenger → Xplora-Freigaben ein.': 'No phone number has been entered for this watch yet. An administrator can add it under Configure → Messengers → Xplora sharing.',
+    'Der zugehörige Sensor der Xplora-Integration ist ausgeschaltet.': 'The matching sensor of the Xplora integration is switched off.',
+    'Sensor einschalten': 'Switch on the sensor',
+    'Der Sensor wird eingeschaltet. Aktualisiere in etwa einer Minute.': 'The sensor is being switched on. Refresh in about a minute.',
+    'Es ist jetzt ein anderer Benutzer angemeldet. Lade die Seite neu, um ChatAssistant weiter zu nutzen.': 'A different user is signed in now. Reload the page to keep using ChatAssistant.',
     'Die Rufnummer konnte nicht abgerufen werden.': 'Could not retrieve the phone number.',
     'Neuer Kurztext': 'New quick message',
     'Kurztext speichern': 'Save quick message',
@@ -37598,6 +38354,14 @@ function caEnTexts() {
     'Wiederkehrend': 'Recurring',
     'Einmalig': 'Once',
     'Gültig bis einschließlich': 'Valid through',
+    'Kontaktansicht': 'Contact view',
+    'Listenansicht': 'List view',
+    'Kachelansicht': 'Tile view',
+    'Befehl nicht bestätigt. Bitte Zustand prüfen.': 'Command not confirmed. Check the state.',
+    'Geteilte Sensoren': 'Shared sensors',
+    'Sensoren von {0}': 'Sensors from {0}',
+    'Alle Sensoren ({0})': 'All sensors ({0})',
+    'Die ersten drei Sensoren erscheinen auf der Kachel.': 'The first three sensors appear on the tile.',
     'Nach oben verschieben': 'Move up',
     'Nach unten verschieben': 'Move down',
     'Testabspielen': 'Test playback',
@@ -38151,6 +38915,7 @@ function caEnTexts() {
     'Wähle, wer gerade spricht, und sprich oder tippe. Gespeichert landet es unter „Protokolle“ und lässt sich dort auswerten.': 'Choose who is speaking, then speak or type. Once saved it appears under “Transcripts” and can be analysed there.',
     'Personen': 'People',
     'Sprechen': 'Speak',
+    'Die Übersetzung konnte nicht geladen werden.': 'The translation could not be loaded.',
     'Oder hier tippen und Enter': 'Or type here and press Enter',
     'Leeren': 'Clear',
     'Als Protokoll speichern': 'Save as transcript',
@@ -38686,8 +39451,11 @@ function caEnTexts() {
     '🔕 Stummschalten / Benachrichtigungen': '🔕 Mute / notifications',
     'Entfernen': 'Remove',
     'Gemeinsam nutzen?': 'Share with everyone?',
-    '{0} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.': 'Everyone in the home then sees {0}, and calls ring everywhere. This cannot be undone.',
-    'Verschieben': 'Move',
+    'Für alle freigeben': 'Share with everyone',
+    '{0} für alle freigeben': 'Share {0} with everyone',
+    'Alle im Haus sehen dann {0} und können mit dem Raum-Code beitreten. Bisherige Verläufe werden nicht freigegeben. Das lässt sich nicht rückgängig machen.': 'Everyone in this home will see {0} and can join using the room code. This does not share past conversations or call logs. This cannot be undone.',
+    'Alle im Haus sehen dann {0} und können neue Nachrichten und Anrufe empfangen. Bisherige Verläufe werden nicht freigegeben. Im anderen Haushalt ändert sich nichts. Das lässt sich nicht rückgängig machen.': 'Everyone in this home will see {0} and can receive new messages and calls. This does not share past conversations or call logs. Nothing changes in the other home. This cannot be undone.',
+    'Kontakt freigegeben.': 'Contact shared.',
     'Sichtbarkeit für {0}': 'Visibility for {0}',
     'Lege fest, ob dieser Freund deinen Online-Status sehen darf.': 'Decide whether this friend may see your online status.',
     'Wie Haus-Einstellung (Standard)': 'Like the home setting (default)',
@@ -38728,6 +39496,10 @@ function caEnTexts() {
     'Schnellantwort': 'Quick reply',
     'Anderswo angenommen': 'Answered elsewhere',
     'Klicken für Großansicht': 'Click for full view',
+    'Push und Chats': 'Push and chats',
+    'Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.': 'Chat numbers follow the order in the doorbell profile.',
+    'Fehlgeschlagen': 'Failed',
+    'Duplikat': 'Duplicate',
     'Schnappschuss': 'Snapshot',
     'Gesprächsprotokoll öffnen': 'Open call transcript',
     'Protokoll{0}': 'Transcript{0}',
@@ -38966,12 +39738,30 @@ function caEnTexts() {
     'Klingelt gerade': 'Ringing right now',
     'In der Hauskonferenz': 'In the house conference',
     'Im Gespräch': 'On a call',
+    'Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.': 'Private address. Before sharing, both sides must add each other’s HTTPS address under “Allow friends in the home network”. You can also use a room code.',
+    'Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.': 'Name not found. Use a room code or set an external HTTPS address here.',
+    'HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.': 'Missing HTTPS address. Do not share this code. Set an external HTTPS address and create a new code or use a room code.',
+    '{0} gespeichert. Beide Verbindungsrichtungen werden geprüft.': '{0} saved. Checking both directions.',
+    'Von hier nicht erreichbar. Name nicht gefunden.': 'Unreachable from here. Name not found.',
+    'Von hier nicht erreichbar. Private Adresse nicht freigegeben.': 'Unreachable from here. Private address blocked.',
+    'Von hier nicht erreichbar. HTTPS-Zertifikat ungültig.': 'Unreachable from here. Invalid HTTPS certificate.',
+    'Die Gegenstelle kann uns nicht erreichen. Prüft die Rückverbindung.': 'The other home cannot reach us. Check the return connection.',
+    'Von hier nicht erreichbar. Keine Antwort.': 'Unreachable from here. No response.',
     'Nicht erreichbar': 'Not reachable',
     'Bereit · lautlos': 'Ready · silent',
     'Remote Online': 'Remote online',
     'Telegram': 'Telegram',
     'Signal': 'Signal',
     'Matrix': 'Matrix',
+    'Facebook': 'Facebook',
+    'Facebook ist verbunden.': 'Facebook is connected.',
+    'Facebook unterstützt nur Bilder als Anhänge.': 'Facebook only supports image attachments.',
+    'Öffne Facebook und bestätige die Anmeldung.': 'Open Facebook and confirm the sign-in.',
+    'Facebook: Installiere oder starte die Messenger-Brücke.': 'Facebook: Install or start Messenger Bridge.',
+    'Facebook: Die Brücke ist offline.': 'Facebook: The bridge is offline.',
+    'Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.': 'Facebook: Signed out. Sign in again in ChatAssistant options.',
+    'PlayStation': 'PlayStation',
+    'Bitte wähle ein JPEG oder PNG und sende den Text separat.': 'Choose a JPEG or PNG and send the text separately.',
     'Discord': 'Discord',
     'Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.': 'On the phone: Signal → Settings → Linked devices → ➕, then scan this code.',
     'Heute': 'Today',
@@ -39099,6 +39889,7 @@ function caEnTexts() {
     '{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.': '{0}: WhatsApp also asks for a passkey to link. Please finish linking in the WAHA dashboard.',
     '{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.': '{0}: Please check in the WAHA dashboard that the code matches the one on your phone, and confirm linking there.',
     '{0}: Verbindung fehlgeschlagen ({1}).': '{0}: connection failed ({1}).',
+    'Unbekannter Fehler': 'Unknown error',
     '{0}: Der QR-Code ist abgelaufen.': '{0}: the QR code has expired.',
     'Neuen QR-Code anzeigen': 'Show a new QR code',
     'Ein Administrator kann einen neuen QR-Code anzeigen.': 'An administrator can show a new QR code.',
