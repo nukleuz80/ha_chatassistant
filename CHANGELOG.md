@@ -5,6 +5,25 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.45] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- 🧪 **Follow a visit live:** While the autonomous door assistant talks to a visitor, the doorbell window shows administrators whether it is speaking, listening or thinking. You can take over or end the conversation there. The visitor's words appear only if they agreed to the transcript.
+- **Try the greeting:** Under **Settings → Doorbell** you can play the greeting at the doorbell without ringing.
+
+### 🔧 Improved
+- **Set up a doorbell:** Only the most important questions come first, everything else is under **Advanced**. Your settings are kept.
+- **Door assistant status:** Doorbells are grouped by mode. If one is not ready, you see the next step it needs.
+- **Answers at the door** are prepared in advance on Eufy doorbells and should come faster.
+- **Visitor's message:** If you take over the conversation, a message that was just left is kept.
+
+### 🐛 Fixed
+- **Nabu Casa voices:** With a voice assistant that uses Home Assistant Cloud, the doorbell and camera stayed silent when they should speak.
+
+---
+
 ## [1.1.0-rc.44] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
