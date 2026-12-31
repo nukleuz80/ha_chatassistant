@@ -5,11 +5,10 @@ from __future__ import annotations
 from array import array
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 import logging
 import math
-import statistics
 import sys
 import time
 
@@ -37,9 +36,9 @@ MAX_CONFIGURED_DELAY_S = 10.0
 MAX_BUFFER_CHUNKS = 1000
 VAD_THRESHOLD = 0.01
 MIN_CAMERA_THRESHOLD = 0.0015
-MAX_CAMERA_THRESHOLD = 0.05
+MAX_CAMERA_THRESHOLD = VAD_THRESHOLD
 AMBIENT_SAMPLE_S = 0.5
-AMBIENT_WINDOW_CHUNKS = 15
+AMBIENT_WINDOW_CHUNKS = 78
 NOISE_FACTOR = 3.0
 MAX_AMBIENT_RMS = 0.2
 FFMPEG_PROBESIZE = "32768"
@@ -64,6 +63,14 @@ def ffconcat_manifest(stream_url: str) -> bytes:
     lines.append(f"option probesize {FFMPEG_PROBESIZE}")
     lines.append(f"option analyzeduration {FFMPEG_ANALYZEDURATION}")
     return ("\n".join(lines) + "\n").encode()
+
+
+def ambient_percentile(samples: Iterable[float]) -> float:
+    """Return a low (20th) percentile RMS so short voices do not raise the floor."""
+    ordered = sorted(samples)
+    if not ordered:
+        return 0.0
+    return ordered[len(ordered) // 5]
 
 
 def chunk_rms(chunk: bytes) -> float:
@@ -286,9 +293,17 @@ class StreamAudioListener:
                                 except (asyncio.IncompleteReadError, TimeoutError):
                                     dropped = True
                                     break
-                            if not self._playing:
+                            chunk_at = time.monotonic()
+                            echo_until = (
+                                self._last_play_end
+                                + self._echo_tail_s
+                                + self._stream_delay_s
+                                if self._last_play_end > 0.0
+                                else 0.0
+                            )
+                            if not self._playing and chunk_at >= echo_until:
                                 self._ambient_window.append(chunk_rms(chunk))
-                                self._ambient_rms = statistics.median(
+                                self._ambient_rms = ambient_percentile(
                                     self._ambient_window
                                 )
                             async with self._cond:
@@ -299,7 +314,7 @@ class StreamAudioListener:
                                 ):
                                     self._ring_overflowed = True
                                 self._seq += 1
-                                self._ring.append((self._seq, time.monotonic(), chunk))
+                                self._ring.append((self._seq, chunk_at, chunk))
                                 self._cond.notify_all()
                     finally:
                         self._active_proc = None
@@ -361,7 +376,7 @@ class StreamAudioListener:
         except TimeoutError:
             pass
         if samples:
-            ambient_rms = statistics.median(samples)
+            ambient_rms = ambient_percentile(samples)
             self._ambient_rms = ambient_rms
             return ambient_rms
         return self._ambient_rms
