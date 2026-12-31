@@ -5,6 +5,25 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.45] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- 🧪 **Besuch live verfolgen:** Spricht der autonome Türassistent mit dem Besuch, zeigt das Klingelfenster Administratoren, ob er gerade spricht, zuhört oder nachdenkt. Du kannst das Gespräch dort übernehmen oder beenden. Was der Besuch sagt, erscheint nur, wenn er der Mitschrift zugestimmt hat.
+- **Begrüßung ausprobieren:** Unter **Einstellungen → Türklingel** spielst du die Begrüßung an der Klingel ab, ohne zu klingeln.
+
+### 🔧 Verbessert
+- **Klingel einrichten:** Es stehen nur noch die wichtigsten Fragen vorn, alles Weitere liegt unter **Erweitert**. Deine Einstellungen bleiben erhalten.
+- **Stand des Türassistenten:** Die Klingeln sind nach Betriebsart sortiert. Ist eine nicht bereit, steht dort der nächste nötige Schritt.
+- **Antworten an der Tür** werden bei Eufy-Klingeln vorbereitet und sollen dadurch schneller kommen.
+- **Nachricht des Besuchs:** Übernimmst du das Gespräch, bleibt eine gerade hinterlassene Nachricht erhalten.
+
+### 🐛 Behoben
+- **Nabu-Casa-Stimmen:** Mit einem Sprachassistenten über Home Assistant Cloud blieben Klingel und Kamera beim Sprechen stumm.
+
+---
+
 ## [1.1.0-rc.44] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

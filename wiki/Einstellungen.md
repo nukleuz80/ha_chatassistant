@@ -415,6 +415,8 @@ Unter **Vorhandenes Profil verknüpfen** (`link_profile`) wählst du ein passend
 
 ## 9. 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`)
 
+In der Karte unter **Einstellungen → Anrufe & Ton** kannst du [Anrufe zum Mitlesen](Transkription-Protokolle-und-KI#anrufe-zum-mitlesen-bei-hörverlust) einschalten. Große Untertitel, Lichtsignal und vorgelesene Antworten sind pro Konto und Browser ab Werk aus.
+
 Das Formular zeigt die verfügbare Spracherkennung und ihre Sprache. Gespeicherte Mitschriften lassen sich über **Protokoll** im Anrufverlauf öffnen. Das gilt auch für Festnetzgespräche, bei denen die Mitschrift eingeschaltet wurde.
 
 | Feld | Standard | Wirkung und Voraussetzungen |

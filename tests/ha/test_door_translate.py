@@ -42,6 +42,8 @@ ASSISTANT = {
 class Door:
     """The doorbell, its recognizer, its voice and the translating AI."""
 
+    default_options = None
+
     def __init__(self) -> None:
         self.heard: asyncio.Queue[bytes | Exception] = asyncio.Queue()
         self.said: list[tuple[str, str]] = []
