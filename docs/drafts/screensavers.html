@@ -451,46 +451,404 @@
     },
     {
       id: 'burrow',
-      title: 'Schlummernde Erdhöhle / Cozy Badger Burrow',
-      desc: 'Unter dunklem Wurzelwerk glimmt ein kleiner Ofen neben einer Patchwork-Decke; ab und zu steigt ein Wölkchen Dampf auf.',
+      title: 'Schlummernde Dachshöhle / Cozy Badger Burrow',
+      desc: 'Unter knorrigen Wurzeln schlummert ein Dachs mit Streifengesicht neben einer kleinen Maus unter einer Flickendecke im warmen Ofenschein.',
       draw(ctx, w, h, t, surprise) {
-        ctx.fillStyle = '#090709'; ctx.fillRect(0, 0, w, h);
-        const cx = w * 0.5, cy = h * 0.5;
-        const rx = w * 0.36, ry = h * 0.3;
+        const portrait = h > w;
+        const u = Math.min(w, h);
+        const breath = Math.sin(t * 0.75);
+        const ember = 0.7 + 0.18 * Math.sin(t * 1.9) + 0.12 * Math.sin(t * 3.1) + surprise * 0.2;
 
-        // Warm earthen cave interior
-        const cg = ctx.createRadialGradient(cx - rx * 0.3, cy, 10, cx, cy, rx * 1.1);
-        cg.addColorStop(0, '#362218');
-        cg.addColorStop(1, '#120c0d');
-        ctx.fillStyle = cg;
-        ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#3e291e'; ctx.lineWidth = 4; ctx.stroke();
+        // ── Layer 1: Earth strata & midnight forest crust (edge-to-edge) ──
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#090c14');
+        bg.addColorStop(0.14, '#161116');
+        bg.addColorStop(0.45, '#1d1413');
+        bg.addColorStop(1, '#0c0809');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
 
-        // Tiny glowing stove on left
-        const sx = cx - rx * 0.48, sy = cy + ry * 0.25;
-        ctx.fillStyle = '#241b1e';
-        ctx.fillRect(sx - 16, sy - 22, 32, 36);
-        const ember = 0.65 + 0.25 * Math.sin(t * 2.1);
-        ctx.fillStyle = `rgba(235, 130, 56, ${ember})`;
-        ctx.fillRect(sx - 8, sy - 10, 16, 12);
+        // Soil strata bands & subtle stones
+        const strata = [
+          { y: h * 0.13, col: '#181a14' },
+          { y: h * 0.22, col: '#201614' },
+          { y: h * 0.84, col: '#110b0b' },
+        ];
+        strata.forEach((st, idx) => {
+          ctx.fillStyle = st.col;
+          ctx.beginPath();
+          ctx.moveTo(0, st.y);
+          for (let i = 1; i <= 6; i++) {
+            const px = (w * i) / 6;
+            const py = st.y + Math.sin(i * 1.7 + idx) * u * 0.018;
+            ctx.lineTo(px, py);
+          }
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fill();
+        });
+        for (let i = 0; i < 24; i++) {
+          const px = hash(i * 3.1) * w;
+          const py = h * (0.14 + hash(i * 7.3) * 0.78);
+          const pr = u * (0.008 + hash(i * 5.7) * 0.012);
+          ctx.fillStyle = 'rgba(58, 42, 36, 0.35)';
+          ctx.beginPath();
+          ctx.ellipse(px, py, pr * 1.4, pr, hash(i) * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
-        // Sleeping mouse curled in a quilt on right
-        const mx = cx + rx * 0.25, my = cy + ry * 0.32;
-        ctx.fillStyle = '#5c3c4c';
-        ctx.beginPath(); ctx.ellipse(mx, my, 32, 16, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = '#b49e8a';
-        ctx.beginPath(); ctx.arc(mx - 18, my - 6, 9, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(mx - 23, my - 13, 4, 0, Math.PI * 2); ctx.fill();
+        // Burrow chamber (fills screen nicely in both portrait & landscape)
+        const cx = w * 0.5;
+        const cy = portrait ? h * 0.52 : h * 0.53;
+        const rx = portrait ? w * 0.46 : w * 0.45;
+        const ry = portrait ? h * 0.36 : h * 0.39;
 
-        // Surprise: soft steam curls from kettle on stove
-        if (surprise > 0) {
-          for (let i = 0; i < 4; i++) {
-            const p = (surprise * 1.4 + i * 0.2) % 1;
-            ctx.fillStyle = `rgba(235, 215, 195, ${Math.sin(p * Math.PI) * 0.35})`;
+        const wallGrad = ctx.createRadialGradient(
+          cx - rx * 0.32,
+          cy + ry * 0.12,
+          u * 0.04,
+          cx,
+          cy,
+          Math.max(rx, ry) * 1.15
+        );
+        wallGrad.addColorStop(0, `rgba(92, 52, 32, ${0.88 + ember * 0.1})`);
+        wallGrad.addColorStop(0.55, '#2b1b16');
+        wallGrad.addColorStop(1, '#140c0c');
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, cy + ry * 0.42);
+        ctx.bezierCurveTo(cx - rx * 1.02, cy - ry * 0.65, cx - rx * 0.38, cy - ry, cx, cy - ry * 0.96);
+        ctx.bezierCurveTo(cx + rx * 0.42, cy - ry, cx + rx * 1.02, cy - ry * 0.62, cx + rx, cy + ry * 0.42);
+        ctx.quadraticCurveTo(cx, cy + ry * 0.92, cx - rx, cy + ry * 0.42);
+        ctx.closePath();
+        ctx.fillStyle = wallGrad;
+        ctx.fill();
+        ctx.lineWidth = Math.max(3, u * 0.012);
+        ctx.strokeStyle = '#38231a';
+        ctx.stroke();
+        ctx.clip();
+
+        // Subtle timber planks / floorboard area
+        const floorY = cy + ry * 0.36;
+        const floorGrad = ctx.createLinearGradient(0, floorY, 0, cy + ry);
+        floorGrad.addColorStop(0, '#2a1b16');
+        floorGrad.addColorStop(1, '#170f0e');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(cx - rx, floorY, rx * 2, ry);
+        ctx.strokeStyle = 'rgba(20, 12, 10, 0.55)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i <= 5; i++) {
+          const ly = floorY + (ry * 0.55 * i) / 5;
+          ctx.beginPath();
+          ctx.moveTo(cx - rx, ly);
+          ctx.lineTo(cx + rx, ly);
+          ctx.stroke();
+        }
+
+        // ── Layer 2: Midground — Shelves with jars, herbs, braided rug, stove + pipe + kettle ──
+        // Wooden shelves on back wall
+        const shelfW = rx * (portrait ? 0.84 : 0.52);
+        const shelfX = portrait ? cx - shelfW * 0.5 : cx - shelfW * 0.05;
+        const shelf1Y = cy - ry * 0.42;
+        const shelf2Y = cy - ry * 0.14;
+        [shelf1Y, shelf2Y].forEach((sy, sIdx) => {
+          ctx.fillStyle = '#4a3023';
+          ctx.fillRect(shelfX, sy, shelfW, u * 0.018);
+          ctx.fillStyle = '#332018';
+          ctx.fillRect(shelfX + u * 0.02, sy + u * 0.018, u * 0.018, u * 0.024);
+          ctx.fillRect(shelfX + shelfW - u * 0.038, sy + u * 0.018, u * 0.018, u * 0.024);
+
+          const jarCols = sIdx === 0
+            ? ['rgba(218, 152, 76, 0.65)', 'rgba(168, 92, 98, 0.65)', 'rgba(122, 162, 128, 0.6)', 'rgba(225, 188, 112, 0.65)']
+            : ['rgba(182, 118, 72, 0.62)', 'rgba(148, 156, 198, 0.55)', 'rgba(212, 158, 86, 0.65)'];
+          jarCols.forEach((col, jIdx) => {
+            const jx = shelfX + shelfW * (0.14 + jIdx * (0.72 / jarCols.length));
+            const jw = u * 0.044;
+            const jh = u * 0.062;
+            const jGlow = ctx.createRadialGradient(jx, sy - jh * 0.5, 1, jx, sy - jh * 0.5, jw * 1.4);
+            jGlow.addColorStop(0, col);
+            jGlow.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = jGlow;
+            ctx.beginPath(); ctx.arc(jx, sy - jh * 0.5, jw * 1.4, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = col;
+            ctx.strokeStyle = 'rgba(235, 220, 200, 0.35)';
+            ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.arc(sx + Math.sin(p * 5) * 6, sy - 28 - p * 46, 4 + p * 6, 0, Math.PI * 2);
+            ctx.roundRect(jx - jw * 0.5, sy - jh, jw, jh, jw * 0.24);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#6c4935';
+            ctx.fillRect(jx - jw * 0.32, sy - jh - u * 0.008, jw * 0.64, u * 0.009);
+          });
+        });
+
+        // Hanging dried herb bundles from ceiling roots
+        for (const hx of [cx - rx * 0.14, cx + rx * 0.34]) {
+          const sway = Math.sin(t * 0.35 + hx) * u * 0.008;
+          ctx.strokeStyle = '#5c4934';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(hx, cy - ry * 0.88);
+          ctx.lineTo(hx + sway, cy - ry * 0.68);
+          ctx.stroke();
+          ctx.fillStyle = '#4e6345';
+          ctx.beginPath();
+          ctx.ellipse(hx + sway, cy - ry * 0.64, u * 0.016, u * 0.036, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Cast-iron stove with pipe & kettle
+        const stoveX = portrait ? cx - rx * 0.52 : cx - rx * 0.56;
+        const stoveY = floorY + ry * 0.08;
+        const stW = u * (portrait ? 0.17 : 0.18);
+        const stH = stW * 1.25;
+
+        // Warm stove light cast onto surrounding burrow
+        const fireGlow = ctx.createRadialGradient(
+          stoveX,
+          stoveY - stH * 0.35,
+          u * 0.02,
+          stoveX + stW * 0.5,
+          stoveY - stH * 0.2,
+          rx * 1.25
+        );
+        fireGlow.addColorStop(0, `rgba(255, 168, 76, ${0.34 + ember * 0.16})`);
+        fireGlow.addColorStop(0.45, `rgba(218, 112, 48, ${0.14 + ember * 0.06})`);
+        fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = fireGlow;
+        ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+
+        // Stovepipe rising up and curving into earth ceiling
+        ctx.strokeStyle = '#252126';
+        ctx.lineWidth = stW * 0.24;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(stoveX - stW * 0.18, stoveY - stH);
+        ctx.lineTo(stoveX - stW * 0.18, cy - ry * 0.65);
+        ctx.quadraticCurveTo(stoveX - stW * 0.18, cy - ry * 0.88, stoveX - stW * 0.55, cy - ry * 0.94);
+        ctx.stroke();
+
+        // Stove legs & iron body
+        ctx.fillStyle = '#1e1b20';
+        ctx.fillRect(stoveX - stW * 0.42, stoveY - u * 0.015, stW * 0.14, u * 0.032);
+        ctx.fillRect(stoveX + stW * 0.28, stoveY - u * 0.015, stW * 0.14, u * 0.032);
+        ctx.beginPath();
+        ctx.roundRect(stoveX - stW * 0.5, stoveY - stH, stW, stH, stW * 0.08);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(215, 155, 100, 0.24)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // Stove top lip
+        ctx.fillStyle = '#2a252c';
+        ctx.fillRect(stoveX - stW * 0.56, stoveY - stH - u * 0.01, stW * 1.12, u * 0.016);
+
+        // Glowing stove grate window
+        const grW = stW * 0.52, grH = stH * 0.36;
+        const grX = stoveX - grW * 0.5, grY = stoveY - stH * 0.54;
+        ctx.fillStyle = `rgba(255, 148, 56, ${0.75 + ember * 0.2})`;
+        ctx.beginPath();
+        ctx.roundRect(grX, grY, grW, grH, grW * 0.18);
+        ctx.fill();
+        ctx.strokeStyle = '#181418';
+        ctx.lineWidth = 2;
+        for (let b = 1; b <= 3; b++) {
+          const bx = grX + (grW * b) / 4;
+          ctx.beginPath(); ctx.moveTo(bx, grY); ctx.lineTo(bx, grY + grH); ctx.stroke();
+        }
+
+        // Copper kettle on stove
+        const kx = stoveX + stW * 0.18, ky = stoveY - stH - u * 0.01;
+        const kr = stW * 0.24;
+        ctx.fillStyle = '#a85e3c';
+        ctx.beginPath(); ctx.ellipse(kx, ky - kr * 0.72, kr, kr * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#cf8459'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(kx, ky - kr * 1.05, kr * 0.75, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(kx + kr * 0.8, ky - kr * 0.8); ctx.lineTo(kx + kr * 1.38, ky - kr * 1.35); ctx.stroke();
+        ctx.fillStyle = '#733e26';
+        ctx.beginPath(); ctx.arc(kx, ky - kr * 1.48, kr * 0.22, 0, Math.PI * 2); ctx.fill();
+
+        // Surprise: gentle luminous steam curls from kettle + ear twitch on mouse
+        if (surprise > 0) {
+          for (let i = 0; i < 5; i++) {
+            const p = (surprise * 1.15 + i * 0.16) % 1;
+            const alpha = Math.sin(p * Math.PI) * Math.sin(surprise * Math.PI) * 0.5;
+            ctx.fillStyle = `rgba(248, 224, 188, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(
+              kx + kr * 1.38 + Math.sin(p * 6 + i) * u * 0.018,
+              ky - kr * 1.45 - p * u * 0.14,
+              u * (0.009 + p * 0.018),
+              0,
+              Math.PI * 2
+            );
             ctx.fill();
           }
+        }
+
+        // Braided rug on floor
+        const rugX = cx + rx * 0.18, rugY = floorY + ry * 0.28;
+        for (const [rr, col] of [[1.0, '#4c2c34'], [0.78, '#6e4a38'], [0.54, '#3e4d46'], [0.3, '#886342']]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(rugX, rugY, rx * 0.44 * rr, ry * 0.16 * rr, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // ── Layer 3: Foreground — Sleeping Badger, Patchwork Quilt, Sleeping Mouse ──
+        const bedX = portrait ? cx + rx * 0.16 : cx + rx * 0.22;
+        const bedY = floorY + ry * 0.18;
+        const bSize = u * (portrait ? 0.28 : 0.27);
+
+        // Wooden bed frame & pillow
+        ctx.fillStyle = '#3d251b';
+        ctx.beginPath();
+        ctx.roundRect(bedX - bSize * 1.15, bedY - bSize * 0.2, bSize * 2.25, bSize * 0.55, bSize * 0.14);
+        ctx.fill();
+        ctx.fillStyle = '#cfc1ab';
+        ctx.beginPath();
+        ctx.ellipse(bedX - bSize * 0.68, bedY - bSize * 0.18, bSize * 0.36, bSize * 0.2, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Badger head (elongated wedge-shaped European badger profile resting on pillow)
+        const hx = bedX - bSize * 0.56;
+        const hy = bedY - bSize * 0.24 + breath * bSize * 0.015;
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate(-0.14);
+        // Low-set small rounded ears with white tips (not panda ears!)
+        for (const [ex, ey] of [[0.18, -0.17], [0.28, -0.09]]) {
+          ctx.fillStyle = '#252126';
+          ctx.beginPath(); ctx.ellipse(bSize * ex, bSize * ey, bSize * 0.065, bSize * 0.052, 0.3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e5dccb';
+          ctx.beginPath(); ctx.ellipse(bSize * (ex + 0.012), bSize * (ey - 0.012), bSize * 0.036, bSize * 0.025, 0.3, 0, Math.PI * 2); ctx.fill();
+        }
+        // Elongated wedge-shaped cream-white head & snout pointing left onto pillow
+        ctx.fillStyle = '#e4dac7';
+        ctx.beginPath();
+        ctx.moveTo(-bSize * 0.42, bSize * 0.06);
+        ctx.bezierCurveTo(-bSize * 0.32, -bSize * 0.14, -bSize * 0.02, -bSize * 0.24, bSize * 0.28, -bSize * 0.16);
+        ctx.bezierCurveTo(bSize * 0.38, -bSize * 0.06, bSize * 0.35, bSize * 0.16, bSize * 0.16, bSize * 0.22);
+        ctx.bezierCurveTo(-bSize * 0.1, bSize * 0.24, -bSize * 0.34, bSize * 0.17, -bSize * 0.42, bSize * 0.06);
+        ctx.closePath();
+        ctx.fill();
+        // Bold continuous dark badger stripes sweeping from ears through eyes to snout
+        ctx.fillStyle = '#201c21';
+        // Upper/far stripe
+        ctx.beginPath();
+        ctx.moveTo(-bSize * 0.33, -bSize * 0.02);
+        ctx.quadraticCurveTo(-bSize * 0.08, -bSize * 0.16, bSize * 0.22, -bSize * 0.14);
+        ctx.quadraticCurveTo(bSize * 0.16, -bSize * 0.04, -bSize * 0.08, -bSize * 0.03);
+        ctx.closePath();
+        ctx.fill();
+        // Lower/near stripe (wider cheek-to-snout band)
+        ctx.beginPath();
+        ctx.moveTo(-bSize * 0.34, bSize * 0.07);
+        ctx.quadraticCurveTo(-bSize * 0.04, -bSize * 0.04, bSize * 0.28, 0.02 * bSize);
+        ctx.quadraticCurveTo(bSize * 0.25, bSize * 0.14, 0.02 * bSize, bSize * 0.12);
+        ctx.quadraticCurveTo(-bSize * 0.18, bSize * 0.12, -bSize * 0.34, bSize * 0.07);
+        ctx.closePath();
+        ctx.fill();
+        // Dark snout tip
+        ctx.fillStyle = '#151216';
+        ctx.beginPath();
+        ctx.ellipse(-bSize * 0.39, bSize * 0.06, bSize * 0.055, bSize * 0.042, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Peaceful closed eye curves inside the dark stripes
+        ctx.strokeStyle = '#d8cbb8';
+        ctx.lineWidth = Math.max(1.2, bSize * 0.017);
+        ctx.beginPath(); ctx.arc(-bSize * 0.07, -bSize * 0.08, bSize * 0.035, 0.2, Math.PI - 0.2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(bSize * 0.05, bSize * 0.04, bSize * 0.04, 0.2, Math.PI - 0.2); ctx.stroke();
+        ctx.restore();
+
+        // Patchwork quilt draped over breathing badger body
+        ctx.save();
+        const qRise = breath * bSize * 0.035;
+        ctx.beginPath();
+        ctx.moveTo(bedX - bSize * 0.42, bedY + bSize * 0.18);
+        ctx.bezierCurveTo(
+          bedX - bSize * 0.25,
+          bedY - bSize * 0.48 - qRise,
+          bedX + bSize * 0.65,
+          bedY - bSize * 0.46 - qRise,
+          bedX + bSize * 0.96,
+          bedY + bSize * 0.18
+        );
+        ctx.closePath();
+        ctx.clip();
+
+        const patchCols = ['#7b443e', '#586954', '#8b6841', '#5a455d', '#495a69', '#995f44'];
+        const cols = 4, rows = 3;
+        const pw = (bSize * 1.45) / cols, ph = (bSize * 0.72) / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let cIdx = 0; cIdx < cols; cIdx++) {
+            const px = bedX - bSize * 0.44 + cIdx * pw;
+            const py = bedY - bSize * 0.52 + r * ph;
+            ctx.fillStyle = patchCols[(r * cols + cIdx) % patchCols.length];
+            ctx.fillRect(px, py, pw + 1, ph + 1);
+            ctx.strokeStyle = 'rgba(235, 215, 185, 0.28)';
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+          }
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Small sleeping mouse curled on the braided rug beside the bed
+        const mx = bedX - bSize * 1.08;
+        const my = bedY + bSize * 0.08;
+        const ms = bSize * 0.22;
+        // Curved pink tail
+        ctx.strokeStyle = '#c8968e';
+        ctx.lineWidth = Math.max(1.4, ms * 0.12);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx + ms * 0.85, my + ms * 0.2);
+        ctx.quadraticCurveTo(mx + ms * 1.55, my + ms * 0.45, mx + ms * 1.75, my - ms * 0.05);
+        ctx.stroke();
+        // Mouse body
+        ctx.fillStyle = '#9e8b7a';
+        ctx.beginPath(); ctx.ellipse(mx, my, ms, ms * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+        // Pointed mouse head
+        ctx.fillStyle = '#b4a08e';
+        ctx.beginPath();
+        ctx.moveTo(mx - ms * 1.25, my + ms * 0.05);
+        ctx.quadraticCurveTo(mx - ms * 0.85, my - ms * 0.45, mx - ms * 0.35, my - ms * 0.28);
+        ctx.quadraticCurveTo(mx - ms * 0.35, my + ms * 0.32, mx - ms * 1.25, my + ms * 0.05);
+        ctx.fill();
+        // Tiny pink nose
+        ctx.fillStyle = '#dfa09b';
+        ctx.beginPath(); ctx.arc(mx - ms * 1.25, my + ms * 0.05, ms * 0.1, 0, Math.PI * 2); ctx.fill();
+        // Round mouse ear with gentle twitch on surprise
+        const earTwitch = surprise > 0 ? Math.sin(surprise * Math.PI * 4) * 0.14 : 0;
+        ctx.save();
+        ctx.translate(mx - ms * 0.68, my - ms * 0.42);
+        ctx.rotate(earTwitch);
+        ctx.fillStyle = '#9e8b7a';
+        ctx.beginPath(); ctx.arc(0, 0, ms * 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#d7a49b';
+        ctx.beginPath(); ctx.arc(0, 0, ms * 0.18, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // Closed eye
+        ctx.strokeStyle = '#5b4b3f';
+        ctx.lineWidth = Math.max(1, ms * 0.08);
+        ctx.beginPath(); ctx.arc(mx - ms * 0.84, my - ms * 0.06, ms * 0.12, 0.2, Math.PI - 0.2); ctx.stroke();
+
+        ctx.restore(); // end burrow chamber clip
+
+        // Gnarled roots framing top ceiling & corners (foreground depth layer)
+        ctx.strokeStyle = '#251712';
+        ctx.lineCap = 'round';
+        for (let r = 0; r < 6; r++) {
+          const rx0 = w * (0.08 + r * 0.17);
+          ctx.lineWidth = u * (0.022 - (r % 2) * 0.006);
+          ctx.beginPath();
+          ctx.moveTo(rx0, 0);
+          ctx.quadraticCurveTo(rx0 + Math.sin(r) * u * 0.06, h * 0.11, rx0 + (r < 3 ? -u * 0.05 : u * 0.05), h * 0.2);
+          ctx.stroke();
         }
       }
     },
@@ -757,11 +1115,13 @@
     manualSurprise = 1.0;
     fsTitle.textContent = item.title;
     fsTime.textContent = makeHudTime();
+    document.body.style.overflow = 'hidden';
     overlay.classList.add('open');
   }
 
   document.getElementById('fs-close').addEventListener('click', () => {
     overlay.classList.remove('open');
+    document.body.style.overflow = '';
     active = null;
   });
   document.getElementById('fs-surprise').addEventListener('click', () => {
@@ -792,9 +1152,13 @@
     if (now - lastFrame >= 50) { // ~20 fps gentle cap for old tablets
       lastFrame = now;
       const t = reducedMotion ? 1.5 : now / 1000;
-      const autoSurprise = reducedMotion ? 0.5 : Math.max(0, Math.sin((t % 75) / 75 * Math.PI * 2 - 1.2));
-      if (manualSurprise > 0) manualSurprise = Math.max(0, manualSurprise - 0.015);
-      const s = Math.max(autoSurprise * 0.85, manualSurprise > 0 ? Math.sin(manualSurprise * Math.PI) : 0);
+      // Short 10-second gentle surprise every 85 seconds (not half of the time)
+      const cyclePos = t % 85;
+      const autoSurprise = reducedMotion
+        ? 0.0
+        : (cyclePos >= 72 && cyclePos <= 82 ? Math.sin(((cyclePos - 72) / 10) * Math.PI) : 0.0);
+      if (manualSurprise > 0) manualSurprise = Math.max(0, manualSurprise - 0.012);
+      const s = Math.max(autoSurprise, manualSurprise > 0 ? Math.sin(manualSurprise * Math.PI) : 0);
 
       for (const c of cards) {
         drawOne(c.canvas, c.item, c.isJar, t, s);
