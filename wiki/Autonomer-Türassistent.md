@@ -20,9 +20,9 @@ Du brauchst eine Klingel, die über `eufy-security-ws` sprechen und Ton übertra
 
 | Kameratyp | Hören | Sprechen | An echter Hardware getestet |
 | --- | --- | --- | --- |
-| Eufy | Eufy-Livestream | Eufy-Talkback | Ja (Ton an Eufy T8200 getestet; Gesprächsablauf im Alltag offen) |
-| Reolink-Kamera | HA-Kamerastream (Audio) | Reolink Baichuan | Teilweise (Sprechen & Hören an echter Kamera getestet; autonomes Gespräch offen) |
-| Kamera + `media_player` | HA-Kamerastream (Audio) | `media_player.play_media` | Nein (noch nicht an echter Hardware getestet) |
+| Eufy | Eufy-Livestream | Eufy-Talkback | Ja |
+| Reolink-Kamera | HA-Kamerastream (Audio) | Reolink Baichuan | Sprechen ja, autonomer Modus noch nicht |
+| Kamera + `media_player` | HA-Kamerastream (Audio) | `media_player.play_media` | Nein |
 
 Unter **Erweitert** kannst du Kamera, Klingelknopf, Zeitlimit, Melderegeln und weitere Optionen ändern. Wenn du direkt auf Eufy-Klingeln hörst, ersetzt dieses Signal im autonomen Betrieb den Klingelknopf.
 

@@ -20,9 +20,9 @@ You need a doorbell that can play speech and stream audio through `eufy-security
 
 | Camera type | Hear | Speak | Tested on real hardware |
 | --- | --- | --- | --- |
-| Eufy | Eufy livestream | Eufy talkback | Yes (audio tested on Eufy T8200; daily conversation flow pending) |
-| Reolink camera | HA camera stream (audio) | Reolink Baichuan | Partial (speaking & hearing tested on real camera; autonomous dialog pending) |
-| Camera + `media_player` | HA camera stream (audio) | `media_player.play_media` | No (not yet tested on real hardware) |
+| Eufy | Eufy livestream | Eufy talkback | Yes |
+| Reolink camera | HA camera stream (audio) | Reolink Baichuan | Speaking yes, autonomous mode not yet |
+| Camera + `media_player` | HA camera stream (audio) | `media_player.play_media` | No |
 
 You can change the camera, button, timeout, notification rules and other optional settings under **Advanced**. Listening for Eufy rings directly replaces the button signal in autonomous mode.
 
