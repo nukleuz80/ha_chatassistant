@@ -547,6 +547,12 @@ async def ws_chats(
             item["module"], str(item["id"]), last_id
         ):
             item.update(last_text="", last_deleted=True)
+        elif (
+            hub.once_texts is not None and hub.once_texts.protected(
+                item["module"], str(item["id"]), last_id, item.get("last_text")
+            )
+        ):
+            item["last_text"] = home_text(hass, "once_text_label")
         enriched.append(item)
     connection.send_result(
         msg["id"],
@@ -689,6 +695,36 @@ async def ws_send(
         sent = hub.visible_message({
             "module": module.key, "chat_id": msg["chat_id"], **sent,
         })
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send_once_text",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=500)),
+        vol.Required("minutes"): int,
+        vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_send_once_text(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a text that is deleted for everyone after a few minutes."""
+    hub = _hub(hass)
+    module, chat_id = msg["module"], msg["chat_id"]
+    if hub.once_texts is None:
+        raise messenger_action_error("messenger_delete_unavailable")
+    sent = await hub.once_texts.async_send(
+        module, chat_id, msg["text"], msg["minutes"], msg.get("reply_to")
+    )
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module, "message": sent})
+        sent = hub.visible_message({"module": module, "chat_id": chat_id, **sent})
     connection.send_result(msg["id"], {"message": sent})
 
 
@@ -1144,6 +1180,14 @@ async def ws_link_preview(
     connection.send_result(msg["id"], result)
 
 
+def _check_forwardable(hub: MessengerHub, module: str, chat_id: str, mid: str) -> None:
+    """Check both forwarding modes, including requests from older cards."""
+    if hub.is_deleted(module, chat_id, mid) or (
+        hub.once_texts is not None and hub.once_texts.protected(module, chat_id, mid)
+    ):
+        raise MessageForwardNotAllowed
+
+
 async def _send_forward_copy(
     hub: MessengerHub,
     source: MessengerModule,
@@ -1154,7 +1198,11 @@ async def _send_forward_copy(
 ) -> dict[str, Any]:
     """Fetch the original and send its text or attachment through the usual adapter."""
     original = await source.async_get_forward_source(chat_id, message_id)
-    if original.deleted or hub.is_deleted(source.key, chat_id, message_id):
+    if original.deleted or hub.is_deleted(source.key, chat_id, message_id) or (
+        hub.once_texts is not None and hub.once_texts.protected(
+            source.key, chat_id, message_id, original.text
+        )
+    ):
         raise MessageForwardNotAllowed
     if not original.media:
         if not original.text.strip():
@@ -1225,8 +1273,7 @@ async def ws_forward(
             translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
         )
     try:
-        if hub.is_deleted(source.key, chat_id, message_id):
-            raise MessageForwardNotAllowed
+        _check_forwardable(hub, source.key, chat_id, message_id)
         if native:
             sent = await asyncio.wait_for(
                 source.async_forward_message(chat_id, message_id, target_chat_id), 30
@@ -1348,8 +1395,7 @@ async def ws_forward_many(
     results: list[dict[str, Any]] = []
     for mid in message_ids:
         try:
-            if hub.is_deleted(source.key, chat_id, mid):
-                raise MessageForwardNotAllowed
+            _check_forwardable(hub, source.key, chat_id, mid)
             if native:
                 sent = await asyncio.wait_for(
                     source.async_forward_message(chat_id, mid, target_chat_id), 30
@@ -2787,6 +2833,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_send_once_text,
         ws_send_location,
         ws_send_contact,
         ws_send_sticker,

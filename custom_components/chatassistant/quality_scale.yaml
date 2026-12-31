@@ -261,6 +261,9 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      OnceTexts.async_stop beendet Zeitgeber, Versand und Löschversuche vor
+      dem Entladen der Plattformen. test_once_text.py prüft den Abbruch
+      beim Versand und das Nachholen der Löschung nach erneutem Start.
       FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
       test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
       test_stop_during_send prüft den Abbruch vor dem Upload, nach dem Upload
@@ -437,6 +440,16 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_once_text.py prüft Adminrechte, abweichende und fehlende
+      Bestätigungen, Kontowechsel, WhatsApp-Aliasse, Matrix-Raumrechte,
+      Archivschutz, Vorschauen, Bearbeitungen, Weiterleitungen sowie
+      Schreib- und Löschfehler. test_bridge.py prüft den Ausschluss aus
+      der Familiengruppe auch bei WhatsApp-Zitaten mit kurzer ID.
+      Zusammen decken beide Dateien für PR #757 in once_text.py
+      260 von 268 ausführbaren Zeilen ab (97 %).
+      test_card_once_text.js und ui.test.mjs prüfen Menü, Zeilenumbruch,
+      ältere Backends, Einmal-Bild, Löschfrist und den Ausschluss aus der
+      Linkvorschau auf Desktop und Handy.
       test_messenger_facebook.py prüft die Provisioning-API mit Testantworten,
       Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
       test_invalid_portal_state und test_stale_invitation prüfen ungültige
@@ -681,6 +694,10 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md unterscheiden
+      Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
+      beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
+      erklären den unbefristeten Archivschutz bei endgültigem Löschfehler.
       Messenger-Module.md und Messenger-Modules.md beschreiben den inoffiziellen
       PlayStation-Zugang, Kontorisiken, Bildgrenzen und das Entfernen der Sitzung.
       FAQ (DE/EN), Abschnitt Unterstützte Geräte und bekannte Grenzen, nennt
@@ -761,6 +778,9 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      messenger_once_text_* und once_text_failed in strings.json und
+      translations/{de,en}.json erklären die Versand- und Löschfehler
+      ohne Nachrichteninhalt. test_gateway_error_privacy prüft die Fehlertexte.
       facebook_image, facebook_portal und facebook_missing in strings.json
       und translations/{de,en}.json erklären die Fehler der Messenger-Brücke.
       messenger_action_* meldet Empfängerpositionen und den Versandstatus
@@ -816,6 +836,9 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      once_text.py verwendet die vorhandenen asynchronen Messenger-Methoden,
+      FlushableStore und async_track_point_in_utc_time für die Löschfristen.
+      Ein separater Store liest den Auftrag vor der Versandbestätigung zurück.
       Facebook nutzt die asynchronen Supervisor- und Matrix-Clients.
       Synapse und mautrix-meta laufen außerhalb des HA-Prozesses.
       Für #774 fragt doorbell.py Kamera und Bildentität asynchron ab.
@@ -854,6 +877,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      _Deletion in once_text.py typisiert die gespeicherten Löschaufträge
+      einschließlich Kontobindung und Wiederholungsstatus.
       messenger/facebook.py verwendet Store[dict[str, str]] für die private
       Sitzung. Die Prüfung umfasst beide Matrix-Module.
       RingMessage typisiert die optionalen Klingeleinstellungen in

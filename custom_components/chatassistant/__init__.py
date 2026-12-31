@@ -56,6 +56,7 @@ from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
 from .messenger_action import async_update_contact_selector
+from .once_text import OnceTexts
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
@@ -100,6 +101,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
         return
     manager = SessionManager(hass)
     hub = MessengerHub(hass)
+    OnceTexts(hass, hub)
     hass.data[DOMAIN] = {
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
@@ -253,6 +255,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()
         await hass.data[DOMAIN]["scheduled"].async_start()
+        if hub.once_texts is not None:
+            await hub.once_texts.async_start()
     except (HomeAssistantError, OSError, ValueError) as err:
         await _async_cleanup_entry_runtime(hass, entry)
         raise ConfigEntryNotReady(
@@ -363,6 +367,8 @@ async def _async_cleanup_entry_runtime(
         runtime.translator.async_stop()
         runtime.translator = None
     runtime.scheduled.async_stop()
+    if runtime.messenger_hub.once_texts is not None:
+        runtime.messenger_hub.once_texts.async_stop()
     await runtime.messenger_hub.async_stop()
     await runtime.session_manager.async_unload()
     await async_sync_panel(hass, False, "")
@@ -390,10 +396,15 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     # Platform unload can block. Stop sends before yielding to it.
+    once_texts = entry.runtime_data.messenger_hub.once_texts
+    if once_texts is not None:
+        once_texts.async_stop()
     for task in tuple(entry.runtime_data.messenger_hub.action_tasks):
         task.cancel()
     await _async_stop_sharing(entry.runtime_data)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)
+    elif once_texts is not None:
+        await once_texts.async_start()
     return unload_ok

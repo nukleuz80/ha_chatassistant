@@ -331,6 +331,8 @@
     "note_from_call": "From the conversation: “{quote}”",
     "scheduled_unclear": "It is unclear whether a scheduled {module} message arrived. Please check the chat before sending it again from the scheduled messages.",
     "scheduled_failed": "A scheduled {module} message could not be sent. The scheduled messages in the chat show why.",
+    "once_text_label": "One-time text",
+    "once_text_failed": "A one-time text in {module} could not be deleted. Please delete it there yourself.",
     "dashboard_overview": "Overview",
     "automation_note": "Prepared by ChatAssistant. Add conditions and actions in the Home Assistant automation editor.",
     "log_voice": "🎤 Voice message",
@@ -2336,6 +2338,18 @@
     },
     "messenger_disappearing_invalid": {
       "message": "Choose one of the supported disappearing message timers (off, 24h, 7d, 90d)."
+    },
+    "messenger_once_text_minutes": {
+      "message": "Choose 1, 5, 15 or 60 minutes until deletion."
+    },
+    "messenger_once_text_failed": {
+      "message": "Could not send the one-time text."
+    },
+    "messenger_once_text_backtick": {
+      "message": "One-time texts with a backtick (`) are not possible in this messenger."
+    },
+    "messenger_once_text_unconfirmed": {
+      "message": "Delivery is unconfirmed. Please check the chat and delete the text yourself if necessary."
     },
     "messenger_view_once_unsupported": {
       "message": "View-once media is not supported for this messenger."

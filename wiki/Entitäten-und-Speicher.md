@@ -96,6 +96,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.bridges` – Familiengruppen mit Mitgliedern und Zustimmungen
 * `chatassistant.translations` – Zwischenspeicher der Live-Übersetzung
 * `chatassistant.scheduled` – Geplante Messenger-Nachrichten (überstehen Neustarts)
+* `chatassistant.once_texts` – Löschaufträge für Einmal-Texte mit Messenger, Kontokennung als Fingerabdruck, Chat- und Nachrichten-ID, Fristen und Versuchsstatus. Kein Nachrichtentext. Nach einem endgültigen Löschfehler bleiben diese Daten unbefristet gespeichert, damit der Text beim erneuten Laden des Chats nicht ins Archiv gelangt.
 * `chatassistant.phonebook` – Gecachtes FRITZ!Box-Telefonbuch
 * `chatassistant.ringtones` – Metadaten und Besitzer hochgeladener Klingeltöne
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger-Sitzungen und lokaler Signal-Verlauf
