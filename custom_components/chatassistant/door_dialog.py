@@ -971,7 +971,9 @@ class Dialog:
                         "camera_entity": self.visit.profile.camera_entity,
                     }
                 )
-                async with open_audio(self.hass, audio_settings, start_s) as audio:
+                async with open_audio(
+                    self.hass, audio_settings, start_s=start_s
+                ) as audio:
                     self.ensure_active()
                     self.stream_ready = time.monotonic()
                     if not isinstance(audio, Eufy):

@@ -139,7 +139,6 @@ def capabilities_for(
 async def open_door_audio(
     hass: HomeAssistant,
     settings: Mapping[str, object],
-    *,
     start_s: float = LIVESTREAM_START_S,
 ) -> AsyncIterator[DoorAudio]:
     """Open the configured DoorAudio transport for a door."""
