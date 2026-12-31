@@ -187,6 +187,7 @@
     background: rgba(16, 19, 29, 0.65);
     padding: 6px 12px;
     border-radius: 999px;
+    max-width: 100%;
   }
 </style>
 </head>
@@ -518,10 +519,10 @@
 
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(cx - rx, cy + ry * 0.42);
+        ctx.moveTo(cx - rx, cy + ry * 0.50);
         ctx.bezierCurveTo(cx - rx * 1.02, cy - ry * 0.65, cx - rx * 0.38, cy - ry, cx, cy - ry * 0.96);
-        ctx.bezierCurveTo(cx + rx * 0.42, cy - ry, cx + rx * 1.02, cy - ry * 0.62, cx + rx, cy + ry * 0.42);
-        ctx.quadraticCurveTo(cx, cy + ry * 0.92, cx - rx, cy + ry * 0.42);
+        ctx.bezierCurveTo(cx + rx * 0.42, cy - ry, cx + rx * 1.02, cy - ry * 0.62, cx + rx, cy + ry * 0.50);
+        ctx.quadraticCurveTo(cx, cy + ry * 1.04, cx - rx, cy + ry * 0.50);
         ctx.closePath();
         ctx.fillStyle = wallGrad;
         ctx.fill();
@@ -531,7 +532,7 @@
         ctx.clip();
 
         // Subtle timber planks / floorboard area
-        const floorY = cy + ry * 0.36;
+        const floorY = cy + ry * 0.32;
         const floorGrad = ctx.createLinearGradient(0, floorY, 0, cy + ry);
         floorGrad.addColorStop(0, '#2a1b16');
         floorGrad.addColorStop(1, '#170f0e');
@@ -688,33 +689,47 @@
           }
         }
 
-        // Braided rug on floor
-        const rugX = cx + rx * 0.18, rugY = floorY + ry * 0.28;
+        // Braided rug on floor (kept well inside the curved burrow floor)
+        const rugX = portrait ? cx + rx * 0.05 : cx + rx * 0.16;
+        const rugY = floorY + ry * 0.19;
         for (const [rr, col] of [[1.0, '#4c2c34'], [0.78, '#6e4a38'], [0.54, '#3e4d46'], [0.3, '#886342']]) {
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.ellipse(rugX, rugY, rx * 0.44 * rr, ry * 0.16 * rr, 0, 0, Math.PI * 2);
+          ctx.ellipse(rugX, rugY, rx * 0.42 * rr, ry * 0.14 * rr, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
         // ── Layer 3: Foreground — Sleeping Badger, Patchwork Quilt, Sleeping Mouse ──
-        const bedX = portrait ? cx + rx * 0.16 : cx + rx * 0.22;
-        const bedY = floorY + ry * 0.18;
-        const bSize = u * (portrait ? 0.28 : 0.27);
+        const bedX = portrait ? cx + rx * 0.05 : cx + rx * 0.18;
+        const bedY = floorY + ry * 0.10;
+        const bSize = u * (portrait ? 0.25 : 0.26);
 
         // Wooden bed frame & pillow
         ctx.fillStyle = '#3d251b';
         ctx.beginPath();
-        ctx.roundRect(bedX - bSize * 1.15, bedY - bSize * 0.2, bSize * 2.25, bSize * 0.55, bSize * 0.14);
+        ctx.roundRect(bedX - bSize * 1.12, bedY - bSize * 0.2, bSize * 2.15, bSize * 0.52, bSize * 0.14);
         ctx.fill();
         ctx.fillStyle = '#cfc1ab';
         ctx.beginPath();
-        ctx.ellipse(bedX - bSize * 0.68, bedY - bSize * 0.18, bSize * 0.36, bSize * 0.2, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(bedX - bSize * 0.66, bedY - bSize * 0.18, bSize * 0.35, bSize * 0.19, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Badger neck & shoulder fur connecting head smoothly to the quilt
+        const hx = bedX - bSize * 0.54;
+        const hy = bedY - bSize * 0.24 + breath * bSize * 0.015;
+        ctx.fillStyle = '#342c2b';
+        ctx.beginPath();
+        ctx.moveTo(hx + bSize * 0.05, hy - bSize * 0.08);
+        ctx.quadraticCurveTo(bedX - bSize * 0.26, bedY - bSize * 0.34, bedX - bSize * 0.18, bedY + bSize * 0.14);
+        ctx.lineTo(hx - bSize * 0.05, hy + bSize * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#524743';
+        ctx.beginPath();
+        ctx.ellipse(hx + bSize * 0.14, hy + bSize * 0.02, bSize * 0.16, bSize * 0.1, -0.2, 0, Math.PI * 2);
         ctx.fill();
 
         // Badger head (elongated wedge-shaped European badger profile resting on pillow)
-        const hx = bedX - bSize * 0.56;
-        const hy = bedY - bSize * 0.24 + breath * bSize * 0.015;
         ctx.save();
         ctx.translate(hx, hy);
         ctx.rotate(-0.14);
@@ -926,6 +941,423 @@
           ctx.beginPath(); ctx.ellipse(sx + 7, sy - 2, 4, 9, 0.2, 0, Math.PI * 2); ctx.fill();
         }
       }
+    },
+    {
+      id: 'porthole',
+      title: 'Tiefsee-U-Boot-Bullauge / Deep-Sea Brass Porthole',
+      desc: 'Durch ein rundes Messing-Bullauge schweben Tang, Quallen und ruhige Tiefseelichter vorbei.',
+      draw(ctx, w, h, t, surprise) {
+        const u = Math.min(w, h);
+        const portrait = h > w;
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        const pr = u * (portrait ? 0.39 : 0.36);
+
+        // ── Layer 1: Deep Ocean Background inside Porthole ──
+        ctx.fillStyle = '#070a10';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, pr, 0, Math.PI * 2);
+        ctx.clip();
+
+        const seaGrad = ctx.createLinearGradient(cx, cy - pr, cx, cy + pr);
+        seaGrad.addColorStop(0, '#09223a');
+        seaGrad.addColorStop(0.45, '#051427');
+        seaGrad.addColorStop(1, '#020813');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
+
+        // Soft underwater light rays from above
+        for (let i = 0; i < 4; i++) {
+          const rx = cx + (i - 1.5) * pr * 0.45 + Math.sin(t * 0.18 + i) * pr * 0.08;
+          const rayGrad = ctx.createLinearGradient(rx, cy - pr, rx + pr * 0.2, cy + pr * 0.7);
+          rayGrad.addColorStop(0, 'rgba(90, 175, 220, 0.11)');
+          rayGrad.addColorStop(1, 'rgba(90, 175, 220, 0)');
+          ctx.fillStyle = rayGrad;
+          ctx.beginPath();
+          ctx.moveTo(rx - pr * 0.12, cy - pr);
+          ctx.lineTo(rx + pr * 0.12, cy - pr);
+          ctx.lineTo(rx + pr * 0.32, cy + pr * 0.8);
+          ctx.lineTo(rx - pr * 0.04, cy + pr * 0.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Distant drifting plankton motes
+        for (let i = 0; i < 18; i++) {
+          const px = cx - pr + ((hash(i * 3.1) * 2 * pr + t * (4 + (i % 3) * 2)) % (pr * 2));
+          const py = cy - pr + hash(i * 7.7) * 2 * pr + Math.sin(t * 0.5 + i) * pr * 0.04;
+          const alpha = 0.2 + 0.25 * Math.sin(t * 0.9 + i);
+          ctx.fillStyle = `rgba(145, 225, 245, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(px, py, u * (0.004 + (i % 3) * 0.002), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // ── Layer 2: Midground — Swaying Kelp, Moon Jellyfish, Surprise Sea Turtle ──
+        // Swaying kelp fronds along bottom
+        for (let k = 0; k < 6; k++) {
+          const kx = cx + (k - 2.5) * pr * 0.34;
+          const kh = pr * (0.45 + (k % 3) * 0.18);
+          const sway = Math.sin(t * 0.55 + k * 1.3) * pr * 0.07;
+          ctx.strokeStyle = k % 2 === 0 ? '#0c2c34' : '#123942';
+          ctx.lineWidth = u * 0.022;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(kx, cy + pr * 1.05);
+          ctx.quadraticCurveTo(kx + sway, cy + pr - kh * 0.55, kx + sway * 1.4, cy + pr - kh);
+          ctx.stroke();
+        }
+
+        // Gentle pulsing bioluminescent jellyfish
+        const jx = cx - pr * 0.26 + Math.sin(t * 0.22) * pr * 0.12;
+        const jy = cy - pr * 0.14 + Math.cos(t * 0.35) * pr * 0.09;
+        const jPulse = 1 + Math.sin(t * 1.6) * 0.08;
+        const jr = pr * 0.14 * jPulse;
+        const jGlow = ctx.createRadialGradient(jx, jy, jr * 0.1, jx, jy, jr * 2.2);
+        jGlow.addColorStop(0, 'rgba(130, 220, 255, 0.28)');
+        jGlow.addColorStop(1, 'rgba(130, 220, 255, 0)');
+        ctx.fillStyle = jGlow;
+        ctx.beginPath(); ctx.arc(jx, jy, jr * 2.2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = 'rgba(155, 225, 250, 0.42)';
+        ctx.lineWidth = Math.max(1.2, u * 0.004);
+        for (let s = -2; s <= 2; s++) {
+          ctx.beginPath();
+          ctx.moveTo(jx + s * jr * 0.28, jy + jr * 0.1);
+          ctx.quadraticCurveTo(
+            jx + s * jr * 0.35 + Math.sin(t * 1.8 + s) * jr * 0.22,
+            jy + jr * 0.9,
+            jx + s * jr * 0.25 - Math.sin(t * 1.8 + s) * jr * 0.15,
+            jy + jr * 1.65
+          );
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(165, 232, 255, 0.55)';
+        ctx.beginPath();
+        ctx.arc(jx, jy, jr, Math.PI, 0);
+        ctx.quadraticCurveTo(jx, jy + jr * 0.22, jx - jr, jy);
+        ctx.fill();
+
+        // Slow rising air bubbles
+        for (let b = 0; b < 5; b++) {
+          const bp = (t * 0.09 + b * 0.2) % 1;
+          const bx = cx + pr * 0.38 + Math.sin(bp * 8 + b) * pr * 0.05;
+          const by = cy + pr * 0.95 - bp * pr * 1.9;
+          ctx.strokeStyle = `rgba(180, 235, 255, ${Math.sin(bp * Math.PI) * 0.45})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx, by, u * (0.008 + (b % 2) * 0.005), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Surprise (~10 s): A glowing deep-sea manta / sea-turtle glides calmly across the porthole
+        if (surprise > 0) {
+          const sFade = Math.sin(surprise * Math.PI);
+          const tx = cx - pr * 1.2 + surprise * pr * 2.4;
+          const ty = cy + pr * 0.15 - Math.sin(surprise * Math.PI) * pr * 0.22;
+          const ts = pr * 0.22;
+          ctx.save();
+          ctx.globalAlpha = sFade * 0.88;
+          const tGlow = ctx.createRadialGradient(tx, ty, ts * 0.2, tx, ty, ts * 1.8);
+          tGlow.addColorStop(0, 'rgba(110, 235, 225, 0.35)');
+          tGlow.addColorStop(1, 'rgba(110, 235, 225, 0)');
+          ctx.fillStyle = tGlow;
+          ctx.beginPath(); ctx.arc(tx, ty, ts * 1.8, 0, Math.PI * 2); ctx.fill();
+          // Graceful gliding ray silhouette + bioluminescent spots
+          const wing = Math.sin(surprise * Math.PI * 5) * ts * 0.25;
+          ctx.fillStyle = '#185468';
+          ctx.beginPath();
+          ctx.moveTo(tx + ts * 0.9, ty);
+          ctx.quadraticCurveTo(tx + ts * 0.1, ty - ts * 0.85 - wing, tx - ts * 0.45, ty);
+          ctx.quadraticCurveTo(tx + ts * 0.1, ty + ts * 0.85 + wing, tx + ts * 0.9, ty);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(140, 240, 230, 0.6)';
+          ctx.lineWidth = Math.max(1.5, ts * 0.08);
+          ctx.beginPath();
+          ctx.moveTo(tx - ts * 0.4, ty);
+          ctx.quadraticCurveTo(tx - ts * 0.9, ty + wing * 0.4, tx - ts * 1.25, ty - wing * 0.2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Glass reflection arc
+        ctx.strokeStyle = 'rgba(200, 235, 255, 0.12)';
+        ctx.lineWidth = pr * 0.05;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, pr * 0.84, Math.PI * 1.15, Math.PI * 1.55);
+        ctx.stroke();
+
+        ctx.restore(); // end porthole glass clip
+
+        // ── Layer 3: Foreground — Submarine Cabin Wall & Riveted Brass Porthole Frame ──
+        // Brushed dark-steel hull surrounding the porthole
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.arc(cx, cy, pr, 0, Math.PI * 2, true);
+        const hullGrad = ctx.createRadialGradient(cx, cy, pr * 0.95, cx, cy, Math.max(w, h) * 0.75);
+        hullGrad.addColorStop(0, '#141a24');
+        hullGrad.addColorStop(0.5, '#0e131b');
+        hullGrad.addColorStop(1, '#070a0f');
+        ctx.fillStyle = hullGrad;
+        ctx.fill();
+
+        // Subtle cabin panel seams
+        ctx.strokeStyle = 'rgba(40, 52, 68, 0.32)';
+        ctx.lineWidth = 1.5;
+        for (const px of [w * 0.18, w * 0.82]) {
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+        }
+        ctx.restore();
+
+        // Heavy riveted brass ring
+        const rimW = pr * 0.18;
+        const brassGrad = ctx.createLinearGradient(cx - pr, cy - pr, cx + pr, cy + pr);
+        brassGrad.addColorStop(0, '#7c5c30');
+        brassGrad.addColorStop(0.35, '#a88147');
+        brassGrad.addColorStop(0.7, '#5d4220');
+        brassGrad.addColorStop(1, '#3b2813');
+        ctx.strokeStyle = brassGrad;
+        ctx.lineWidth = rimW;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pr + rimW * 0.45, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner bevel shadow & outer rim highlight
+        ctx.strokeStyle = 'rgba(18, 12, 6, 0.7)';
+        ctx.lineWidth = Math.max(2, u * 0.006);
+        ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(220, 185, 120, 0.28)';
+        ctx.beginPath(); ctx.arc(cx, cy, pr + rimW * 0.88, Math.PI * 0.9, Math.PI * 1.65); ctx.stroke();
+
+        // 12 brass rivets around the ring
+        const rivetR = pr + rimW * 0.45;
+        for (let r = 0; r < 12; r++) {
+          const ang = (r / 12) * Math.PI * 2;
+          const rx = cx + Math.cos(ang) * rivetR;
+          const ry = cy + Math.sin(ang) * rivetR;
+          ctx.fillStyle = '#382510';
+          ctx.beginPath(); ctx.arc(rx + 1, ry + 1, rimW * 0.17, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#b99153';
+          ctx.beginPath(); ctx.arc(rx, ry, rimW * 0.15, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    },
+    {
+      id: 'onsen',
+      title: 'Schlafende Äffchen in der heißen Quelle / Warm Hot-Spring Monkeys',
+      desc: 'Zwei Schneeäffchen dösen unter einer warmen Holz-Laterne im dampfenden Steinbecken unter Sternen.',
+      draw(ctx, w, h, t, surprise) {
+        const u = Math.min(w, h);
+        const portrait = h > w;
+
+        // ── Layer 1: Background — Starry Winter Night, Crescent Moon & Snowy Ridge ──
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.56);
+        skyGrad.addColorStop(0, '#060a14');
+        skyGrad.addColorStop(0.6, '#0d1628');
+        skyGrad.addColorStop(1, '#162235');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Soft twinkling stars
+        for (let i = 0; i < 24; i++) {
+          const sx = hash(i * 4.3) * w;
+          const sy = hash(i * 9.1) * h * 0.36;
+          const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.9 + i * 2.1));
+          ctx.fillStyle = `rgba(225, 232, 248, ${tw})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, u * (0.0028 + (i % 2) * 0.0018), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Pale crescent moon in upper right
+        const moonX = w * 0.78, moonY = h * 0.16, moonR = u * 0.055;
+        ctx.fillStyle = 'rgba(242, 232, 200, 0.85)';
+        ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0a1120';
+        ctx.beginPath(); ctx.arc(moonX + moonR * 0.36, moonY - moonR * 0.18, moonR * 0.88, 0, Math.PI * 2); ctx.fill();
+
+        // Distant mountain silhouette & dark pine line
+        const horizonY = h * (portrait ? 0.38 : 0.42);
+        ctx.fillStyle = '#0d1420';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(w * 0.22, horizonY - h * 0.1);
+        ctx.lineTo(w * 0.48, horizonY - h * 0.03);
+        ctx.lineTo(w * 0.74, horizonY - h * 0.12);
+        ctx.lineTo(w, horizonY - h * 0.04);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // ── Layer 2: Midground — Stone Hot-Spring Pool, Wooden Lantern & Rising Steam ──
+        const poolTop = horizonY + h * 0.04;
+        const poolGrad = ctx.createLinearGradient(0, poolTop, 0, h);
+        poolGrad.addColorStop(0, '#132735');
+        poolGrad.addColorStop(0.5, '#193545');
+        poolGrad.addColorStop(1, '#0d1d28');
+        ctx.fillStyle = poolGrad;
+        ctx.fillRect(0, poolTop, w, h - poolTop);
+
+        // Wooden lantern (Andon) on left rock casting warm amber light
+        const lx = portrait ? w * 0.17 : w * 0.20;
+        const ly = poolTop + h * 0.05;
+        const lanternGlow = ctx.createRadialGradient(lx, ly - u * 0.09, u * 0.02, lx, ly + u * 0.1, u * 0.55);
+        lanternGlow.addColorStop(0, 'rgba(245, 178, 92, 0.38)');
+        lanternGlow.addColorStop(0.45, 'rgba(218, 134, 62, 0.14)');
+        lanternGlow.addColorStop(1, 'rgba(218, 134, 62, 0)');
+        ctx.fillStyle = lanternGlow;
+        ctx.fillRect(0, poolTop - h * 0.25, w, h * 0.8);
+
+        // Rock boulders lining the back & left edge of the hot spring
+        const rocks = [
+          [w * 0.12, poolTop + u * 0.04, u * 0.18, u * 0.11, '#25262d'],
+          [w * 0.34, poolTop + u * 0.02, u * 0.22, u * 0.09, '#1f2128'],
+          [w * 0.62, poolTop + u * 0.03, u * 0.26, u * 0.1, '#272931'],
+          [w * 0.88, poolTop + u * 0.05, u * 0.2, u * 0.12, '#202229']
+        ];
+        for (const [rx, ry, rw, rh, rcol] of rocks) {
+          ctx.fillStyle = rcol;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Soft snow cap on boulders
+          ctx.fillStyle = 'rgba(205, 215, 230, 0.16)';
+          ctx.beginPath();
+          ctx.ellipse(rx, ry - rh * 0.55, rw * 0.72, rh * 0.32, 0, Math.PI, 0);
+          ctx.fill();
+        }
+
+        // Lantern post & glowing paper shade
+        ctx.fillStyle = '#332219';
+        ctx.fillRect(lx - u * 0.015, ly - u * 0.1, u * 0.03, u * 0.12);
+        ctx.fillStyle = '#eab366';
+        ctx.beginPath();
+        ctx.roundRect(lx - u * 0.042, ly - u * 0.18, u * 0.084, u * 0.088, u * 0.01);
+        ctx.fill();
+        ctx.fillStyle = '#291a14';
+        ctx.beginPath();
+        ctx.moveTo(lx - u * 0.062, ly - u * 0.18);
+        ctx.lineTo(lx, ly - u * 0.22);
+        ctx.lineTo(lx + u * 0.062, ly - u * 0.18);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle water reflection shimmer
+        for (let r = 0; r < 6; r++) {
+          const ry = poolTop + h * (0.12 + r * 0.075);
+          const rw = u * (0.16 - r * 0.015);
+          ctx.fillStyle = `rgba(240, 185, 105, ${0.14 - r * 0.018})`;
+          ctx.beginPath();
+          ctx.ellipse(lx + Math.sin(t * 0.8 + r) * u * 0.015, ry, rw, u * 0.008, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Soft drifting hot-spring steam wisps
+        for (let s = 0; s < 7; s++) {
+          const sp = (t * 0.06 + s * 0.14) % 1;
+          const sx = w * (0.18 + s * 0.11) + Math.sin(sp * 5 + s) * u * 0.04;
+          const sy = poolTop + h * 0.24 - sp * h * 0.28;
+          ctx.fillStyle = `rgba(225, 232, 240, ${Math.sin(sp * Math.PI) * 0.09})`;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, u * (0.09 + sp * 0.05), u * 0.045, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // ── Layer 3: Foreground — Sleeping Snow Monkeys & Floating Yuzu Surprise ──
+        const mx = w * (portrait ? 0.56 : 0.58);
+        const my = poolTop + h * (portrait ? 0.30 : 0.32);
+        const ms = u * (portrait ? 0.22 : 0.21);
+        const breath = Math.sin(t * 0.72) * ms * 0.025;
+
+        // Smooth foreground rock behind monkeys
+        ctx.fillStyle = '#262730';
+        ctx.beginPath();
+        ctx.ellipse(mx + ms * 0.2, my + ms * 0.15, ms * 1.15, ms * 0.62, -0.08, Math.PI, 0);
+        ctx.fill();
+
+        // Helper to draw a cozy sleeping snow monkey submerged to shoulders
+        const drawMonkey = (x, y, s, withTowel) => {
+          // Fluffy taupe-cream shoulders in water
+          ctx.fillStyle = '#9a8b7c';
+          ctx.beginPath();
+          ctx.ellipse(x, y + s * 0.25, s * 0.68, s * 0.42, 0, Math.PI, 0);
+          ctx.fill();
+          // Round ears
+          for (const ex of [-0.42, 0.42]) {
+            ctx.fillStyle = '#8b7b6c';
+            ctx.beginPath(); ctx.arc(x + s * ex, y - s * 0.14, s * 0.14, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#cf9489';
+            ctx.beginPath(); ctx.arc(x + s * ex, y - s * 0.14, s * 0.08, 0, Math.PI * 2); ctx.fill();
+          }
+          // Fluffy head fur
+          ctx.fillStyle = '#aba092';
+          ctx.beginPath();
+          ctx.arc(x, y - s * 0.12 + breath, s * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          // Rosy-peach snow monkey face
+          ctx.fillStyle = '#dea596';
+          ctx.beginPath();
+          ctx.ellipse(x, y - s * 0.08 + breath, s * 0.28, s * 0.23, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Peaceful closed eyes
+          ctx.strokeStyle = '#4e352e';
+          ctx.lineWidth = Math.max(1.3, s * 0.032);
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(x - s * 0.11, y - s * 0.12 + breath, s * 0.06, 0.2, Math.PI - 0.2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x + s * 0.11, y - s * 0.12 + breath, s * 0.06, 0.2, Math.PI - 0.2); ctx.stroke();
+          // Folded white onsen towel (tenugui) on parent monkey's head
+          if (withTowel) {
+            ctx.fillStyle = '#ebe5d8';
+            ctx.beginPath();
+            ctx.roundRect(x - s * 0.22, y - s * 0.56 + breath, s * 0.44, s * 0.12, s * 0.05);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(180, 170, 155, 0.6)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x - s * 0.18, y - s * 0.54 + breath, s * 0.36, s * 0.08);
+          }
+        };
+
+        drawMonkey(mx, my, ms, true);
+        drawMonkey(mx - ms * 0.72, my + ms * 0.14, ms * 0.62, false);
+
+        // Waterline ripples in front of the monkeys
+        ctx.strokeStyle = 'rgba(130, 185, 210, 0.25)';
+        ctx.lineWidth = Math.max(1.5, u * 0.004);
+        ctx.beginPath();
+        ctx.ellipse(mx - ms * 0.22, my + ms * 0.24, ms * 1.15, ms * 0.16, 0, 0, Math.PI);
+        ctx.stroke();
+
+        // Surprise (~10 s): A warm golden yuzu citrus drifts gently across the water with soft ripples
+        if (surprise > 0) {
+          const sFade = Math.sin(surprise * Math.PI);
+          const yx = w * 0.26 + surprise * w * 0.22;
+          const yy = my + ms * 0.58 + Math.sin(surprise * Math.PI * 3) * u * 0.008;
+          const yr = u * 0.032;
+          ctx.save();
+          ctx.globalAlpha = sFade;
+          ctx.strokeStyle = 'rgba(245, 210, 125, 0.35)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(yx, yy + yr * 0.45, yr * (1.8 + Math.sin(surprise * Math.PI * 4) * 0.4), yr * 0.55, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#e5aa3b';
+          ctx.beginPath(); ctx.arc(yx, yy, yr, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#4e7542';
+          ctx.beginPath(); ctx.ellipse(yx + yr * 0.45, yy - yr * 0.85, yr * 0.38, yr * 0.18, -0.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Foreground dark boulders at bottom corners for framing
+        ctx.fillStyle = '#14171f';
+        ctx.beginPath(); ctx.ellipse(w * 0.06, h * 0.96, u * 0.26, u * 0.13, 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(w * 0.94, h * 0.97, u * 0.28, u * 0.14, -0.15, 0, Math.PI * 2); ctx.fill();
+      }
     }
   ];
 
@@ -953,18 +1385,68 @@
     {
       id: 'redpanda',
       title: 'Traumglas: Schlafender Roter Panda / Sleeping Red Panda',
-      desc: 'Ein zusammengerollter Roter Panda döst friedlich auf einem schwebenden Ast.',
+      desc: 'Ein zusammengerollter Roter Panda mit Gesichtsmaske, weißen Ohren und geringeltem Schwanz döst auf einem Ast.',
       glow: '#e08656',
       drawDream(ctx, cx, cy, s, t) {
-        ctx.strokeStyle = '#6d4c38'; ctx.lineWidth = s * 0.12; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(cx - s * 0.5, cy + s * 0.2); ctx.quadraticCurveTo(cx, cy + s * 0.1, cx + s * 0.5, cy + s * 0.22); ctx.stroke();
-        ctx.fillStyle = '#d46d3e';
-        ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.02, s * 0.3, s * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f1dec8';
-        ctx.beginPath(); ctx.arc(cx - s * 0.22, cy - s * 0.06, s * 0.14, 0, Math.PI * 2); ctx.fill();
-        const wag = Math.sin(t * 1.1) * s * 0.05;
-        ctx.fillStyle = '#b9552b';
-        ctx.beginPath(); ctx.ellipse(cx + s * 0.34, cy + s * 0.08 + wag, s * 0.2, s * 0.08, 0.2, 0, Math.PI * 2); ctx.fill();
+        // Gnarled branch
+        ctx.strokeStyle = '#63412f'; ctx.lineWidth = s * 0.12; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx - s * 0.56, cy + s * 0.22); ctx.quadraticCurveTo(cx, cy + s * 0.1, cx + s * 0.56, cy + s * 0.24); ctx.stroke();
+        ctx.strokeStyle = 'rgba(155, 112, 82, 0.45)'; ctx.lineWidth = s * 0.03;
+        ctx.beginPath(); ctx.moveTo(cx - s * 0.5, cy + s * 0.18); ctx.quadraticCurveTo(cx, cy + s * 0.07, cx + s * 0.5, cy + s * 0.2); ctx.stroke();
+
+        // Bushy ringed tail draping gently over the right side of the branch
+        const wag = Math.sin(t * 1.1) * s * 0.04;
+        ctx.save();
+        ctx.translate(cx + s * 0.28, cy + s * 0.08 + wag * 0.4);
+        ctx.rotate(0.28 + wag * 0.15);
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#c8582a' : '#3d1b12';
+          ctx.beginPath();
+          ctx.ellipse(i * s * 0.075, 0, s * 0.065, s * 0.085 - i * s * 0.005, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Dark espresso belly & tucked paws
+        ctx.fillStyle = '#3b1c14';
+        ctx.beginPath(); ctx.ellipse(cx - s * 0.02, cy + s * 0.1, s * 0.28, s * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Rusty-chestnut curled body
+        ctx.fillStyle = '#cf602f';
+        ctx.beginPath(); ctx.ellipse(cx + s * 0.02, cy + s * 0.01, s * 0.3, s * 0.18, -0.05, 0, Math.PI * 2); ctx.fill();
+
+        // Red panda head (with pointed white-rimmed ears, cream face mask, dark tear stripes)
+        const hx = cx - s * 0.24, hy = cy - s * 0.06;
+        // Pointed ears
+        for (const [ex, ey, rot] of [[-0.12, -0.14, -0.45], [0.1, -0.16, 0.35]]) {
+          ctx.save();
+          ctx.translate(hx + s * ex, hy + s * ey);
+          ctx.rotate(rot);
+          ctx.fillStyle = '#c95a2b';
+          ctx.beginPath(); ctx.moveTo(-s * 0.07, s * 0.06); ctx.lineTo(0, -s * 0.09); ctx.lineTo(s * 0.07, s * 0.06); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#f5e6d3';
+          ctx.beginPath(); ctx.moveTo(-s * 0.04, s * 0.04); ctx.lineTo(0, -s * 0.055); ctx.lineTo(s * 0.04, s * 0.04); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        // Rusty head base
+        ctx.fillStyle = '#d66634';
+        ctx.beginPath(); ctx.ellipse(hx, hy, s * 0.17, s * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+        // Cream cheek & muzzle mask
+        ctx.fillStyle = '#f5e6d3';
+        ctx.beginPath(); ctx.ellipse(hx - s * 0.07, hy + s * 0.04, s * 0.07, s * 0.05, -0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx + s * 0.06, hy + s * 0.04, s * 0.07, s * 0.05, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(hx, hy + s * 0.07, s * 0.06, s * 0.045, 0, 0, Math.PI * 2); ctx.fill();
+        // Dark tear-track stripes + closed sleeping eyes
+        ctx.strokeStyle = '#3b1c14';
+        ctx.lineWidth = Math.max(1.4, s * 0.022);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(hx - s * 0.06, hy - s * 0.01); ctx.lineTo(hx - s * 0.09, hy + s * 0.07); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(hx + s * 0.06, hy - s * 0.01); ctx.lineTo(hx + s * 0.09, hy + s * 0.07); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx - s * 0.06, hy - s * 0.01, s * 0.032, 0.2, Math.PI - 0.2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx + s * 0.06, hy - s * 0.01, s * 0.032, 0.2, Math.PI - 0.2); ctx.stroke();
+        // Tiny dark nose
+        ctx.fillStyle = '#24110b';
+        ctx.beginPath(); ctx.arc(hx, hy + s * 0.065, s * 0.022, 0, Math.PI * 2); ctx.fill();
       }
     },
     {
