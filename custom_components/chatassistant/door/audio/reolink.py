@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from array import array
 import asyncio
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
@@ -38,7 +37,7 @@ SPOKEN_S = 60
 LEAD_S = 0.25
 # A sentence is known in advance: more in stock bridges gaps in the radio link.
 SENTENCE_LEAD_S = 1.0
-MAX_IN_FLIGHT = 4
+ACK_EVERY = 8
 
 ABILITY, STOP, CONFIG, AUDIO = 10, 11, 201, 202
 HEADER = b"\xf0\xde\xbc\x0a"
@@ -262,16 +261,15 @@ class CameraTalk:
             )
         return media
 
-    async def _send_media(self, media: bytes) -> None:
-        """Send one encoded media chunk and measure how long the camera took."""
+    async def _send_media(self, media: bytes, *, wait_ack: bool = True) -> None:
+        """Send one encoded media chunk, awaiting ACK or using send_without_wait."""
         if not media:
             return
         wire, channel = self.speaker.wire, self.speaker.channel
         if wire._connection is None:
             raise ConnectionError
         extension = wire._aes_encrypt(EXTENSION.format(channel).encode())
-        t0 = self.hass.loop.time()
-        await wire._connection.send(
+        packet = (
             HEADER
             + AUDIO.to_bytes(4, "little")
             + (len(extension) + len(media)).to_bytes(4, "little")
@@ -279,16 +277,19 @@ class CameraTalk:
             + b"\x00\x00\x14\x64"
             + len(extension).to_bytes(4, "little")
             + extension
-            + media,
-            AUDIO,
-            self._message,
-            channel,
+            + media
         )
+        send_no_wait = getattr(wire._connection, "send_without_wait", None)
+        if not wait_ack and send_no_wait is not None:
+            await send_no_wait(packet, AUDIO, self._message, channel)
+            return
+        t0 = self.hass.loop.time()
+        await wire._connection.send(packet, AUDIO, self._message, channel)
         self._packet_waits_s.append(max(0.0, self.hass.loop.time() - t0))
 
     async def _write(self, pcm: bytes) -> None:
         """Send all whole blocks and keep the rest for the next call."""
-        await self._send_media(self._encode_media(pcm))
+        await self._send_media(self._encode_media(pcm), wait_ack=True)
 
     async def _speak(self, audio: bytes) -> None:
         async with ffmpeg(
@@ -314,42 +315,19 @@ class CameraTalk:
         pcm += bytes(-len(pcm) % size)
         loop = self.hass.loop
         started = loop.time()
-        first = True
-        in_flight: deque[asyncio.Task[None]] = deque()
-        try:
-            for start in range(0, len(pcm), size * 2):
-                media = self._encode_media(pcm[start : start + size * 2])
-                if not media:
-                    continue
-                while in_flight and in_flight[0].done():
-                    await in_flight.popleft()
-                while len(in_flight) >= MAX_IN_FLIGHT:
-                    await in_flight.popleft()
-                task = asyncio.create_task(self._send_media(media))
-                if first:
-                    first = False
-
-                    def _mark_started(done_task: asyncio.Task[None]) -> None:
-                        if (
-                            not done_task.cancelled()
-                            and done_task.exception() is None
-                            and self._started is not None
-                        ):
-                            self._started()
-
-                    task.add_done_callback(_mark_started)
-                in_flight.append(task)
-                # Stay a little ahead of the speaker, never seconds.
-                due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
-                await asyncio.sleep(max(0.0, due - loop.time()))
-            while in_flight:
-                await in_flight.popleft()
-        finally:
-            for pending in in_flight:
-                if not pending.done():
-                    pending.cancel()
-            if in_flight:
-                await asyncio.gather(*in_flight, return_exceptions=True)
+        packet_index = 0
+        for start in range(0, len(pcm), size * 2):
+            media = self._encode_media(pcm[start : start + size * 2])
+            if not media:
+                continue
+            wait_ack = packet_index % ACK_EVERY == 0
+            await self._send_media(media, wait_ack=wait_ack)
+            if packet_index == 0 and self._started is not None:
+                self._started()
+            packet_index += 1
+            # Stay a little ahead of the speaker, never seconds.
+            due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
+            await asyncio.sleep(max(0.0, due - loop.time()))
         # Stopping cuts off what the camera has not played yet.
         await asyncio.sleep(SENTENCE_LEAD_S + LEAD_S)
         if self._ended is not None:
