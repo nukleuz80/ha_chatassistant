@@ -684,3 +684,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Marketplace** | Own FRITZ!Box login, no phone numbers in sensor attributes (30 Dec, #782) | Integration | ✅ Done `v1.0.7` |
 | **P2 – Baby monitor** | Wait out short connection gaps (30 Dec, #777) | Card | ✅ Done `v1.0.7` |
 | **P2 – Friends** | Invitation dialog scrolls on phones, code and PIN can be copied (30 Dec, #779) | Card | ✅ Done `v1.0.7` |
+| **P1 – Security** | Check the call type from a room partner, harden the call history (31 Dec, #805) | Card | ✅ Done `v1.0.9` |

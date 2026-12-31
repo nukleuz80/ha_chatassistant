@@ -5,6 +5,15 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.0.9] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔒 Sicherheit
+- **Anrufverlauf:** Angaben eines Raumpartners zur Anrufart werden jetzt geprüft und im Verlauf nur noch als Text behandelt. Bitte aktualisieren, wenn du Räume mit anderen nutzt.
+
+---
+
 ## [1.0.8] - 2026-12-30
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
