@@ -96,6 +96,25 @@ test('quieter from a push steps down from the level set here and never raises it
   assert.equal(await quieter(), 3);
 });
 
+test('a speaker mirrors the volume applied by Home Assistant without a second write', async () => {
+  const { saver, settings, session, calls, reports, fields } = sender({
+    source: 'speaker', player: speaker, mediaId: 'radio', volume: 50, volumeMin: 5,
+  });
+  await saver.control({ command: 'play' });
+  await settle();
+  session.card._hass.states[speaker].attributes.volume_level = 0.1;
+  calls.length = 0;
+  await saver.control({ command: 'quieter', step: 15 });
+  assert.equal(settings.volume, 50, 'a stale relative command cannot set speaker volume');
+  await saver.control({ command: 'speaker_volume', volume: 5 });
+  await settle();
+  assert.equal(settings.volume, 5);
+  assert.equal(fields['[data-volume]'].value, 5);
+  assert.equal(reports.at(-1).volume, 5);
+  assert.deepEqual(calls, []);
+  saver.close();
+});
+
 test('volume limits are ordered and always contain the volume', () => {
   const { caNightSettings, caNightHtml } = load();
   const limits = raw => { const n = caNightSettings(raw); return [n.volumeMin, n.volume, n.volumeMax]; };

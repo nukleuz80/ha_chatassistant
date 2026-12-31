@@ -1821,6 +1821,28 @@ async def speaker(hass: HomeAssistant, hass_ws_client: Any) -> SimpleNamespace:
     return player
 
 
+async def test_push_quieter_during_duck(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    card = speaker.card
+    assert await music(card, "start", **{**PLAYLIST, "volume": 0.5})
+    playback = speaker.monitors.speakers["cam"]
+    state = {**MUSIC_STATE, "sound": "speaker", "volume": 50, "volume_max": 80}
+    assert await command(card, "music_state", token="live", state=state)
+    assert await music(card, "duck")
+    assert speaker.calls[-1] == ("volume_set", 0.1)
+    await playback.quieter()
+    assert speaker.calls[-1] == ("volume_set", 0.07)
+    await playback.relax()
+    assert speaker.calls[-1] == ("volume_set", 0.35)
+    speaker.calls.clear()
+    for current in (0.03, None):
+        speaker.update(current)
+        await playback.quieter()
+    assert speaker.calls == []
+    assert await music(card, "stop")
+
+
 async def test_music_timer_without_card(
     hass: HomeAssistant, speaker: SimpleNamespace
 ) -> None:

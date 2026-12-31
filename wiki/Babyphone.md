@@ -101,15 +101,15 @@ Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen)
 
 ### Weinalarm auf dem eigenen Handy
 
-Wähle zuerst in der Live-Ansicht ein Handy. Darunter erscheinen zwei Einstellungen für erkanntes Babyweinen. Sie ändern weder den Lautstärkealarm noch die Ausfallmeldung.
+In der Live-Ansicht legst du die Dringlichkeit für dein Konto fest, auch wenn du selbst kein Handy für diesen Sender ausgewählt hast. Wähle ein Handy, um zusätzlich Tasten und Kamerabild freizugeben. Beide Einstellungen gelten nur für erkanntes Babyweinen.
 
 **Tasten und Kamerabild im Weinalarm** ist ab Werk aus, auch für schon ausgewählte Handys. Schalte die Option für dieses Handy und diesen Sender ein. Wenn du das Handy wechselst, musst du sie erneut einschalten.
 
 - **Ansehen** öffnet die laufende Überwachung wie ein Tipp auf die Meldung. Das geht auch aus einer älteren Meldung, solange du noch Zugriff hast.
-- **Spieluhr starten** spielt die am Sender gewählte Musik ab. Läuft sie schon, senkt **Leiser** die aktuelle Lautstärke um 15 Prozentpunkte bis zur eingestellten Untergrenze. Nur die erste Person, die die Musiktaste der neuesten Weinmeldung drückt, löst die Aktion aus. Nach einem Ausfall oder dem Ende der Überwachung verfällt die Taste.
+- **Spieluhr starten** spielt die am Sender gewählte Musik ab. Läuft sie schon, senkt **Leiser** die aktuelle Lautstärke um 15 Prozentpunkte bis zur eingestellten Untergrenze. Die Taste erscheint nur bei einer Senderkarte, die sie unterstützt. Bei einem externen Lautsprecher berücksichtigt Home Assistant den zuletzt gemeldeten Pegel. Fehlt der Wert oder liegt er bereits unter der Untergrenze, bleibt die Lautstärke unverändert. Nur die erste Person, die die Musiktaste der neuesten Weinmeldung drückt, löst die Aktion aus. Nach einem Ausfall oder dem Ende der Überwachung verfällt die Taste.
 - Bei der **Server-App** gibt es nur **Ansehen**. Ist eine Home-Assistant-Kamera eingerichtet, lädt die Companion-App das Bild mit deiner Anmeldung. Das Bild kann auf dem Sperrbildschirm erscheinen. Dein Konto braucht Leserechte für die Kamera und für die Extras Zugang zum Bereich **Babyphone und Geräuschwächter**.
 
-**Weinalarm durch Stumm und Fokus** gilt für dein ganzes Konto. **Wie Hauptschalter** übernimmt die Vorgabe des Administrators. **An** meldet Weinen auch bei ausgeschaltetem Hauptschalter kritisch. Erlaube auf dem iPhone kritische Hinweise unter **Einstellungen → Mitteilungen → Home Assistant**. Der Regler von 30 bis 100 % wirkt nur auf dem iPhone. **Aus** stellt den Alarm weiterhin zeitkritisch zu.
+**Weinalarm durch Stumm und Fokus** gilt für dein ganzes Konto. **Wie Hauptschalter** übernimmt die Vorgabe des Administrators. **An** meldet Weinen auch bei ausgeschaltetem Hauptschalter kritisch. Erlaube auf dem iPhone kritische Hinweise unter **Einstellungen → Mitteilungen → Home Assistant**. Der Regler von 30 bis 100 % wirkt nur auf dem iPhone. **Aus** stellt den Alarm weiterhin zeitkritisch zu. Kann Home Assistant die Kontoeinstellungen nicht lesen, erhalten die vom Administrator eingetragenen Handys den Weinalarm vorsorglich zeitkritisch.
 
 Steht dein Handy auch unter `phones` in der Aktion oder Server-App, erhältst du nur eine Meldung. Die Dringlichkeit deines Kontos gilt auch dort. Die Tasten zur Bewertung bleiben erhalten, Bild und neue Tasten entfallen.
 

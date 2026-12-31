@@ -7,15 +7,29 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from test_babyphone import MUSIC_STATE, _card, _setup, command, music_events
+import pytest
+from test_babyphone import (
+    MUSIC,
+    MUSIC_STATE,
+    PLAYER,
+    PLAYLIST,
+    _card,
+    _setup,
+    command,
+    music_events,
+)
 
 from custom_components.chatassistant import babyphone
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.components.media_player.const import MediaPlayerEntityFeature
+from homeassistant.core import Context, CoreState, Event, HomeAssistant, ServiceCall
+from homeassistant.util.file import WriteError
 
 ARGS = {"source": "cam", "token": "secret", "video": False}
 
 
-async def _home(hass: HomeAssistant, hass_ws_client: Any, **start: Any) -> Any:
+async def _home(
+    hass: HomeAssistant, hass_ws_client: Any, *, legacy: bool = False, **start: Any
+) -> Any:
     """A sender and one viewer with a phone and alert extras enabled."""
     entry = await _setup(hass)
     manager = entry.runtime_data.session_manager
@@ -34,7 +48,8 @@ async def _home(hass: HomeAssistant, hass_ws_client: Any, **start: Any) -> Any:
         ),
     }
     assert await command(cam, "start", token="secret", targets=["viewer"], **start)
-    assert await command(cam, "ready", token="secret")
+    capabilities = {} if legacy else {"quieter": True}
+    assert await command(cam, "ready", token="secret", **capabilities)
     assert await command(viewer, "watch", **ARGS)
     assert await command(viewer, "watch", phone="mobile_app_mine", **ARGS)
     assert await command(
@@ -515,3 +530,160 @@ async def test_phones_share_one_music_action_but_not_urgency(
     )
     await home.cam.drain()
     assert len(music_events(home.cam, "music_command")) == 1
+
+
+async def test_old_sender_only_offers_supported_commands(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    home = await _home(hass, hass_ws_client, legacy=True)
+    assert (await _cry(hass, home))["actions"][1]["title"] == "Play lullaby"
+    assert await command(home.cam, "music_state", token="secret", state=MUSIC_STATE)
+    data = await _cry(hass, home)
+    assert [action["action"] for action in data["actions"]] == ["URI"]
+    assert home.session.button is None
+
+
+async def test_unreadable_choices_preserve_quiet_service_delivery(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    home = await _home(hass, hass_ws_client)
+    assert await command(home.viewer, "watch", critical=False, **ARGS)
+    calls = []
+    hass.services.async_register("notify", "mobile_app_mine", calls.append)
+    home.session.options["phones"] = ["mobile_app_mine"]
+    home.monitors._loaded = False
+    home.monitors._phone_choices = {}
+    home.monitors._critical = {}
+    with patch.object(home.monitors.receivers, "async_load", side_effect=OSError):
+        await _cry_quiet(hass, home)
+    data = calls[0].data["data"]
+    assert data["push"] == {"interruption-level": "time-sensitive"}
+    assert not data.keys() & {"channel", "priority", "ttl"}
+    assert not home.monitors._loaded
+    await _cry_quiet(hass, home)
+    assert home.monitors._loaded
+    assert home.monitors._critical[home.owner] == {"on": False}
+
+
+async def test_atomic_write_error_cannot_confirm_revocation(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Store catches WriteError before async_save returns."""
+    home = await _home(hass, hass_ws_client)
+    revoke = {"phone": "mobile_app_mine", "push_actions": False}
+    with patch.object(
+        home.monitors.receivers, "_async_write_data", side_effect=WriteError("full")
+    ):
+        for change in (revoke, {"phone": ""}, {"critical": False}):
+            response = await home.viewer.cmd(
+                "chatassistant/babyphone",
+                action="watch",
+                station_id="viewer",
+                **ARGS,
+                **change,
+            )
+            assert not response["success"]
+    assert (await command(home.viewer, "watch", **ARGS))["push_actions"]
+    assert not home.monitors._critical
+    stored = hass_storage["chatassistant.babyphone_receivers"]["data"]
+    assert stored["phones"]["cam"][home.owner]["actions"]
+    # A deferred write could be read from memory even before the disk write.
+    previous = hass.state
+    hass.set_state(CoreState.stopping)
+    try:
+        response = await home.viewer.cmd(
+            "chatassistant/babyphone",
+            action="watch",
+            station_id="viewer",
+            **ARGS,
+            **revoke,
+        )
+        assert not response["success"]
+    finally:
+        hass.set_state(previous)
+    assert await command(home.viewer, "watch", **ARGS, **revoke)
+    home.monitors._loaded = False
+    await home.monitors._load_choices()
+    assert not (await command(home.viewer, "watch", **ARGS))["push_actions"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_press_while_notification_is_in_flight(
+    hass: HomeAssistant, hass_ws_client: Any, fails: bool
+) -> None:
+    home = await _home(hass, hass_ws_client)
+    entered, finish = asyncio.Event(), asyncio.Event()
+
+    async def delayed(*_args: object, **_kwargs: object) -> None:
+        entered.set()
+        await finish.wait()
+        if fails:
+            raise OSError("offline")
+
+    home.send.side_effect = delayed
+    delivery = asyncio.create_task(_cry(hass, home))
+    await asyncio.wait_for(entered.wait(), 5)
+    action = home.send.await_args.kwargs["data"]["actions"][1]["action"]
+    event = Event(
+        "mobile_app_notification_action",
+        {"action": action},
+        context=Context(user_id=home.owner),
+    )
+    press = asyncio.create_task(home.monitors.push_action(event))
+    await asyncio.sleep(0)
+    try:
+        assert not press.done()
+    finally:
+        finish.set()
+        await asyncio.gather(delivery, press)
+    await home.cam.drain()
+    assert len(music_events(home.cam, "music_command")) == (0 if fails else 1)
+    if fails:
+        assert not home.session.button.pending
+        assert not home.session.button.owners
+
+
+async def test_push_quieter_uses_live_volume(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A physical volume change beats the stale sender and parent sliders."""
+    home = await _home(hass, hass_ws_client)
+    levels: list[float] = []
+
+    def update(level: float) -> None:
+        hass.states.async_set(
+            PLAYER,
+            "playing",
+            {
+                "volume_level": level,
+                "supported_features": MediaPlayerEntityFeature.STOP,
+            },
+        )
+
+    async def handle(call: ServiceCall) -> None:
+        if call.service == "volume_set":
+            levels.append(call.data["volume_level"])
+            update(levels[-1])
+
+    for service in ("volume_set", "play_media", "media_stop"):
+        hass.services.async_register("media_player", service, handle)
+    update(0.7)
+    params = {"station_id": "cam", "entity_id": PLAYER, "token": "secret"}
+    playlist = {**PLAYLIST, "volume": 0.5}
+    assert (await home.cam.cmd(MUSIC, action="start", **params, **playlist))["result"]
+    state = {**MUSIC_STATE, "sound": "speaker", "volume": 50, "volume_max": 80}
+    assert await command(home.cam, "music_state", token="secret", state=state)
+    action = (await _cry(hass, home))["actions"][1]["action"]
+    update(0.1)
+    user = await hass.auth.async_get_user(home.owner)
+    with patch.object(user.permissions, "check_entity", return_value=False):
+        await _press(hass, action, home.owner)
+    assert levels == [0.5]
+    action = (await _cry(hass, home))["actions"][1]["action"]
+    await _press(hass, action, home.owner)
+    assert levels == [0.5, 0.05]
+    await home.cam.drain()
+    result = music_events(home.cam, "music_command")[-1]
+    assert result["command"] == "speaker_volume" and result["volume"] == 5
+    assert (await home.cam.cmd(MUSIC, action="stop", **params))["result"]
+    assert levels[-1] == 0.1

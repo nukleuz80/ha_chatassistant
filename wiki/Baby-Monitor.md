@@ -101,15 +101,15 @@ Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recog
 
 ### Crying alerts on your own phone
 
-Choose a phone in the live view first. Two settings appear below it for detected crying. Volume alerts and outage notifications keep their existing settings.
+In the live view you can set urgency for your account even if you have not selected a phone for this sender. Choose a phone to enable buttons and camera images for that device. Both settings apply only to detected crying.
 
 **Buttons and camera image in crying alerts** is off by default, including for previously selected phones. Turn it on for this phone and sender. If you switch phones, turn it on again for the new phone.
 
 - **Watch** opens the running monitor just like tapping the notification. Older alerts still open the monitor while you have access.
-- **Play lullaby** starts the music selected on the sender. If music is playing, **Quieter** lowers the current volume by 15 percentage points down to the configured minimum. Only the first person to press the music button on the latest crying alert triggers it. The button expires after an outage or when monitoring ends.
+- **Play lullaby** starts the music selected on the sender. If music is playing, **Quieter** lowers the current volume by 15 percentage points down to the configured minimum. This button appears only if the sender card supports it. For external speakers, Home Assistant checks the last reported volume. If the level is unknown or already below the minimum, the volume stays unchanged. Only the first person to press the music button on the latest crying alert triggers it. The button expires after an outage or when monitoring ends.
 - The **server app** only offers **Watch**. If a Home Assistant camera is configured, the Companion app fetches the image using your login. The image may appear on the lock screen. Your account needs read access to the camera and access to **Baby monitor and noise guard** to receive these extras.
 
-**Crying alert through silent mode and Focus** applies to your whole account. **Like the main switch** follows the administrator’s setting. **On** makes crying alerts critical even when the main switch is off. On iPhone, allow critical alerts under **Settings → Notifications → Home Assistant**. The 30–100% volume slider only affects iPhone. **Off** still delivers time-sensitive alerts.
+**Crying alert through silent mode and Focus** applies to your whole account. **Like the main switch** follows the administrator’s setting. **On** makes crying alerts critical even when the main switch is off. On iPhone, allow critical alerts under **Settings → Notifications → Home Assistant**. The 30–100% volume slider only affects iPhone. **Off** still delivers time-sensitive alerts. If Home Assistant cannot read the account settings, phones configured by an administrator receive time-sensitive crying alerts until access is restored.
 
 If your phone also appears under `phones` in the action or server app, it receives a single notification. Your account’s urgency setting still applies. The rating buttons remain available, and the notification omits the image and new buttons.
 

@@ -8,14 +8,28 @@ import puppeteer from 'puppeteer';
 const card = process.env.CA_UI_CARD ?? new URL('../../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url);
 const source = await readFile(card, 'utf8');
 
+async function withBrowser(server, run, launch = options => puppeteer.launch(options)) {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const browser = await launch({
+      headless: 'shell',
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', ...(process.env.CA_UI_NO_SANDBOX ? ['--no-sandbox'] : [])],
+    });
+    try { await run(browser); }
+    finally { await browser.close(); }
+  } finally { server.close(); }
+}
+
+test('the local test server closes even when Chromium fails to start', async () => {
+  const server = createServer();
+  const fail = async () => { throw Error('launch failed'); };
+  await assert.rejects(withBrowser(server, assert.fail, fail), /launch failed/);
+  assert.equal(server.listening, false);
+});
+
 for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and critical volume (${language})`, async () => {
   const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body>'); });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await puppeteer.launch({
-    headless: 'shell',
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', ...(process.env.CA_UI_NO_SANDBOX ? ['--no-sandbox'] : [])],
-  });
-  try {
+  await withBrowser(server, async browser => {
     const page = await browser.newPage();
     page.on('pageerror', (err) => { throw err; });
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
@@ -46,7 +60,14 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
       const room = { temperature: 21, unit: '°C', humidity: 45, issues: [], lamp: { on: true, brightness: 30, remaining: 400, minutes: 15 } };
 
       const cam = window.cam = device('cam');
-      cam.send = async (action) => (action === 'list' ? {} : true);
+      window.ready = [];
+      cam.send = async (action, data) => {
+        if (action === 'ready') {
+          window.ready.push(data.quieter === true);
+          if (lang === 'de' && data.quieter) throw { code: 'invalid_format' };
+        }
+        return action === 'list' ? {} : true;
+      };
       await cam.menu();
       last().querySelector('form').requestSubmit();
       while (!cam.session?.saver) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -66,6 +87,7 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
       await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
     }, source.slice(0, source.indexOf('class ChatAssistantCard extends')) + source.slice(source.indexOf('function caEnTexts() {')), language);
 
+    assert.deepEqual(await page.evaluate(() => window.ready), language === 'de' ? [true, false] : [true]);
     const read = () => page.evaluate(() => {
       const [box] = window.panel.querySelectorAll('[data-critical]');
       const [mode] = box.querySelectorAll('[data-critical-mode]'), [level] = box.querySelectorAll('[data-critical-volume]');
@@ -141,11 +163,18 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
     await reconnect({ phones: [...phones, { service: 'mobile_app_one', name: 'Handy eins' }], critical: null, push_actions: true });
     await choose('[data-push] select', 'mobile_app_one');
     assert.equal(await extras(), false, 'a different phone needs a new opt-in');
-    // Without an own phone the choice has nothing to act on.
+    // Account urgency still controls service targets after deselecting a phone.
     await page.evaluate(() => { window.answer = true; });
     await choose('[data-push] select', '');
+    assert.equal(await extras(), null);
+    assert.equal((await read()).shown, true);
+    assert.deepEqual(await choose('[data-critical-mode]', 'off'), [{ ...watch, critical: false }]);
+    await reconnect({ phones: [], critical: { on: false }, push_actions: false });
+    assert.equal(await extras(), null);
+    assert.deepEqual(await read(), { shown: true, mode: 'off', level: false, hint: true });
+    assert.deepEqual(await choose('[data-critical-mode]', ''), [{ ...watch, critical: null }]);
     assert.equal((await read()).shown, false);
     assert.deepEqual(await page.evaluate(() => window.ambiguous), [], 'every selector finds exactly one element');
     await page.evaluate(() => { window.mum.close(false); window.cam.close(false); });
-  } finally { await browser.close(); server.close(); }
+  });
 });

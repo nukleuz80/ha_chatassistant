@@ -344,7 +344,8 @@ rules:
     comment: >-
       Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
       ausdrückliche Freigabe von Bild und Tasten je Handy und Sender,
-      Kamerarechte, Sperrbildschirm und die Dringlichkeit je Konto.
+      Kamerarechte, Sperrbildschirm, die Dringlichkeit je Konto und das
+      Verhalten bei Lesefehlern und älteren Senderkarten.
       Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
       die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
       Einstellungen und Settings nennen für #774 alle acht Felder mit
@@ -452,12 +453,15 @@ rules:
     status: done
     comment: >-
       Für #696 prüfen test_babyphone_push.py und test_babyphone_server.py
-      die Freigabe, Rücknahme, einmalige Musiksteuerung, Kamerarechte,
-      Dienstziele und Speicherfehler. tests/test_babyphone_remote.js
-      prüft die Untergrenze am Sender, tests/ui/babyphone-critical.test.mjs
-      die Handywahl, Dringlichkeit und Lautstärke in der Live-Ansicht.
-      Der gezielte HA-Lauf erfasst 2221 von 2251 ausführbaren Zeilen in
-      babyphone.py, darunter alle 117 geänderten Zeilen gegenüber dd5ae0ed.
+      Kamerarechte, Freigabe und Widerruf bei Schreibfehlern, Dringlichkeit
+      bei Lesefehlern, frühe Tastendrücke und ältere Senderkarten.
+      test_babyphone.py und test_babyphone_push.py prüfen die Lautstärke
+      am simulierten Lautsprecher bei manuellen Änderungen und beim Absenken.
+      tests/test_babyphone_remote.js prüft die Anzeige ohne zweiten Stellbefehl.
+      tests/ui/babyphone-critical.test.mjs prüft die Handywahl, kontoweite
+      Dringlichkeit und das Aufräumen bei fehlgeschlagenem Browserstart.
+      Die gezielten HA-Tests erfassen 2269 von 2298 ausführbaren Zeilen in
+      babyphone.py, darunter alle 165 geänderten Zeilen gegenüber dd5ae0ed.
       test_once_text.py prüft Adminrechte, abweichende und fehlende
       Bestätigungen, Kontowechsel, WhatsApp-Aliasse, Matrix-Raumrechte,
       Archivschutz, Vorschauen, Bearbeitungen, Weiterleitungen sowie

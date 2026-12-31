@@ -223,6 +223,7 @@ OPTIONS = {
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
     vol.Optional("push_actions"): bool,
+    vol.Optional("quieter"): bool,
     vol.Optional("critical"): vol.Any(None, bool),
     vol.Optional("critical_volume"): CRITICAL_VOLUME,
     vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}$"),
@@ -453,6 +454,7 @@ class Button:
     choice: str
     key: str = field(default_factory=lambda: uuid4().hex)
     owners: dict[str, PhoneChoice] = field(default_factory=dict, repr=False)
+    pending: dict[str, asyncio.Event] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -472,6 +474,7 @@ class Monitor:
     viewers: dict[str, Viewer] = field(default_factory=dict)
     music_state: dict[str, Any] | None = field(default=None, repr=False)
     music_at: float = 0
+    quieter: bool = False
     link: str = field(default_factory=lambda: uuid4().hex)
     server: ActiveConnection | None = None
     server_source: str = ""
@@ -780,6 +783,63 @@ class Speaker:
             self.volume = volume
             return True
 
+    async def quieter(self) -> None:
+        """Step down from the live speaker level under the playback lock."""
+        async with self.lock:
+            session = self.session
+            music = session.music_state
+            station = self.monitors.manager.get_station(self.source)
+            if (
+                not self.active
+                or self.monitors.sessions.get(self.source) is not session
+                or not session.ready
+                or not music
+                or not music["playing"]
+                or music["sound"] != "speaker"
+                or not self.monitors._owner(session, self.source, connected=True)
+                or not station
+                or not station.connection
+                or not all(
+                    station.connection.user.permissions.check_entity(
+                        self.entity, policy
+                    )
+                    for policy in (POLICY_READ, POLICY_CONTROL)
+                )
+            ):
+                return
+            state = self.hass.states.get(self.entity)
+            level = state.attributes.get("volume_level") if state else None
+            if (
+                not state
+                or state.state in ("off", "unknown", "unavailable")
+                or not isinstance(level, (float, int))
+                or not 0 <= level <= 1
+            ):
+                return
+            # Our own duck and fade are temporary. A physical volume change
+            # instead sets a new ceiling, including when the duck ends.
+            base = min(round(self.volume * 100), music["volume"])
+            manual = not self.owns_volume()
+            if manual:
+                base = min(base, round(level * 100))
+            volume = max(music["volume_min"], base - QUIETER_STEP)
+            target = self._level(volume / 100)
+            if volume >= base or target > level or not await self.set_volume(target):
+                return
+            if manual:
+                # Stopping playback must not undo the physical adjustment either.
+                self.original = level
+            self.volume = volume / 100
+            # Mirror the result without sending another volume_set from the card.
+            self.monitors.send(
+                session,
+                self.source,
+                "music_command",
+                token=session.token,
+                command="speaker_volume",
+                volume=volume,
+            )
+
     async def relax(self) -> None:
         """Nobody talks any more: do not wait for the timer."""
         async with self.lock:
@@ -1016,20 +1076,27 @@ class Babyphones:
         critical: dict[str, CriticalChoice] | None = None,
     ) -> None:
         # Never replace stored accounts and choices that could not be read.
-        if not self._loaded:
+        verify = phones is not None or critical is not None
+        # Store defers writes during shutdown and can read back pending data.
+        if not self._loaded or (verify and self.manager.hass.is_stopping):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="babyphone_unavailable"
             )
-        await self.receivers.async_save(
-            {
-                "accounts": self._accounts,
-                "choices": self._choices,
-                "phones": self._phone_choices if phones is None else phones,
-                "urgent": self.urgent,
-                "critical": self._critical if critical is None else critical,
-                "own_devices": self.own_devices,
-            }
-        )
+        data = {
+            "accounts": self._accounts,
+            "choices": self._choices,
+            "phones": self._phone_choices if phones is None else phones,
+            "urgent": self.urgent,
+            "critical": self._critical if critical is None else critical,
+            "own_devices": self.own_devices,
+        }
+        await self.receivers.async_save(data)
+        # Store logs atomic write failures without raising. Only acknowledge
+        # phone permissions and urgency after reading back the saved choices.
+        if verify and await self.receivers.async_load() != data:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="babyphone_unavailable"
+            )
 
     def _menu(self, source: str, sources: dict[str, str]) -> dict[str, Any]:
         """Only preselect stations still belonging to the original accounts."""
@@ -3679,6 +3746,7 @@ class Babyphones:
                     session.pending.cancel()
                     session.pending = None
                 session.ready = True
+                session.quieter = msg.get("quieter", False)
                 session.usage.name = self._source_name(source)
                 self.stats.ready(session.usage)
                 if session.sleeping and not session.unsubscribe:
@@ -3874,7 +3942,10 @@ class Babyphones:
             # Retire the previous action before any lookup can yield.
             if session.ready and not session.server and not session.down:
                 music = session.music_state
-                button = Button("quieter" if music and music["playing"] else "lullaby")
+                if not music or not music["playing"]:
+                    button = Button("lullaby")
+                elif session.quieter:
+                    button = Button("quieter")
             session.button = button
         if not self._loaded:
             # Without the stored choices an own "off" would be ignored.
@@ -3896,7 +3967,7 @@ class Babyphones:
             )
         data: dict[str, Any] = (
             critical_push_data()
-            if self.urgent and cry
+            if self._loaded and self.urgent and cry
             else {"push": {"interruption-level": "time-sensitive"}}
         )
         if opts.get("phones") or self._phone_choices.get(source):
@@ -3985,10 +4056,12 @@ class Babyphones:
             button = session.button
             if not button or button.key != key:
                 continue
+            if not owner or choice != button.choice:
+                return
+            if pending := button.pending.get(owner):
+                await pending.wait()
             if (
-                not owner
-                or owner not in button.owners
-                or choice != button.choice
+                owner not in button.owners
                 or not await self._push_allowed(
                     session, owner, set(session.settings("baby")["targets"])
                 )
@@ -4014,7 +4087,14 @@ class Babyphones:
                     token=session.token,
                     command="play",
                 )
-            elif (music := session.music_state) and music["playing"]:
+            elif (
+                session.quieter and (music := session.music_state) and music["playing"]
+            ):
+                if music["sound"] == "speaker":
+                    speaker = self.speakers.get(source)
+                    if speaker and speaker.session is session:
+                        await speaker.quieter()
+                    return
                 # A step, no level: the slider there may already be lower.
                 self.send(
                     session,
@@ -4094,11 +4174,17 @@ class Babyphones:
                     own["actions"] = self._buttons(button, cry_strings, data["url"])
                     if camera := session.options.get("camera"):
                         own["image"] = f"/api/camera_proxy/{camera}"
-                await hass.data["mobile_app"]["notify"].async_send_message(
-                    message, target=[key], data=own
-                )
                 if button and "actions" in own:
-                    button.owners[owner] = choice
+                    button.pending[owner] = asyncio.Event()
+                try:
+                    await hass.data["mobile_app"]["notify"].async_send_message(
+                        message, target=[key], data=own
+                    )
+                    if button and owner in button.pending:
+                        button.owners[owner] = choice
+                finally:
+                    if button and owner in button.pending:
+                        button.pending.pop(owner).set()
                 return True
             return False
 

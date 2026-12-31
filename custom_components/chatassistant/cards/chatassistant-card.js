@@ -12468,7 +12468,8 @@ class CaBabyScreensaver {
     const { settings, session } = this;
     if (command === 'scene') return this.selectScene(scene);
     if (command === 'quieter') {
-      // The level set right here counts, so this never gets louder.
+      // External speakers are adjusted under the playback lock in Home Assistant.
+      if (settings.source === 'speaker') return;
       if (!this.music.active || !Number.isInteger(step) || step <= 0 || settings.volume <= settings.volumeMin) return;
       volume = settings.volume - step;
       command = 'volume';
@@ -12480,10 +12481,11 @@ class CaBabyScreensaver {
     if (command === 'timer') {
       settings.minutes = minutes;
       void this.music.setTimer();
-    } else if (command === 'volume') {
+    } else if (command === 'volume' || command === 'speaker_volume') {
+      if (command === 'speaker_volume' && (settings.source !== 'speaker' || !this.music.active)) return;
       settings.volume = Math.min(settings.volumeMax, Math.max(settings.volumeMin, volume));
       this.controls.querySelector('[data-volume]').value = settings.volume;
-      void this.music.setVolume();
+      if (command === 'volume') void this.music.setVolume();
       this.jars?.setVolume();
     } else return;
     this.save();
@@ -14978,7 +14980,13 @@ class CaBabyphone {
         if (problem() !== shown) updateStatus();
       }, 1000);
       updateStatus();
-      const ready = await this.send('ready', { token, paused: lastPaused });
+      let ready;
+      try {
+        ready = await this.send('ready', { token, paused: lastPaused, quieter: true });
+      } catch (error) {
+        if (error?.code !== 'invalid_format') throw error;
+        ready = await this.send('ready', { token, paused: lastPaused });
+      }
       if (!ready) return this.fail(session);
       session.speaker = ready.speaker;
       if (this.session !== session) return;
@@ -15297,8 +15305,9 @@ class CaBabyphone {
 
   showCritical(s) {
     const { panel, critical } = s;
-    panel.querySelector('[data-critical]').hidden = !s.phone || critical === undefined;
-    panel.querySelector('[data-actions-row]').hidden = s.pushActions === undefined;
+    panel.querySelector('[data-critical]').hidden = critical === undefined ||
+      (panel.querySelector('[data-push]').hidden && !critical);
+    panel.querySelector('[data-actions-row]').hidden = !s.phone || s.pushActions === undefined;
     panel.querySelector('[data-push-actions]').checked = !!s.pushActions;
     panel.querySelector('[data-critical-mode]').value = critical ? (critical.on ? 'on' : 'off') : '';
     panel.querySelector('[data-critical-row]').hidden = !critical?.on;
