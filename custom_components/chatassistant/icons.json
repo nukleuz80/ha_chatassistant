@@ -20,6 +20,9 @@
     },
     "set_quiet": {
       "service": "mdi:bell-off-outline"
+    },
+    "send_messenger_message": {
+      "service": "mdi:message-arrow-right-outline"
     }
   },
   "entity": {

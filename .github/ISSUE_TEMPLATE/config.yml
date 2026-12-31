@@ -2,6 +2,9 @@ contact_links:
   - name: Sicherheitslücke vertraulich melden
     url: "https://github.com/nukleuz80/ha_chatassistant/security/advisories/new"
     about: Bitte melde mögliche Sicherheitslücken privat. Report possible vulnerabilities privately.
+  - name: ChatAssistant on Discord
+    url: "https://discord.gg/DEp8PMKRex"
+    about: Ask questions and share tips on the public ChatAssistant server.
   - name: ChatAssistant on Matrix
     url: "https://matrix.to/#/#chatassistant:matrix.org"
     about: Ask questions and share tips in the public ChatAssistant room.

@@ -55,6 +55,7 @@ data:
 | `priority` | Nein | `[]` | Vorrang bei gleichzeitigen Treffern, z. B. `[baby, cat]` |
 | `targets` | Nein | `[]` | Verbundene lokale Stationen für Bild, Ton und Klingeln |
 | `dark` | Nein | `false` | Anzeige bis auf Status und Bedienelemente abdunkeln |
+| `listener_warning` | Nein | `true` | Melden, wenn die Live-Ansicht am letzten Elterngerät abreißt |
 | `sensitivity` | Nein | 60 | 1–100, Empfindlichkeit des Lautstärkealarms bei Ausfall von YAMNet |
 | `cry_prefilter` | Nein | `auto` | 1–100, höhere Werte lassen leisere Geräusche zu YAMNet durch |
 | `cry_sensitivity` | Nein | `medium` | Weinerkennung mit `low` (0,30), `medium` (0,20) oder `high` (0,15) |
@@ -132,20 +133,22 @@ actions:
 
 ### `chatassistant.babyphone_retrain`
 
-Nur für Administratoren, ohne Felder. Home Assistant trainiert die gemeinsame Weinerkennung lokal nach jeweils 40 neuen Fenstern oder auf Abruf. Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
+Nur für Administratoren, ohne Felder. Home Assistant trainiert Weinen und Hund getrennt und lokal, nach jeweils 40 neuen Fenstern oder auf Abruf. Für den Hund sind drei bestätigte Alarme und drei Fehlalarme nötig, gelernt wird eine kleine Korrektur zu den Hundeklassen von YAMNet. Für Weinen gilt: Mindestens zwei Rückmeldungen sind nötig. Die neueste und jede fünfte frühere Rückmeldung dienen der Prüfung. Ausgangspunkt und Anker sind die ausgelieferten Gewichte. Bei höherem Prüfverlust bleiben die bisherigen Gewichte aktiv. Die Babyphone-Ansicht an der Kamera zeigt die Ablehnung an.
 
 ```yaml
 action: chatassistant.babyphone_retrain
 ```
 
-Die erste Bewertung eines YAMNet-Alarms zählt. Sie gilt nur bis zum nächsten Alarm oder Sitzungsende. Die Kamera sendet ausschließlich bewertete Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant speichert sie lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
+Die erste Bewertung eines YAMNet-Alarms zählt. Offene Alarme bleiben bis zum nächsten Start desselben Geräts bewertbar. Die Kamera sendet zu jedem Alarm Merkmalsvektoren (1.024 Zahlen pro Fenster) über den angemeldeten WebSocket. Home Assistant hält sie im Arbeitsspeicher, speichert nur bewertete lokal in `.storage` und entfernt die ältesten ab 2.000 Beispielen je Geräusch. Kein Ton wird gespeichert. Die Merkmale gehen weder an eine KI noch an Dritte. Die Diagnose enthält nur die Anzahl je Bewertung, den letzten Trainingszeitpunkt und das Prüfergebnis (`accepted`, `rejected` oder `insufficient`). Fehlt NumPy, meldet die Diagnose `unavailable`. Die Erkennung läuft mit den bisherigen Gewichten weiter.
 
 ### `chatassistant.babyphone_reset`
 
-Nur für Administratoren, ohne Felder. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es im Babyphone-Menü unter **Gelerntes zurücksetzen**.
+Nur für Administratoren. Löscht für alle Räume Beispiele, Prüfergebnis und persönliche Gewichte. Mit `sound: baby` oder `sound: dog` betrifft das nur Weinen oder nur den Hund, ohne Angabe beides. Die Kameras verwenden wieder die mitgelieferten Gewichte. Dieselbe Aktion gibt es in den Feineinstellungen des Babyphones.
 
 ```yaml
 action: chatassistant.babyphone_reset
+data:
+  sound: dog
 ```
 
 ---
@@ -226,6 +229,34 @@ data:
   modules: [telegram, whatsapp]
   max_chats: 5
 ```
+
+### `chatassistant.send_messenger_message`
+
+Sendet Text, ein Kamerabild oder beides an freigegebene Chats. Automationen und Skripte dürfen ohne Benutzerkontext senden. Bei einem Aufruf mit Benutzerkontext sind Administratorrechte erforderlich.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `messenger` | ja | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` oder `playstation` |
+| `contact` | ja | 1–20 freigegebene Chats. Wähle aus der Liste oder gib gespeicherte Namen oder Chat-IDs ein. IDs haben Vorrang. Gib Namen mit den gleichen Satzzeichen und Emojis ein. Groß- und Kleinschreibung spielt keine Rolle. Wähle Namen, die wie Chat-IDs aussehen, aus der Liste aus. |
+| `message` | außer bei einem Bild | Bis zu 4.096 Zeichen nach Auswertung der Vorlage |
+| `camera_entity` | nein | Aktuelles JPEG oder PNG bis 5 MiB. Der Messenger kann eine kleinere Grenze vorgeben. |
+
+- **Empfänger freigeben** unter [Kontakte für Automationen](Einstellungen#-kontakte-für-automationen-action_contacts). Ab Werk ist der Versand gesperrt. Alle angemeldeten Benutzer sehen freigegebene Namen und IDs. Der Editor speichert die Auswahl als `messenger:chat_id`. Sie muss zum gewählten Messenger passen. Auch manuell eingegebene Empfänger brauchen eine Freigabe.
+- **Vor dem Versand** prüft die Aktion alle Empfänger und holt das Bild einmal ab. Mehrdeutige Namen, ein nicht verfügbarer Messenger, fehlender Text ohne Bild oder ein unbrauchbares Bild stoppen den gesamten Auftrag. Bei Matrix musst du dem Raum beigetreten sein und er muss nachweislich unverschlüsselt sein.
+- Beim **Versand** überspringt die Aktion doppelte Empfänger und fährt nach einzelnen Fehlern mit den übrigen Chats fort. Die Fehlermeldung nennt fehlgeschlagene, teilweise gesendete oder unbestätigte Zustellungen anhand der Position in der Eingabeliste, beginnend bei 1. Prüfe vor erneutem Versand den Verlauf. Die Aktion wiederholt unklare Sendungen nie automatisch.
+- Die **Versandgrenze** liegt bei 20 Sendeversuchen in jeweils 60 Sekunden über alle Aufrufe hinweg. Jeder Discord-Textteil zählt einzeln. Discord-Bildunterschriften dürfen höchstens 2.000 Zeichen enthalten. PlayStation akzeptiert Bilder bis 1 MiB und sendet den Text getrennt.
+- Das **interne Ereignis zum Dienstaufruf** enthält als Eingabe nur den Messenger. Bei Fehlern im Hintergrund bleiben Nachricht, Empfänger und Kamera aus dem Fehlerprotokoll des Dienstes heraus. Automationen und ihre Ablaufverfolgung können weiterhin private Daten enthalten. Übergib bei Aufrufen aus Python jedes Mal ein neues Dictionary, da die Prüfung die privaten Felder daraus entfernt.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Familiengruppe
+  message: "Die Waschmaschine ist fertig."
+response_variable: gesendet
+```
+
+Die optionale Antwort nennt unter `messages` je Chat `messenger`, `chat_id` und `message_id`. Die ID gehört zum letzten Teil mit ID und bleibt leer, falls der Messenger keine liefert. Offene Karten zeigen jeden Teil mit ID sofort an. Siehe [Automationen und Beispiele](Automationen-und-Beispiele#8-waschmaschine-fertig-als-messenger-nachricht).
 
 ### `chatassistant.send_broadcast_message`
 

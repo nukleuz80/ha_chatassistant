@@ -384,7 +384,11 @@ class FriendStore:
                 if friend.kind == "ha"
                 else clean_name(name, friend.name)
             )
-        if shared:
+        if shared and friend.owner is not None:
+            # Public contact metadata must start at conversion. Per-user histories
+            # remain under their existing account and station identifiers.
+            friend.created = time.time()
+            friend.last_talked = None
             friend.owner = None
         if visibility in FRIEND_VISIBILITIES:
             friend.visibility = visibility

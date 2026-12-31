@@ -26,8 +26,8 @@ function browser(saved = {}) {
         if (page.blocked) throw Object.assign(new Error(), { name: 'SecurityError' });
         return localStorage;
       },
-      location: { reload() { reloads++; } },
-    } });
+      location: { reload() { throw new Error('unsaved work'); } },
+    }, caOfferReload: () => { reloads++; } });
     vm.runInContext(`
       ${slice('function safeGetStorage', '\nfunction safeSetStorage')}
       ${slice('function safeSetStorage', '\n}\n')}\n}
@@ -78,14 +78,14 @@ test('each account sees and imports only its own local calls', async () => {
   assert.deepEqual(added, [['one', ['Demo A']]], 'once, although the other account has imported before');
 });
 
-test('another account on the same page reloads it once and takes nothing over', () => {
+test('another account on the same page is offered one reload and takes nothing over', () => {
   const page = browser();
   const { card, login } = page.open('one');
   card._callHistory = [call('Demo A')];
   card._persistHistory();
   login(null);
   login('one');
-  assert.equal(page.reloads(), 0, 'neither the same nor a missing user reloads');
+  assert.equal(page.reloads(), 0, 'neither the same nor a missing user is asked');
 
   login('two');
   login('two');
@@ -96,7 +96,7 @@ test('another account on the same page reloads it once and takes nothing over', 
   assert.equal(card._hass.user.id, 'one');
   assert.deepEqual(names(page.open('one').card), ['Demo B', 'Demo A']);
   assert.deepEqual(names(page.open('two').card), []);
-  assert.equal(page.reloads(), 1, 'the new page does not reload again');
+  assert.equal(page.reloads(), 1, 'the new page does not ask again');
 });
 
 test('an unknown account keeps nothing', () => {

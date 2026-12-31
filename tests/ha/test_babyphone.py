@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import numpy as np
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -17,7 +18,7 @@ from test_live_call_log import _setup
 from test_live_transcripts import Card, _card
 import voluptuous as vol
 
-from custom_components.chatassistant import babyphone
+from custom_components.chatassistant import babyphone, babyphone_review
 from custom_components.chatassistant.binary_sensor import BabyphoneSensor
 from custom_components.chatassistant.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -64,6 +65,8 @@ async def test_monitor(hass: HomeAssistant, hass_ws_client: Any) -> None:
             blocking=True,
         )
 
+    # Only the picked devices may see it.
+    assert await command(a, "list", view="settings", own_devices=False)
     with pytest.raises(ServiceValidationError):
         await control(True, targets=["absent"])
     with pytest.raises(ServiceValidationError):
@@ -445,6 +448,147 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     assert await command(new, "list", link=session.link) == {}
 
 
+async def test_push_link_admits_a_new_station(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A phone that returns under a new ID joins through its own push."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam, phone, gone = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "phone", "gone")
+    ]
+    owner = manager.get_station("phone").user_id
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "mine": SimpleNamespace(
+                data={"device_name": "mine", "device_id": "mine", "user_id": owner}
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_mine": "mine"},
+            async_send_message=AsyncMock(),
+        ),
+    }
+    assert await command(
+        cam,
+        "start",
+        token="live",
+        targets=["phone", "gone"],
+        detect=["baby", "dog"],
+        profiles={"dog": {"targets": ["gone"]}},
+    )
+    # The link also works if only picked devices show the monitor.
+    monitors = manager.babyphones
+    assert await command(cam, "list", view="settings", own_devices=False)
+    assert await command(cam, "ready", token="live")
+    session = monitors.sessions["cam"]
+    args = {"source": "cam", "token": "live", "video": False}
+    new = await _card(hass_ws_client, "new", "phone")
+    # The account has not chosen a phone for the alarms yet.
+    assert await command(new, "list", link=session.link) == {}
+    assert await command(phone, "watch", **args)
+    assert await command(phone, "watch", phone="mobile_app_mine", **args)
+    # Only the link of this monitor opens it, for the same account.
+    assert await command(new, "list") == {}
+    assert await command(new, "list", link="0" * 32) == {}
+    assert not await command(new, "watch", **args)
+    with patch.object(manager.get_station("new"), "user_id", "other"):
+        assert await command(new, "list", link=session.link) == {}
+    with patch.object(manager.get_station("cam"), "user_id", "other"):
+        assert await command(new, "list", link=session.link) == {}
+    assert session.targets == {"phone", "gone"}
+    # A device the sender disconnected stays out, also after a restart.
+    assert await command(gone, "watch", **args)
+    assert await command(cam, "leave", token="live", peer="gone")
+    assert await command(gone, "list", link=session.link) == {}
+    assert monitors._saved[0]["cam"]["removed"] == ["gone"]
+    restored = babyphone.RECOVERY_SESSION(monitors._saved[0]["cam"])
+    assert restored["removed"] == ["gone"]
+
+    assert await command(new, "list", link=session.link) == {"cam": "live"}
+    assert await command(new, "watch", **args)
+    # The start page and the next start know the phone from now on.
+    assert await command(new, "list") == {"cam": "live"}
+    assert session.options["targets"] == ["phone", "new"]
+    assert session.options["profiles"]["dog"]["targets"] == []
+    assert monitors._choices["cam"]["targets"] == ["phone", "new"]
+    assert set(monitors._saved[0]["cam"]["targets"]) == {"phone", "new"}
+    # Without a granted device left, the account gets no push and no way in.
+    for peer in ("phone", "new"):
+        if peer == "phone":
+            assert await command(phone, "watch", **args)
+        assert await command(cam, "leave", token="live", peer=peer)
+    last = await _card(hass_ws_client, "last", "phone")
+    assert await command(last, "list", link=session.link) == {}
+
+
+async def test_running_monitor_on_own_devices(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Devices of a receiver account may look in, alarms stay with the picked ones."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    cam, picked, own = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "picked", "own")
+    ]
+    args = {"source": "cam", "token": "live", "video": False}
+    assert (await command(cam, "list", view="menu"))["own_devices"] is True
+    assert await command(cam, "start", token="live", targets=["picked"])
+    # Nothing is shown before the camera runs.
+    assert await command(own, "list") == {}
+    foreign = await _card(hass_ws_client, "foreign", "foreign")
+    manager.get_station("foreign").user_id = "other"
+    assert await command(cam, "ready", token="live")
+    session = monitors.sessions["cam"]
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "online"
+    assert await command(own, "list") == {"cam": "live"}
+    assert await command(own, "watch", **args)
+    assert await command(foreign, "list") == {}
+    assert not await command(foreign, "watch", **args)
+    # A device that comes later finds it as well.
+    later = await _card(hass_ws_client, "later", "later")
+    assert await command(later, "list") == {"cam": "live"}
+    assert session.targets == {"picked", "own", "later"}
+    assert session.options["targets"] == ["picked"]
+    assert monitors._choices["cam"]["targets"] == ["picked"]
+    assert await command(cam, "noise", token="live")
+    await hass.async_block_till_done()
+    for card, alerts in ((picked, 1), (own, 0), (later, 0)):
+        await card.drain()
+        events = [e for e in card.of("babyphone") if e["action"] == "alert"]
+        assert len(events) == alerts
+    # The sender can still send a device away.
+    assert await command(later, "watch", **args)
+    assert await command(cam, "leave", token="live", peer="later")
+    assert await command(later, "list") == {}
+
+    # Switched off, it ends at once for everyone who was not picked.
+    assert await command(picked, "watch", **args)
+    assert await command(cam, "list", view="settings", own_devices=False)
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "stop"
+    assert await command(own, "list") == {}
+    assert not await command(own, "watch", **args)
+    assert await command(picked, "list") == {"cam": "live"}
+    assert set(session.viewers) == {"picked"}
+    assert monitors._saved[0]["cam"]["targets"] == ["picked"]
+    assert (await command(cam, "list", view="menu"))["own_devices"] is False
+    # And back on, without a restart of the monitor.
+    assert await command(cam, "list", view="settings", own_devices=True)
+    await own.drain()
+    assert own.of("babyphone")[-1]["action"] == "online"
+    assert await command(own, "watch", **args)
+    assert await command(later, "list") == {}
+    assert not await command(cam, "list", view="settings")
+    # The setting survives a restart.
+    assert await command(cam, "list", view="settings", own_devices=False)
+    fresh = babyphone.Babyphones(manager)
+    await fresh._load_choices()
+    assert fresh.own_devices is False
+
+
 async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
     """Opt in to one owned phone. A tap still needs the original station."""
     entry = await _setup(hass)
@@ -672,8 +816,11 @@ async def test_local_classifier_files(hass: HomeAssistant, hass_client: Any) -> 
     for name in (
         "classifier.js",
         "scenes.mjs",
+        "dreams.mjs",
+        "dream-post.mjs",
         "songs.mjs",
         "pcm.js",
+        "listen.js",
         "audio_bundle.mjs",
         "audio_wasm_nosimd_internal.js",
         "audio_wasm_nosimd_internal.wasm",
@@ -738,10 +885,11 @@ async def test_learning(
     session = monitors.sessions["cam"]
     token = session.token
     assert await command(a, "ready", token=token)
-    assert await command(a, "weights", token=token) == {"weights": None}
+    assert await command(a, "weights", token=token) == {"weights": None, "dog": None}
     viewer = {"source": "cam", "token": token}
     assert not await command(b, "weights", **viewer)
-    assert not await command(c, "missed", **viewer)
+    with patch.object(monitors.manager.get_station("other"), "user_id", "other"):
+        assert not await command(c, "missed", **viewer)
 
     async def service(name: str, **kwargs: Any) -> None:
         await hass.services.async_call(
@@ -754,7 +902,7 @@ async def test_learning(
     assert await command(c, "start", token="pending")
     await service("retrain")
     await c.drain()
-    assert not c.of("babyphone")
+    assert {e["action"] for e in c.of("babyphone")} == {"online"}
     assert await command(c, "stop", token="pending")
     assert (await monitors.diagnostics())["result"] == "insufficient"
     assert await command(
@@ -762,7 +910,7 @@ async def test_learning(
     )
     await b.drain()
     key = b.of("babyphone")[-1]["alert_id"]
-    assert key and key == session.alert_id
+    assert [key] == list(session.incidents)
     actions = calls[-1].data["data"]["actions"]
     assert len(actions) == 2
     hass.bus.async_fire("mobile_app_notification_action", {"action": "unrelated"})
@@ -800,10 +948,18 @@ async def test_learning(
         assert await command(b, "missed", **viewer)
         assert not await upload(invalid)
     session.cooldowns.clear()
+    # Rated already: the same crying does not ask again.
     assert await command(
         a, "noise", token=token, trigger="yamnet", seconds=2, score=0.8
     )
-    assert await command(b, "feedback", alert_id=session.alert_id, label=True, **viewer)
+    assert not session.incidents
+    session.ongoing.pop("baby").close()
+    session.cooldowns.clear()
+    assert await command(
+        a, "noise", token=token, trigger="yamnet", seconds=2, score=0.8
+    )
+    (key,) = session.incidents
+    assert await command(b, "feedback", alert_id=key, label=True, **viewer)
     with (
         patch.object(babyphone, "MAX_EXAMPLES", 3),
         patch.object(babyphone, "AUTO_TRAIN", 4),
@@ -812,7 +968,15 @@ async def test_learning(
     diag = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
     assert diag["cry"] == 2 and diag["false_alarm"] == 1
     assert diag["last_training"] and diag["result"] == "accepted"
-    assert set(diag) == {"cry", "false_alarm", "last_training", "result", "stats"}
+    assert diag["dog"]["barking"] == 0
+    assert set(diag) == {
+        "cry",
+        "dog",
+        "false_alarm",
+        "last_training",
+        "result",
+        "stats",
+    }
     weights = (await command(a, "weights", token=token))["weights"]
     assert len(weights["kernel"]) == 1024
     assert await command(a, "missed", token=token)
@@ -820,6 +984,123 @@ async def test_learning(
     assert not session.ticket and await monitors.store.async_load() == {}
     assert (await command(a, "weights", token=token))["weights"] is None
     assert await command(a, "stop", token=token)
+
+
+async def test_alarms_wait_for_a_rating(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Incidents collect with time and length and survive the end of the monitor."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    cam, phone, foreign = [
+        await _card(hass_ws_client, key, key) for key in ("cam", "phone", "foreign")
+    ]
+    manager.get_station("foreign").user_id = "other"
+    assert await command(
+        cam, "start", token="live", targets=["phone"], detect=["baby", "dog"]
+    )
+    assert await command(cam, "ready", token="live")
+    session = monitors.sessions["cam"]
+    frames = [[0.5] + [0.0] * 1023] * 3
+    clock = 1000.0
+
+    async def noise(profile: str, at: float) -> None:
+        nonlocal clock
+        clock = at
+        assert await command(
+            cam,
+            "noise",
+            token="live",
+            trigger="yamnet",
+            profile=profile,
+            seconds=2,
+            score=0.9,
+        )
+
+    with patch.object(babyphone, "monotonic", side_effect=lambda: clock):
+        await noise("baby", 1000)
+        # Still the same crying, also with a second alarm after the cooldown.
+        for at in (1030, 1070, 1100):
+            await noise("baby", at)
+        await noise("dog", 1110)
+        await cam.drain()
+        snapshots = [e for e in cam.of("babyphone") if e["action"] == "snapshot"]
+        assert [e["profile"] for e in snapshots] == ["baby", "dog"]
+        baby, dog = [e["alert_id"] for e in snapshots]
+        for key in (baby, dog):
+            assert await command(
+                cam, "examples", token="live", alert_id=key, frames=frames
+            )
+            # Only once, only from the sender and only real features.
+            assert not await command(
+                cam, "examples", token="live", alert_id=key, frames=frames
+            )
+        assert not await command(
+            phone, "examples", source="cam", token="live", alert_id=baby, frames=frames
+        )
+        listed = (await command(phone, "alarms"))["cam"]
+        assert listed["token"] == "live"
+        assert [(a["id"], a["seconds"], a["open"]) for a in listed["alarms"]] == [
+            (dog, 2, True),
+            (baby, 102, True),
+        ]
+        assert await command(foreign, "alarms") == {}
+        # Two quiet minutes end an incident.
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=125))
+        await hass.async_block_till_done()
+        assert not session.ongoing
+        await phone.drain()
+        assert not any(a["open"] for a in phone.of("babyphone")[-1]["alarms"])
+        await noise("baby", 1400)
+        third = list(session.incidents)[-1]
+        assert third not in (baby, dog)
+        assert await command(
+            cam, "examples", token="live", alert_id=third, frames=frames
+        )
+        assert not await command(
+            cam, "examples", token="live", alert_id="0" * 32, frames=frames
+        )
+
+    rate = {"source": "cam", "token": "live"}
+    assert not await command(foreign, "review", ids=[baby], label=True, **rate)
+    assert not await command(phone, "review", ids=["0" * 32], label=True, **rate)
+    # The monitor ends, the list stays.
+    assert await command(cam, "stop", token="live")
+    assert session.incidents and not session.ongoing
+    assert len((await command(phone, "alarms"))["cam"]["alarms"]) == 3
+    assert await command(phone, "review", ids=[baby, dog], label=False, **rate)
+    assert not await command(cam, "review", ids=[baby], label=True, **rate)
+    stored = hass_storage["chatassistant.babyphone"]["data"]
+    assert len(stored["examples"]) == 3 == len(stored["sounds"]["dog"]["examples"])
+    assert not any(row["label"] for row in stored["examples"])
+    assert len({row["timestamp"] for row in stored["examples"]}) == 1
+    assert await command(phone, "review", ids=[third], **rate)
+    await cam.drain()
+    assert cam.of("babyphone")[-1] == {
+        "event_type": "babyphone",
+        "action": "alarms",
+        "source": "cam",
+        "token": "live",
+        "alarms": [],
+    }
+    assert len(hass_storage["chatassistant.babyphone"]["data"]["examples"]) == 3
+
+    # A new start on the same device drops what nobody rated.
+    assert await command(cam, "start", token="next", targets=["phone"], detect=["dog"])
+    assert await command(cam, "ready", token="next")
+    assert not await command(cam, "missed", token="next")
+    with patch.object(babyphone, "MAX_INCIDENTS", 1):
+        await monitors.alert("cam", monitors.sessions["cam"], "yamnet", "dog", 0.9, 2)
+        monitors.sessions["cam"].ongoing.pop("dog").close()
+        monitors.sessions["cam"].cooldowns.clear()
+        await monitors.alert("cam", monitors.sessions["cam"], "yamnet", "dog", 0.9, 2)
+    assert len(monitors.sessions["cam"].incidents) == 1
+    assert await command(cam, "stop", token="next")
+    assert (await command(phone, "alarms"))["cam"]["token"] == "next"
+    assert await command(cam, "start", token="last", targets=["phone"])
+    assert await command(phone, "alarms") == {}
+    assert await command(cam, "stop", token="last")
 
 
 async def test_self_started_monitor_cannot_grant_learning(
@@ -834,7 +1115,106 @@ async def test_self_started_monitor_cannot_grant_learning(
     assert await command(card, "ready", token="self")
     assert not await command(card, "weights", token="self")
     assert not await command(card, "missed", token="self")
+    assert await command(
+        card, "noise", token="self", trigger="yamnet", seconds=2, score=0.9
+    )
+    assert await command(card, "alarms") == {}
     assert await command(card, "stop", token="self")
+
+
+def dog_ratings(labels: list[bool], start: int = 0) -> list[dict[str, Any]]:
+    """Barks and a sound of the house that YAMNet takes for a dog."""
+    kernel = np.frombuffer(
+        babyphone_review.YAMNET.read_bytes(), np.int8, 521 * 1024, 3652
+    ).reshape(521, 1024)[list(babyphone_review.DOG_CLASSES)]
+    bark = np.zeros(1024)
+    bark[np.argsort(-kernel[0].astype(int))[:40]] = 0.5
+    house = bark.copy()
+    # Something YAMNet hears but does not use to tell dogs apart.
+    house[np.argsort(np.abs(kernel.astype(int)).sum(axis=0))[:3]] = 1.5
+    return [
+        {
+            "room": "cam",
+            "timestamp": start + i,
+            "label": label,
+            "embedding": (bark if label else house).tolist(),
+        }
+        for i, label in enumerate(labels)
+        for _ in range(3)
+    ]
+
+
+async def test_dog_learning(hass: HomeAssistant) -> None:
+    """Both kinds of ratings are needed, and the result only moves so far."""
+    fit = babyphone_review.fit_dog
+    both = dog_ratings([True, False] * 6)
+    bark, house = np.array(both[0]["embedding"]), np.array(both[3]["embedding"])
+    assert fit(dog_ratings([True] * 30), None) == ("insufficient", None)
+    assert fit(dog_ratings([True, True, False] * 2), None) == ("insufficient", None)
+    result, head = await hass.async_add_executor_job(fit, both, None)
+    assert result == "accepted" and head
+    assert head["limit"] == 0.7 and len(head["kernel"]) == 1024
+
+    def shift(x: Any) -> float:
+        return float(x @ np.array(head["kernel"]) + head["bias"])
+
+    assert shift(house) < min(-0.5, shift(bark) - 0.5)
+    # Contradicting newer ratings do not replace a head that fits better.
+    mixed = [
+        {**row, "label": row["label"] is (row["timestamp"] in (0, 1, 10, 11))}
+        for row in both
+    ]
+    assert fit(mixed, head) == ("rejected", head)
+    with patch.object(babyphone_review, "import_module", side_effect=ImportError):
+        assert fit(both, head) == ("unavailable", head)
+
+
+async def test_dog_learning_is_separate(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Dogs train on their own ratings, reach the card and reset on their own."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "cam")
+    assert await command(cam, "start", token="live", detect=["dog"])
+    assert not await command(cam, "weights", token="live")
+    assert await command(cam, "ready", token="live")
+    assert await command(cam, "weights", token="live") == {"weights": None, "dog": None}
+
+    def learned() -> list[dict[str, Any]]:
+        return [e for e in cam.of("babyphone") if e["action"] == "weights"]
+
+    async def service(name: str, **data: Any) -> None:
+        await hass.services.async_call("chatassistant", name, data, blocking=True)
+        await cam.drain()
+
+    # Too few of one kind: every further rating tries again.
+    await monitors.learn(dog=dog_ratings([True] * 14))
+    await monitors.learn(dog=dog_ratings([False], 20))
+    await cam.drain()
+    assert [e["result"] for e in learned()] == ["insufficient"] * 2
+    await monitors.learn(dog=dog_ratings([False] * 5, 30))
+    await cam.drain()
+    assert learned()[-1]["result"] == "accepted" and learned()[-1]["dog"]
+    assert learned()[-1]["weights"] is None
+    head = (await command(cam, "weights", token="live"))["dog"]
+    assert head == learned()[-1]["dog"]
+    count = len(learned())
+    await monitors.learn(dog=dog_ratings([False], 40))
+    await cam.drain()
+    assert len(learned()) == count
+    diagnostics = (await async_get_config_entry_diagnostics(hass, entry))["babyphone"]
+    assert diagnostics["cry"] == 0 and diagnostics["dog"]["barking"] == 42
+    assert diagnostics["dog"]["false_alarm"] == 21
+    await service("babyphone_retrain")
+    assert learned()[-1]["dog"]
+    await service("babyphone_reset", sound="baby")
+    assert learned()[-1]["reset"] and learned()[-1]["dog"]
+    assert set(hass_storage["chatassistant.babyphone"]["data"]) == {"sounds"}
+    await service("babyphone_reset", sound="dog")
+    assert learned()[-1]["dog"] is None
+    assert hass_storage["chatassistant.babyphone"]["data"] == {}
+    assert await command(cam, "stop", token="live")
 
 
 async def test_validation(hass: HomeAssistant) -> None:
@@ -920,7 +1300,7 @@ async def test_sound_profiles(hass: HomeAssistant, hass_ws_client: Any) -> None:
     dog = entity("dog")
     for profile in babyphone.PROFILES:
         assert hass.states.is_state(entity(profile), "off")
-    assert not await command(a, "weights", token=token)
+    assert await command(a, "weights", token=token) == {"weights": None, "dog": None}
     assert not await command(a, "noise", token=token, profile="dog")
     hit = {"token": token, "trigger": "yamnet", "seconds": 1, "score": 0.6}
     assert not await command(a, "noise", profile="baby", **hit)
@@ -1040,14 +1420,18 @@ async def test_profile_isolation(hass: HomeAssistant, hass_ws_client: Any) -> No
             seconds=2,
             score=0.9,
         )
-    assert session.alert_id
+    baby, dog = session.incidents
     await b.drain()
     alert = b.of("babyphone")[-1]
-    assert alert["profile"] == "dog" and alert["alert_id"] is None
-    assert not await command(b, "missed", token=token, source="st_a")
-    assert await command(
-        a, "feedback", token=token, alert_id=session.alert_id, label=True
+    # Chosen for the dog only: no word about the crying.
+    assert alert["profile"] == "dog" and alert["alert_id"] == dog
+    listed = (await command(b, "alarms"))["st_a"]
+    assert [alarm["id"] for alarm in listed["alarms"]] == [dog]
+    assert not await command(
+        b, "review", token=token, source="st_a", ids=[baby], label=True
     )
+    assert not await command(b, "missed", token=token, source="st_a")
+    assert await command(a, "feedback", token=token, alert_id=baby, label=True)
     assert await command(a, "stop", token=token)
     await monitors.alert("st_a", session, "frigate", "dog")
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -1246,6 +1630,8 @@ async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> Non
         {"command": "volume"},
         {"command": "source"},
         {"command": "play", "volume": 20},
+        {"command": "filter"},
+        {"command": "play", "on": True},
     ):
         assert not await command(viewer, "music_command", **WATCH, **data)
     state = {
@@ -1258,6 +1644,15 @@ async def test_music_validation(hass: HomeAssistant, hass_ws_client: Any) -> Non
     assert [e["state"] for e in music_events(viewer, "music_state")] == [
         {**MUSIC_STATE, "title": ""}
     ]
+    # The parent device switches the noise filter of the sender.
+    assert await command(viewer, "music_command", **WATCH, command="filter", on=False)
+    await cam.drain()
+    sent = music_events(cam, "music_command")[-1]
+    assert (sent["command"], sent["on"]) == ("filter", False)
+    state = {**MUSIC_STATE, "filter": False}
+    assert await command(cam, "music_state", token="live", state=state)
+    await viewer.drain()
+    assert music_events(viewer, "music_state")[-1]["state"]["filter"] is False
     assert await command(cam, "stop", token="live")
 
 
@@ -2157,7 +2552,10 @@ async def test_talk_is_one_turn_for_connected_viewers(
         ("talk_end", None),
     ]
     assert events[0]["seconds"] == 60 and events[1]["quiet"] == 2
-    assert await command(two, "talk", **args) is True
+    # An older card names no volume, the one in the room then decides.
+    assert "volume" not in events[0]
+    assert await command(two, "talk", volume=40, **args) is True
+    assert (await _seen(cam, "talk"))[-1]["volume"] == 40
     # The browser in the nursery refuses to play
     assert await command(cam, "talk_end", token=args["token"])
     assert (await _seen(two, "talk_end"))[-1]["reason"] == "blocked"

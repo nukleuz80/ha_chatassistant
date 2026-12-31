@@ -28,8 +28,18 @@ Audio and video go directly between the devices. The parent device tries to reco
 - **Active** at the top right means that camera and microphone are running and noise detection is analyzing sound. Until then it says **Starting …**. If it says **Paused**, the reason is shown below: tap **Enable noise detection**, free the microphone or restart the baby monitor.
 - **The bar** shows how loud the microphone hears the room right now. Below it are the sounds the baby monitor listens for.
 - **The eye** in the picture only hides the preview. The camera keeps running for the parent devices.
-- **Several cameras.** Choose the camera in the field inside the picture. The baby monitor remembers it for this device, calls keep their own. Without a choice of its own, it uses the camera from **⚙️ Settings → Calls & sound → Microphone & sound**, and the microphone always comes from there. If a device is not plugged in or is in use by another program, it uses the default device of the browser instead and shows a note. If the chosen camera is gone for good, tap **Use the camera from the settings**. The baby monitor then forgets its own choice.
+- **Several cameras.** Choose the camera in the field inside the picture. The baby monitor remembers it for this device, calls keep their own. Without a choice of its own, it uses the camera from **⚙️ Settings → Calls & sound → Microphone & sound**, and the microphone always comes from there. If a device is not plugged in or is in use by another program, or if the chosen camera does not respond, it uses the default device of the browser instead and shows a note. If the chosen camera is gone for good, tap **Use the camera from the settings**. The baby monitor then forgets its own choice.
 - **Technical details** shows with a colored dot whether the detection model is running: green is running, yellow is loading or paused, red is unavailable. Below it are the microphone settings, as far as the browser reports them.
+
+### Reduce noise
+
+The louder you set your parent device, the more you hear the background noise of the microphone and the room. The nursery device therefore lowers it before sending the sound. Under **Baby monitor → Fine-tuning → Reduce noise on the parent device** you choose **Off**, **Light** or **Strong**. The default is **Light**. The choice applies to this device from the next start. While you listen, you turn the **noise filter** on or off instantly in the live view. This applies to everyone who is listening and is saved.
+
+- **Detection stays the same.** It keeps listening to the unchanged microphone sound.
+- **It never goes silent.** Quiet sounds stay audible, **Strong** makes very quiet ones such as breathing quieter. Steady sounds such as a fan also get quieter, including soft noise from the sleep music.
+- **If the filter fails,** you hear the unchanged sound again at once. **Technical details** on the nursery device shows whether it is running.
+
+Close to the bed and away from a fan or heater there is less noise in the first place. The baby monitor app without a tablet does not use this filter.
 
 ### Zoom in and save a photo
 
@@ -47,9 +57,10 @@ The photo is created only on your device. Home Assistant does not store it. Zoom
 
 Press and hold **Hold to talk** on the parent device and speak. Your voice comes out of the device in the nursery. Release to listen again. The first time, the browser asks for the microphone.
 
-> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
+> ⚠️ **While someone is talking, the baby monitor does not trigger alerts.** Otherwise your own voice would trigger one. Sound detection continues no later than two seconds after you release. Until then the sender shows “Paused”. Talking ends by itself after 60 seconds, and you have to press again. An additional Frigate sensor still reports during that time.
 
 - **Who can talk.** Every device that may listen. Only one talks at a time.
+- **Volume of your voice.** The slider below the button sets how loud your voice is in the room. It cannot be fully muted. Your device remembers the value for each room. It applies from the next press. The device in the room sets the overall volume.
 - **Music.** Sleep music gets quieter and then returns to its previous volume.
 - **No echo.** While you talk, the sound from the nursery is muted on your device.
 - **Microphone.** It is only on while you hold the button.
@@ -59,6 +70,10 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 ### Running baby monitors on the start page
 
 While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to watch and listen. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.
+
+You can watch it on every device signed in with one of the receiver accounts, even if you did not select that device at the start. This way you also find it on a new phone. Alarms still go to the selected devices only. Other accounts see nothing, and a device you disconnect at the sender stays out for this session.
+
+To show it on the selected devices only, an administrator turns off **Show running baby monitors on all devices of the receiver accounts** under **Baby monitor → Fine-tuning**. This applies to all baby monitors at once: an open view on a device that was not selected ends. The switch does not apply to the server app, where you set the receivers in the app.
 
 ### Next time: a single tap
 
@@ -80,11 +95,25 @@ Give your devices [a name](Quick-Start#3-name-your-station--test-audio) to recog
 
 - **On the parent device**, a warning appears after 20 seconds without a connection. A tone repeats every 10 seconds. Tap **Silence warning** to mute it for this outage. The warning clears when the connection returns. Keep the viewer open and allow the browser to play sound.
 - **Phone alerts** are off by default. In the live view, choose one of your phones under **Mobile app alerts for this sender**. Home Assistant remembers your choice for your account and this sender, even with the viewer closed and in later sessions. Choose **Off** to forget it. The `phones` configured in the action or server app are independent of this choice.
-- If the sender is offline or noise detection pauses for 30 seconds, the phones selected for crying alerts receive one outage notification. If the session fails permanently, the notification comes immediately. Audio and video continue while **Noise detection paused** is shown. It also counts as a pause if the browser reports the microphone as muted for more than 5 seconds, if no analysis arrives anymore, or if the detection model fails and no volume alarm for the baby can take over. If the device is too slow for the model, detection pauses and continues by itself as soon as it is fast enough again. After a minute the volume alarm takes over for the baby. The sender shows the reason and what to do. The all-clear comes only once detection is analyzing sound again. If the microphone delivers complete silence for a minute, the sender only shows a hint, because some devices filter a quiet room that way.
+- If the sender is offline or noise detection pauses for 30 seconds, the phones selected for crying alerts receive one outage notification. If the session fails permanently, the notification comes immediately. Audio and video continue while **Noise detection paused** is shown. If the microphone is muted in the system, for example in Windows or with the microphone key, **Paused** appears with this reason after 30 seconds. If the device itself filters out noise, the two cannot be told apart reliably: then only that device shows **No sound**, without an outage notification. It also counts as a pause if the browser reports the microphone as muted for more than 5 seconds, if no analysis arrives anymore, or if the detection model fails and no volume alarm for the baby can take over. If the device is too slow for the model, detection pauses and continues by itself as soon as it is fast enough again. After a minute the volume alarm takes over for the baby. The sender shows the reason and what to do. The all-clear comes only once detection is analyzing sound again. If the microphone delivers complete silence for a minute, the sender only shows a hint, because some devices filter a quiet room that way.
 - Brief interruptions and tapping **Stop** in the card do not trigger outage notifications. Shutting down the server app directly in Supervisor also avoids a notification if the app can deliver its stop signal to Home Assistant.
 - With push enabled, **crying** and **outage** alerts are urgent by default. Allow critical alerts on iOS and check the `alarm_stream` channel on Android. An administrator can turn off urgency for all senders and the app under **Baby monitor → Fine-tuning → Urgent push for crying and outages on all baby monitors**. Outages then use ordinary notifications. Crying uses the same time-sensitive delivery as other sounds and volume alerts.
 - Under **Crying alert through silent mode and Focus** you choose this for your own phone, for the crying alert only. **Like the main switch** follows the administrator's setting. **On** makes crying critical even if the main switch is off. You then pick the volume. It only applies on the iPhone and is never fully silent. **Off** sends it as time-sensitive only. iOS asks once whether the Home Assistant app may send critical alerts. If you declined, allow it under **Settings → Notifications → Home Assistant**. Outages still follow the main switch.
 - The alert on your own phone has buttons: **Watch** opens the live view, **Play lullaby** starts the music on the sender, and if music is already playing the button is **Quieter**. **Watch** always opens the running monitor, also from an older alert. The music button only belongs to the latest crying alert and works once, with several phones for the first one that presses it. After an outage it no longer does anything. **Quieter** lowers the volume by one step and never raises it. If the sender has a camera, the alert shows a picture when your account may view the camera. Only an account that may use the **Baby monitor and noise guard** area gets the picture and the buttons. If your phone is also listed under `phones`, the alert comes without the picture and these buttons. Your choice for silent mode and Focus still applies.
+
+### When nobody listens any more
+
+If the live view on the last parent device closes unintentionally, for example because the connection drops and does not come back or the phone ends the app in the background, Home Assistant reports it after about a minute. The push names the device and the baby monitor, and a tap opens the view again.
+
+Tapping the push also opens the live view if your phone now reports under a new ID, for example because the browser storage was cleared. Your account must be allowed for this baby monitor and must have chosen a phone under **Mobile app alerts for this sender**. The phone then stays in the list of receivers. A device you disconnected at the sender does not come back this way. This does not apply to the server app.
+
+- **Who gets the message.** The phone chosen for your account under **Mobile app alerts for this sender**. Phones from the `phones` of the action or server app only get alerts, not this message. If no phone is chosen, the device in the nursery shows **No device is listening right now.** A hint in the live view then reminds you to choose one.
+- **When there is none.** You closed the view yourself, the baby monitor was stopped, another device is still listening or your device came back in time. If the sender itself fails, the outage notification applies. If it returns and your device does not, the waiting time starts again. After a restart of Home Assistant it is two minutes.
+- **Once per outage.** When the device listens again or the baby monitor ends, the message disappears from the phone.
+- **Urgency.** The message is time-sensitive, but not a critical alert. A muted phone does not necessarily wake you.
+- **Turning it off.** If you lock your phone on purpose in the evening and rely on the alerts, turn off **Warn when nobody listens any more** under **Fine-tuning** in the start dialog. This applies to all parent devices of this baby monitor.
+
+### After a restart
 
 Home Assistant saves the active session in private storage and checks accounts and permissions again after a restart or reload. Leave the sender tab open. Keep it in the foreground if you can, because Home Assistant only reconnects a hidden tab once it is visible. As soon as Home Assistant has finished starting, it waits for the sender. If the sender is still missing after 90 seconds, the phones receive the outage notification, and after five minutes the session ends. If sending fails, Home Assistant repeats it for about half an hour. If the same tab reports back later, it continues monitoring by itself and turns the camera and microphone back on. This works for up to 12 hours. **Stop** ends the session for good. If the sender does not return, check browser permissions and restart the monitor. Home Assistant cannot send push notifications while it is down.
 
@@ -108,11 +137,27 @@ Each sound has a binary sensor for your automations. Examples and all fields are
 
 ## Screensaver
 
-Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons, water lily pond, night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles, lantern festival, hedgehog family in autumn leaves, kitten at the window, sleeping koalas, sailboat in the moonlight, penguins on an ice floe or unicorn on a cloud. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
+Under **Fine-tuning → Screensaver**, choose what the device in the nursery shows. After the chosen time, a dark, calm scene appears: starry sky, moon, firefly meadow, counting sheep, mushroom forest, little dragon, cuddly toy cloud train, whale and jellyfish, fox in the winter forest, lighthouse, space journey, sleigh ride, owl family, hot-air balloons, water lily pond, night train, northern lights with polar bears, sleeping dinosaurs, tree house in the rain, sea turtles, lantern festival, hedgehog family in autumn leaves, kitten at the window, sleeping koalas, sailboat in the moonlight, penguins on an ice floe or unicorn on a cloud. Three scenes are drawn in 3D: in **Floating dream islands (3D)** the camera glides around a small world above the clouds, in **Dream jars (3D)** a jar opens now and then and lets its dream out, and in **Stone Age night (3D)** a Stone Age family sleeps by the campfire with its sabre-toothed cat. They need WebGL 2 with a graphics chip; otherwise a simpler picture appears. All three use more power than the other scenes, so keep the device on its charger. If the device is set to reduce motion, the picture stays still. Brightness is adjustable, and 0 seconds turns it off.
 
 While the screensaver is running, tap the picture to open the controls. With a mouse, just move it. There you change **Music** and **Scene** and switch the [night light](#night-light-and-room-climate) without stopping the baby monitor. You can do both from the parent device too, see [Control it from the parent device](#control-it-from-the-parent-device).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_screensaver_mobile.png" alt="Screensaver with a dragon asleep on a cloud and the controls shown" width="300">
+
+### Dream jar post: a voice in a golden jar
+
+A grandparent or a parent on a trip speaks a greeting into a dream jar. A golden jar then glows in the scene **Dream jars (3D)**. When your child taps it, the voice and the dream come out.
+
+1. An administrator opens **Baby monitor → Dream jar post** and switches it on. It is off by default.
+2. Anyone who wants to say something opens the same window, chooses a dream and records up to 60 seconds. Every user who may use the baby monitor can do this.
+3. An administrator listens to the recording and releases it. Until then, it can be neither seen nor heard in the nursery. Home Assistant shows a notification while a jar is waiting. An administrator's own recordings are ready at once.
+4. In the nursery, the baby monitor has to run with **Dream jars (3D)** as its screensaver. A new jar appears there within a minute.
+
+* **Opening:** a tap opens the jar, another tap closes it. A new jar also opens when the sleep music starts. At night (9 pm to 6 am by default), only a tap counts.
+* **Volume:** the slider of the sleep music applies. The music gets quieter while the voice speaks.
+* **Cry detection:** it keeps running. If it reacts, the voice pauses briefly. If your child is really crying, the alert comes as usual.
+* **Listening again:** an opened jar glows more softly and can be tapped again. It disappears 30 days after it was first opened, unless you choose **Keep**. There are never more than 30 jars.
+
+All baby monitors in the home show the same jars. Without WebGL 2, the jar glows in the simpler picture.
 
 ### Your own pictures and videos
 
@@ -241,9 +286,18 @@ If a sensor has no value, you see a dash and get no notification, so do not rely
 
 ## Adapt detection to your child
 
-Rate an alert with **Correct** or **False alarm**. If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
+Rate an alert with **Correct** or **False alarm**. There is no rush: open alerts collect under **Rate alarms**, on the start page, on the baby monitor and in the live view. Each entry shows the sound, when it began and roughly how long it lasted. Longer crying is one entry, and a new one only begins after two quiet minutes. What you rate on one device disappears on all of them.
 
-**Reset learning** deletes everything it has learned. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
+- **Only rate what you know for sure.** The detection learns wrong answers too. **I do not know** and **Clear list** remove entries without counting them.
+- **Rate both kinds.** Reporting only false alarms makes the detection more cautious.
+- **The list stays** after you stop, until the same device starts again or Home Assistant restarts. It holds 50 entries. There is no sound to play back, because the baby monitor does not store any.
+- **Barking dogs** are rated the same way. Dogs learn separately from crying and start with what the model already knows about dogs. It needs at least three confirmed alerts and three false alarms. It mainly makes false alarms rarer.
+
+Your dog barks just once and there is no alert? Set the **minimum duration** under **Settings · Dog** to 1 second. A single bark is then enough. False alarms may become a little more frequent, and rating them reduces them again.
+
+If the baby monitor missed something, tap **Crying was missed** on the parent device or **Crying missed** on the baby monitor to mark the last ten seconds. After 40 new examples, Home Assistant retrains the detection. If the result is worse, the previous detection stays active. Learning only works when an administrator started the baby monitor.
+
+**Reset what it learned about crying** and **Reset what it learned about dogs** delete what it learned separately. Training and reset are also available as [actions](Services-and-Events#chatassistantbabyphone_retrain).
 
 ## Without a tablet: the baby monitor app
 
@@ -271,7 +325,7 @@ All options: [app guide](https://github.com/nukleuz80/ha_chatassistant/blob/main
 
 ## What is stored?
 
-ChatAssistant does not store audio recordings. Detection runs in the browser of the nursery device or in the app, without a cloud. When you rate an alert, Home Assistant stores abstract sound features for it, up to 2,000 examples. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
+ChatAssistant stores no audio recordings from the baby monitor itself. Only the [dream jar post](#dream-jar-post-a-voice-in-a-golden-jar) keeps what somebody records for it, in Home Assistant. Detection runs in the browser of the nursery device or in the app, without a cloud. For open alerts, Home Assistant keeps abstract sound features in memory only. It stores them once you rate an alert, up to 2,000 examples for crying and 2,000 for dogs. Push, Echo announcements and messages to an Xplora watch are off by default and use external services.
 
 ## If something does not work
 
