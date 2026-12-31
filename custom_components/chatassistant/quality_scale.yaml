@@ -347,6 +347,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      PR #681 beschreibt in Dashboard-Karten-und-Bedienung.md und
+      Dashboard-Card-and-Usage.md die optionale Ansicht `layout: kids`,
+      die Kontaktvorlage und die Felder für Stationen, Freunde und Festnetz.
       Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
       ausgeschaltete Kartenoption für Mitlesen je HA-Konto und Browser.
       Einstellungen und Settings erläutern für PR #705, wie die bestehende
@@ -461,6 +464,10 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      PR #681 prüft in tests/test_card_pure_helpers.js gültige Ziele und
+      lokale Bildpfade. tests/test_call_abort.js prüft verspätete Fehler
+      und verweigerten Mikrofonzugriff. tests/ui/ui.test.mjs prüft die Kinderansicht mit
+      simulierten Anrufen, Rechten, Doppeltipps und automatischer Rückkehr.
       PR #691 prüft in tests/ui/ui.test.mjs Schalter und Tastatur, Zustimmung
       je Station, Lichtsignal mit reduzierter Bewegung, Mikrofonrückgabe,
       Widerruf in einem zweiten Tab, deaktivierte Transkription, SIP-Besetzt,
@@ -751,6 +758,8 @@ rules:
   docs-examples:
     status: done
     comment: >-
+      PR #681 zeigt in beiden Dashboard-Wikiseiten eine YAML-Karte mit
+      lokalen Bildern, Video- und Audioanruf sowie Festnetznummer.
       Die Beispiele 8 und 9 in beiden Sprachen zeigen send_messenger_message
       mit Textvorlage für die Waschmaschine und Kamerabild der Türklingel.
       Wiki Automationen und Beispiele / Automations and Examples, Nr. 1, 4 und 6
@@ -758,6 +767,9 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Die Dashboard-Wikiseiten (DE/EN) erklären für PR #681 die reine
+      Anzeigefunktion der Kontaktliste, eingehende Anrufe anderer Personen,
+      Kontorechte, Kiosk-Modus und die fehlende Eignung für Notrufe.
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
       Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der

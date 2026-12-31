@@ -8,7 +8,8 @@ Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienel
 | :--- | :--- | :--- | :--- |
 | `type` | String | *(Pflicht)* | `custom:chatassistant-card` |
 | `title` | String | `ChatAssistant` | Überschrift im Kartenkopf (neben dem Versions-Badge) |
-| `layout` | String | `detail` | `tile`, `detail` oder `panel` |
+| `layout` | String | `detail` | `tile`, `detail`, `panel` oder `kids` |
+| `contacts` | Liste | leer | Bis zu 24 Einträge für das Kindertelefon, in der angegebenen Reihenfolge |
 | `station_name` | String | Gerätename | Vorgabename für alle Geräte ohne manuell gesetzten Stationsnamen (`✏️`) |
 | `station_id` | String | automatisch | Feste Stations-ID für diese Karte |
 | `door_entity` | String | – | Entität für den Türöffner (`lock.*`, `button.*`, `switch.*`) |
@@ -49,7 +50,11 @@ Maximierte Ansicht für Kiosk-Tablets mit dauerhaft präsentem Video- und Steuer
 
 ### 4. Kindertelefon (`layout: kids`)
 
-Große Fotos auf dem Tablet, ein Tipp ruft an. Dein Kind sieht nur die Personen, die du einträgst. Reiter, Einstellungen, Chat und Türöffner sind ausgeblendet.
+Ein Tipp auf ein Foto startet den Anruf. Die Karte zeigt nur die eingetragenen Kontakte. Reiter, Einstellungen, Chat, Bildschirmfreigabe und Türöffner bleiben ausgeblendet. Im Festnetzgespräch kann dein Kind das Mikrofon stummschalten und auflegen.
+
+1. Wähle im YAML-Editor der Karte `layout: kids`. Ohne diese Angabe bleibt die Standardansicht aktiv.
+2. Speichere die Karte zunächst ohne `contacts`. Als Administrator kannst du jetzt die Vorlage mit den bekannten Stationen und Freunden kopieren. Andere Benutzer sehen nur den Hinweis, einen Erwachsenen zu fragen.
+3. Übernimm die gewünschten Einträge in die Kartenkonfiguration. Gib pro Person entweder `station` oder `number` an. Prüfe die Auswahl mit dem Konto des Tablets.
 
 ```yaml
 type: custom:chatassistant-card
@@ -63,21 +68,22 @@ contacts:
     name: Papa
     photo: /local/fotos/papa.jpg
     mode: audio
-  - number: "030 1234567"
+  - number: "+1 202 555 0101"
     name: Oma
 ```
 
 | Angabe | Bedeutung |
 | :--- | :--- |
-| `station` | Kennung einer Station oder eines Freundes. Lass `contacts` zuerst weg: Als Administrator siehst du dann eine Vorlage mit allen Kennungen zum Kopieren. |
-| `number` | Festnetznummer statt einer Station. Setzt ein eingerichtetes [Festnetz](Festnetz-ueber-die-FRITZBox) voraus. |
-| `name` | Name unter dem Foto. |
-| `photo` | Person oder Bild aus Home Assistant (`person.…`, `image.…`) oder eine Datei unter `/local/`. Ohne Foto erscheinen die Anfangsbuchstaben. |
-| `mode` | `video` (Standard) oder `audio`. |
+| `station` | Stationskennung aus der Vorlage. Bei Freunden gehört das Präfix `remote_f_` dazu. |
+| `number` | Rufnummer in Anführungszeichen. Das [Festnetz](Festnetz-ueber-die-FRITZBox) muss eingerichtet und verbunden sein. |
+| `name` | Beschriftung unter dem Foto. Ohne Angabe erscheint der Stationsname, die Kennung oder die Rufnummer. |
+| `photo` | Entität mit lokalem `entity_picture` oder Bildpfad auf demselben Home Assistant. Bei fehlenden, externen oder nicht ladbaren Fotos erscheinen die Anfangsbuchstaben. |
+| `mode` | Für Stationen und Freunde `video` (Standard) oder `audio`. Festnetzgespräche sind immer Audioanrufe. |
 
-Ist jemand nicht erreichbar oder nimmt nicht ab, steht dort groß **… ist gerade nicht da**.
+Graue Fotos zeigen an, dass ein Anruf gerade nicht möglich ist. Ein Tipp darauf startet keinen Anruf. Bei Abwesenheit, besetzter Leitung oder ausbleibender Antwort erscheint **… ist gerade nicht da**. Nach zehn Sekunden oder mit **Zurück** erscheinen wieder die Fotos.
 
-> **Gut zu wissen:** Die Ansicht blendet andere Kontakte nur aus. Damit dein Kind nicht in andere Dashboards wechselt, gib dem Tablet ein eigenes Benutzerkonto ohne Administratorrechte, beschränke es unter **Konfigurieren → 🔒 Datenschutz & Statistik → 👤 Erlaubte Bereiche je Benutzer** und nutze einen Kiosk-Modus. Eingehende Anrufe von anderen klingeln weiterhin. Das Kindertelefon ist nicht für Notrufe gedacht.
+> **Grenzen der Ansicht**
+> Die Liste schränkt nur die Anzeige dieser Karte ein. Auch andere Personen können weiterhin anrufen. Verwende ein eigenes Konto ohne Administratorrechte und einen Kiosk-Modus. Gib unter [Erlaubte Bereiche je Benutzer](Einstellungen#22--erlaubte-bereiche-je-benutzer-user_access) nur die benötigten Bereiche frei, etwa **Anrufe, Video, Konferenz, Rundruf und Freunde** oder **Festnetz**. Das Kindertelefon ist für Notrufe ungeeignet.
 
 ### 5. Modales Pop-up mit `custom:bubble-card`
 

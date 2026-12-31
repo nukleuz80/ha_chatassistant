@@ -2760,7 +2760,7 @@ async function openMockCall(t, {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await openMock(page, 'light', viewports.desktop);
+  await openMock(page, 'light', variant === 'kids' ? viewports.mobile : viewports.desktop);
   if (captions) await enableMockCaptions(page);
   if (transcription) await page.$eval(card, (el, value) => {
     el.setConfig({ ...el._config, transcription: value });
@@ -2880,10 +2880,19 @@ async function openMockCall(t, {
       mock.addGuest = () => engine._initiateConferenceMeshPeer('guest_late_demo', 'Demo-Gast');
       await el._startConference('hauskonferenz', variant === 'Freunde-Gast'
         ? { friend_id: 'friend_demo', name: 'Demo-Gastgeber' } : null);
+    } else if (variant === 'kids') {
+      el.setConfig({ ...el._config, layout: 'kids', door_entity: 'switch.demo',
+        contacts: [{ station: 'ui_demo_workshop', name: 'Demo' }] });
+      el._canFlipCamera = () => true;
     } else {
       await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', mode);
     }
   }, { variant, mode, environment });
+  if (variant === 'kids') {
+    await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+    await page.focus(inCard('[data-kids="0"]'));
+    await page.keyboard.press('Enter');
+  }
   await page.waitForSelector(inCard('#btnHangup'), { visible: true });
   await page.waitForFunction(() => {
     const { rtc, remote } = window.screenShareMock;
@@ -2901,6 +2910,8 @@ for (const [size, viewport, theme] of [
     t.after(() => context.close());
     const page = await context.newPage();
     await page.setViewport(viewport);
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
     const open = async (query) => {
       await page.goto(`${origin}/?theme=${theme}&kids${query}`);
       await page.waitForFunction(() => window.uiMock?.connected);
@@ -2919,7 +2930,7 @@ for (const [size, viewport, theme] of [
     assert.equal(await page.$$eval(inCard('.ca-kids-face img'), (items) => items.length), 1);
     await shot('people');
 
-    // Somebody who is offline: a friendly page, no call.
+    // Somebody who is away: a friendly page, no call.
     await settle();
     await page.tap(inCard('[data-kids="2"]'));
     await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
@@ -2946,9 +2957,9 @@ for (const [size, viewport, theme] of [
     await settle();
     await page.tap(inCard('[data-kids="1"]'));
     await page.waitForFunction(() => window.offers.length === 1);
-    assert.deepEqual(await page.evaluate(() => window.offers), [['ui_demo_studio', 'audio']]);
+    assert.deepEqual(await page.evaluate(() => window.offers), [['remote_f_demo', 'audio']]);
     await page.waitForSelector(inCard('#btnCancelCall'), { visible: true });
-    await page.evaluate(() => window.uiMock.emit({ event_type: 'call_rejected', callee_id: 'ui_demo_studio', reason: 'no_answer' }));
+    await page.evaluate(() => window.uiMock.emit({ event_type: 'call_rejected', callee_id: 'remote_f_demo', reason: 'no_answer' }));
     await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
     assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Papa ist gerade nicht da/);
     assert.equal(await page.$eval(card, (el) => el._unanswered.reason), 'no_answer');
@@ -2956,29 +2967,126 @@ for (const [size, viewport, theme] of [
     // A landline number dials once and shows the same page when nobody answers.
     await open('=phone');
     await page.waitForSelector(inCard('[data-kids="3"]'), { visible: true });
+    assert.ok(await page.$(inCard('[data-kids="3"].away')));
     await page.$eval(card, (el) => {
       window.dialed = [];
-      const engine = el._rt.engine;
-      engine._phone = { call: null, dial: (number) => window.dialed.push(number) };
-      el._noteUnanswered('x');
-      el._noteUnanswered(null);
+      const phone = el._phone;
+      phone._ua = {
+        call() {
+          window.dialed.push(phone._dialing);
+          const listeners = {};
+          window.phoneEvent = (name, cause) => listeners[name]({ cause });
+          phone._newSession({ originator: 'local', session: {
+            on: (name, fn) => { listeners[name] = fn; },
+            terminate: () => window.phoneEvent('ended', 'Terminated'),
+            mute() {},
+          } });
+        },
+      };
+      phone.registered = true;
+      phone._notifyState();
     });
     await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
     await settle();
     await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
-    await page.waitForFunction(() => window.dialed.length > 0);
-    await page.$eval(card, (el) => el._onPhoneCall(null, { direction: 'out', number: window.dialed[0], answered: null, cause: 'No Answer' }));
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('failed', 'No Answer'));
     await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
     assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Opa ist gerade nicht da/);
-    assert.deepEqual(await page.evaluate(() => window.dialed), ['0301234567']);
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101']);
+
+    await settle();
+    await page.tap(inCard('[data-kids-back]'));
+    await settle();
+    await page.tap(inCard('[data-kids="3"]'));
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('accepted'));
+    assert.deepEqual(await page.$$eval(inCard('.ph-actions button'), (buttons) => buttons.map(b => b.id)), ['phMute', 'phHangup']);
+    assert.ok(await page.$eval(inCard('.ca-kids'), (el) => el.inert));
+    await page.tap(inCard('#phMute'));
+    assert.equal(await page.$eval(inCard('#phMute'), (el) => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$eval(inCard('.ph-name'), el => el.textContent), 'Opa');
+    await shot('phone');
+    await settle();
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('#phHangup').click();
+      el.shadowRoot.querySelector('[data-kids="3"]').click();
+    });
+    await settle();
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101', '+12025550101']);
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.inert), false);
 
     // Without contacts an admin gets a template with the known stations.
     await open('=empty');
     await page.waitForSelector(inCard('.ca-kids-empty pre'), { visible: true });
     assert.match(await page.$eval(inCard('.ca-kids-empty pre'), (el) => el.textContent), /contacts:\n {2}- station: "ui_demo_workshop"\n {4}name: "Demo-Werkstatt"/);
     await shot('template');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
+    });
+    await settle();
+    await page.tap(inCard('[data-kids-copy]'));
+    assert.equal(await page.evaluate(() => window.copied), await page.$eval(inCard('.ca-kids-empty pre'), el => el.textContent));
+    await open('=empty&xplora_viewer&en');
+    await page.waitForSelector(inCard('.ca-kids-empty'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty'), (el) => el.textContent), /Ask a grown-up/);
+    assert.equal(await page.$(inCard('pre')), null);
+    assert.deepEqual(errors, []);
   });
 }
+
+test('Kindertelefon zeigt große Videotasten und lässt eingehende Anrufe zu', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  const controls = await page.$$eval(inCard('.stage button'), buttons => buttons
+    .filter(button => button.offsetWidth)
+    .map(button => [button.id, button.offsetWidth, button.offsetHeight]));
+  assert.deepEqual(controls.map(([id]) => id), ['btnMute', 'btnCamera', 'btnFlipCamera', 'btnHangup']);
+  assert.ok(controls.every(([, w, h]) => w >= 56 && h >= 56), JSON.stringify(controls));
+  assert.ok(await page.$eval(inCard('.action-bar'), bar => bar.scrollWidth <= bar.clientWidth));
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'kids-video.png') });
+  await page.tap(inCard('#btnHangup'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  await page.evaluate(() => window.uiMock.ring({ caller_id: 'ui_other', source: 'doorbell' }));
+  await page.waitForSelector(inCard('#btnAcceptAudio'), { visible: true });
+  assert.equal(await page.$(inCard('[data-reply]')), null);
+  await page.tap(inCard('#btnReject'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  assert.equal(await page.$(inCard('.ca-kids-away')), null);
+});
+
+test('Kindertelefon prüft Rechte und Erreichbarkeit und zeigt nach zehn Sekunden wieder die Kontakte', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto(`${origin}/?kids&xplora_viewer&areas=chat&en`);
+  await page.waitForSelector(inCard('[data-kids="0"].away'));
+  assert.equal(await page.$(inCard('.ca-kids-person:not(.away)')), null);
+  await page.evaluate(() => window.uiMock.setAreas(['calls']));
+  await page.waitForSelector(inCard('[data-kids="0"]:not(.away)'));
+  const ready = await page.$eval(card, el => {
+    const station = el._stations.find(s => s.station_id === 'ui_demo_workshop');
+    const original = { ...station };
+    const results = [{ dnd: true }, { status: 'ringing' }, { accepts_calls: false },
+      { presence: 'invisible' }, { online: false }, { status: 'offline' }].map(change => {
+      Object.assign(station, original, { accepts_calls: true, dnd: false }, change);
+      return el._kidsPeople()[0].ready;
+    });
+    Object.assign(station, original);
+    el._rt.engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    el._signaling.sendOffer = async () => { throw new Error('offline'); };
+    return results;
+  });
+  assert.deepEqual(ready, [false, false, false, false, false, false]);
+  await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+  await page.click(inCard('[data-kids="0"]'));
+  await page.waitForSelector(inCard('.ca-kids-away'));
+  assert.match(await page.$eval(inCard('.ca-kids-away'), el => el.textContent), /Mama is not there right now/);
+  const started = await page.$eval(card, el => el._unanswered.at);
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true, timeout: 12500 });
+  assert.ok(await page.evaluate(at => Date.now() - at >= 9900, started));
+});
 
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });

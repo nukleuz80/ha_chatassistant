@@ -230,6 +230,9 @@ const stations = [
   station(peerId, peerName, { public_key: peerPublicKey }),
   station('ui_demo_studio', 'Demo-Atelier', { presence: 'away' }),
 ];
+if (params.has('kids')) {
+  stations.push(station('remote_f_demo', 'Demo-Freund', { is_remote: true, friend_id: 'demo' }));
+}
 const sharedSensors = [
   { key: 'a', name: 'Garten', entity_id: 'sensor.ui_demo_temperature' },
   { key: 'b', name: 'Luftfeuchte', entity_id: 'sensor.ui_demo_humidity' },
@@ -850,10 +853,10 @@ if (params.has('no_card')) {
       layout: 'kids',
       contacts: params.get('kids') === 'empty' ? undefined : [
         { station: peerId, name: 'Mama', photo: '/assets/camera-poster.png' },
-        { station: 'ui_demo_studio', name: 'Papa', mode: 'audio' },
-        { station: 'ui_demo_missing', name: 'Oma', photo: 'person.unknown' },
+        { station: 'remote_f_demo', name: 'Papa', mode: 'audio' },
+        { station: 'ui_demo_studio', name: 'Oma', photo: 'person.unknown' },
         { name: 'Ohne Ziel' },
-        ...(params.get('kids') === 'phone' ? [{ number: '030 123-4567', name: 'Opa' }] : []),
+        ...(params.get('kids') === 'phone' ? [{ number: '+1 202 555-0101', name: 'Opa' }] : []),
       ],
     } : {}),
   });
