@@ -174,7 +174,8 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
     hass: HomeAssistant,
 ) -> None:
     """If camera audio fails during an autonomous visit, ringing still fires."""
-    from custom_components.chatassistant import door_dialog, doorbell
+    from custom_components.chatassistant import doorbell
+    from custom_components.chatassistant.door import dialog as _dialog
 
     events: list[dict[str, Any]] = []
     hass.bus.async_listen(
@@ -201,7 +202,7 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
     manager._profiles = [profile]
 
     with patch.object(
-        door_dialog,
+        _dialog,
         "open_audio",
         side_effect=CameraUnavailableError("mic lost"),
     ):
@@ -222,6 +223,7 @@ async def test_dialog_run_through_real_open_door_audio(
     from collections import defaultdict
 
     from custom_components.chatassistant import door_audio, door_dialog, doorbell
+    from custom_components.chatassistant.door import dialog as _dialog
 
     pipeline = SimpleNamespace(
         id="p1",
@@ -292,10 +294,10 @@ async def test_dialog_run_through_real_open_door_audio(
             )
 
         with (
-            patch.object(door_dialog, "get_pipeline", return_value=pipeline),
-            patch.object(door_dialog, "vocabulary", AsyncMock(return_value=vocab)),
-            patch.object(door_dialog, "get_speaker", return_value=speaker_entity),
-            patch.object(door_dialog, "Transcriber") as transcriber,
+            patch.object(_dialog, "get_pipeline", return_value=pipeline),
+            patch.object(_dialog, "vocabulary", AsyncMock(return_value=vocab)),
+            patch.object(_dialog, "get_speaker", return_value=speaker_entity),
+            patch.object(_dialog, "Transcriber") as transcriber,
             patch.object(door_audio, "encode", AsyncMock(return_value=[b"f"])),
             patch.object(
                 registry, "open_eufy_audio", side_effect=fake_eufy

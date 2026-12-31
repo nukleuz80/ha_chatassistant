@@ -10,7 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from test_door_dialog import PIPELINE, PROFILE, Identity
 
-from custom_components.chatassistant import door_audio, door_dialog
+from custom_components.chatassistant import door_audio
+from custom_components.chatassistant.door import dialog as _dialog
 from custom_components.chatassistant.door.audio import eufy
 from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 from homeassistant.core import HomeAssistant
@@ -162,9 +163,9 @@ async def test_dialog_start_window_and_failure_shown(
     profile = manager.configure({"doorbell_profiles": [data]})[0]
     profile.assistant["url"] = "ws://example.invalid"
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "open_audio") as transport,
         patch.object(
             DoorVisit, "stop", autospec=True, side_effect=DoorVisit.stop
         ) as stop,

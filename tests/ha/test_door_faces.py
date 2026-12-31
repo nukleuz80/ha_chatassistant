@@ -14,6 +14,7 @@ from test_config_flow_coverage import _add_entry, _open_step
 from test_door_dialog import PIPELINE, PROFILE, _visit
 
 from custom_components.chatassistant import door_dialog, door_flow
+from custom_components.chatassistant.door import dialog as _dialog
 from custom_components.chatassistant.door_faces import (
     face_sources,
     parse_names,
@@ -174,11 +175,11 @@ async def _talk(
         return answers.pop(0)
 
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=TEXTS),
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=TEXTS),
+        patch.object(_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as provider,
     ):
         transport.return_value.__aenter__.return_value = audio
         provider.return_value.async_transcribe_stream = transcribe

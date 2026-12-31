@@ -18,11 +18,11 @@ You need a doorbell that can play speech and stream audio through `eufy-security
 4. Choose who gets notified after each reply. Leave the field empty to keep alerts off. Phones can receive replies and messages. Speakers only announce categories when someone is home. Quiet hours apply.
 5. Open **Advanced**. For Eufy doorbells, enter the **Eufy WS URL** (`ws://` or `wss://` without credentials) and the serial number. For other cameras, optionally select a **`media_player`** speaker and enable **Check camera audio and echo now** (speaks a short test sentence aloud at the door and stores the measured delay). Without a passed check, autonomous mode cannot be enabled for cameras. Leave the conversation flow on **Default** and parcel clearance empty until you have reviewed the location. Save. ChatAssistant reloads and may end active calls.
 
-| Camera type | Hear | Speak | Notes |
+| Camera type | Hear | Speak | Tested on real hardware |
 | --- | --- | --- | --- |
-| Eufy | Eufy livestream | Eufy talkback | Requires WS URL + serial number |
-| Reolink camera | HA camera stream (audio) | Reolink Baichuan | Requires audio check in setup |
-| Camera + `media_player` | HA camera stream (audio) | `media_player.play_media` | Uses `announce` when supported |
+| Eufy | Eufy livestream | Eufy talkback | Yes |
+| Reolink camera | HA camera stream (audio) | Reolink Baichuan | Speaking yes, autonomous mode not yet |
+| Camera + `media_player` | HA camera stream (audio) | `media_player.play_media` | No |
 
 You can change the camera, button, timeout, notification rules and other optional settings under **Advanced**. Listening for Eufy rings directly replaces the button signal in autonomous mode.
 
