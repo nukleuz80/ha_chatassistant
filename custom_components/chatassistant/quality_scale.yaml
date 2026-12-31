@@ -769,7 +769,7 @@ rules:
     status: done
     comment: >-
       Türklingel und Doorbell erklären für #803, weshalb ein Hardware-Impuls
-      bei einem Absturz sicherer ist und wann der erste Tastendruck ausbleibt.
+      bei einem Absturz sicherer ist und wann Schalter beim Einschalten stumm bleiben.
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
       Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der

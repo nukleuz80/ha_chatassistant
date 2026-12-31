@@ -22,7 +22,7 @@ Pro ausgewähltem Chat gibt es einen Sendeversuch. Bei aktivierter Aufnahme wird
 
 Schaltest du die Option aus, wird das Profil deaktiviert. Der Kamera-Reiter und die gespeicherten Einstellungen bleiben erhalten. Entfernst du den Reiter, wird nur ein im Kameraformular erstelltes Profil gelöscht. Ein zuvor vorhandenes Profil bleibt bestehen.
 
-Schalter und Schalter-Helfer klingeln nur beim Wechsel von Aus auf Ein. Der erste Zustand beim Start sowie nach „unbekannt“ oder „nicht verfügbar“ bleibt ohne Klingeln. Drücke eine noch unbenutzte Taste vor dem Test einmal, damit sie einen Ausgangszustand hat.
+Schalter und Schalter-Helfer klingeln nur beim Wechsel von Aus auf Ein. Beim Start, beim Wiederherstellen eines Zustands und bei der Rückkehr aus „unbekannt“ oder „nicht verfügbar“ bleiben sie stumm. Tasten und Helfer-Tasten mit dem Zustand „unbekannt“ klingeln schon beim ersten Druck.
 
 **Türöffner.** Eine Taste oder Helfer-Taste wird einmal gedrückt. Ein Schalter bleibt 1–10 Sekunden an (Standard 3). Erneutes Drücken ändert die Dauer nicht. Auch bei Verbindungsabbruch, Neuladen, Entladen, Herunterfahren oder Fehlern beim Einschalten versucht der Server abzuschalten. Prüfe nach drei fehlgeschlagenen Versuchen sofort die Tür. **Stelle nach Möglichkeit einen Hardware-Impuls direkt im Gerät ein. Nach einem Absturz kann Home Assistant den Schalter nicht mehr ausschalten.** Öffnen per Push geht nur mit einem Skript. Verwende ein Öffnerskript nie zur Stream-Vorbereitung.
 

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from test_config_flow_coverage import _add_entry, _open_step
 from test_doorbell_setup import (
+    ASSISTANT,
     BUTTON,
     CAMERA,
     CARD_ONLY,
@@ -165,11 +166,8 @@ async def test_link_selection_and_admin(hass: HomeAssistant) -> None:
     assert "doorbell_id" not in entry.options["cameras"][0]
 
 
-@pytest.mark.parametrize(
-    "kind",
-    ["binary_sensor", "input_boolean", "switch", "button", "input_button", "event"],
-)
-async def test_ring_edges(hass: HomeAssistant, kind: str) -> None:
+@pytest.mark.parametrize("kind", ["input_boolean", "switch"])
+async def test_switch_ring_edges(hass: HomeAssistant, kind: str) -> None:
     entity = f"{kind}.demo"
     trigger = {"entity_id": entity, "kind": kind}
     manager = DoorbellManager(hass, lambda *_: 0)
@@ -190,6 +188,9 @@ async def test_ring_edges(hass: HomeAssistant, kind: str) -> None:
             await change("on")
         await change("off", restored=True)
         await change("on")
+        await change("off")
+        await change("on", restored=True)
+        await change("on")
         hass.set_state(CoreState.starting)
         await change("off")
         await change("on")
@@ -198,10 +199,43 @@ async def test_ring_edges(hass: HomeAssistant, kind: str) -> None:
         await change("off")
         await change("on")
         await change("on", renamed=True)
-        assert len(rings) == (2 if kind in ("event", "button", "input_button") else 1)
+        assert len(rings) == 1
     finally:
         hass.set_state(CoreState.running)
         await manager.unload()
+
+
+@pytest.mark.parametrize("kind", ["button", "input_button"])
+async def test_first_press_after_unknown(hass: HomeAssistant, kind: str) -> None:
+    entity = f"{kind}.demo"
+    trigger = {"entity_id": entity, "kind": kind}
+    rings = _rings(hass)
+    await _setup(hass, doorbell_profiles=[_profile(trigger=trigger)])
+    hass.states.async_set(entity, "unknown")
+    hass.states.async_set(entity, "2026-01-01T10:00:00+00:00")
+    await hass.async_block_till_done()
+    assert len(rings) == 1
+
+
+@pytest.mark.parametrize("assistant", [{}, ASSISTANT], ids=["card", "autonomous"])
+async def test_binary_sensor_recovery(
+    hass: HomeAssistant, assistant: dict[str, str]
+) -> None:
+    """Only autonomous mode needs a known previous binary sensor state."""
+    entity = "binary_sensor.demo"
+    trigger = {"entity_id": entity, "kind": "binary_sensor", "state": "off"}
+    rings = _rings(hass)
+    profile = _profile(trigger=trigger, assistant=assistant)
+    await _setup(hass, doorbell_profiles=[profile])
+    with patch("custom_components.chatassistant.doorbell.Dialog.run"):
+        for state in ("off", "unknown", "off", "unavailable", "off"):
+            hass.states.async_set(entity, state)
+            await hass.async_block_till_done()
+        assert len(rings) == (0 if assistant else 3)
+        hass.states.async_set(entity, "on")
+        hass.states.async_set(entity, "off")
+        await hass.async_block_till_done()
+        assert len(rings) == (1 if assistant else 4)
 
 
 @pytest.mark.parametrize(
@@ -505,13 +539,15 @@ async def test_event_filter(hass: HomeAssistant) -> None:
     trigger = {"entity_id": "event.demo", "kind": "event", "event_type": "ring"}
     rings = _rings(hass)
     manager.configure({"doorbell_profiles": [_profile(trigger=trigger)]})
-    for minute, kind in enumerate(("ring", "motion", "ring")):
+    hass.states.async_set("event.demo", "unknown")
+    events = [("ring", 1), ("motion", 1), ("ring", 2)]
+    for minute, (kind, expected) in enumerate(events):
         hass.states.async_set(
             "event.demo", f"2026-01-01T10:0{minute}:00+00:00", {"event_type": kind}
         )
         await hass.async_block_till_done()
+        assert len(rings) == expected
     await manager.unload()
-    assert len(rings) == 1
 
 
 async def test_multiple_matches_share_one_tab(hass, hass_ws_client):

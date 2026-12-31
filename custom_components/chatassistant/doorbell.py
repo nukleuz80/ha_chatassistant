@@ -1925,6 +1925,7 @@ class DoorbellManager:
         self._stop_unsub: CALLBACK_TYPE | None = None
         self._action_unsub: CALLBACK_TYPE | None = None
 
+        self._listening_since = dt_util.utcnow()
         self.options: dict[str, Any] = {}
         self.flows = DoorFlows(hass)
         self.dialog: Dialog | None = None
@@ -1993,6 +1994,7 @@ class DoorbellManager:
             for profile in self.profiles
             if profile.id in self._camera_prepared_at
         }
+        self._listening_since = dt_util.utcnow()
         for profile in self.profiles:
             if not profile.enabled:
                 continue
@@ -2060,47 +2062,84 @@ class DoorbellManager:
         self._active[profile.id] = payload
         self._ring(profile, payload, test=False)
 
+    def _new_event(self, old_state: State | None, new_state: State) -> bool:
+        """Whether an event entity reports something that has just happened.
+
+        Its state is the time of the last event. Attributes may change without
+        an event, and an entity that returns or starts brings the old time back.
+        """
+        if new_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return False
+        if old_state is not None and old_state.state != STATE_UNAVAILABLE:
+            return old_state.state != new_state.state
+        since = old_state.last_changed if old_state else self._listening_since
+        happened = dt_util.parse_datetime(new_state.state)
+        return happened is not None and dt_util.as_utc(happened) >= since
+
     @callback
     def _on_state(self, event: Event[EventStateChangedData]) -> None:
-        old = event.data.get("old_state")
-        new = event.data.get("new_state")
-        if (
-            old is None
-            or new is None
-            or old.state == new.state
-            or old.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-            or new.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
-            or old.attributes.get("restored")
-            or new.attributes.get("restored")
-            or self.hass.state != CoreState.running
-        ):
+        entity_id = event.data.get("entity_id")
+        new_state = event.data.get("new_state")
+        old_state = event.data.get("old_state")
+        if new_state is None or not entity_id:
             return
         for profile in self.profiles:
             if (
                 not profile.enabled
                 or profile.direct_rings
                 or (self.dialog and self.dialog.visit.profile is profile)
-                or profile.trigger_entity != new.entity_id
+                or profile.trigger_entity != entity_id
+            ):
+                continue
+            if profile.assistant.get("mode") == "autonomous" and (
+                old_state is None
+                or (
+                    profile.trigger_kind == TRIGGER_BINARY
+                    and old_state.state in ("unknown", "unavailable")
+                )
+                or new_state.state in ("unknown", "unavailable")
+                or old_state.state == new_state.state
             ):
                 continue
             if (
-                new.domain in TRIGGER_SWITCHES
+                new_state.domain in TRIGGER_SWITCHES
                 or profile.trigger_kind in TRIGGER_SWITCHES
             ):
-                if (old.state, new.state) != ("off", "on"):
+                if (
+                    self.hass.state != CoreState.running
+                    or old_state is None
+                    or old_state.state != "off"
+                    or new_state.state != "on"
+                    or old_state.attributes.get("restored")
+                    or new_state.attributes.get("restored")
+                ):
                     continue
             elif profile.trigger_kind == TRIGGER_BINARY:
-                if new.state != profile.trigger_state:
+                if new_state.state != profile.trigger_state:
                     continue
-            elif (
-                profile.trigger_kind == TRIGGER_EVENT
-                and profile.trigger_event_type
-                and new.attributes.get("event_type") != profile.trigger_event_type
-            ):
-                continue
+                if old_state is not None and old_state.state == profile.trigger_state:
+                    continue
+            elif profile.trigger_kind in TRIGGER_BUTTONS:
+                # The state is the time of the last press. "unknown" means never
+                # pressed; coming back from "unavailable" is a restored time.
+                if (
+                    old_state is None
+                    or old_state.state in (STATE_UNAVAILABLE, new_state.state)
+                    or new_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+                ):
+                    continue
+            else:
+                if not self._new_event(old_state, new_state):
+                    continue
+                event_type = str(new_state.attributes.get("event_type") or "")
+                if (
+                    profile.trigger_event_type
+                    and event_type != profile.trigger_event_type
+                ):
+                    continue
             payload = profile_payload(
                 profile,
-                new,
+                new_state,
                 "wake" if profile.adapter == ADAPTER_EUFY else "none",
             )
             if self._last_events.get(profile.id) == payload["event_id"]:

@@ -22,7 +22,7 @@ ChatAssistant makes one attempt per selected chat. With capture enabled, the tex
 
 Turning the option off keeps the camera tab and disables the profile without losing its settings. Removing the tab deletes only a profile created from that camera form. An existing profile you linked stays in place.
 
-Switches and toggle helpers ring only on an off-to-on transition. The first state after startup or after an unknown or unavailable state is ignored. For a button with no previous press, press once to establish a state before testing.
+Switches and toggle helpers ring only when they change from off to on. They stay silent during startup, when restoring a state and when returning from unknown or unavailable. Buttons and button helpers ring on the first press from the unknown state.
 
 **Door opener.** A button or helper button is pressed once. A switch turns on for 1–10 seconds (default 3). Another press leaves the timer unchanged. The server also tries to turn the switch off on disconnect, reload, unload, shutdown or a failed start. After three failed attempts, check the door immediately. **Set a hardware pulse on the device whenever possible. Home Assistant cannot turn the switch off after a crash.** Opening the door from a push notification requires a script. Never use an opener script to prepare a stream.
 
