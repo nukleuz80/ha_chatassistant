@@ -868,5 +868,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Babyphone** | Idee: Weinalarm auch auf HomePod, Google Nest und anderen Lautsprechern ansagen; Echo-Geräuscherkennung als Zusatzmelder (31.12.) | – | Integration | 📋 Geplant |
 | **P1 – Türklingel** | Autonomer Türassistent für jede Kamera mit Sprechfunktion, als eigenes Modul (31.12., Plan #809) | – | Integration, Karte | 🔵 In Arbeit |
 | **P2 – Türklingel** | Kameraton und Echo an Reolink-Kameras messen (31.12., #807, #808) | – | Integration | 🧪 Test `1.1.0-rc.44` |
+| **P2 – Türklingel** | Flüssiger sprechen über Reolink-Kameras, Tür-Ton als eigenes Paket (31.12., #817, #818, #819) | – | Integration | 🧪 Test `1.1.0-rc.47` |
+| **P3 – Türklingel** | Kameralautsprecher knackt leicht vor dem Sprechen (31.12., akzeptabel) | – | Integration | 💡 Idee |
 | **P2 – Türklingel** | Türassistent: Besuch live verfolgen, übernehmen oder beenden, einfachere Einrichtung, schnellere Antworten (31.12., #658, #702) | – | Integration, Karte | 🧪 Test `1.1.0-rc.45` |
 | **P1 – Fehler** | Klingel und Kamera blieben mit Nabu-Casa-Stimmen stumm (31.12., #811, #812, auch 1.0.x) | – | Integration | 🧪 Test `1.1.0-rc.45` |

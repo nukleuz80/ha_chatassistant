@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.47] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🔧 Improved
+- **Smoother speech through Reolink cameras:** Spoken sentences should sound stretched or choppy less often on slow Wi-Fi.
+- **Measure camera sound:** Quiet voices are detected even after a loud noise. The measurement also shows how long the camera takes to answer and how long the sentence should last.
+
+---
+
 ## [1.1.0-rc.46] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
