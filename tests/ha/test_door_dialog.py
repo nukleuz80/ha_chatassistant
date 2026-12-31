@@ -24,6 +24,7 @@ from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
+from custom_components.chatassistant.door import dialog as _dialog
 from custom_components.chatassistant.door.audio import eufy
 from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 from homeassistant.core import HomeAssistant, callback
@@ -386,11 +387,11 @@ async def test_dialog(
     audio.play.side_effect = play
     audio.listen.return_value = (b"pcm", time.time())
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "get_speaker", speaker.get_entity),
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "Transcriber") as transcriber,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "get_speaker", speaker.get_entity),
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as transcriber,
     ):
         transport.return_value.__aenter__.return_value = audio
         transcriber.return_value.async_transcribe_stream = AsyncMock(
@@ -456,11 +457,11 @@ async def test_finish_after_conversation(
 
     manager.save = AsyncMock(side_effect=TimeoutError if slow == "save" else None)
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "open_audio"),
-        patch.object(door_dialog.Dialog, "interactive", talk),
-        patch.object(door_dialog.Dialog, "ask_inside", side_effect=decision) as ask,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "open_audio"),
+        patch.object(_dialog.Dialog, "interactive", talk),
+        patch.object(_dialog.Dialog, "ask_inside", side_effect=decision) as ask,
         patch.object(
             door_dialog.Dialog,
             "drain",
@@ -508,10 +509,10 @@ async def test_abort(hass: HomeAssistant, reason: str) -> None:
     if reason == "timeout":
         profile.timeout_s = 0.01
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "open_audio", channel),
-        patch.object(door_dialog.Dialog, "converse", wait),
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "open_audio", channel),
+        patch.object(_dialog.Dialog, "converse", wait),
     ):
         manager._ring(profile, {"event_id": "a"}, test=False)
         await asyncio.wait_for(started.wait(), 2)
@@ -790,8 +791,8 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
 
     try:
         with (
-            patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-            patch.object(door_dialog, "get_speaker", return_value=speaker),
+            patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+            patch.object(_dialog, "get_speaker", return_value=speaker),
             patch.object(door_audio, "open_audio") as opened,
         ):
             opened.return_value.__aenter__.return_value = device
@@ -1054,7 +1055,7 @@ async def test_alerts(hass: HomeAssistant) -> None:
     sent = []
     hass.services.async_register("tts", "speak", lambda c: sent.append(c.data))
     hass.states.async_set("person.example", "home")
-    with patch.object(door_dialog, "async_announce", side_effect=[1, 0]) as echo:
+    with patch.object(_dialog, "async_announce", side_effect=[1, 0]) as echo:
         dialog.notify("answered")
         dialog.notify("parcel")
         await dialog.drain()
@@ -1063,7 +1064,7 @@ async def test_alerts(hass: HomeAssistant) -> None:
         hass.states.async_set("person.example", "unknown")
         dialog.notify("needed")
         await dialog.drain()
-        with patch.object(door_dialog, "in_quiet_time", return_value=True):
+        with patch.object(_dialog, "in_quiet_time", return_value=True):
             dialog.notify("answered")
             await dialog.drain()
         assert echo.await_count == 2 and len(sent) == 2
@@ -1199,7 +1200,7 @@ async def test_pending_timeout_and_cancel(hass: HomeAssistant) -> None:
         callback(lambda e: decisions.append(e.data["state"])),
     )
     deadline = asyncio.timeout(0)
-    with patch.object(door_dialog.asyncio, "timeout", return_value=deadline):
+    with patch.object(_dialog.asyncio, "timeout", return_value=deadline):
         await dialog.ask_inside()
     task = asyncio.create_task(dialog.ask_inside())
     await asyncio.sleep(0)
@@ -1310,7 +1311,7 @@ async def test_pipeline_providers(
         return "DHL"
 
     audio.listen.return_value = (bytes(1034), time.time())
-    with patch.object(door_dialog, "Transcriber") as provider:
+    with patch.object(_dialog, "Transcriber") as provider:
         provider.return_value.async_transcribe_stream = recognize
         assert await dialog.hear(audio, 1) == "DHL"
     await manager.unload()
@@ -1392,7 +1393,7 @@ async def test_direct_rings_and_shutdown(hass: HomeAssistant) -> None:
 
     with (
         patch.object(eufy, "connection") as connection,
-        patch.object(door_dialog.Dialog, "run", side_effect=hang),
+        patch.object(_dialog.Dialog, "run", side_effect=hang),
     ):
         connection.return_value.__aenter__.return_value.receive = received.get
         manager.configure({"doorbell_profiles": [profile]})
@@ -1721,13 +1722,13 @@ async def test_language_change(hass: HomeAssistant) -> None:
     flow = door_flow.standard(Identity())
     flow["steps"][0]["text_en"] = "Who is there?"
     with (
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "get_speaker", return_value=speaker),
         patch.object(
             door_dialog,
             "vocabulary",
             return_value={"signature": "Signature?", "help": "Wait."},
         ),
-        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(_dialog, "Transcriber") as provider,
         patch.object(dialog, "notify") as notify,
     ):
         engine = SimpleNamespace(supported_languages=["de", "en-US"])
@@ -1879,9 +1880,9 @@ async def test_interrupt_talkback(
         patch.object(eufy, "connection") as transport,
         patch.object(device, "request", request),
         patch.object(door_audio, "encode", return_value=[b"frame"]),
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
     ):
         transport.return_value.__aenter__.return_value = device
         speaker.return_value.async_get_tts_audio.return_value = ("wav", b"speech")
@@ -1962,12 +1963,12 @@ async def test_provider_failure(
     if failure == "tts":
         speaker.async_get_tts_audio.side_effect = error
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE) as pipeline,
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE) as pipeline,
+        patch.object(_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
         patch.object(eufy, "async_get_clientsession") as client,
-        patch.object(door_dialog, "Transcriber") as transcriber,
-        patch.object(door_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as transcriber,
+        patch.object(_dialog, "open_audio") as transport,
     ):
         if failure == "pipeline":
             pipeline.side_effect = error
@@ -2097,11 +2098,11 @@ async def test_repeat_rings_and_late_audio(hass: HomeAssistant) -> None:
 
     audio.listen.side_effect = late
     with (
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "Transcriber") as transcriber,
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "Transcriber") as transcriber,
     ):
         speaker.return_value.async_get_tts_audio.return_value = ("wav", b"speech")
         transport.return_value.__aenter__.return_value = audio
@@ -2266,11 +2267,11 @@ async def test_leave_message(
     speaker = MagicMock(supported_languages=["en"])
     speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as provider,
         patch(
             "custom_components.chatassistant.call_media.media_dir",
             return_value=tmp_path,
@@ -2363,12 +2364,12 @@ async def test_takeover_during_goodbye(
     speaker = MagicMock(supported_languages=["en"])
     speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"test"))
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "Transcriber") as provider,
-        patch.object(door_dialog, "save_voice", save_voice),
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "vocabulary", return_value=Identity()),
+        patch.object(_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as provider,
+        patch.object(_dialog, "save_voice", save_voice),
         patch(
             "custom_components.chatassistant.call_media.media_dir",
             return_value=tmp_path,
@@ -2450,10 +2451,10 @@ async def test_quick_reply(
     event = "mobile_app_notification_action"
     caplog.set_level("DEBUG", logger="custom_components.chatassistant.doorbell")
     with (
-        patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
-        patch.object(door_dialog, "get_speaker", return_value=speaker),
-        patch.object(door_dialog, "open_audio") as transport,
-        patch.object(door_dialog, "Transcriber") as provider,
+        patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
+        patch.object(_dialog, "get_speaker", return_value=speaker),
+        patch.object(_dialog, "open_audio") as transport,
+        patch.object(_dialog, "Transcriber") as provider,
     ):
         transport.return_value.__aenter__.return_value = audio
         provider.return_value.async_transcribe_stream = AsyncMock(

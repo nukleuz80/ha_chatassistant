@@ -16,8 +16,8 @@ from test_live_camera_tabs import DOORBELL, RESTRICTED, _cameras, _profile
 from test_live_doorbell import _setup
 from test_live_transcripts import Card, _card
 
-from custom_components.chatassistant import door_translate
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
+from custom_components.chatassistant.door import translate as _translate
 from custom_components.chatassistant.door_phrases import AGAIN, CHOICES, NOTICE, PHRASES
 from custom_components.chatassistant.doorbell import DoorVisit
 from custom_components.chatassistant.transcription import (
@@ -139,10 +139,10 @@ def door() -> Iterator[Door]:
         stt_language="de-DE",
     )
     with (
-        patch(ROOT + "door_dialog.get_pipeline", return_value=pipeline),
-        patch(ROOT + "door_dialog.get_speaker", return_value=fake),
+        patch(ROOT + "door.dialog.get_pipeline", return_value=pipeline),
+        patch(ROOT + "door.dialog.get_speaker", return_value=fake),
         patch(ROOT + "door_audio.open_audio", fake.open),
-        patch(ROOT + "door_translate.Transcriber", Recognizer),
+        patch(ROOT + "door.translate.Transcriber", Recognizer),
         patch(ROOT + "translation._async_generate_data", fake.generate),
     ):
         yield fake
@@ -325,7 +325,7 @@ async def test_offer_depends_on_services(
     door.voices = ["de-DE"]
     assert await offer() is None
     door.voices = ["pl"]
-    with patch(ROOT + "door_dialog.get_pipeline", side_effect=KeyError):
+    with patch(ROOT + "door.dialog.get_pipeline", side_effect=KeyError):
         assert await offer() is None
 
 
@@ -551,7 +551,7 @@ async def test_takes_over_from_the_assistant(
 
 async def test_time_limit(hass: HomeAssistant, hass_ws_client: Any, door: Door) -> None:
     talk = await _talk(hass, hass_ws_client)
-    with patch.object(door_translate, "VISIT_S", 0.2):
+    with patch.object(_translate, "VISIT_S", 0.2):
         await talk.start()
         await talk.phase("ended")
     await talk.finish()
