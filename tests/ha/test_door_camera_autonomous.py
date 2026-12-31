@@ -175,6 +175,7 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
 ) -> None:
     """If camera audio fails during an autonomous visit, ringing still fires."""
     from custom_components.chatassistant import doorbell
+    from custom_components.chatassistant.door import dialog as _dialog
 
     events: list[dict[str, Any]] = []
     hass.bus.async_listen(
