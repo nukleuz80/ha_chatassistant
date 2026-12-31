@@ -402,6 +402,26 @@ data:
 
 ---
 
+### `chatassistant.door_camera_audio_test`
+
+Misst Sprechbeginn (`time_to_first_audio_s`), Stream-Verzögerung (`stream_delay_s`), Echo-Nachlauf (`echo_tail_s`) und Stream-Aufbauzeit (`stream_start_s`) über eine in ChatAssistant eingerichtete Reolink-Kamera, ohne Aufnahmen zu speichern. Nur für Administratoren. Braucht eine Antwortvariable.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `camera_entity` | Ja | In ChatAssistant eingerichtete Kamera-Entität |
+| `text` | Nein | 1 bis 300 Zeichen; Standard ist ein kurzer Satz in der Sprache des Hauses |
+| `repeat` | Nein | Anzahl der Messungen (1 bis 5, Standard 3) |
+
+```yaml
+action: chatassistant.door_camera_audio_test
+data:
+  camera_entity: camera.example_door
+  repeat: 3
+response_variable: ergebnis
+```
+
+---
+
 ### `chatassistant.door_flow_get`, `door_flow_set`, `door_flow_reset`
 
 Lesen, speichern oder verwerfen den [eigenen Gesprächsablauf](Autonomer-Türassistent#ablauf-bearbeiten-und-testen) einer Klingel. Nur für Administratoren. Für die Bedienung von Hand ist das Formular in den Integrationsoptionen einfacher.

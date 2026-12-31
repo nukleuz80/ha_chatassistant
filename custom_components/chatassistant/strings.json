@@ -2144,6 +2144,15 @@
     "talkback_failed": {
       "message": "Talkback test failed ({error}). Check the speech pipeline and doorbell connection."
     },
+    "camera_audio_unknown": {
+      "message": "The selected camera is not configured in ChatAssistant or its Reolink speaker is unavailable."
+    },
+    "camera_audio_busy": {
+      "message": "The camera or doorbell is currently busy with an active visit or speech output."
+    },
+    "camera_audio_test_failed": {
+      "message": "Camera audio test failed ({error}). Check the speech pipeline and camera stream."
+    },
     "invalid_door_decision": {
       "message": "No matching question or available quick reply."
     },
@@ -3001,6 +3010,24 @@
         "pace_factor": {
           "name": "Send interval factor",
           "description": "1 sends in real time. At 0.8 the interval drops from 64 to 51.2 ms at 16 kHz with one frame per message."
+        }
+      }
+    },
+    "door_camera_audio_test": {
+      "name": "Test camera door audio",
+      "description": "Admin only. Measures speaker startup, camera stream delay, and acoustic echo tail on a configured Reolink camera without saving recordings.",
+      "fields": {
+        "camera_entity": {
+          "name": "Camera",
+          "description": "Camera entity configured in ChatAssistant."
+        },
+        "text": {
+          "name": "Test phrase",
+          "description": "Optional, 1 to 300 characters. Defaults to a short sentence in the home language."
+        },
+        "repeat": {
+          "name": "Repetitions",
+          "description": "Number of measurements (1 to 5, default 3)."
         }
       }
     },

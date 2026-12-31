@@ -2144,6 +2144,15 @@
     "talkback_failed": {
       "message": "Sprechtest fehlgeschlagen ({error}). Prüfe die Sprachpipeline und die Verbindung zur Klingel."
     },
+    "camera_audio_unknown": {
+      "message": "Die gewählte Kamera ist nicht in ChatAssistant eingerichtet oder ihr Reolink-Lautsprecher ist nicht verfügbar."
+    },
+    "camera_audio_busy": {
+      "message": "Kamera oder Türklingel sind derzeit durch einen Besuch oder eine Sprachausgabe belegt."
+    },
+    "camera_audio_test_failed": {
+      "message": "Kameraton-Messung fehlgeschlagen ({error}). Prüfe die Sprachpipeline und den Kamerastream."
+    },
     "invalid_door_decision": {
       "message": "Keine passende offene Frage oder verfügbare Schnellantwort."
     },
@@ -3001,6 +3010,24 @@
         "pace_factor": {
           "name": "Faktor für das Sendeintervall",
           "description": "1 sendet in Echtzeit. Bei 0,8 sinkt der Abstand bei 16 kHz und einem Frame pro Nachricht von 64 auf 51,2 ms."
+        }
+      }
+    },
+    "door_camera_audio_test": {
+      "name": "Kameraton für Türassistent messen",
+      "description": "Nur für Admins. Misst Sprechbeginn, Stream-Verzögerung und Echo-Nachlauf an einer eingerichteten Reolink-Kamera, ohne Aufnahmen zu speichern.",
+      "fields": {
+        "camera_entity": {
+          "name": "Kamera",
+          "description": "In ChatAssistant eingerichtete Kamera-Entität."
+        },
+        "text": {
+          "name": "Testsatz",
+          "description": "Optional, 1 bis 300 Zeichen. Standard ist ein kurzer Satz in der Sprache des Hauses."
+        },
+        "repeat": {
+          "name": "Wiederholungen",
+          "description": "Anzahl der Messungen (1 bis 5, Standard 3)."
         }
       }
     },

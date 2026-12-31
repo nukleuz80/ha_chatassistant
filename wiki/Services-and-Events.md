@@ -402,6 +402,26 @@ data:
 
 ---
 
+### `chatassistant.door_camera_audio_test`
+
+Measures speaker startup (`time_to_first_audio_s`), camera stream delay (`stream_delay_s`), acoustic echo tail (`echo_tail_s`), and stream startup time (`stream_start_s`) on a configured Reolink camera without saving recordings. Administrators only. Requires a response variable.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `camera_entity` | Yes | Camera entity configured in ChatAssistant |
+| `text` | No | 1 to 300 characters; defaults to a short sentence in the home language |
+| `repeat` | No | Number of measurements (1 to 5, default 3) |
+
+```yaml
+action: chatassistant.door_camera_audio_test
+data:
+  camera_entity: camera.example_door
+  repeat: 3
+response_variable: result
+```
+
+---
+
 ### `chatassistant.door_flow_get`, `door_flow_set`, `door_flow_reset`
 
 Read, save or discard the [custom conversation flow](Autonomous-Door-Assistant#edit-and-test-the-flow) of a doorbell. Administrators only. For manual editing, the form in the integration options is easier.
