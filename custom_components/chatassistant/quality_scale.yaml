@@ -145,6 +145,8 @@ rules:
       mit automatischer Ruhepegelmessung, detect, profiles und priority
       einschließlich einer Beispielautomation für anhaltendes Bellen sowie die
       Aktionen für lokales Nachtrainieren und Zurücksetzen.
+      Die DE/EN-Feldhilfen für phones, echo und watch erklären für PR #705,
+      wo der Sendername steht und wie die Anonymisierung ihn ausblendet.
       Die vier Türaktionen sind in services.yaml und den Übersetzungen beschrieben.
       test_door_dialog.py zeigt Aufrufe mit Revision und Sitzungskennung
       sowie die Schnellantwort über das optionale Feld reply von door_decision.
@@ -336,6 +338,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Einstellungen und Settings erläutern für PR #705, wie die bestehende
+      Anonymisierung auch Gerätenamen in Babyphone-Meldungen ausblendet.
       Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
       die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
       Einstellungen und Settings nennen für #774 alle acht Felder mit
@@ -624,6 +628,12 @@ rules:
       Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
       Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
       Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
+      Für PR #705 prüft test_babyphone.py zwei Sender, beide Push-Wege,
+      Echo und Xplora, Umbenennung, Ausfall, Kontowechsel, Anonymisierung
+      und fehlende Gerätenamen.
+      test_babyphone_listener.py, test_babyphone_notices.py und
+      test_babyphone_server.py prüfen den Namen bei Verlust des letzten
+      Zuhörers, Akku- und Klimawarnungen sowie Alarmen der Server-App.
       Für die Meldung ohne Zuhörer prüft test_babyphone_listener.py Wartezeit,
       bestätigte Medienverbindung, zwei Elterngeräte, Kontobindung, Rechteentzug,
       Wiederholung, Neustart, Entladen während des Sendens und die Server-App.
@@ -713,6 +723,9 @@ rules:
       README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
       mit Attributen und die Nachrichtenaktionen je Messenger. Einstellungen /
       Settings erklärt den Systemcheck mit Schwellen, Grenzen und Datenschutz.
+      wiki/Babyphone.md und wiki/Baby-Monitor.md erklären für PR #705,
+      wo der Sendername bei Push, Echo und Xplora erscheint, wann er fehlt
+      und welche externen Dienste ihn bei aktivierten Meldungen erhalten.
   docs-troubleshooting:
     status: done
     comment: >-

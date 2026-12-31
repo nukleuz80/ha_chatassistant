@@ -102,6 +102,11 @@ async def test_server(
     alerts = [e for e in viewer.of("babyphone") if e["action"] == "alert"]
     assert len(alerts) == 1 and alerts[0]["source"] == SOURCE
     assert sorted(c.domain for c in calls) == ["notify", "xplora_watch"]
+    alerts_by_route = {c.domain: c.data for c in calls}
+    assert alerts_by_route["notify"]["title"] == "Test"
+    assert alerts_by_route["xplora_watch"]["message"] == (
+        "Test: " + alerts_by_route["notify"]["message"]
+    )
     assert await send(app, {**UP, "ready": False})
     assert not active.is_on
     assert not await send(app, HIT)

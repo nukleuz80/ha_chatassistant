@@ -271,6 +271,7 @@ RECOVERY_SESSION = vol.Schema(
 
 # Server sources are not phone stations. Explicit grants work even if the
 # receiving browser was offline when the app started.
+SERVER_PREFIX = "Server · "
 SERVER_MESSAGE = vol.Any(
     {
         vol.Required("action"): "register",
@@ -1629,7 +1630,7 @@ class Babyphones:
                     data["owners"],
                     MonitorUsage(
                         source,
-                        self._source_name(source),
+                        self._source_name(source, data["owners"].get(source)),
                         data["owners"][source] if data["remember_receivers"] else None,
                         started=data["started"],
                     ),
@@ -2051,14 +2052,16 @@ class Babyphones:
                     delivered = None
                     return
                 state = "unheard_paused" if session.paused else "unheard"
+                device = (
+                    "" if self.manager.anonymize_notifications else self._label(key)
+                )
                 delivered = await self._deliver(
                     source,
                     session,
                     {k for k, v in session.viewers.items() if v.owner == viewer.owner},
                     {},
                     strings[f"component.{DOMAIN}.common.babyphone_{state}"].format(
-                        device=self._label(key) or "ChatAssistant",
-                        source=self._source_name(source),
+                        device=device or "ChatAssistant"
                     ),
                     {
                         "url": link,
@@ -2532,7 +2535,7 @@ class Babyphones:
     ) -> Any:
         """Bind one source to its admin socket, independent of browser IDs."""
         await self._ready()
-        source = "Server · " + msg["name"]
+        source = SERVER_PREFIX + msg["name"]
         data = msg["data"]
         action = data["action"]
         session = self.sessions.get(source)
@@ -2666,16 +2669,24 @@ class Babyphones:
             server=connection,
         )
 
-    def _source_name(self, source: str) -> str:
-        """Use the device name without the account label."""
+    def _source_name(self, source: str, owner: str | None) -> str:
+        """Use only the sender's device name, never another account's label."""
         station = self.manager.get_station(source)
-        return station.name if station else source
+        if station and not station.is_remote and owner and station.user_id == owner:
+            return station.name
+        if not station and owner and self._accounts.get(source) == owner:
+            return str(self.manager.quiet.stations.get(source, {}).get("name", source))
+        return source
 
     def _room_name(self, source: str, session: Monitor) -> str:
-        """The name for messages. A removed device keeps its last known one."""
-        if station := self.manager.get_station(source):
-            return station.name
-        name = session.usage.name
+        """Keep the last known room on disconnect, without exposing internal IDs."""
+        if self.manager.anonymize_notifications:
+            return ""
+        if session.server_source:
+            return session.server_source.partition(SERVER_PREFIX)[2]
+        name = self._source_name(source, session.owners[source])
+        if name == source:
+            name = session.usage.name
         return "" if name == source else name
 
     def start(
@@ -2740,7 +2751,9 @@ class Babyphones:
             options,
             owners,
             MonitorUsage(
-                source, self._source_name(source), owners[source] if token else None
+                source,
+                self._source_name(source, owners[source]),
+                owners[source] if token else None,
             ),
             remember_receivers=bool(token),
             warned=self._failed.get(source) == owners[source],
@@ -3593,7 +3606,9 @@ class Babyphones:
                     session.pending.cancel()
                     session.pending = None
                 session.ready = True
-                session.usage.name = self._source_name(source)
+                session.usage.name = self._source_name(
+                    source, session.owners.get(source)
+                )
                 self.stats.ready(session.usage)
                 if session.sleeping and not session.unsubscribe:
                     self._track_sensors(source, session)
@@ -3840,10 +3855,7 @@ class Babyphones:
         actions: list[dict[str, str]] | None = None,
         accounts: set[str] | None = None,
     ) -> bool:
-        """Isolate providers. True if at least one of them took the message.
-
-        Every message names the room, or two monitors sound the same.
-        """
+        """Isolate providers. True if at least one of them took the message."""
         hass = self.manager.hass
         room = self._room_name(source, session)
         # Echo and Xplora know no title.

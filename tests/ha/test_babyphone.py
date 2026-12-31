@@ -2044,6 +2044,7 @@ async def test_outage_and_reload(
     await hass.async_block_till_done()
     assert len(pushes) == 2 and not pushes[-1].data["data"]
     assert pushes[0].data["message"] != pushes[-1].data["message"]
+    assert [call.data["title"] for call in pushes] == ["Camera", "Camera"]
     monitors.disconnect("cam")
     assert await command(cam, "stop", token=token)
     await hass.async_block_till_done()
@@ -2239,39 +2240,63 @@ async def test_messages_name_the_room(
         assert await command(viewer, "watch", **args)
         assert await command(viewer, "watch", phone="mobile_app_own", **args)
 
-    def taken() -> tuple[list[Any], list[str], list[Any]]:
-        """Titles by service, texts without a title, titles by selected phone."""
-        titles = [
-            call.data.get("title")
-            for call in calls
-            if call.service == "mobile_app_test"
-        ]
+    def check_delivery(name: str | None, *, noise: bool = False) -> None:
+        """Both phones get the same unprefixed body, only noise goes to all routes."""
+        (push,) = [call.data for call in calls if call.service == "mobile_app_test"]
+        send.assert_awaited_once()
+        message = push["message"]
+        assert send.await_args.args == (message,)
+        assert push.get("title") == send.await_args.kwargs.get("title") == name
+        assert not name or name not in message
         spoken = [
             call.data["message"] for call in calls if call.service != "mobile_app_test"
         ]
-        picked = [call.kwargs.get("title") for call in send.await_args_list]
+        expected = f"{name}: {message}" if name else message
+        assert spoken == ([expected, expected] if noise else [])
         calls.clear()
         send.reset_mock()
-        return titles, spoken, picked
 
     for source, name in rooms.items():
         await monitors.alert(source, monitors.sessions[source], "yamnet", "baby")
         await hass.async_block_till_done()
-        titles, spoken, picked = taken()
-        assert titles == picked == [name]
-        assert len(spoken) == 2
-        assert all(text.startswith(f"{name}: ") for text in spoken)
+        check_delivery(name, noise=True)
 
-    # The outage of one room names only this one, even once its device is gone.
     session = monitors.sessions["cam_b"]
+    with patch.object(manager, "anonymize_notifications", True):
+        session.cooldowns.clear()
+        await monitors.alert("cam_b", session, "yamnet", "baby")
+        await hass.async_block_till_done()
+        check_delivery(None, noise=True)
+
+    # A new owner of the same ID cannot supply a name to the old session.
+    station = manager.get_station("cam_b")
+    with (
+        patch.object(station, "user_id", "other"),
+        patch.object(station, "name", "New"),
+    ):
+        assert await monitors.async_status_push("cam_b", session, "down")
+        check_delivery("Living room")
+
+    # A rename after start also applies during an outage.
+    assert manager.rename_station("cam_b", "Playroom")
     manager.unregister_station("cam_b")
     assert await monitors.async_status_push("cam_b", session, "down")
-    assert taken() == (["Living room"], [], ["Living room"])
-    # A name that was never known is no reason to show the internal ID.
-    session.usage.name = "cam_b"
-    assert await monitors.async_status_push("cam_b", session, "down")
-    assert taken() == ([None], [], [None])
+    check_delivery("Playroom")
     assert monitors.sessions["cam_a"].ready and not monitors.sessions["cam_a"].down
+
+    # The session still knows its sender when the directory entry is gone.
+    manager.unregister_station("cam_a")
+    manager.quiet.forget({"cam_a"})
+    other = monitors.sessions["cam_a"]
+    assert await monitors.async_status_push("cam_a", other, "down")
+    check_delivery("Nursery")
+
+    # An unknown name must never expose an internal ID on any route.
+    other.usage.name = "cam_a"
+    other.cooldowns.clear()
+    await monitors.alert("cam_a", other, "yamnet", "baby")
+    await hass.async_block_till_done()
+    check_delivery(None, noise=True)
 
 
 async def test_new_manager_restores_only_verified_sender(
