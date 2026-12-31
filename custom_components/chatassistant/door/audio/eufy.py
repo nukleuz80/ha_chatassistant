@@ -523,7 +523,8 @@ class Eufy:
             "-flush_packets",
             "1",
         ) as proc:
-            assert proc.stdin and proc.stdout
+            if proc.stdin is None or proc.stdout is None:
+                raise RuntimeError("Missing FFmpeg audio pipe")
             async with asyncio.TaskGroup() as group:
                 feeder = group.create_task(self.feed_audio(proc.stdin))
                 try:
