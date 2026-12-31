@@ -6,14 +6,17 @@ import asyncio
 from collections.abc import Callable
 from io import BytesIO
 import logging
+import secrets
 import time
 import wave
 
+from aiohttp import web
+
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from ...call_media import save_media
 from ...privacy import redact_sensitive_text
 from .base import RATE, MediaPlayerUnavailableError, ffmpeg
 
@@ -22,6 +25,38 @@ _LOGGER = logging.getLogger(__name__)
 SUPPORT_ANNOUNCE = 1 << 20
 DEFAULT_RESERVE_S = 0.5
 MAX_PLAY_TIMEOUT_S = 60.0
+_CLIPS_KEY = "chatassistant_door_tts_clips"
+_VIEW_KEY = "chatassistant_door_tts_view"
+_CLIP_PATH = "/api/chatassistant/door_tts/"
+
+
+class _DoorTtsClipView(HomeAssistantView):
+    """Serve one short-lived door TTS WAV clip to a media_player without login."""
+
+    url = "/api/chatassistant/door_tts/{token}"
+    name = "api:chatassistant:door_tts"
+    requires_auth = False
+
+    async def get(self, request: web.Request, token: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        clips: dict[str, tuple[bytes, str, float]] = hass.data.get(_CLIPS_KEY, {})
+        entry = clips.get(token)
+        if entry is None:
+            return web.Response(status=404)
+        audio, content_type, expires_at = entry
+        if time.monotonic() > expires_at:
+            clips.pop(token, None)
+            return web.Response(status=404)
+        return web.Response(body=audio, content_type=content_type)
+
+
+def _ensure_clip_view(hass: HomeAssistant) -> dict[str, tuple[bytes, str, float]]:
+    """Register the temporary clip view once per Home Assistant instance."""
+    clips: dict[str, tuple[bytes, str, float]] = hass.data.setdefault(_CLIPS_KEY, {})
+    if not hass.data.get(_VIEW_KEY) and getattr(hass, "http", None) is not None:
+        hass.http.register_view(_DoorTtsClipView())
+        hass.data[_VIEW_KEY] = True
+    return clips
 
 
 def supports_announce(hass: HomeAssistant, entity_id: str) -> bool:
@@ -37,14 +72,16 @@ def supports_announce(hass: HomeAssistant, entity_id: str) -> bool:
     return bool(features & SUPPORT_ANNOUNCE)
 
 
-async def _audio_duration_s(hass: HomeAssistant, audio: bytes) -> float:
-    """Measure WAV duration directly, else decode via ffmpeg to estimate length."""
+async def _to_wav_and_duration(
+    hass: HomeAssistant, audio: bytes
+) -> tuple[bytes, float]:
+    """Ensure audio is WAV and return (wav_bytes, duration_s)."""
     if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
         try:
             with wave.open(BytesIO(audio), "rb") as stream:
                 rate = stream.getframerate()
                 if rate > 0:
-                    return stream.getnframes() / rate
+                    return audio, stream.getnframes() / rate
         except wave.Error:
             pass
     async with ffmpeg(
@@ -56,21 +93,30 @@ async def _audio_duration_s(hass: HomeAssistant, audio: bytes) -> float:
         "-ac",
         "1",
         "-f",
-        "s16le",
+        "wav",
     ) as proc:
-        pcm, _ = await proc.communicate(audio)
-    if not pcm:
+        wav_bytes, _ = await proc.communicate(audio)
+    if not wav_bytes:
         raise ValueError("no speech")
-    return len(pcm) / (2 * RATE)
+    if wav_bytes[:4] == b"RIFF" and wav_bytes[8:12] == b"WAVE":
+        try:
+            with wave.open(BytesIO(wav_bytes), "rb") as stream:
+                rate = stream.getframerate()
+                if rate > 0:
+                    return wav_bytes, stream.getnframes() / rate
+        except wave.Error:
+            pass
+    return wav_bytes, len(wav_bytes) / (2 * RATE)
 
 
-def _media_url(hass: HomeAssistant, media_id: str) -> str:
-    path = f"/api/chatassistant/call_media/{media_id}"
+def _clip_url(hass: HomeAssistant, token: str) -> str:
     try:
         base = get_url(hass, allow_internal=True, prefer_external=False)
-        return f"{base.rstrip('/')}{path}"
-    except NoURLAvailableError:
-        return path
+    except NoURLAvailableError as err:
+        raise MediaPlayerUnavailableError(
+            "no internal URL available for media player"
+        ) from err
+    return f"{base.rstrip('/')}{_CLIP_PATH}{token}"
 
 
 class MediaPlayerAudioSpeaker:
@@ -98,11 +144,15 @@ class MediaPlayerAudioSpeaker:
         if not audio:
             raise ValueError("no speech")
         use_announce = self._ensure_available()
-        duration_s = await _audio_duration_s(self._hass, audio)
-        media = await self._hass.async_add_executor_job(
-            save_media, self._hass, audio, "audio/wav", "door_tts"
+        wav_audio, duration_s = await _to_wav_and_duration(self._hass, audio)
+        clips = _ensure_clip_view(self._hass)
+        token = secrets.token_urlsafe(24)
+        url = _clip_url(self._hass, token)
+        clips[token] = (
+            wav_audio,
+            "audio/wav",
+            time.monotonic() + MAX_PLAY_TIMEOUT_S + 10.0,
         )
-        url = _media_url(self._hass, media.media_id)
 
         did_start = False
         saw_playing = False
@@ -180,3 +230,4 @@ class MediaPlayerAudioSpeaker:
                     await asyncio.sleep(remaining)
         finally:
             unsub()
+            clips.pop(token, None)
