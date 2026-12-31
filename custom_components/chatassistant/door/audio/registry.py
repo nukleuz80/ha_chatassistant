@@ -42,9 +42,9 @@ _LOGGER = logging.getLogger(__name__)
 
 def is_eufy_settings(settings: Mapping[str, object]) -> bool:
     """Return whether settings configure a Eufy WS doorbell."""
-    return settings.get("adapter") == "eufy" or (
-        bool(str(settings.get("url") or "").strip())
-        and bool(str(settings.get("serial") or "").strip())
+    return settings.get("adapter") == "eufy" or bool(
+        str(settings.get("url") or "").strip()
+        or str(settings.get("serial") or "").strip()
     )
 
 
@@ -139,7 +139,6 @@ def capabilities_for(
 async def open_door_audio(
     hass: HomeAssistant,
     settings: Mapping[str, object],
-    *,
     start_s: float = LIVESTREAM_START_S,
 ) -> AsyncIterator[DoorAudio]:
     """Open the configured DoorAudio transport for a door."""

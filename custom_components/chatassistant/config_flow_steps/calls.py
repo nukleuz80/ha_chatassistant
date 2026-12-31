@@ -1343,7 +1343,7 @@ class CallsOptionsMixin(_OptionsBase):
                 assistant["speaker_entity"] = speaker_entity
             else:
                 assistant.pop("speaker_entity", None)
-            new_camera = updated["live"]["camera_entity"]
+            new_camera = str(user_input.get("camera_entity") or "").strip()
             talk_entity = str(
                 next(
                     (
