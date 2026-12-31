@@ -68,6 +68,7 @@ class FakeSubprocess:
         chunks: list[bytes] | None = None,
         *,
         delay_s: float = 0.0,
+        chunk_delay_s: float = 0.01,
         hang: bool = False,
         broken_stdin: bool = False,
         missing_pipes: bool = False,
@@ -93,6 +94,7 @@ class FakeSubprocess:
         )
         self._chunks = list(chunks or [])
         self._delay_s = delay_s
+        self._chunk_delay_s = chunk_delay_s
         self._after_delay = after_delay
         self._feeder: asyncio.Task[None] | None = None
         self.live_queue: asyncio.Queue[bytes] | None = None
@@ -115,7 +117,8 @@ class FakeSubprocess:
                 await asyncio.sleep(self._delay_s)
             for chunk in self._chunks:
                 self.stdout.feed_data(chunk)
-                await asyncio.sleep(0.01)
+                if self._chunk_delay_s:
+                    await asyncio.sleep(self._chunk_delay_s)
             if self._after_delay is not None:
                 wait_s, extra = self._after_delay
                 await asyncio.sleep(wait_s)
@@ -242,8 +245,14 @@ async def test_two_turns_reuse_single_ffmpeg_process(hass: HomeAssistant) -> Non
     argv_text = " ".join(str(part) for part in captured_argv[0])
     assert "supersecret" not in argv_text
     assert "camuser" not in argv_text
-    assert "-rtsp_transport tcp" in argv_text
+    assert "-rtsp_transport" not in argv_text
+    assert "-probesize" not in argv_text
+    assert "-analyzeduration" not in argv_text
     assert "pipe:0" in argv_text
+    manifest = proc.written_stdin.decode("utf-8")
+    assert "option rtsp_transport tcp" in manifest
+    assert "option probesize 32768" in manifest
+    assert "option analyzeduration 500000" in manifest
     assert proc.killed
     assert proc.waited
 
@@ -307,8 +316,11 @@ async def test_measure_finds_delay_and_echo_and_none_without_echo(
 
     async def delayed_echo(channel: CameraDoorAudio) -> CameraAudioMetrics:
         async def emit() -> None:
-            # Wait until started() has fired and play() has progressed, then emit delayed echo.
-            await asyncio.sleep(0.18)
+            for _ in range(5):
+                live_queue.put_nowait(_silence_chunk())
+                await asyncio.sleep(0.02)
+            # Wait until play() has started, then emit delayed echo.
+            await asyncio.sleep(0.22)
             for _ in range(4):
                 live_queue.put_nowait(_f32_chunk(0.4))
                 await asyncio.sleep(0.02)
@@ -359,9 +371,13 @@ async def test_stream_reconnect_once_and_bounded_buffer(hass: HomeAssistant) -> 
     """A single stream drop reconnects; a second drop fails cleanly; buffer is bounded."""
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
-    first_proc = FakeSubprocess([_silence_chunk() for _ in range(3)], hang=False)
+    first_proc = FakeSubprocess(
+        [_silence_chunk() for _ in range(3)], chunk_delay_s=0.0, hang=False
+    )
     second_proc = FakeSubprocess(
-        [_silence_chunk() for _ in range(MAX_BUFFER_CHUNKS + 20)], hang=False
+        [_silence_chunk() for _ in range(MAX_BUFFER_CHUNKS + 20)],
+        chunk_delay_s=0.0,
+        hang=False,
     )
     procs = iter([first_proc, second_proc])
 
@@ -372,11 +388,11 @@ async def test_stream_reconnect_once_and_bounded_buffer(hass: HomeAssistant) -> 
         ),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
-            # Wait for first_proc to drop, second_proc to reconnect and also finish.
             for _ in range(100):
                 if channel._stream_error is not None:
                     break
                 await asyncio.sleep(0.02)
+            assert channel._stream_error is not None
             assert len(channel._ring) <= MAX_BUFFER_CHUNKS
             with pytest.raises(CameraUnavailableError):
                 await channel.listen(1)
@@ -505,7 +521,7 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
 
-    hass.config.components.discard("camera")
+    hass.config.components.remove("camera")
     with pytest.raises(CameraUnavailableError):
         async with open_camera_audio(hass, entity_id, talk_entity=entity_id):
             pass
@@ -571,3 +587,130 @@ async def test_real_ffmpeg_with_local_wav_ffconcat(
             pcm, stamp = await channel.listen(1)
             assert pcm
             assert stamp > 0.0
+
+
+def test_ffconcat_manifest_options() -> None:
+    """Manifest puts rtsp_transport only on RTSP and keeps probe options."""
+    rtsp_manifest = door_camera_audio._ffconcat_manifest(STREAM_URL).decode("utf-8")
+    assert "option rtsp_transport tcp" in rtsp_manifest
+    assert "option probesize 32768" in rtsp_manifest
+    assert "option analyzeduration 500000" in rtsp_manifest
+
+    http_manifest = door_camera_audio._ffconcat_manifest(
+        "http://192.0.2.10/stream"
+    ).decode("utf-8")
+    assert "rtsp_transport" not in http_manifest
+    assert "option probesize 32768" in http_manifest
+
+
+async def test_reader_oserror_fails_fast_without_leaking(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """OSError starting ffmpeg fails immediately as CameraUnavailableError."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(
+            asyncio,
+            "create_subprocess_exec",
+            side_effect=OSError(STREAM_URL),
+        ),
+        pytest.raises(CameraUnavailableError),
+    ):
+        async with open_camera_audio(hass, entity_id):
+            pass
+    assert "supersecret" not in caplog.text
+    assert "camuser" not in caplog.text
+
+
+async def test_stream_stall_triggers_reconnect_then_fails(hass: HomeAssistant) -> None:
+    """A stalled stream with no chunks triggers one reconnect, then fails."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    # Emit one chunk so got_first=True, then stall (no EOF, no more chunks).
+    q1: asyncio.Queue[bytes] = asyncio.Queue()
+    q2: asyncio.Queue[bytes] = asyncio.Queue()
+    proc1 = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0)
+    proc1.live_queue = q1
+    proc2 = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0)
+    proc2.live_queue = q2
+    procs = iter([proc1, proc2])
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(door_camera_audio, "STREAM_STALL_TIMEOUT_S", 0.05),
+        patch.object(
+            asyncio, "create_subprocess_exec", side_effect=lambda *_a, **_k: next(procs)
+        ),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            for _ in range(100):
+                if channel._stream_error is not None:
+                    break
+                await asyncio.sleep(0.02)
+            assert isinstance(channel._stream_error, CameraUnavailableError)
+            with pytest.raises(CameraUnavailableError):
+                await channel.listen(1)
+
+
+async def test_measure_adaptive_ambient_noise_and_too_loud(
+    hass: HomeAssistant,
+) -> None:
+    """Measure adapts threshold above moderate noise and returns None if too loud."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q1: asyncio.Queue[bytes] = asyncio.Queue()
+    proc1 = FakeSubprocess([_f32_chunk(0.04)], chunk_delay_s=0.0)
+    proc1.live_queue = q1
+
+    async def run_with_moderate_noise(channel: CameraDoorAudio) -> CameraAudioMetrics:
+        async def emit() -> None:
+            for _ in range(5):
+                q1.put_nowait(_f32_chunk(0.04))
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.18)
+            for _ in range(4):
+                q1.put_nowait(_f32_chunk(0.5))
+                await asyncio.sleep(0.02)
+            for _ in range(10):
+                q1.put_nowait(_f32_chunk(0.04))
+                await asyncio.sleep(0.01)
+
+        emitter = asyncio.create_task(emit())
+        try:
+            return await channel.measure(b"tts-wav")
+        finally:
+            await emitter
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc1),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            metrics = await run_with_moderate_noise(channel)
+            assert metrics.stream_delay_s is not None
+            assert metrics.stream_delay_s >= 0.05
+            assert metrics.echo_tail_s is not None
+
+    # Very loud ambient noise (>= MAX_AMBIENT_RMS) returns None instead of guessing.
+    q2: asyncio.Queue[bytes] = asyncio.Queue()
+    proc2 = FakeSubprocess([_f32_chunk(0.35)], chunk_delay_s=0.0)
+    proc2.live_queue = q2
+    for _ in range(6):
+        q2.put_nowait(_f32_chunk(0.35))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc2),
+    ):
+        metrics_loud = await measure_camera_audio(hass, entity_id, b"tts-wav")
+        assert metrics_loud.stream_delay_s is None
+        assert metrics_loud.echo_tail_s is None

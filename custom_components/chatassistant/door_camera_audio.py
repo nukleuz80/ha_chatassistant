@@ -27,11 +27,15 @@ _LOGGER = logging.getLogger(__name__)
 DEFAULT_ECHO_TAIL_S = 0.4
 DEFAULT_STREAM_DELAY_S = 0.5
 STREAM_START_TIMEOUT_S = 15.0
+STREAM_STALL_TIMEOUT_S = 5.0
 PCM_SAMPLE_BYTES = 4
 PCM_CHUNK_BYTES = 4096
 MAX_CONFIGURED_DELAY_S = 10.0
 MAX_BUFFER_CHUNKS = 250
 VAD_THRESHOLD = 0.01
+AMBIENT_SAMPLE_S = 0.25
+NOISE_FACTOR = 3.0
+MAX_AMBIENT_RMS = 0.2
 FFMPEG_PROBESIZE = "32768"
 FFMPEG_ANALYZEDURATION = "500000"
 
@@ -65,11 +69,16 @@ def _validate_delay(value: float, name: str) -> float:
 
 
 def _ffconcat_manifest(stream_url: str) -> bytes:
-    """Encode the stream URL in an ffconcat manifest so it never enters argv."""
+    """Encode the stream URL and input options in an ffconcat manifest."""
     if not stream_url or any(ch in stream_url for ch in ("\r", "\n", "\x00")):
         raise CameraUnavailableError("invalid camera stream source")
     escaped = stream_url.replace("'", "'\\''")
-    return f"ffconcat version 1.0\nfile '{escaped}'\n".encode()
+    lines = ["ffconcat version 1.0", f"file '{escaped}'"]
+    if stream_url.lower().startswith(("rtsp://", "rtsps://")):
+        lines.append("option rtsp_transport tcp")
+    lines.append(f"option probesize {FFMPEG_PROBESIZE}")
+    lines.append(f"option analyzeduration {FFMPEG_ANALYZEDURATION}")
+    return ("\n".join(lines) + "\n").encode()
 
 
 def _chunk_rms(chunk: bytes) -> float:
@@ -114,20 +123,10 @@ async def _open_stream_ffmpeg(
 ) -> AsyncIterator[tuple[asyncio.subprocess.Process, asyncio.StreamReader]]:
     """Decode camera stream audio to 16 kHz mono f32le without credentials in argv."""
     manifest = _ffconcat_manifest(stream_url)
-    rtsp_args: list[str] = (
-        ["-rtsp_transport", "tcp"]
-        if stream_url.lower().startswith(("rtsp://", "rtsps://"))
-        else []
-    )
     proc = await asyncio.create_subprocess_exec(
         _ffmpeg_binary(hass),
         "-v",
         "error",
-        "-probesize",
-        FFMPEG_PROBESIZE,
-        "-analyzeduration",
-        FFMPEG_ANALYZEDURATION,
-        *rtsp_args,
         "-protocol_whitelist",
         "pipe,file,rtsp,rtsps,tcp,udp,rtp,tls,http,https",
         "-f",
@@ -206,7 +205,11 @@ class CameraDoorAudio:
         """Start the persistent stream reader and wait for the first audio chunk."""
         if self._reader_task is not None:
             return
-        self._reader_task = asyncio.create_task(self._reader_loop())
+        self._reader_task = self._hass.async_create_background_task(
+            self._reader_loop(),
+            "door camera audio stream",
+            eager_start=False,
+        )
         try:
             async with asyncio.timeout(STREAM_START_TIMEOUT_S):
                 await self._ready.wait()
@@ -263,8 +266,11 @@ class CameraDoorAudio:
                                 self._ready.set()
                             else:
                                 try:
-                                    chunk = await reader.readexactly(PCM_CHUNK_BYTES)
-                                except asyncio.IncompleteReadError:
+                                    async with asyncio.timeout(STREAM_STALL_TIMEOUT_S):
+                                        chunk = await reader.readexactly(
+                                            PCM_CHUNK_BYTES
+                                        )
+                                except (asyncio.IncompleteReadError, TimeoutError):
                                     dropped = True
                                     break
                             async with self._cond:
@@ -281,6 +287,15 @@ class CameraDoorAudio:
                 raise CameraUnavailableError("camera stream lost after reconnect")
         except CameraAudioError as err:
             self._stream_error = err
+            self._ready.set()
+            async with self._cond:
+                self._cond.notify_all()
+        except Exception as err:  # noqa: BLE001 - never log raw URLs or subprocess arguments
+            _LOGGER.debug(
+                "Camera stream reader failed (%s)",
+                redact_sensitive_text(type(err).__name__),
+            )
+            self._stream_error = CameraUnavailableError("camera stream failed")
             self._ready.set()
             async with self._cond:
                 self._cond.notify_all()
@@ -380,9 +395,22 @@ class CameraDoorAudio:
         pcm = await self._hass.async_add_executor_job(vad.normalized)
         return pcm, vad.end
 
+    async def _measure_ambient_rms(self) -> float:
+        """Sample ambient stream noise before playing the test tone."""
+        ambient_rms = 0.0
+        try:
+            async with asyncio.timeout(AMBIENT_SAMPLE_S):
+                for _ in range(4):
+                    _, chunk = await self._next_chunk()
+                    ambient_rms = max(ambient_rms, _chunk_rms(chunk))
+        except TimeoutError:
+            pass
+        return ambient_rms
+
     async def measure(self, audio: bytes) -> CameraAudioMetrics:
         """Play a test tone on the running stream and measure latencies; save nothing."""
         self._ensure_ready()
+        ambient_rms = await self._measure_ambient_rms()
         t_started: float | None = None
 
         def on_started() -> None:
@@ -394,6 +422,15 @@ class CameraDoorAudio:
             raise CameraAudioError("playback did not start")
         t_play_end = self._last_play_end
 
+        if ambient_rms >= MAX_AMBIENT_RMS:
+            return CameraAudioMetrics(
+                stream_start_s=self._stream_start_s,
+                stream_delay_s=None,
+                echo_tail_s=None,
+                time_to_first_audio_s=self._last_time_to_first_audio_s,
+            )
+
+        threshold = max(VAD_THRESHOLD, ambient_rms * NOISE_FACTOR)
         t_stream_first: float | None = None
         t_stream_last: float | None = None
         quiet_chunks = 0
@@ -404,7 +441,7 @@ class CameraDoorAudio:
                     chunk_at, chunk = await self._next_chunk()
                     if chunk_at < t_started:
                         continue
-                    if _chunk_rms(chunk) >= VAD_THRESHOLD:
+                    if _chunk_rms(chunk) >= threshold:
                         if t_stream_first is None:
                             t_stream_first = chunk_at
                         t_stream_last = chunk_at
