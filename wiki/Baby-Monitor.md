@@ -141,6 +141,27 @@ If the device is not plugged in or its battery drops below 20%, the live view on
 
 So a missing notice does not mean that the device is charging. Check that the charger is plugged in before the night.
 
+### Baby monitor night shift
+
+Night shift is off by default. When you take over, **crying** alerts go to your configured phones first. If nobody confirms within two minutes, Home Assistant alerts all recipients configured for that sender, including Echo and Xplora watches. The shift covers all baby monitors in the household.
+
+1. In the live view, choose your phone under **Mobile app alerts for this sender**. Check that it alerts you as expected with the screen locked.
+2. Tap **I’ll take over** in the **Baby monitor** menu or live view on your device. Both show who is on duty and when they started. The name comes from **People** in Home Assistant. If there is no linked person, the card shows **Another person**.
+3. When you go to the child, tap **I’m going** in the alert window. You can also tap the notification to open the live view or select the alert in the baby monitor menu. Each pending alert has its own button. Confirming one stops escalation for that alert alone.
+
+Opening the live view yourself while on duty adds two minutes to the deadline once. Automatic reconnection leaves it unchanged. Push urgency and optional buttons still follow each account’s settings.
+
+**Handing over and ending a shift**
+
+To take over, the next person taps **I’ll take over** on their device. You stay on duty until then. You and administrators can select **End night shift**. This sends pending alerts to everyone immediately. A shift expires after 14 hours.
+
+**When other devices ring**
+
+- An open card off duty shows the alert silently at first if its account is linked to exactly one person. It rings on escalation or if it can no longer check the alert’s status. Shared devices without a unique link and older cards ring immediately.
+- If there is no unambiguous phone for your account, the push service rejects the notification or the saved state is unreadable, everyone is alerted immediately. Acceptance by the push service does not guarantee delivery to the phone. The deadline still applies if nobody confirms.
+- Pending alerts survive a restart. If no service accepts an escalation, Home Assistant retries at increasing intervals for up to 14 hours.
+- Other sounds and warnings about outages, battery, room climate or nobody listening still reach their usual recipients.
+
 ## Choose sounds
 
 By default, the baby monitor listens for a crying baby. In the start dialog you can also tap dog, cat, mouse, alarm or a custom sound, alone or together. Under **Fine-tuning**, each sound has its own threshold, minimum duration and alert interval, and its own target stations if you want.

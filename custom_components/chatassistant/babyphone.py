@@ -65,6 +65,7 @@ from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
 from .message_stats import BabyphoneStats, MonitorUsage
+from .night_shift import NightShift
 from .nursery import ROOM, Nursery, Room
 from .privacy import redact_sensitive_text
 from .push import phone_targets
@@ -998,6 +999,9 @@ class Babyphones:
         # Ended by a failure, its warning still unsent at an unload.
         self._owed: dict[str, Monitor] = {}
         self._choices_lost = False
+        # Keep a stopped session only until its last held alarm is resolved.
+        self._parting: dict[str, Monitor] = {}
+        self.night = NightShift(manager.hass, self._escalate, self._release_monitor)
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -1518,6 +1522,11 @@ class Babyphones:
         async with asyncio.timeout(RESTORE_TIMEOUT):
             await self._restored.wait()
 
+    async def night_shift(self) -> NightShift:
+        """The night shift, once its saved state is read."""
+        await self._ready()
+        return self.night
+
     def configure(self, options: dict[str, Any]) -> None:
         """Restore grants during entry setup, before processing station commands."""
         self.frigate_sensor = options.get("sensor", "")
@@ -1531,6 +1540,7 @@ class Babyphones:
             if runtime and getattr(entry, "runtime_data", None) is runtime:
                 entry.async_on_unload(self._unload)
                 entry.async_on_unload(self.stats.async_flush)
+                entry.async_on_unload(self.night.async_flush)
                 entry.async_on_unload(
                     async_track_time_interval(
                         hass, self._checkpoint_stats, timedelta(minutes=5)
@@ -1551,6 +1561,8 @@ class Babyphones:
     @callback
     def _unload(self) -> None:
         self._epoch += 1
+        # Kept in the store: the next instance picks the deadlines up again
+        self.night.pause()
         if self._reread:
             self._reread.cancel()
             self._reread = None
@@ -1645,6 +1657,7 @@ class Babyphones:
             _LOGGER.warning(
                 "Baby monitor receivers unavailable (%s)", type(err).__name__
             )
+        await self.night.async_load()
         try:
             if self._pushes:
                 await asyncio.wait(self._pushes, timeout=RESTORE_TIMEOUT / 2)
@@ -1652,6 +1665,8 @@ class Babyphones:
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
         self._restored.set()
+        # After the sessions: an overdue alarm finds its monitor again
+        self.night.resume()
         if self._unread or not self._loaded:
             self._read_later()
 
@@ -3209,6 +3224,13 @@ class Babyphones:
                     token=session.token,
                     failed=expired or failed,
                 )
+            if (
+                not unloading
+                and self._current(source) is not session
+                and self.night.bound(bind := self._bind(session))
+            ):
+                # The deadline goes on: nobody confirmed this alarm yet
+                self._parting[bind] = session
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
@@ -3419,6 +3441,10 @@ class Babyphones:
         if not viewer:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
+        # Looking is not going: the deadline grows once, never for good,
+        # and an automatic reconnect does not count
+        if msg["action"] == "watch":
+            self.night.viewed(owner, source, self._bind(session))
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         heard = viewer.hears
@@ -3924,18 +3950,6 @@ class Babyphones:
             if session.server
             else session.targets.intersection(opts["targets"])
         )
-        for key in recipients:
-            self.send(
-                session,
-                key,
-                "alert",
-                profile=profile,
-                alert_id=alert_id,
-                source=source,
-                token=session.token,
-                trigger=trigger,
-                live=session.ready,
-            )
         cry = profile == "baby" and trigger == "yamnet"
         button = None
         if cry:
@@ -3947,32 +3961,40 @@ class Babyphones:
                 elif session.quieter:
                     button = Button("quieter")
             session.button = button
+        routes = any(opts.get(k) for k in ("phones", "echo", "watch"))
+        duty = None
+        if profile == "baby" and (routes or self._phone_choices.get(source)):
+            duty = self.night.on_duty()
+        night_id = None
+        if duty is not None:
+            # Before the first await: "go" counts from the first moment
+            night_id = self.night.hold(
+                source,
+                self._bind(session),
+                trigger,
+                self._alarm_users(session, recipients, opts),
+            )
+        for key in recipients:
+            self.send(
+                session,
+                key,
+                "alert",
+                profile=profile,
+                alert_id=alert_id,
+                source=source,
+                token=session.token,
+                trigger=trigger,
+                live=session.ready,
+                held=bool(duty and self._held(key, duty)),
+                **({"night_id": night_id} if night_id else {}),
+            )
         if not self._loaded:
             # Without the stored choices an own "off" would be ignored.
             with suppress(HomeAssistantError):
                 await self._load_choices()
-        if not self._phone_choices.get(source) and not any(
-            opts.get(k) for k in ("phones", "echo", "watch")
-        ):
+        if not routes and not self._phone_choices.get(source):
             return
-        strings = await async_get_translations(
-            hass, hass.config.language, "common", [DOMAIN]
-        )
-        if profile == "baby" and trigger != "frigate":
-            message = strings[f"component.{DOMAIN}.common.babyphone_{trigger}"]
-        else:
-            origin = "Frigate" if trigger == "frigate" else "YAMNet"
-            message = (
-                strings[f"component.{DOMAIN}.common.sound_{profile}"] + f" ({origin})"
-            )
-        data: dict[str, Any] = (
-            critical_push_data()
-            if self._loaded and self.urgent and cry
-            else {"push": {"interruption-level": "time-sensitive"}}
-        )
-        if opts.get("phones") or self._phone_choices.get(source):
-            link = await self._link(session)
-            data.update(url=link, clickAction=link)
+        message, data, strings = await self._compose(source, session, profile, trigger)
         if self.sessions.get(source) is not session:
             return
         actions = (
@@ -3986,7 +4008,7 @@ class Babyphones:
             if alert_id
             else []
         )
-        await self._deliver(
+        delivered = await self._deliver(
             source,
             session,
             recipients,
@@ -3996,6 +4018,147 @@ class Babyphones:
             actions,
             cry_strings=strings if cry else None,
             button=button,
+            only=duty,
+        )
+        if night_id is not None and not delivered:
+            self.night.now(night_id)
+
+    def _held(self, key: str, duty: str) -> bool:
+        """Only a card that clearly belongs to somebody off duty stays silent.
+
+        Clearly: its account is the account of exactly one person. Shared
+        devices with an account of their own ring at once: in doubt loud.
+        """
+        station = self.manager.get_station(key)
+        if not station or station.is_remote or not station.user_id:
+            return False
+        user = station.user_id
+        people = self.manager.hass.states.async_all("person")
+        return user != duty and (
+            sum(state.attributes.get("user_id") == user for state in people) == 1
+        )
+
+    @staticmethod
+    def _bind(session: Monitor) -> str:
+        """Ties a held alarm to this session, across a restart, without its token."""
+        # The card can reuse a token. The monitor link is generated here and
+        # restored with the session, even when the server app reconnects.
+        return sha256(session.link.encode()).hexdigest()[:32]
+
+    def _release_monitor(self, bind: str) -> None:
+        self._parting.pop(bind, None)
+
+    def _phone_owners(self) -> dict[str, str]:
+        """Only unambiguous services grant access to an alarm."""
+        registrations: dict[str, set[str | None]] = {}
+        for target in phone_targets(self.manager.hass):
+            registrations.setdefault(target.service, set()).add(target.user_id)
+        return {
+            service: user
+            for service, users in registrations.items()
+            if len(users) == 1
+            for user in users
+            if user
+        }
+
+    def _alarm_users(
+        self, session: Monitor, recipients: set[str], opts: dict[str, Any]
+    ) -> set[str]:
+        """The accounts an alarm goes to: only they may confirm it."""
+        phones = set(opts.get("phones", []))
+        users = session.users | {session.owners.get(key, "") for key in recipients}
+        users |= {
+            user for service, user in self._phone_owners().items() if service in phones
+        }
+        users.discard("")
+        return users
+
+    def _wake(
+        self,
+        source: str,
+        session: Monitor,
+        keys: set[str],
+        trigger: str,
+        night_id: str,
+    ) -> None:
+        """The silent alarm on these cards becomes loud."""
+        for key in keys:
+            self.send(
+                session,
+                key,
+                "alert",
+                profile="baby",
+                alert_id=None,
+                source=source,
+                token=session.token,
+                trigger=trigger,
+                live=session.ready,
+                held=False,
+                escalated=True,
+                night_id=night_id,
+            )
+
+    async def _compose(
+        self, source: str, session: Monitor, profile: str, trigger: str
+    ) -> tuple[str, dict[str, Any], dict[str, str]]:
+        """Push text and data of an alarm, with the link to the live view."""
+        hass = self.manager.hass
+        opts = session.settings(profile)
+        strings = await async_get_translations(
+            hass, hass.config.language, "common", [DOMAIN]
+        )
+        if profile == "baby" and trigger != "frigate":
+            message = strings[f"component.{DOMAIN}.common.babyphone_{trigger}"]
+        else:
+            origin = "Frigate" if trigger == "frigate" else "YAMNet"
+            message = (
+                strings[f"component.{DOMAIN}.common.sound_{profile}"] + f" ({origin})"
+            )
+        data: dict[str, Any] = (
+            critical_push_data()
+            if self._loaded
+            and self.urgent
+            and profile == "baby"
+            and trigger == "yamnet"
+            else {"push": {"interruption-level": "time-sensitive"}}
+        )
+        if opts.get("phones") or self._phone_choices.get(source):
+            link = await self._link(session)
+            data.update(url=link, clickAction=link)
+        return message, data, strings
+
+    async def _escalate(
+        self, night_id: str, source: str, bind: str, trigger: str
+    ) -> bool:
+        """Nobody confirmed the alarm in time: it goes to everybody, loud.
+
+        Only the session the alarm came from, never a later one of the same
+        sender. False keeps the alarm: it is tried again.
+        """
+        session = self._current(source)
+        if session is None or self._bind(session) != bind:
+            session = self._parting.get(bind)
+        if session is None:
+            _LOGGER.warning("Night shift alarm without its monitor")
+            return False
+        opts = session.settings("baby")
+        # A sender of the app resolves its receivers by account, also while away
+        recipients = (
+            self._targets(session)
+            if session.server_owner
+            else session.targets.intersection(opts["targets"])
+        )
+        self._wake(source, session, recipients, trigger, night_id)
+        message, data, strings = await self._compose(source, session, "baby", trigger)
+        return await self._deliver(
+            source,
+            session,
+            recipients,
+            opts,
+            message,
+            data,
+            cry_strings=strings if trigger == "yamnet" else None,
+            button=session.button,
         )
 
     def _buttons(
@@ -4129,10 +4292,19 @@ class Babyphones:
         cry_strings: dict[str, str] | None = None,
         button: Button | None = None,
         accounts: set[str] | None = None,
+        only: str | None = None,
     ) -> bool:
-        """Isolate providers. True if at least one of them took the message."""
+        """Isolate providers. True if at least one of them took the message.
+
+        With only, just the phones of that user: no watch, no Echo.
+        """
         hass = self.manager.hass
         phones = set(opts.get("phones", []))
+        if only is not None:
+            # A service name shared by phones of several accounts is no
+            # phone of the one on duty: in doubt everybody
+            registrations = self._phone_owners()
+            phones = {phone for phone in phones if registrations.get(phone) == only}
 
         async def send(domain: str, service: str, **payload: Any) -> bool:
             try:
@@ -4200,13 +4372,15 @@ class Babyphones:
             send("notify", phone, data={**chosen.get(phone, data), **extra})
             for phone in phones
         ]
-        if watch := opts.get("watch"):
+        if only is None and (watch := opts.get("watch")):
             routes.append(send("xplora_watch", "send_message", entity_id=[watch]))
-        if opts.get("echo"):
+        if only is None and opts.get("echo"):
             routes.append(send("echo", ""))
         owners = accounts or (
             session.users | {session.owners.get(k, "") for k in recipients}
         )
+        if only is not None:
+            owners = owners & {only}
         routes.extend(
             send("mobile_app", owner)
             for owner in owners.intersection(self._phone_choices.get(source, {}))

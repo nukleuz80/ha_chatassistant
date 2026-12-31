@@ -106,6 +106,7 @@ from .ws.friends import (
     ws_friends_remove,
     ws_friends_update,
 )
+from .ws.night_shift import COMMANDS as NIGHT_SHIFT_COMMANDS
 from .ws.phone import (
     ws_phone_answered,
     ws_phone_config,
@@ -330,6 +331,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
         *DOOR_SIGN_COMMANDS,
+        *NIGHT_SHIFT_COMMANDS,
         *DREAM_POST_COMMANDS,
         *TABLET_WAKE_COMMANDS,
         *DOORBELL_SETUP_COMMANDS,

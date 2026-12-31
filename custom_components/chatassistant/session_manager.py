@@ -1445,6 +1445,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         sessions and conferences are kept; the remote partner station is
         rebuilt from the new options by update_config().
         """
+        # While the monitors still exist: a running escalation finishes, no
+        # deadline runs out without its monitor
+        await self.babyphones.night.async_stop()
         for source in list(self.babyphones.sessions):
             self.babyphones.stop(source)
         await self.babyphones.stop_music()

@@ -82,6 +82,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/mutes/list",
     "chatassistant/mutes/set",
     "chatassistant/my_addresses",
+    "chatassistant/night_shift",
     "chatassistant/phone/answered",
     "chatassistant/phone/config",
     "chatassistant/phone/contacts",
