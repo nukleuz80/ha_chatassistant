@@ -27,7 +27,7 @@ call sensors directly. You can leave the page open without refreshing it.
 | `sensor.chatassistant_hub_talk_time_today`<br>`sensor.chatassistant_hub_gesprachszeit_heute` | Today's talk time in `min` *(optional)* | `calls` (answered calls count). Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_talk_time_this_month`<br>`sensor.chatassistant_hub_gesprachszeit_diesen_monat` | Monthly talk time in `min` *(optional)* | `calls`. Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_calls_today`<br>`sensor.chatassistant_hub_anrufe_heute` | Answered calls today *(optional)* | Resets at midnight. Requires *Statistics sensors* enabled. |
-| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name/ID of most recent missed caller). |
+| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name of the most recent missed caller; for the landline only a name from the phone book, never a number). |
 | `sensor.chatassistant_hub_messages_today`<br>`sensor.chatassistant_hub_nachrichten_heute` | Messenger messages today *(optional)* | `received`, `sent`. Requires *Statistics sensors* **and** *Count messenger messages* enabled. |
 
 ## Binary Sensors

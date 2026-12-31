@@ -1,6 +1,7 @@
 """Sensor platform for ChatAssistant."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -324,13 +325,19 @@ class ChatAssistantStatsSensor(ChatAssistantBaseSensor):
         if self._key == "missed_calls_today":
             missed = [r for r in records if r.get("status") == "missed"]
             last = missed[0] if missed else None
-            return {"last_caller": _caller_name(last) if last else None}
+            lookup = self._manager.phone.phonebook.lookup
+            return {"last_caller": _caller_name(last, lookup) if last else None}
         answered = [r for r in records if r.get("status") == "answered"]
         return {"calls": len(answered)} if self._key.startswith("talk_time") else {}
 
 
-def _caller_name(record: dict[str, Any]) -> str | None:
+def _caller_name(
+    record: dict[str, Any], lookup: Callable[[str], str]
+) -> str | None:
+    """Who called, readable by every user: a landline number never gets in."""
     caller = record.get("caller")
+    if str(caller).startswith("tel:"):
+        return lookup(str(caller)[4:]) or None
     for part in record.get("participants") or []:
         if part.get("id") == caller:
             name: str | None = part.get("name")

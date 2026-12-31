@@ -635,6 +635,25 @@ def test_invalid_bridge_members() -> None:
         )
 
 
+async def test_direct_send_skips_a_module_swapped_meanwhile(
+    hass: HomeAssistant, monkeypatch: Any
+) -> None:
+    """A module swapped by an earlier send of the same message gets nothing."""
+    fb, mods = await _setup(hass)
+    b = await _bridge(fb)
+    newer = FakeModule("signal")
+    first = mods["whatsapp"].async_send_text
+
+    async def swap(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        fb.hub.modules["signal"] = newer
+        return await first(*args, **kwargs)
+
+    monkeypatch.setattr(mods["whatsapp"], "async_send_text", swap)
+    assert await fb.async_send(b["id"], "Hallo") == 2
+    assert mods["signal"].texts == [] and newer.texts == []
+    assert mods["telegram"].texts == [("-100", "Hallo")]
+
+
 async def test_once_text_short_wa_quote(hass: HomeAssistant) -> None:
     """A WAHA stanza ID alone identifies the protected quoted message."""
     fb, mods = await _setup(hass)

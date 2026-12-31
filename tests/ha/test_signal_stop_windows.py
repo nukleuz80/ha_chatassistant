@@ -49,6 +49,8 @@ async def _started(
     mod = _module(hass, tmp_path, mp)
     with patch.object(mod, "_run", AsyncMock()):
         await mod.async_start()
+    # As after the receive loop bound the only account
+    await mod._async_open_history(signal_cli.SIGNAL_HISTORY_STORE_KEY)
     mod.status = "connected"
     return mod
 

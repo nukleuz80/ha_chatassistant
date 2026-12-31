@@ -393,7 +393,7 @@ async def test_signal_client_http_and_run_loop() -> None:
     # async_start / async_stop with deleted message, scrubbed quote, and pending attachment task
     mod, hub = _make_module()
     chat_id = f"u:{UUID_BOB}"
-    mod._store = MagicMock(
+    store = MagicMock(
         async_load=AsyncMock(
             return_value={
                 "chats": {
@@ -413,7 +413,19 @@ async def test_signal_client_http_and_run_loop() -> None:
     )
     hub.is_deleted.side_effect = lambda _m, _c, mid: mid == "100"
     mod.hass.async_create_background_task = lambda coro, name=None: asyncio.create_task(coro)
-    with patch.object(mod, "_run", AsyncMock()):
+    # The index names the last used history; its file is the mock store
+    mod._index_store = MagicMock(
+        async_load=AsyncMock(
+            return_value={
+                "entries": [{"key": signal_cli.SIGNAL_HISTORY_STORE_KEY}],
+                "current": signal_cli.SIGNAL_HISTORY_STORE_KEY,
+            }
+        )
+    )
+    with (
+        patch.object(mod, "_run", AsyncMock()),
+        patch.object(mod, "_history_store", return_value=store),
+    ):
         await mod.async_start()
         mod._attachment_task = asyncio.create_task(asyncio.sleep(10))
         await mod.async_stop()
@@ -479,6 +491,7 @@ async def test_signal_client_http_and_run_loop() -> None:
             return_value=ws_sess,
         ),
         patch("custom_components.chatassistant.messenger.signal_cli.asyncio.sleep", _sleep_spy),
+        patch.object(mod, "_bind_account", AsyncMock()),
     ):
         await mod._run()
     assert STATUS_PAIRING in sleep_seen
@@ -511,6 +524,8 @@ async def test_signal_discovers_account_and_receives_after_reconnect() -> None:
     """Reconnect to the registered account after a WebSocket disconnect."""
     mod, hub = _make_module()
     mod.account = None
+    # Binding the history is covered in test_signal_history_accounts.py
+    mod._bind_account = AsyncMock(return_value=True)  # type: ignore[method-assign]
     gateway = MagicMock()
     responses = [
         [{"number": PHONE_ALICE, "aci": UUID_ALICE}, {"number": ""}],
