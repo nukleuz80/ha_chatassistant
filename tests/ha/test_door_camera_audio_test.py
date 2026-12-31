@@ -74,9 +74,11 @@ async def test_three_measurements_and_median(hass: HomeAssistant) -> None:
     hass.config.language = "de"
     entry, talk_entity, manager = await _setup_camera(hass)
     metrics = [
-        CameraAudioMetrics(0.414, 0.314, 0.126, 0.151),
-        CameraAudioMetrics(0.414, 0.354, 0.146, 0.171),
-        CameraAudioMetrics(0.414, 0.394, 0.186, 0.191),
+        CameraAudioMetrics(0.414, 0.314, 0.126, 0.151, 0.0001, 0.003, 0.002, 0.0015, 4),
+        CameraAudioMetrics(
+            0.414, 0.354, 0.146, 0.171, 0.0001, 0.004, 0.0025, 0.0015, 5
+        ),
+        CameraAudioMetrics(0.414, 0.394, 0.186, 0.191, 0.0001, 0.005, 0.003, 0.0015, 6),
     ]
     opened: list[tuple[str, str | None]] = []
     sleeps: list[float] = []
@@ -116,16 +118,31 @@ async def test_three_measurements_and_median(hass: HomeAssistant) -> None:
                 "time_to_first_audio_s": 0.15,
                 "stream_delay_s": 0.31,
                 "echo_tail_s": 0.13,
+                "ambient_rms": 0.0001,
+                "speaking_peak_rms": 0.003,
+                "post_speak_peak_rms": 0.002,
+                "threshold_rms": 0.0015,
+                "speaking_chunks": 4,
             },
             {
                 "time_to_first_audio_s": 0.17,
                 "stream_delay_s": 0.35,
                 "echo_tail_s": 0.15,
+                "ambient_rms": 0.0001,
+                "speaking_peak_rms": 0.004,
+                "post_speak_peak_rms": 0.0025,
+                "threshold_rms": 0.0015,
+                "speaking_chunks": 5,
             },
             {
                 "time_to_first_audio_s": 0.19,
                 "stream_delay_s": 0.39,
                 "echo_tail_s": 0.19,
+                "ambient_rms": 0.0001,
+                "speaking_peak_rms": 0.005,
+                "post_speak_peak_rms": 0.003,
+                "threshold_rms": 0.0015,
+                "speaking_chunks": 6,
             },
         ],
         "median": {

@@ -885,6 +885,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     "echo_tail_s": (
                         round(m.echo_tail_s, 2) if m.echo_tail_s is not None else None
                     ),
+                    "ambient_rms": round(m.ambient_rms, 6),
+                    "speaking_peak_rms": round(m.speaking_peak_rms, 6),
+                    "post_speak_peak_rms": round(m.post_speak_peak_rms, 6),
+                    "threshold_rms": round(m.threshold_rms, 6),
+                    "speaking_chunks": m.speaking_chunks,
                 }
                 for m in results
             ],

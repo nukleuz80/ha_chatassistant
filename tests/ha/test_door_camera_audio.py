@@ -701,7 +701,7 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
     q2: asyncio.Queue[bytes] = asyncio.Queue()
     proc2 = FakeSubprocess([_f32_chunk(0.35)], chunk_delay_s=0.0)
     proc2.live_queue = q2
-    for _ in range(6):
+    for _ in range(15):
         q2.put_nowait(_f32_chunk(0.35))
 
     with (
@@ -714,3 +714,97 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
         metrics_loud = await measure_camera_audio(hass, entity_id, b"tts-wav")
         assert metrics_loud.stream_delay_s is None
         assert metrics_loud.echo_tail_s is None
+        assert metrics_loud.ambient_rms >= door_camera_audio.MAX_AMBIENT_RMS
+        assert metrics_loud.threshold_rms >= door_camera_audio.MAX_AMBIENT_RMS * 3.0
+
+
+async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
+    """Quiet -50 dBFS speech is detected via MIN_CAMERA_THRESHOLD; muted stays None."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    # Ambient ~ -84 dBFS (0.00009), quiet echo ~ -50 dBFS (0.0045, below Eufy's 0.01).
+    q_quiet: asyncio.Queue[bytes] = asyncio.Queue()
+    proc_quiet = FakeSubprocess([_f32_chunk(0.00009)], chunk_delay_s=0.0)
+    proc_quiet.live_queue = q_quiet
+
+    async def run_quiet(channel: CameraDoorAudio) -> CameraAudioMetrics:
+        async def emit() -> None:
+            for _ in range(5):
+                q_quiet.put_nowait(_f32_chunk(0.00009))
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.22)
+            for _ in range(4):
+                q_quiet.put_nowait(_f32_chunk(0.0045))
+                await asyncio.sleep(0.02)
+            for _ in range(10):
+                q_quiet.put_nowait(_f32_chunk(0.00009))
+                await asyncio.sleep(0.01)
+
+        emitter = asyncio.create_task(emit())
+        try:
+            return await channel.measure(b"tts-wav")
+        finally:
+            await emitter
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc_quiet),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            metrics = await run_quiet(channel)
+            assert metrics.threshold_rms == door_camera_audio.MIN_CAMERA_THRESHOLD
+            assert metrics.stream_delay_s is not None
+            assert metrics.echo_tail_s is not None
+            assert metrics.speaking_peak_rms > 0.0
+
+            # Also verify listen() detects quiet visitor speech (-50 dBFS).
+            for _ in range(4):
+                q_quiet.put_nowait(_f32_chunk(0.0045))
+            for _ in range(12):
+                q_quiet.put_nowait(_f32_chunk(0.00009))
+            pcm, stamp = await channel.listen(2)
+            assert pcm
+            assert stamp > 0.0
+
+    # Eufy's default Vad(0.01) is unchanged and ignores -50 dBFS.
+    from custom_components.chatassistant.door_audio import Vad
+
+    eufy_vad = Vad()
+    assert not eufy_vad.feed(_f32_chunk(0.0045))
+    assert eufy_vad.end == 0.0
+
+    # Muted stream: chunks arrive during speech, but all are 0.0.
+    q_muted: asyncio.Queue[bytes] = asyncio.Queue()
+    proc_muted = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0, hang=True)
+    proc_muted.live_queue = q_muted
+
+    async def run_muted(channel: CameraDoorAudio) -> CameraAudioMetrics:
+        async def emit() -> None:
+            for _ in range(30):
+                q_muted.put_nowait(_silence_chunk())
+                await asyncio.sleep(0.05)
+
+        emitter = asyncio.create_task(emit())
+        try:
+            return await channel.measure(b"tts-wav")
+        finally:
+            emitter.cancel()
+            await asyncio.gather(emitter, return_exceptions=True)
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc_muted),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            muted = await run_muted(channel)
+            assert muted.stream_delay_s is None
+            assert muted.echo_tail_s is None
+            assert muted.speaking_chunks >= 1
+            assert muted.speaking_peak_rms == 0.0
+            assert muted.post_speak_peak_rms == 0.0
