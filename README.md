@@ -158,7 +158,12 @@ ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select de
 
 ## Support and community
 
-Ask questions and share tips in our public Matrix room [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org).
+Ask questions and share tips here:
+
+- **Discord:** [ChatAssistant server](https://discord.gg/DEp8PMKRex)
+- **Matrix:** [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org)
+
+Both are public. Don't share credentials, phone numbers or private messages there.
 
 ## More in the wiki
 

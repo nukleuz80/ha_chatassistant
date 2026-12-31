@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.31
+ * Version: 1.1.0-rc.41
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.31';
+const CA_VERSION = '1.1.0-rc.41';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -840,10 +840,14 @@ const CA_UI_CSS = `
   @keyframes ca-toast-in { from { opacity: 0; transform: translateY(8px); } }
   /* Über dem Klingel-Pop-up (10002), sonst liegt „Tür öffnen?“ unsichtbar darunter. */
   .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center;
-    justify-content: center; background: rgba(0,0,0,.5); padding: 16px; }
+    justify-content: center; background: rgba(0,0,0,.5);
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
   .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
     color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
-    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px; }
+    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px;
+    max-height: calc(100% - 40px); overflow: auto; overscroll-behavior: contain; }
+  /* A tall dialog scrolls as a whole instead of squeezing its parts. */
+  .ca-dialog > * { flex-shrink: 0; }
   .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
   .ca-dialog p { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-dialog input, .ca-dialog select, .ca-dialog textarea { width: 100%; box-sizing: border-box; padding: 10px 12px;
@@ -883,6 +887,12 @@ const CA_UI_CSS = `
   .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) .ca-dialog-img { flex-shrink: 1; min-height: 0; }
   .ca-dialog:has(.ca-dialog-img) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+  .ca-dialog-pre, .ca-invite-pin { -webkit-user-select: text; user-select: text; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-pre { max-height: 18vh; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-img { max-height: 40vh; }
+  .ca-invite-share { display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: var(--ca-fs-sm); }
+  .ca-invite-pin { font-size: 1.5rem; letter-spacing: 2px; }
+  .ca-dialog .ca-invite-share button { min-height: 44px; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -1469,7 +1479,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     root.appendChild(back);
     const initialFocus = content?.querySelector('button:enabled:not([data-operation])')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
-    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
+    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm))
+      .focus({ preventScroll: true });
   });
 }
 
@@ -12968,6 +12979,8 @@ class CaBabyZoom {
     }
   }
 }
+// How long a listener waits for an interrupted connection before a new one.
+const CA_BABY_HEAL_MS = 8000;
 
 class CaBabyphone {
   constructor(card) {
@@ -12990,12 +13003,18 @@ class CaBabyphone {
     };
     this.hide = () => this.close(!!this.session?.source, true);
     this.visible = () => {
+      const s = this.session;
       if (globalThis.document?.hidden) {
-        if (this.session?.source) this.stopTalk(this.session);
+        if (s?.source) this.stopTalk(s);
         return;
       }
-      if (this.session) this.wake(this.session);
-      if (!this.session || this.session.source) void this.resumeViewer();
+      if (s) this.wake(s);
+      if (s && !s.source) return;
+      // Back in the app: a connection that still runs stays as it is.
+      const alive = s?.connected && !this.link() &&
+        this.peers.get(s.source)?.connectionState === 'connected';
+      if (!alive) void this.resumeViewer();
+      else if (s.media.paused) void this.play(s);
     };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
@@ -15418,9 +15437,26 @@ class CaBabyphone {
       const ice = pc.iceConnectionState;
       const state = pc.connectionState;
       console.info('[Babyphone] ICE', ice, state);
-      if ([ice, state].some(value => value === 'failed' || value === 'disconnected')) {
+      const lost = value => ice === value || state === value;
+      if (lost('failed')) {
         if (s.source) this.retry(s);
         else this.drop(peer);
+        return;
+      }
+      if (lost('disconnected')) {
+        // Mostly a short radio gap that heals by itself. The sender waits for
+        // `failed` or a new request, the viewer keeps the picture meanwhile.
+        if (s.source && s.connected) {
+          s.connected = false;
+          pc.healing = true;
+          clearInterval(s.levelTimer);
+          clearTimeout(s.noImage);
+          s.noImage = null;
+          this.viewerStatus(s, caT('Verbinde wieder …'), true);
+          s.overlay.textContent = caT('Verbinde wieder …');
+          clearTimeout(s.timeout);
+          s.timeout = setTimeout(() => this.retry(s), CA_BABY_HEAL_MS);
+        } else if (s.source && !pc.healing) this.retry(s); // never came up
         return;
       }
       if (state !== 'connected' && !['connected', 'completed'].includes(ice)) return;
@@ -15429,6 +15465,7 @@ class CaBabyphone {
       s.connected = true;
       void this.send('ready', { source: s.source, token: s.token })
         .catch(() => { /* The next connection says it again. */ });
+      pc.healing = false;
       this.clearWarning(s);
       s.delay = 1000;
       clearTimeout(s.timeout);
@@ -26598,18 +26635,43 @@ class ChatAssistantCard extends HTMLElement {
         const warning = res.warning === 'private' ? caT('Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.')
           : res.warning === 'dns' ? caT('Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.')
           : res.warning === 'missing' ? caT('HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.') : '';
-        const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
-        const copy = await caDialog(root, {
+        // Code and PIN are shown only here, so copying must not close the dialog.
+        const share = document.createElement('div');
+        share.className = 'ca-invite-share';
+        const copyButton = (label, value) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ca-btn-filled';
+          button.textContent = label;
+          button.onclick = async () => {
+            const ok = await caCopyText(value);
+            button.textContent = ok ? caT('Kopiert.') : label;
+            if (ok) setTimeout(() => { button.textContent = label; }, 2500);
+            else await caCopy(root, value, label);
+          };
+          share.appendChild(button);
+        };
+        copyButton(caT('Code kopieren'), res.code);
+        if (res.pin) {
+          const hint = document.createElement('div');
+          hint.textContent = caT('Einmal-PIN (am besten getrennt mitteilen)');
+          const pin = document.createElement('strong');
+          pin.className = 'ca-invite-pin';
+          pin.textContent = res.pin;
+          share.append(hint, pin);
+          copyButton(caT('PIN kopieren'), res.pin);
+        }
+        await caDialog(root, {
           title: caT('Einladungscode'),
           message: res.warning === 'missing' ? warning : (warning ? warning + '\n\n' : '') + (res.qr
             ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
-            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
+            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')),
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
           pre: res.code,
-          confirmText: caT('Code kopieren'),
-          cancelText: caT('Schließen'),
+          content: share,
+          confirmText: caT('Fertig'),
+          cancelText: null,
         });
-        if (copy) await caCopy(root, res.code, caT('Einladungscode'));
       } else {
         let pin;
         if (code.startsWith('CAF2.')) {
@@ -34211,6 +34273,7 @@ class ChatAssistantMessenger extends HTMLElement {
           : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
         lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
       }
+      else if (m.status === 'error' && m.error === 'history_unavailable') lines.push(caT('{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.', name));
       else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || caT('Unbekannter Fehler'))));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
@@ -39325,7 +39388,8 @@ function caEnTexts() {
     'Einer von euch erstellt einen Einladungscode, der andere gibt ihn ein. Der Code gilt 24 Stunden und nur einmal.': 'One of you creates an invitation code, the other enters it. The code is valid for 24 hours and only once.',
     'Einladungscode erstellen': 'Create invitation code',
     'Einladungscode eingeben': 'Enter invitation code',
-    '\n\nEinmal-PIN (am besten getrennt mitteilen): {0}': '\n\nOne-time PIN (best shared separately): {0}',
+    'Einmal-PIN (am besten getrennt mitteilen)': 'One-time PIN (best shared separately)',
+    'PIN kopieren': 'Copy PIN',
     'Einladungscode': 'Invitation code',
     'Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.': 'Your friend scans the QR code in their own card under Friends → Add. If an external HA URL is configured, it is visible in the QR code. You can also copy and send the code.',
     'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.': 'Send this code to your friend (for example by messenger). They enter it in their ChatAssistant card under Friends → Add → “Enter invitation code”.',
@@ -39768,6 +39832,7 @@ function caEnTexts() {
     'Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.': 'No messenger active. Turn one on under Settings → Devices & services → ChatAssistant → Configure.',
     '{0} verbindet …': '{0} connecting …',
     '{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.': '{0}: the Signal app has several accounts. Choose one under Settings → Devices & services → ChatAssistant → Configure → Signal.',
+    '{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.': '{0}: the chat history cannot be read or saved. Trying again.',
     '{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.': '{0}: the number is not registered yet – please register or link it in the ChatAssistant options.',
     '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in via the ChatAssistant options.',
     '{0} koppeln': 'Link {0}',

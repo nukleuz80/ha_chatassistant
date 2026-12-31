@@ -1155,3 +1155,34 @@ class MessengerHub:
         self._child_sends.clear()
         self._clear_activity()
         self._last_typing.clear()
+
+    @callback
+    def replace_module(self, old: MessengerModule, new: MessengerModule) -> None:
+        """Swap a running module for a fresh one of the same messenger.
+
+        Signal asks for this when the gateway uses another account: one
+        instance keeps to one account. The swap runs in its own task, so a
+        task of the old module can ask without waiting for itself. Nothing is
+        swapped while the hub stops or restarts, or once *old* is no longer
+        the active module.
+        """
+        if self._stopping or self.modules.get(old.key) is not old:
+            return
+        task = self.hass.async_create_background_task(
+            self._async_replace_module(old, new),
+            name=f"chatassistant_messenger_{old.key}",
+        )
+        self._start_tasks.add(task)
+        task.add_done_callback(self._start_tasks.discard)
+
+    async def _async_replace_module(
+        self, old: MessengerModule, new: MessengerModule
+    ) -> None:
+        try:
+            await old.async_stop()
+        except Exception:
+            _LOGGER.exception("Messenger %s did not stop cleanly", old.key)
+        if self._stopping or self.modules.get(old.key) is not old:
+            return
+        self.modules[old.key] = new
+        await self._async_start_module(new)

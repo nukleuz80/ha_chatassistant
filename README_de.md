@@ -158,7 +158,12 @@ ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte 
 
 ## Hilfe und Community
 
-Im öffentlichen Matrix-Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) kannst du Fragen stellen und Tipps austauschen.
+Fragen stellen und Tipps austauschen kannst du hier:
+
+- **Discord:** [ChatAssistant-Server](https://discord.gg/DEp8PMKRex)
+- **Matrix:** [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org)
+
+Beide sind öffentlich. Teile dort keine Zugangsdaten, Telefonnummern oder privaten Nachrichten.
 
 ## Mehr im Wiki
 

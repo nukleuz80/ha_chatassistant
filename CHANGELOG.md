@@ -5,6 +5,26 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.41] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Facebook Messenger (experimental):** Read and answer personal Facebook chats in a tab of their own, including photos. This needs the separate bridge app. Off by default.
+- **Messages from automations:** The action `chatassistant.send_messenger_message` sends text, a camera picture or both to WhatsApp, Telegram, Signal, Matrix, Discord and PlayStation. Only to chats you allow under **Configure → Messengers → Contacts for automations**.
+- **Doorbell:** Each doorbell can take a picture and send it with a message to chosen chats, at most one message per ring and chat. The last 50 pictures stay private in the doorbell history. All of it is off by default.
+- **Friends, share entities:** Share single sensors with a friend's Home Assistant, until a date if you like. You can also let them control chosen lights, switches, fans and covers. Doors and gates are excluded.
+- **Friends as tiles:** Switch between list and tiles in the chat. Tiles show the shared values.
+- **Friend for everyone:** Administrators turn a personal friend into a shared contact without a new invitation.
+- **Friends in the home network:** Private addresses can be allowed one by one. If a friend is reachable in one direction only, this is now shown.
+
+### 🔧 Fixed
+- **Baby monitor:** The device in the nursery shows "Paused" while a parent talks.
+- **Pictures in chats:** Photos appear as a bounded preview and open in full size with a tap.
+- All fixes from 1.0.6, 1.0.7 and 1.0.8 are included. **Please note:** the FRITZ!Box phone book needs its own login under **Configure → Phone**, and you enter the number of the Xplora watch under **Configure → Messengers → Xplora permissions**.
+
+---
+
 ## [1.1.0-rc.31] - 2026-12-29
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
@@ -224,6 +244,59 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Room chat:** A photo or voice message that could not be sent is now marked as failed.
 - **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
 - **Outdated page notice:** It now compares pre-release versions correctly and shows the reload button again.
+
+---
+
+## [1.0.8] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🔧 Fixed
+- **Images in chats:** Photos appear as a bounded preview instead of their original size and open large on tap. The scroll position is kept while they load. This applies to home, friend, in-call, messenger and Xplora chats.
+
+---
+
+## [1.0.7] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ⚠️ Please set up once if you use it
+- **FRITZ!Box phone book:** ChatAssistant no longer takes over the password from **FRITZ!Box Tools**. Enter the FRITZ!Box address, user and password once under **Configure → Phone**. A notice under "Repairs" reminds you.
+
+### 🔒 Privacy
+- **Phone numbers:** For landline calls the missed calls sensor only names callers from the phone book. The AI summary no longer writes a number into the sensor and the event.
+
+### 🔧 Fixed
+- **Baby monitor:** Short connection gaps are waited out instead of rebuilding the connection. Returning to the app keeps a healthy connection.
+- **Inviting friends on a phone:** The dialog scrolls. Code and PIN have their own copy buttons, and the dialog stays open.
+
+### 📖 Docs
+- Discord and Matrix contact links added.
+
+---
+
+## [1.0.6] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### ⚠️ Please set up once if you use it
+- **Calling an Xplora watch:** Enter the watch's phone number under **Configure → Messengers → Xplora sharing**. ChatAssistant no longer reads it from the Xplora account itself.
+- **School times and reminders of the watch:** Both tabs now read the sensors of the Xplora integration. If they are disabled, administrators switch them on in the tab with **Switch on the sensor**.
+
+### 🔄 Changed
+- **Other integrations:** ChatAssistant now talks to the Xplora watch and Home Assistant's Telegram bot only through their public interfaces. Answers to a doorbell message are therefore also visible to your automations as normal Telegram events.
+- **No automatic reload:** The page no longer reloads by itself. If a different user signs in, a notice with a button appears.
+- **Apps:** Babyphone, Signal, Phone and WAHA share one look.
+
+### 🔧 Fixed
+- **WhatsApp:** The QR code appears reliably, an expired one can be requested again, and missing steps while linking are explained. There is only one chat per person, and the chat "None" no longer appears.
+- **Signal:** A new phone can be linked on purpose, and PIN and SMS errors are named clearly. Each account has its own chat history. Editing, quoting and deleting hit the right message.
+- **Matrix, Discord and Telegram:** Setup and sign-in are more reliable. Larger files from Discord arrive complete.
+- **Messenger setup:** For WhatsApp and Signal the address of the installed app is suggested, and your input stays after an error. After a change of account the open chat closes, so nothing goes out through the wrong account.
+- **Scheduled messages:** If it is unclear whether a message arrived, it is not sent several times. You are asked instead.
+- **Baby monitor:** If the camera hangs at the start, it is tried again and the reason is named. **Stop** also works after a connection loss or reload, and an outage warning is lifted afterwards. A microphone muted in the system is no longer shown as active.
+- **Door assistant:** It waits longer for a slow camera picture and shows when it could not answer.
+- **Microphone:** ChatAssistant releases the sound when another page in Home Assistant needs the microphone.
 
 ---
 

@@ -83,7 +83,11 @@ async def test_card_gets_marks_that_survive_a_restart(
 async def test_signal_reports_its_account_and_a_change(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:
-    """ACI and number keep their positions, also without a new status."""
+    """ACI and number keep their positions, also without a new status.
+
+    Another account is served by a new instance (the hub swaps it in), which
+    reports its own marks.
+    """
     await _setup(hass)
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
     module = hub.modules["signal"] = SignalModule(
@@ -91,33 +95,40 @@ async def test_signal_reports_its_account_and_a_change(
     )
     card = Card(await hass_ws_client(), "card")
     assert (await card.cmd("chatassistant/messenger/subscribe"))["success"]
-    rounds: list[dict[str, str | None]] = [
-        {"+15550000001": None},
-        {"+15550000001": "aci-a"},
-        {"+15550000001": "aci-a"},
-        # Registered again: the same number, another account
-        {"+15550000001": "aci-b"},
-    ]
-
-    async def identities() -> dict[str, str | None]:
-        account = rounds.pop(0)
-        module._stopping = not rounds
-        return account
 
     # The gateway closes the connection each time: the status stays connected
     socket = MagicMock()
     socket.__aenter__ = AsyncMock(return_value=socket)
     socket.__aexit__ = AsyncMock(return_value=False)
     socket.__aiter__.return_value = []
-    with (
-        patch.object(module._client, "account_identities", identities),
-        patch.object(module, "_refresh_edit_capability", AsyncMock()),
-        patch.object(module, "_refresh_directory", AsyncMock()),
-        patch(f"{SIGNAL}.async_get_clientsession") as session,
-        patch(f"{SIGNAL}.asyncio.sleep", AsyncMock()),
-    ):
-        session.return_value.ws_connect.return_value = socket
-        await module._run()
+
+    async def run(mod: SignalModule, rounds: list[dict[str, str | None]]) -> None:
+        async def identities() -> dict[str, str | None]:
+            account = rounds.pop(0)
+            mod._stopping = not rounds
+            return account
+
+        with (
+            patch.object(mod._client, "account_identities", identities),
+            patch.object(mod, "_refresh_edit_capability", AsyncMock()),
+            patch.object(mod, "_refresh_directory", AsyncMock()),
+            patch(f"{SIGNAL}.async_get_clientsession") as session,
+            patch(f"{SIGNAL}.asyncio.sleep", AsyncMock()),
+        ):
+            session.return_value.ws_connect.return_value = socket
+            await mod._run()
+
+    await run(
+        module,
+        [
+            {"+15550000001": None},
+            {"+15550000001": "aci-a"},
+            {"+15550000001": "aci-a"},
+        ],
+    )
+    swapped = hub.modules["signal"] = module._replacement()
+    # Registered again: the same number, another account
+    await run(swapped, [{"+15550000001": "aci-b"}])
     await card.drain()
     number_only, both, other = [event["account"] for event in card.events]
     assert {event["status"] for event in card.events} == {STATUS_CONNECTED}

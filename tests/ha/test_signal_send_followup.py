@@ -37,6 +37,7 @@ def _mirror(
     """A family group that mirrors a photo with caption into Signal."""
     hub = mod._hub
     hub.get.return_value = mod
+    hub.modules = {"signal": mod}
     hub.async_get_media = AsyncMock(return_value=(b"photo", "image/jpeg"))
     bridge = FamilyBridge(mod.hass, hub)
     mp.setattr(bridge, "_label", AsyncMock(return_value="[Photo]"))
@@ -264,3 +265,26 @@ def test_odd_answer_types_stay_messenger_errors() -> None:
             [{"timestamp": str(STAMP), "errors": {"recipients": [{"reason": {}}]}}],
             group=False,
         )
+
+
+async def test_bridge_sends_nothing_to_a_swapped_account(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An account swapped while the photo is fetched gets no photo and no text."""
+    mod = await _started(hass, tmp_path, monkeypatch)
+    mod._client.request = AsyncMock(return_value=[{"timestamp": str(STAMP)}])
+    newer = MagicMock()
+    newer.async_send_media = AsyncMock()
+    newer.async_send_text = AsyncMock()
+    bridge, job = _mirror(mod, monkeypatch)
+
+    async def fetch(*_args: Any) -> tuple[bytes, str]:
+        bridge.hub.modules = {"signal": newer}
+        return b"photo", "image/jpeg"
+
+    bridge.hub.async_get_media = fetch
+    await job
+    mod._client.request.assert_not_called()
+    newer.async_send_media.assert_not_called()
+    newer.async_send_text.assert_not_called()
+    await mod.async_stop()

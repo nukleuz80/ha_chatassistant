@@ -804,3 +804,19 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762, #765) | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
 | **P1 – Bug** | PlayStation chat: the chat list did not load because the language was missing; failure reason in card and log (12/29, #767). History, sending and pictures with a real account still open | – | Integration + card | ✅ Done `v1.1.0-rc.30` |
 | **P1 – Bug** | PlayStation chat: direct chats were missing because their ID contains `~` and a dot (12/29, #768). List and history checked with a real account, sending and pictures still open | – | Integration | ✅ Done `v1.1.0-rc.31` |
+| **P2 – Fix** | Baby monitor: battery warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ⏳ Open |
+| **P2 – Calls** | Cancelled calls release the camera, late refusals and stale ringing no longer disturb (12/27, #709) | Card + integration | ✅ Done `v1.0.5` |
+| **P3 – Baby monitor** | Remembered devices show their name while they sleep (12/27, #706) | Card + integration | ✅ Done `v1.0.5` |
+| **P2 – Messenger** | WhatsApp: one chat per person, request a new QR code (12/29, #725, #726, #742, #756) | Card + integration | ✅ Done `v1.0.6` |
+| **P2 – Messenger** | Signal: own history per account, clear PIN and SMS errors (12/29, #729, #737–#739) | Integration | ✅ Done `v1.0.6` |
+| **P2 – Baby monitor** | Camera hanging at the start, stop after a connection loss (12/29, #721, #722, #741) | Card + integration | ✅ Done `v1.0.6` |
+| **P1 – Chat** | Chat images as a bounded preview instead of original size (30.12., #789) | Card | ✅ Done `v1.0.8` |
+| **P1 – Marketplace** | Own FRITZ!Box login, no phone numbers in sensor attributes (30 Dec, #782) | Integration | ✅ Done `v1.0.7` |
+| **P2 – Baby monitor** | Wait out short connection gaps (30 Dec, #777) | Card | ✅ Done `v1.0.7` |
+| **P2 – Friends** | Invitation dialog scrolls on phones, code and PIN can be copied (30 Dec, #779) | Card | ✅ Done `v1.0.7` |
+| **P2 – Messenger** | Facebook Messenger as an experiment through a separate bridge app, test with a real account open (30 Dec, #770) | – | Integration, card, app | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Automation** | Action "Send messenger message" with text and camera picture (30 Dec, #772) | – | Integration | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Doorbell** | Store the doorbell picture privately and send it with a message to chosen chats (30 Dec, #775) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Friends** | Share entities, optionally with control, tiles in the chat, share a personal friend with everyone (30 Dec, #781, #784, #787, #790) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Friends** | Allow home network addresses one by one, check both directions (30 Dec, #778) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P3 – Baby monitor** | The nursery device shows "Paused" while a parent talks (30 Dec, #793) | – | Card | ✅ Done `v1.1.0-rc.41` |
