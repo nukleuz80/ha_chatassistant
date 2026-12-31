@@ -6,6 +6,7 @@ from array import array
 import asyncio
 import base64
 from collections.abc import Iterator
+from itertools import pairwise
 import math
 from types import SimpleNamespace
 from typing import Any
@@ -267,6 +268,38 @@ async def test_spoken_sentence(hass: HomeAssistant) -> None:
     assert len(wire.blocks) == 3
     assert phases == [{"phase": "live"}, {"phase": "ended"}]
     assert wire.commands[-1] == camera_talk.STOP
+
+
+async def test_radio_gap_is_not_heard(hass: HomeAssistant) -> None:
+    """The camera has enough of a sentence in stock while an answer is late."""
+    wire = FakeWire()
+    loop = hass.loop
+    arrived: list[tuple[float, int]] = []
+    stopped: list[float] = []
+
+    async def late(*args: Any) -> None:
+        await wire.audio(*args)
+        arrived.append((loop.time(), len(wire.blocks)))
+        if len(arrived) == 10:
+            await asyncio.sleep(0.8)
+
+    async def send(cmd_id: int, *args: Any, **kwargs: Any) -> str:
+        if cmd_id == camera_talk.STOP:
+            stopped.append(loop.time())
+        return await FakeWire.send(wire, cmd_id, *args, **kwargs)
+
+    wire._connection.send = late
+    proc = AsyncMock()
+    proc.__aenter__.return_value.communicate.return_value = (bytes(2 * 16000 * 2), None)
+    speaker = _speaker(wire)
+    speaker.wire.send = send
+    with patch.object(camera_talk, "ffmpeg", return_value=proc):
+        await camera_talk.CameraTalk(hass, speaker, lambda _: None).run(b"wav")
+    start = arrived[0][0]
+    for (_, blocks), (after, _) in pairwise(arrived):
+        assert blocks * 1024 / 16000 > after - start
+    # The end is played before the talk is closed
+    assert stopped[-1] - start > arrived[-1][1] * 1024 / 16000
 
 
 @pytest.mark.parametrize("fault", ["format", "rate", "connection", "gone"])
