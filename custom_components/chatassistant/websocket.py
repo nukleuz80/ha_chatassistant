@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 import re
 from typing import TYPE_CHECKING, Any
 import uuid
@@ -21,6 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .access import async_register_command
@@ -32,6 +34,7 @@ from .door_flow import (
     flow_language,
     simulate,
     valid_assistant,
+    valid_url,
     validate,
     vocabulary,
 )
@@ -413,53 +416,99 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         async_register_command(hass, cmd)
 
 
+_LOGGER = logging.getLogger(__name__)
+
+# The first of these that is missing goes into the single key that cards from
+# before the full list understand.
+_FIRST_MISSING = {
+    "storage": "storage",
+    "disabled": "disabled",
+    "no_pipeline": "pipeline",
+    "pipeline": "pipeline",
+    "own_pipeline": "pipeline",
+    "voice": "voice",
+    "speech": "speech",
+    "agent": "agent",
+    "local": "local",
+    "connection": "connection",
+    "serial": "connection",
+}
+
+
 async def _door_status(
     hass: HomeAssistant, doors: DoorbellManager
-) -> list[dict[str, str]]:
+) -> list[dict[str, str | list[str]]]:
     """Only expose the mode and missing prerequisites, never private settings."""
+    enabled: bool | None = False
+    if any(p.assistant.get("mode") != "autonomous" for p in doors.profiles):
+        try:
+            enabled = bool((await doors.settings.async_load() or {}).get("enabled"))
+        except (HomeAssistantError, OSError):
+            # Only the classic AI needs this file, so only its rows say so
+            _LOGGER.warning("Settings of the classic door AI cannot be read")
+            enabled = None
+    # Nothing waits from here on: what is shown belongs together
     pipelines = {}
     if "assist_pipeline" in hass.config.components:
         from homeassistant.components.assist_pipeline import async_get_pipelines
 
         pipelines = {p.id: p for p in async_get_pipelines(hass)}
-    enabled = (await doors.settings.async_load() or {}).get("enabled")
+    suitable = any(p.tts_engine and p.stt_engine for p in pipelines.values())
     registry = er.async_get(hass)
-    result = []
+    result: list[dict[str, str | list[str]]] = []
     for profile in doors.profiles:
         if not profile.enabled:
             continue
         config = profile.assistant
         mode = config.get("mode", "assisted" if doors.pipeline else "off")
         local = mode == "assisted"
-        key = doors.pipeline if local else config.get("pipeline", "")
-        pipeline = pipelines.get(key)
-        missing = ""
-        if mode == "off":
-            pass
-        elif local and (not enabled or not doors.pipeline):
-            missing = "disabled"
-        elif not pipeline:
-            missing = "pipeline"
-        elif not pipeline.tts_engine or not pipeline.tts_language:
-            missing = "voice"
-        elif not pipeline.stt_engine or not pipeline.stt_language:
-            missing = "speech"
-        elif local:
-            agent = pipeline.conversation_engine
-            if (
-                not agent
-                or getattr(registry.async_get(agent), "platform", None) != "ollama"
-                or not transcript_agent_supported(get_transcript_agent(hass, agent))
-            ):
-                missing = "agent"
-            elif any(
-                getattr(registry.async_get(engine), "platform", None) != "wyoming"
-                for engine in (pipeline.stt_engine, pipeline.tts_engine)
-            ):
-                missing = "local"
-        elif not valid_assistant(config, list(pipelines)):
-            missing = "connection"
-        result.append({"name": profile.name, "mode": mode, "missing": missing})
+        # Also while it is off: whoever switches it on should not find more missing
+        key = doors.options.get("door_pipeline") if local else config.get("pipeline")
+        pipeline = pipelines.get(str(key or ""))
+        missing: list[str] = []
+        if mode == "autonomous":
+            if not valid_url(config):
+                missing.append("connection")
+            if not config.get("serial"):
+                missing.append("serial")
+        off = local and (not enabled or not doors.pipeline)
+        if off:
+            missing.append("storage" if enabled is None else "disabled")
+        if mode != "off" and not pipeline:
+            # Without a suitable one the options have nothing to choose from
+            if not suitable:
+                missing.append("no_pipeline")
+            elif not off:
+                missing.append("pipeline" if local else "own_pipeline")
+        elif mode != "off" and pipeline:
+            if not pipeline.tts_engine or not pipeline.tts_language:
+                missing.append("voice")
+            if not pipeline.stt_engine or not pipeline.stt_language:
+                missing.append("speech")
+            if local:
+                agent = pipeline.conversation_engine
+                if (
+                    not agent
+                    or getattr(registry.async_get(agent), "platform", None) != "ollama"
+                    or not transcript_agent_supported(get_transcript_agent(hass, agent))
+                ):
+                    missing.append("agent")
+                if any(
+                    engine
+                    and getattr(registry.async_get(engine), "platform", None)
+                    != "wyoming"
+                    for engine in (pipeline.stt_engine, pipeline.tts_engine)
+                ):
+                    missing.append("local")
+        first = next((old for key, old in _FIRST_MISSING.items() if key in missing), "")
+        result.append(
+            {
+                "name": profile.name,
+                "mode": mode,
+                "missing": first,
+                "missing_all": missing,
+            }
+        )
     return result
 
 

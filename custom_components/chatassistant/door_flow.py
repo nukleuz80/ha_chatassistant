@@ -325,8 +325,8 @@ async def vocabulary(hass: HomeAssistant, language: str) -> dict[str, str]:
     }
 
 
-def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
-    """Apply the same prerequisites in the options flow and card."""
+def valid_url(settings: Flow) -> bool:
+    """Accept the plain address of the Eufy server, without credentials."""
     try:
         url = urlsplit(settings.get("url", ""))
         return bool(
@@ -336,11 +336,18 @@ def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
             and not url.query
             and not url.fragment
             and url.port != 0
-            and settings.get("serial")
-            and settings.get("pipeline") in pipelines
         )
     except ValueError:
         return False
+
+
+def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
+    """Apply the same prerequisites in the options flow and card."""
+    return bool(
+        valid_url(settings)
+        and settings.get("serial")
+        and settings.get("pipeline") in pipelines
+    )
 
 
 def flow_language(hass: HomeAssistant, settings: Flow) -> str:

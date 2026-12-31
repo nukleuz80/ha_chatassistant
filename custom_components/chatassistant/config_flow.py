@@ -827,7 +827,7 @@ _MENUS = {
         "cameras",
     ],
     "notifications": ["push", "announce", "read_aloud"],
-    "doors": ["doorbell", "door_assistant", "door_dialog"],
+    "doors": ["doorbell", "door_dialog", "door_assistant"],
     "messengers": [
         "telegram",
         "whatsapp",

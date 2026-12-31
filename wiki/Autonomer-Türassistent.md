@@ -9,7 +9,7 @@ Der Ton wurde an der Eufy T8200 getestet. Der Ablauf ist noch nicht im Alltag er
 ## Türstation einrichten
 
 1. Prüfe, ob Home Assistant auf FFmpeg und eine Assist-Pipeline mit Spracherkennung (STT) und Sprachausgabe (TTS) zugreifen kann. Die Klingel muss über `eufy-security-ws` Livestream und Gegensprechen unterstützen. Nutze den WebSocket nur im vertrauenswürdigen Netz ohne Portfreigabe.
-2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln, Betriebsart und autonomer Dialog**. Erstelle oder bearbeite ein [Klingelprofil](Türklingel). Gib einen Namen an, wähle Klingel-Entität und Kamera und aktiviere das Profil.
+2. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🚪 Türassistent → 🔔 Klingeln und Betriebsart**. Erstelle oder bearbeite ein [Klingelprofil](Türklingel). Gib einen Namen an, wähle Klingel-Entität und Kamera und aktiviere das Profil.
 3. Trage unter **Eufy-WS-URL** die Adresse des WebSocket-Servers mit `ws://` oder `wss://` ohne Zugangsdaten ein. Gib die Seriennummer der Klingel an und wähle die **Assist-Pipeline für autonomen Betrieb**. Mit **Direkt auf Eufy-Klingeln hören** ersetzt im autonomen Betrieb das Eufy-Signal den Entitätsauslöser.
 4. Wähle unter **Innenmeldungen nach jeder Antwort** bei Bedarf Handy-Push, Echo oder Mediaplayer. Die Meldungen nennen Kategorien wie „Paketlieferung an der Tür“. Ruhezeiten gelten für alle Ziele. Lautsprecher melden sich nur, wenn mindestens eine Person in Home Assistant den Zustand `home` hat.
 5. Lass den **Freigabesensor für Paketablage** zunächst leer. Prüfe vor der Freigabe den Ablageort weiter unten. Wähle unter **Gesprächsablauf (experimentell)** den Eintrag **Standard**.
@@ -18,10 +18,10 @@ Der Ton wurde an der Eufy T8200 getestet. Der Ablauf ist noch nicht im Alltag er
 | Betriebsart | Beim Klingeln |
 | --- | --- |
 | **Aus** | Der Türassistent bleibt aus. |
-| **Klassische KI (Station)** | Eine Station übernimmt das Gespräch mit ihrem Mikrofon und Lautsprecher. Schalte sie unter **🤖 [Klassischer KI-Assistent an der Station](Einstellungen#besuchsarten)** ein. |
+| **Klassische KI (Station)** | Eine Station übernimmt das Gespräch mit ihrem Mikrofon und Lautsprecher. Schalte sie unter **🤖 [Klassische KI (Station)](Einstellungen#besuchsarten)** ein. |
 | **Autonom (Klingel)** | Die Klingel spricht und hört selbst. Zum Testen am Gerät den echten Klingeltaster drücken. |
 
-Administratoren sehen in der Karte unter **Einstellungen → Türklingel**, welche Betriebsart je Klingel gilt und ob noch etwas fehlt. **Türassistent in den Integrationsoptionen einrichten** führt zu den Einstellungen.
+Administratoren sehen in der Karte unter **Einstellungen → Türklingel**, welche Klingel **Autonom (Klingel)** und welche **Klassische KI (Station)** nutzt. Darunter steht alles, was noch fehlt, und wo du es einträgst. **Optionen öffnen** führt zur Integration, **Sprachassistenten öffnen** zu den Assist-Pipelines in Home Assistant. Ändern kannst du die Angaben nur dort, nicht in der Karte.
 
 ## Antworten vom Handy
 
@@ -70,7 +70,7 @@ Wähle im Profil eine Entität aus der Domäne `sensor`. Lass sie nur für eine 
 
 ## Ablauf bearbeiten und testen
 
-Öffne **Konfigurieren → 🚪 Türassistent → 💬 Eigener autonomer Gesprächsablauf** und wähle die Klingel. Das Formular beginnt mit dem Standardablauf.
+Öffne **Konfigurieren → 🚪 Türassistent → 💬 Autonom (Klingel): Gesprächsablauf** und wähle die Klingel. Das Formular beginnt mit dem Standardablauf.
 
 1. Öffne unter **Gesprächsschritte** einen Schritt oder füge einen hinzu. Jeder Schritt braucht eine eigene **Schritt-ID** aus Kleinbuchstaben, Ziffern und Unterstrichen, zum Beispiel `paket_frage`. Trage die **Ansage** und auf Wunsch die **Ansage auf Englisch** ein, jeweils bis 300 Zeichen.
 2. Wähle den **Antworttyp** und verbinde die Schritte über ihre IDs. **Erste Schritt-ID** legt den Einstieg fest.

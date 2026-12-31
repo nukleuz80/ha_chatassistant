@@ -299,15 +299,21 @@ async def test_private_status(
     card = await _card(hass_ws_client, "demo", "Demo")
     profile = doors.profiles[0]
 
-    async def check(missing: str, mode: str = "assisted") -> None:
+    async def check(*missing: str, first: str = "", mode: str = "assisted") -> None:
         reply = await card.cmd("chatassistant/door_flow", action="status")
         assert reply["result"] == [
-            {"name": profile.name, "mode": mode, "missing": missing}
+            {
+                "name": profile.name,
+                "mode": mode,
+                # Cards from before the full list read only this single key.
+                "missing": first or next(iter(missing), ""),
+                "missing_all": list(missing),
+            }
         ]
 
-    await check("disabled")
+    await check("disabled", "no_pipeline")
     await doors.settings.async_save({"enabled": True, "knowledge": "Private"})
-    await check("pipeline")
+    await check("no_pipeline", first="pipeline")
     pipeline = SimpleNamespace(**vars(PIPELINE), conversation_engine=None)
     hass.config.components.add("assist_pipeline")
     monkeypatch.setitem(
@@ -315,13 +321,25 @@ async def test_private_status(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [pipeline]),
     )
+    # The chosen one is gone: another one can be chosen only if there is one.
+    doors.options = {**doors.options, "door_pipeline": "gone"}
+    await check("pipeline")
     pipeline.tts_engine = None
-    await check("voice")
-    pipeline.tts_engine = "tts.demo"
+    await check("no_pipeline", first="pipeline")
+    doors.options = {**doors.options, "door_pipeline": "test"}
+    # Everything that is missing shows up at once.
+    pipeline.tts_engine = None
     pipeline.stt_language = None
-    await check("speech")
+    await check("voice", "speech", "agent", "local")
+    # Also before the classic AI is switched on.
+    await doors.settings.async_save({"enabled": False})
+    await check("disabled", "voice", "speech", "agent", "local")
+    with patch.object(doors.settings, "async_load", side_effect=OSError):
+        await check("storage", "voice", "speech", "agent", "local")
+    await doors.settings.async_save({"enabled": True})
+    pipeline.tts_engine = "tts.demo"
     pipeline.stt_language = "en"
-    await check("agent")
+    await check("agent", "local")
     registry = er.async_get(hass)
     pipeline.conversation_engine = registry.async_get_or_create(
         "conversation", "ollama", "demo"
@@ -334,13 +352,21 @@ async def test_private_status(
         pipeline.stt_engine = registry.async_get_or_create(
             "stt", "wyoming", "demo"
         ).entity_id
-        await check("")
-    profile.assistant = {"mode": "autonomous", "pipeline": "test"}
-    await check("connection", "autonomous")
-    profile.assistant.update(url="ws://example.invalid", serial="test")
-    await check("", "autonomous")
+        await check()
+    profile.assistant = {"mode": "autonomous"}
+    everything = ("connection", "serial", "own_pipeline")
+    await check(*everything, first="pipeline", mode="autonomous")
+    profile.assistant["url"] = "ws://user@example.invalid"
+    await check(*everything, first="pipeline", mode="autonomous")
+    profile.assistant.update(url="ws://example.invalid", pipeline="test")
+    await check("serial", first="connection", mode="autonomous")
+    profile.assistant["serial"] = "test"
+    await check(mode="autonomous")
+    # Its status does not depend on the file of the classic AI.
+    with patch.object(doors.settings, "async_load", side_effect=OSError):
+        await check(mode="autonomous")
     profile.assistant["mode"] = "off"
-    await check("", "off")
+    await check(mode="off")
     profile.enabled = False
     assert (await card.cmd("chatassistant/door_flow", action="status"))["result"] == []
     hass.config.components.remove("assist_pipeline")
