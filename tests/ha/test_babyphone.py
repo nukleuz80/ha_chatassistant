@@ -239,6 +239,7 @@ async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> No
     assert await command(b, "list", view="late") == {"cam": "second"}
     assert await command(b, "watch", **args) == {
         "critical": None,
+        "push_actions": False,
         "phones": [],
     }
     await a.drain()
@@ -399,6 +400,7 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     assert not await command(b, "resume", **args)
     assert await command(b, "watch", **args) == {
         "critical": None,
+        "push_actions": False,
         "phones": [],
     }
     await a.drain()
@@ -638,6 +640,7 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await manager.babyphones.alert("cam", session, "yamnet", "dog")
     send.assert_not_awaited()
     assert await command(c, "watch", phone=phone, **args)
+    assert await command(c, "watch", phone=phone, push_actions=True, **args)
     manager.unregister_station("viewer")
     session.cooldowns.clear()
     with patch.object(babyphone, "async_card_path", return_value="/test/card"):

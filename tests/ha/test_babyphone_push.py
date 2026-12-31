@@ -16,7 +16,7 @@ ARGS = {"source": "cam", "token": "secret", "video": False}
 
 
 async def _home(hass: HomeAssistant, hass_ws_client: Any, **start: Any) -> Any:
-    """A sender, one viewer with its own phone and a stranger."""
+    """A sender and one viewer with a phone and alert extras enabled."""
     entry = await _setup(hass)
     manager = entry.runtime_data.session_manager
     cam, viewer = [await _card(hass_ws_client, k, k) for k in ("cam", "viewer")]
@@ -37,6 +37,9 @@ async def _home(hass: HomeAssistant, hass_ws_client: Any, **start: Any) -> Any:
     assert await command(cam, "ready", token="secret")
     assert await command(viewer, "watch", **ARGS)
     assert await command(viewer, "watch", phone="mobile_app_mine", **ARGS)
+    assert await command(
+        viewer, "watch", phone="mobile_app_mine", push_actions=True, **ARGS
+    )
     return SimpleNamespace(
         manager=manager,
         monitors=manager.babyphones,
@@ -190,6 +193,11 @@ async def test_buttons(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await command(home.viewer, "watch", phone="", **ARGS)
     await _press(hass, quieter["action"], home.owner)
     assert await command(home.viewer, "watch", phone="mobile_app_mine", **ARGS)
+    assert await command(
+        home.viewer, "watch", phone="mobile_app_mine", push_actions=True, **ARGS
+    )
+    await _press(hass, quieter["action"], home.owner)
+    quieter = (await _cry(hass, home))["actions"][1]
     home.session.ready = False
     await _press(hass, quieter["action"], home.owner)
     home.session.ready = True
@@ -239,6 +247,17 @@ async def _two_accounts(
     )
 
 
+async def _select_both_phones(home: Any) -> None:
+    assert await command(home.cam, "ready", token="secret")
+    for card, key in ((home.mum, "one"), (home.dad, "two")):
+        assert await command(card, "watch", **ARGS)
+        assert await command(card, "watch", phone=f"mobile_app_{key}", **ARGS)
+        assert await command(
+            card, "watch", phone=f"mobile_app_{key}", push_actions=True, **ARGS
+        )
+    home.session = home.monitors.sessions["cam"]
+
+
 def _sent(send: AsyncMock) -> dict[str, dict[str, Any]]:
     return {
         call.kwargs["target"][0]: call.kwargs["data"] for call in send.await_args_list
@@ -263,11 +282,7 @@ async def test_buttons_only_for_recipients_of_this_alert(
         detect=["baby", "dog"],
         profiles={"dog": {"targets": ["dad"]}},
     )
-    assert await command(home.cam, "ready", token="secret")
-    for card, key in ((home.mum, "one"), (home.dad, "two")):
-        assert await command(card, "watch", **ARGS)
-        assert await command(card, "watch", phone=f"mobile_app_{key}", **ARGS)
-    home.session = home.monitors.sessions["cam"]
+    await _select_both_phones(home)
     data = await _cry(hass, home)
     assert _sent(home.send).keys() == {"one"}
     action = data["actions"][1]["action"]
@@ -291,11 +306,7 @@ async def test_without_the_area_no_buttons_and_no_picture(
         hass, hass_ws_client, hass_read_only_user, hass_read_only_access_token
     )
     assert await command(home.cam, "start", token="secret", targets=["mum", "dad"])
-    assert await command(home.cam, "ready", token="secret")
-    for card, key in ((home.mum, "one"), (home.dad, "two")):
-        assert await command(card, "watch", **ARGS)
-        assert await command(card, "watch", phone=f"mobile_app_{key}", **ARGS)
-    home.session = home.monitors.sessions["cam"]
+    await _select_both_phones(home)
     data = await _cry(hass, home)
     action = data["actions"][1]["action"]
 
@@ -328,6 +339,7 @@ async def test_picture_and_buttons_stay_on_the_own_phone(
     assert data["image"] and data["actions"]
     other = calls[0].data["data"]
     assert "image" not in other
+    assert [a["action"].split("_")[2] for a in other["actions"]] == ["yes", "no"]
     assert not any("CA_BABY" in str(a) or "uri" in a for a in other.get("actions", []))
 
     # Neither an outage nor the all-clear carries the camera.
@@ -340,6 +352,7 @@ async def test_picture_and_buttons_stay_on_the_own_phone(
     home.session.cooldowns.clear()
     await home.monitors.alert("cam", home.session, "frigate", "baby")
     assert "image" not in home.send.await_args.kwargs["data"]
+    assert "actions" not in home.send.await_args.kwargs["data"]
 
 
 async def test_no_button_survives_an_outage(
@@ -420,3 +433,85 @@ async def test_refused_choice_changes_nothing(
         home.monitors.stop("cam")
     assert not await change
     assert home.monitors._critical == {}
+
+
+async def test_alert_extras_require_explicit_consent(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A plain phone choice stays plain, including on upgrade and after reload."""
+    home = await _home(hass, hass_ws_client)
+    home.session.options["camera"] = "camera.nursery"
+    phone = "mobile_app_mine"
+    assert not await command(home.viewer, "watch", push_actions=True, **ARGS)
+    assert not await command(home.viewer, "watch", critical_volume=0.5, **ARGS)
+    assert not await command(home.viewer, "watch", phone=phone, critical=True, **ARGS)
+    assert await command(home.viewer, "watch", phone="", **ARGS)
+    assert not await command(
+        home.viewer, "watch", phone=phone, push_actions=True, **ARGS
+    )
+    assert await command(home.viewer, "watch", phone=phone, **ARGS)
+    assert not (await command(home.viewer, "resume", **ARGS))["push_actions"]
+    data = await _cry(hass, home)
+    assert "actions" not in data and "image" not in data
+    assert await command(home.viewer, "watch", phone=phone, push_actions=True, **ARGS)
+    home.monitors._loaded = False
+    home.monitors._phone_choices = {}
+    data = await _cry(hass, home)
+    assert data["image"] and data["actions"]
+    assert (await command(home.viewer, "resume", **ARGS))["push_actions"]
+    assert await command(home.viewer, "watch", phone=phone, push_actions=False, **ARGS)
+    await _press(hass, data["actions"][1]["action"], home.owner)
+    await home.cam.drain()
+    assert not music_events(home.cam, "music_command")
+    data = await _cry(hass, home)
+    assert "actions" not in data and "image" not in data
+
+
+async def test_only_latest_delivered_cry_allows_music(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    home = await _home(hass, hass_ws_client)
+    first = (await _cry(hass, home))["actions"][1]["action"]
+    home.send.side_effect = OSError("offline")
+    failed = (await _cry(hass, home))["actions"][1]["action"]
+    for action in (first, failed):
+        await _press(hass, action, home.owner)
+    await home.cam.drain()
+    assert not music_events(home.cam, "music_command")
+
+    home.send.side_effect = None
+    home.session.options["camera"] = "camera.nursery"
+    home.session.cooldowns.clear()
+    await home.monitors.alert("cam", home.session, "level", "baby")
+    data = home.send.await_args.kwargs["data"]
+    assert "actions" not in data and "image" not in data
+    action = (await _cry(hass, home))["actions"][1]["action"]
+    home.session.options["targets"] = []
+    await _press(hass, action, home.owner)
+    await home.cam.drain()
+    assert not music_events(home.cam, "music_command")
+
+
+async def test_phones_share_one_music_action_but_not_urgency(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    home = await _two_accounts(
+        hass, hass_ws_client, hass_read_only_user, hass_read_only_access_token
+    )
+    assert await command(home.cam, "start", token="secret", targets=["mum", "dad"])
+    await _select_both_phones(home)
+    assert await command(home.dad, "watch", critical=False, **ARGS)
+    await _cry(hass, home)
+    sent = _sent(home.send)
+    assert sent["one"]["push"]["interruption-level"] == "critical"
+    assert sent["two"]["push"]["interruption-level"] == "time-sensitive"
+    action = sent["one"]["actions"][1]["action"]
+    assert sent["two"]["actions"][1]["action"] == action
+    await asyncio.gather(
+        *(_press(hass, action, owner) for owner in home.owners.values())
+    )
+    await home.cam.drain()
+    assert len(music_events(home.cam, "music_command")) == 1

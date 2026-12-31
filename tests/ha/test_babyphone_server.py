@@ -86,6 +86,7 @@ async def test_server(
         assert not await command(viewer, "watch", **invoke)
     assert await command(viewer, "watch", video=True, **invoke) == {
         "critical": None,
+        "push_actions": False,
         "phones": [],
     }
     await app.drain()
@@ -390,6 +391,9 @@ async def test_offline_phone_needs_current_camera_access(
     args = {"source": SOURCE, "token": session.token}
     assert await command(viewer, "watch", **args)
     assert await command(viewer, "watch", phone="mobile_app_test", **args)
+    assert await command(
+        viewer, "watch", phone="mobile_app_test", push_actions=True, **args
+    )
     manager.unregister_station("viewer")
     with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
         assert await send(app, HIT)
@@ -401,5 +405,9 @@ async def test_offline_phone_needs_current_camera_access(
     assert await send(app, HIT)
     push.assert_awaited_once()
     assert push.await_args.kwargs["target"] == ["test"]
+    data = push.await_args.kwargs["data"]
+    assert data["image"] == "/api/camera_proxy/camera.test"
+    assert data["actions"] == [{"action": "URI", "title": "Watch", "uri": data["url"]}]
+    assert session.button is None
     assert await send(app, {"action": "stop"})
     await app.ws.close()

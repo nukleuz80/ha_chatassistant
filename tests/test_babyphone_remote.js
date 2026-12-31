@@ -83,6 +83,10 @@ test('quieter from a push steps down from the level set here and never raises it
   assert.equal(await quieter(), 25, 'nothing plays');
   await saver.control({ command: 'play' });
   await settle();
+  for (const step of [undefined, -15, 0, '15']) {
+    await saver.control({ command: 'quieter', step });
+    assert.equal(settings.volume, 25);
+  }
   assert.equal(await quieter(), 10);
   assert.equal(reports.at(-1).volume, 10);
   assert.equal(await quieter(), 5);

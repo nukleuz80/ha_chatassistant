@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer';
 const card = process.env.CA_UI_CARD ?? new URL('../../custom_components/chatassistant/cards/chatassistant-card.js', import.meta.url);
 const source = await readFile(card, 'utf8');
 
-test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
+for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and critical volume (${language})`, async () => {
   const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><body>'); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const browser = await puppeteer.launch({
@@ -20,8 +20,8 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
     page.on('pageerror', (err) => { throw err; });
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    await page.evaluate(async (text) => {
-      localStorage.setItem('selectedLanguage', '"de"');
+    await page.evaluate(async (text, lang) => {
+      localStorage.setItem('selectedLanguage', JSON.stringify(lang));
       // A selector that fits several elements takes the first one, sooner or later the wrong one.
       window.ambiguous = [];
       for (const proto of [Element.prototype, DocumentFragment.prototype]) {
@@ -33,7 +33,7 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
         };
       }
       const script = document.createElement('script');
-      script.textContent = `(() => { ${text}\n caLangCode = 'de'; window.Monitor = CaBabyphone; })()`;
+      script.textContent = `(() => { ${text}\n window.Monitor = CaBabyphone; })()`;
       document.head.append(script);
       const device = (id) => new window.Monitor({
         _stationId: id, _stations: [{ station_id: 'cam', name: 'Kinderzimmer' }, { station_id: 'mum', name: 'Küche' }], _initialIceServers: [], _uiRoot: () => document.body,
@@ -58,13 +58,13 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
 
       const mum = window.mum = device('mum');
       window.sent = [];
-      window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }], critical: { on: true, volume: 0.6 } };
+      window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }], push_actions: false, critical: { on: true, volume: 0.6 } };
       mum.send = async (action, data) => { window.sent.push({ action, ...data }); return action === 'list' ? {} : window.answer; };
       await mum.watch('cam', token);
       window.panel = mum.session.panel;
       await tell(mum, { action: 'room', room });
       await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
-    }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
+    }, source.slice(0, source.indexOf('class ChatAssistantCard extends')) + source.slice(source.indexOf('function caEnTexts() {')), language);
 
     const read = () => page.evaluate(() => {
       const [box] = window.panel.querySelectorAll('[data-critical]');
@@ -77,12 +77,38 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
     const choose = (key, value) => page.evaluate(async (k, v) => {
       window.sent = [];
       const [field] = window.panel.querySelectorAll(k);
-      field.value = v;
+      if (field.type === 'checkbox') field.checked = v;
+      else field.value = v;
       field.dispatchEvent(new Event('change'));
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await Promise.resolve();
       return window.sent.map(({ token, ...rest }) => rest);
     }, key, value);
     const watch = { action: 'watch', source: 'cam' };
+    const extras = () => page.evaluate(() => {
+      const field = window.panel.querySelector('[data-push-actions]');
+      return field.checkVisibility() ? field.checked : null;
+    });
+    assert.equal(await extras(), false);
+    assert.deepEqual(await page.evaluate(() => {
+      const panel = window.panel;
+      const fields = ['[data-push-actions]', '[data-critical-mode]', '[data-critical-volume]'].map(key => panel.querySelector(key));
+      return {
+        fits: fields.every(field => field.closest('label').getBoundingClientRect().right <= innerWidth),
+        touch: fields.every(field => field.closest('label').getBoundingClientRect().height >= 44),
+        volume: fields[2].getAttribute('aria-valuetext'),
+      };
+    }), { fits: true, touch: true, volume: '60 %' });
+    const label = await page.evaluate(() => {
+      window.sent = [];
+      const field = window.panel.querySelector('[data-push-actions]');
+      field.focus();
+      return field.closest('label').textContent.trim();
+    });
+    assert.equal(label, language === 'de' ? 'Tasten und Kamerabild im Weinalarm' : 'Buttons and camera image in crying alerts');
+    await page.keyboard.press('Space');
+    assert.deepEqual(await page.evaluate(() => window.sent.map(({ token, ...rest }) => rest)),
+      [{ ...watch, phone: 'mobile_app_two', push_actions: true }]);
+    assert.equal(await extras(), true);
     assert.deepEqual(await choose('[data-critical-volume]', '40'), [{ ...watch, critical: true, critical_volume: 0.4 }]);
     assert.deepEqual(await choose('[data-critical-mode]', 'off'), [{ ...watch, critical: false }]);
     assert.deepEqual(await read(), { shown: true, mode: 'off', level: false, hint: true });
@@ -92,6 +118,8 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
 
     // A refused choice shows the stored one again.
     await page.evaluate(() => { window.answer = false; });
+    await choose('[data-push-actions]', false);
+    assert.equal(await extras(), true);
     await choose('[data-critical-mode]', 'off');
     assert.equal((await read()).mode, 'on');
     // An older Home Assistant part neither knows the choice nor names it.
@@ -102,12 +130,17 @@ test('Kritischer Weinalarm: eigene Wahl, Lautstärke nur bei An', async () => {
     const phones = [{ service: 'mobile_app_two', name: 'Handy zwei', selected: true }];
     await reconnect({ phones });
     assert.equal((await read()).shown, false);
-    await reconnect({ phones, critical: null });
+    assert.equal(await extras(), null);
+    await reconnect({ phones, critical: null, push_actions: true });
+    assert.equal(await extras(), true);
     assert.deepEqual(await read(), { shown: true, mode: '', level: false, hint: true });
     // The phone was removed in the meantime.
     await reconnect({ phones: [], critical: null });
     assert.equal((await read()).shown, false);
-    await reconnect({ phones, critical: null });
+    assert.equal(await extras(), null);
+    await reconnect({ phones: [...phones, { service: 'mobile_app_one', name: 'Handy eins' }], critical: null, push_actions: true });
+    await choose('[data-push] select', 'mobile_app_one');
+    assert.equal(await extras(), false, 'a different phone needs a new opt-in');
     // Without an own phone the choice has nothing to act on.
     await page.evaluate(() => { window.answer = true; });
     await choose('[data-push] select', '');

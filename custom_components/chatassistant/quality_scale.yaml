@@ -342,6 +342,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
+      ausdrückliche Freigabe von Bild und Tasten je Handy und Sender,
+      Kamerarechte, Sperrbildschirm und die Dringlichkeit je Konto.
       Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
       die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
       Einstellungen und Settings nennen für #774 alle acht Felder mit
@@ -448,6 +451,13 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #696 prüfen test_babyphone_push.py und test_babyphone_server.py
+      die Freigabe, Rücknahme, einmalige Musiksteuerung, Kamerarechte,
+      Dienstziele und Speicherfehler. tests/test_babyphone_remote.js
+      prüft die Untergrenze am Sender, tests/ui/babyphone-critical.test.mjs
+      die Handywahl, Dringlichkeit und Lautstärke in der Live-Ansicht.
+      Der gezielte HA-Lauf erfasst 2221 von 2251 ausführbaren Zeilen in
+      babyphone.py, darunter alle 117 geänderten Zeilen gegenüber dd5ae0ed.
       test_once_text.py prüft Adminrechte, abweichende und fehlende
       Bestätigungen, Kontowechsel, WhatsApp-Aliasse, Matrix-Raumrechte,
       Archivschutz, Vorschauen, Bearbeitungen, Weiterleitungen sowie
@@ -891,6 +901,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      In babyphone.py beschreiben PhoneChoice und CriticalChoice die
+      gespeicherten Einstellungen und Button die Empfänger je Weinalarm.
       _Deletion in once_text.py typisiert die gespeicherten Löschaufträge
       einschließlich Kontobindung und Wiederholungsstatus.
       messenger/facebook.py verwendet Store[dict[str, str]] für die private

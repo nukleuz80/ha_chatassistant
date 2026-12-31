@@ -17,7 +17,7 @@ from math import inf, isclose
 from pathlib import Path
 import re
 from time import monotonic, time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 from uuid import uuid4
 
 from aiohttp import web
@@ -161,7 +161,11 @@ MUSIC_SCENE = vol.All(str, vol.Match(r"^[a-z]{1,32}\Z"))
 MUSIC_TEXT = vol.All(str, vol.Length(max=200))
 MUSIC_MINUTES = vol.All(MUSIC_INTEGER, vol.In([0, 15, 30, 60]))
 # "On" must never be silent: a critical alert ignores the ring switch.
-CRITICAL_VOLUME = vol.All(vol.Coerce(float), vol.Range(min=0.3, max=1.0))
+CRITICAL_VOLUME = vol.All(
+    vol.truth(lambda value: type(value) in (float, int)),
+    vol.Range(min=0.3, max=1.0),
+    vol.Coerce(float),
+)
 MEDIA_ADDRESS = re.compile(r"[/\\]|\b[a-z][a-z0-9+.-]*:\S", re.IGNORECASE)
 MUSIC_STATE = {
     vol.Required("playing"): bool,
@@ -218,6 +222,7 @@ OPTIONS = {
     vol.Optional("view"): vol.In(["menu", "late", "settings"]),
     vol.Optional("video"): cv.boolean,
     vol.Optional("phone"): vol.Match(r"^(?:mobile_app_[a-z0-9_]+)?$"),
+    vol.Optional("push_actions"): bool,
     vol.Optional("critical"): vol.Any(None, bool),
     vol.Optional("critical_volume"): CRITICAL_VOLUME,
     vol.Optional("link"): vol.Match(r"^[0-9a-f]{32}$"),
@@ -426,13 +431,28 @@ class Notice:
             self.timer = None
 
 
+class PhoneChoice(TypedDict):
+    """The selected registration for an account and sender."""
+
+    sender: str
+    device: str
+    actions: NotRequired[bool]
+
+
+class CriticalChoice(TypedDict):
+    """A missing entry follows the administrator's setting."""
+
+    on: bool
+    volume: NotRequired[float]
+
+
 @dataclass
 class Button:
     """The music button on the newest crying alert, good for one press."""
 
     choice: str
     key: str = field(default_factory=lambda: uuid4().hex)
-    owners: set[str] = field(default_factory=set)
+    owners: dict[str, PhoneChoice] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -891,10 +911,9 @@ class Babyphones:
         self._receiver_lock = asyncio.Lock()
         self._accounts: dict[str, str] = {}
         self._choices: dict[str, dict[str, Any]] = {}
-        self._phone_choices: dict[str, dict[str, dict[str, str]]] = {}
+        self._phone_choices: dict[str, dict[str, PhoneChoice]] = {}
         self.urgent = True
-        # Per account, only for the cry alert: {"on": bool, "volume": float}.
-        self._critical: dict[str, dict[str, Any]] = {}
+        self._critical: dict[str, CriticalChoice] = {}
         # Running monitors show up on every device of their accounts.
         self.own_devices = True
         self._menus: dict[str, dict[str, str]] = {}
@@ -990,7 +1009,12 @@ class Babyphones:
                 self._choices = {k: v for k, v in self._choices.items() if k in known}
                 await self._save_receivers()
 
-    async def _save_receivers(self) -> None:
+    async def _save_receivers(
+        self,
+        *,
+        phones: dict[str, dict[str, PhoneChoice]] | None = None,
+        critical: dict[str, CriticalChoice] | None = None,
+    ) -> None:
         # Never replace stored accounts and choices that could not be read.
         if not self._loaded:
             raise HomeAssistantError(
@@ -1000,9 +1024,9 @@ class Babyphones:
             {
                 "accounts": self._accounts,
                 "choices": self._choices,
-                "phones": self._phone_choices,
+                "phones": self._phone_choices if phones is None else phones,
                 "urgent": self.urgent,
-                "critical": self._critical,
+                "critical": self._critical if critical is None else critical,
                 "own_devices": self.own_devices,
             }
         )
@@ -3039,6 +3063,7 @@ class Babyphones:
             source, None
         ):
             session.music_state = None
+            session.button = None
             for notice in session.notices.values():
                 notice.cancel()
             session.notices.clear()
@@ -3269,56 +3294,58 @@ class Babyphones:
                 return "offline"
         if not session.ready:
             return False
-        phones = self._phones(owner)
-        if "phone" in msg:
-            phone = msg["phone"]
-            if not viewer or (phone and phone not in phones):
+        if {"phone", "push_actions", "critical", "critical_volume"} & msg.keys():
+            if (
+                not viewer
+                or ("phone" in msg) == ("critical" in msg)
+                or ("critical_volume" in msg and not msg.get("critical"))
+                or ("push_actions" in msg and not msg.get("phone"))
+            ):
                 return False
-            # Fails before anything changes in memory.
             await self._load_choices()
             async with self._receiver_lock:
                 if (
                     self.sessions.get(source) is not session
+                    or not session.ready
                     or self._owner(session, sender) != owner
                     or session.viewers.get(sender) is not viewer
                 ):
                     return False
-                choices = self._phone_choices.setdefault(source, {})
-                if phone:
-                    choices[owner] = {
-                        "sender": session.sender_account(source),
-                        "device": sha256(phones[phone][1].encode()).hexdigest(),
-                    }
+                # Alerts in flight must only see choices that have been saved.
+                if "phone" in msg:
+                    choices = self._phone_choices.get(source, {}).copy()
+                    if phone := msg["phone"]:
+                        registration = self._phones(owner).get(phone)
+                        if not registration:
+                            return False
+                        key = registration[1]
+                        if "push_actions" in msg and not self._selected(
+                            source, session, owner, key
+                        ):
+                            return False
+                        choices[owner] = {
+                            "sender": session.sender_account(source),
+                            "device": sha256(key.encode()).hexdigest(),
+                            "actions": msg.get("push_actions", False),
+                        }
+                    else:
+                        choices.pop(owner, None)
+                    updated = {**self._phone_choices, source: choices}
+                    await self._save_receivers(phones=updated)
+                    self._phone_choices = updated
                 else:
-                    choices.pop(owner, None)
-                await self._save_receivers()
-            return True
-        if "critical" in msg:
-            critical = msg["critical"]
-            if not viewer or ("critical_volume" in msg and not critical):
-                return False
-            await self._load_choices()
-            async with self._receiver_lock:
-                if (
-                    self.sessions.get(source) is not session
-                    or self._owner(session, sender) != owner
-                    or session.viewers.get(sender) is not viewer
-                ):
-                    return False
-                before = self._critical
-                self._critical = {k: v for k, v in before.items() if k != owner}
-                if critical is not None:
-                    self._critical[owner] = (
-                        {"on": True, "volume": msg.get("critical_volume", 1.0)}
-                        if critical
-                        else {"on": False}
-                    )
-                try:
-                    await self._save_receivers()
-                except BaseException:
-                    # The card reports a failure, so nothing may have changed.
-                    self._critical = before
-                    raise
+                    critical = self._critical.copy()
+                    if msg["critical"] is None:
+                        critical.pop(owner, None)
+                    elif msg["critical"]:
+                        critical[owner] = {
+                            "on": True,
+                            "volume": msg.get("critical_volume", 1.0),
+                        }
+                    else:
+                        critical[owner] = {"on": False}
+                    await self._save_receivers(critical=critical)
+                    self._critical = critical
             return True
         if not session.server and not self._owner(session, source):
             return False
@@ -3353,7 +3380,17 @@ class Babyphones:
         )
         if "video" not in msg:
             return True
+        phones = self._phones(owner)
+        saved = self._phone_choices.get(source, {}).get(owner)
         return {
+            "push_actions": bool(
+                saved
+                and saved.get("actions")
+                and any(
+                    self._selected(source, session, owner, key)
+                    for _, key in phones.values()
+                )
+            ),
             **({"paused": True} if session.paused else {}),
             **({"battery": issue} if (issue := session.battery_issue()) else {}),
             "phones": [
@@ -3831,6 +3868,14 @@ class Babyphones:
                 trigger=trigger,
                 live=session.ready,
             )
+        cry = profile == "baby" and trigger == "yamnet"
+        button = None
+        if cry:
+            # Retire the previous action before any lookup can yield.
+            if session.ready and not session.server and not session.down:
+                music = session.music_state
+                button = Button("quieter" if music and music["playing"] else "lullaby")
+            session.button = button
         if not self._loaded:
             # Without the stored choices an own "off" would be ignored.
             with suppress(HomeAssistantError):
@@ -3851,7 +3896,7 @@ class Babyphones:
             )
         data: dict[str, Any] = (
             critical_push_data()
-            if self.urgent and profile == "baby" and trigger == "yamnet"
+            if self.urgent and cry
             else {"push": {"interruption-level": "time-sensitive"}}
         )
         if opts.get("phones") or self._phone_choices.get(source):
@@ -3859,11 +3904,6 @@ class Babyphones:
             data.update(url=link, clickAction=link)
         if self.sessions.get(source) is not session:
             return
-        buttons = (
-            self._buttons(session, strings, data["url"])
-            if profile == "baby" and "url" in data
-            else []
-        )
         actions = (
             [
                 {
@@ -3883,32 +3923,21 @@ class Babyphones:
             message,
             data,
             actions,
-            buttons=buttons,
-            camera=session.options.get("camera") if session.ready else None,
-            cry=profile == "baby" and trigger == "yamnet",
+            cry_strings=strings if cry else None,
+            button=button,
         )
 
     def _buttons(
-        self, session: Monitor, strings: dict[str, str], link: str
+        self, button: Button | None, strings: dict[str, str], link: str
     ) -> list[dict[str, str]]:
-        """Open the stream, or start or soften the sender's music.
-
-        A new id per alert: buttons of older notifications find no session.
-        """
-        session.button = None
-
-        def title(name: str) -> str:
-            return strings[f"component.{DOMAIN}.common.babyphone_{name}"]
-
-        buttons = [{"action": "URI", "title": title("view"), "uri": link}]
-        if not session.server:
-            music = session.music_state
-            choice = "quieter" if music and music["playing"] else "lullaby"
-            session.button = button = Button(choice)
+        """The link stays valid for the session, the music action for one alert."""
+        prefix = f"component.{DOMAIN}.common.babyphone_"
+        buttons = [{"action": "URI", "title": strings[prefix + "view"], "uri": link}]
+        if button:
             buttons.append(
                 {
-                    "action": f"{BUTTON_PREFIX}{choice}_{button.key}",
-                    "title": title(choice),
+                    "action": f"{BUTTON_PREFIX}{button.choice}_{button.key}",
+                    "title": strings[prefix + button.choice],
                 }
             )
         return buttons
@@ -3960,12 +3989,17 @@ class Babyphones:
                 not owner
                 or owner not in button.owners
                 or choice != button.choice
+                or not await self._push_allowed(
+                    session, owner, set(session.settings("baby")["targets"])
+                )
                 or not self.manager.access.allows(owner, BABYPHONE)
+                # Switching phones or withdrawing consent retires the action.
+                or button.owners[owner]
+                is not self._phone_choices.get(source, {}).get(owner)
                 or not any(
                     self._selected(source, session, owner, phone)
                     for _, phone in self._phones(owner).values()
                 )
-                or not await self._push_allowed(session, owner, session.targets)
                 or self.sessions.get(source) is not session
                 or session.button is not button
                 or not session.ready
@@ -4012,9 +4046,8 @@ class Babyphones:
         data: dict[str, Any],
         actions: list[dict[str, str]] | None = None,
         *,
-        buttons: list[dict[str, str]] | None = None,
-        camera: str | None = None,
-        cry: bool = False,
+        cry_strings: dict[str, str] | None = None,
+        button: Button | None = None,
         accounts: set[str] | None = None,
     ) -> bool:
         """Isolate providers. True if at least one of them took the message."""
@@ -4040,36 +4073,39 @@ class Babyphones:
                 return False
             return True
 
-        button = session.button if buttons else None
-
         async def viewer_push(owner: str) -> bool:
             # A selected device can receive alerts even with its browser closed.
             if not await self._push_allowed(session, owner, recipients):
                 return False
-            # A copy: other recipients must see neither the picture nor the buttons.
-            own = dict(self._cry_data(data, owner) if cry else data)
-            if self.manager.access.allows(owner, BABYPHONE):
-                if camera:
-                    own["image"] = f"/api/camera_proxy/{camera}"
-                if buttons:
-                    own["actions"] = buttons
-            sent = False
             for service, (_, key) in self._phones(owner).items():
-                if service not in phones and self._selected(
-                    source, session, owner, key
+                if service in phones or not self._selected(source, session, owner, key):
+                    continue
+                choice = self._phone_choices[source][owner]
+                own = dict(self._cry_data(data, owner) if cry_strings else data)
+                if (
+                    cry_strings
+                    and choice.get("actions")
+                    and self.manager.access.allows(owner, BABYPHONE)
+                    and self.sessions.get(source) is session
+                    and session.ready
+                    and not session.down
+                    and session.button is button
                 ):
-                    if button and "actions" in own:
-                        button.owners.add(owner)
-                    await hass.data["mobile_app"]["notify"].async_send_message(
-                        message, target=[key], data=own
-                    )
-                    sent = True
-            return sent
+                    own["actions"] = self._buttons(button, cry_strings, data["url"])
+                    if camera := session.options.get("camera"):
+                        own["image"] = f"/api/camera_proxy/{camera}"
+                await hass.data["mobile_app"]["notify"].async_send_message(
+                    message, target=[key], data=own
+                )
+                if button and "actions" in own:
+                    button.owners[owner] = choice
+                return True
+            return False
 
         # An own choice also counts for a phone that is set up as a service target.
         chosen = {
             service: self._cry_data(data, owner)
-            for owner in (self._critical if cry else ())
+            for owner in (self._critical if cry_strings and phones else ())
             for service in self._phones(owner)
         }
         # Only service targets can submit training feedback.
