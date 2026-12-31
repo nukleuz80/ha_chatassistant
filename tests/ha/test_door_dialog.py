@@ -602,7 +602,7 @@ async def test_stream(
     started = MagicMock()
     with (
         patch.object(eufy, "async_get_clientsession") as client,
-        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
+        patch.object(eufy, "encode", return_value=[b"frame"]) as encode,
         pytest.raises(door_audio.TalkbackStoppedBeforeStart)
         if stops == 2
         else nullcontext(),
@@ -1115,7 +1115,7 @@ async def test_late_talkback_and_failed_stop(
         assert ws.receive_json.await_count == 4
 
     with (
-        patch.object(door_audio, "encode", return_value=[b"secret"]),
+        patch.object(eufy, "encode", return_value=[b"secret"]),
         pytest.raises(ConnectionError, match="talkback stopped"),
     ):
         await device.play(b"audio", mark)
@@ -1415,7 +1415,7 @@ async def test_ring_backoff(hass: HomeAssistant) -> None:
     with (
         patch.object(eufy, "connection", side_effect=ConnectionError),
         patch.object(
-            door_audio.asyncio, "sleep", side_effect=[None, asyncio.CancelledError]
+            eufy.asyncio, "sleep", side_effect=[None, asyncio.CancelledError]
         ) as sleep,
         pytest.raises(asyncio.CancelledError),
     ):
@@ -2156,7 +2156,7 @@ async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
 
     with (
         patch.object(device, "request", request),
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         pytest.raises(ConnectionError),
     ):
         async with device.stream("livestream"):

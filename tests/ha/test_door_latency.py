@@ -279,7 +279,7 @@ async def simulate(
 
     with (
         patch.object(
-            door_audio,
+            eufy,
             "time",
             SimpleNamespace(time=time.time, monotonic=clock.monotonic),
         ),
