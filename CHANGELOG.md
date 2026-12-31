@@ -5,6 +5,15 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.0.9] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🔒 Security
+- **Call history:** What a room partner sends as call type is now checked, and the history treats it as text only. Please update if you use rooms with others.
+
+---
+
 ## [1.0.8] - 2026-12-30
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
