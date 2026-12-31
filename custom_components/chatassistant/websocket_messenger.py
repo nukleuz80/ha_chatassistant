@@ -548,8 +548,9 @@ async def ws_chats(
         ):
             item.update(last_text="", last_deleted=True)
         elif (
-            last_id is not None and hub.once_texts is not None
-            and hub.once_texts.tracked(item["module"], str(item["id"]), last_id)
+            hub.once_texts is not None and hub.once_texts.protected(
+                item["module"], str(item["id"]), last_id, item.get("last_text")
+            )
         ):
             item["last_text"] = home_text(hass, "once_text_label")
         enriched.append(item)
@@ -1179,6 +1180,14 @@ async def ws_link_preview(
     connection.send_result(msg["id"], result)
 
 
+def _check_forwardable(hub: MessengerHub, module: str, chat_id: str, mid: str) -> None:
+    """Check both forwarding modes, including requests from older cards."""
+    if hub.is_deleted(module, chat_id, mid) or (
+        hub.once_texts is not None and hub.once_texts.protected(module, chat_id, mid)
+    ):
+        raise MessageForwardNotAllowed
+
+
 async def _send_forward_copy(
     hub: MessengerHub,
     source: MessengerModule,
@@ -1189,7 +1198,11 @@ async def _send_forward_copy(
 ) -> dict[str, Any]:
     """Fetch the original and send its text or attachment through the usual adapter."""
     original = await source.async_get_forward_source(chat_id, message_id)
-    if original.deleted or hub.is_deleted(source.key, chat_id, message_id):
+    if original.deleted or hub.is_deleted(source.key, chat_id, message_id) or (
+        hub.once_texts is not None and hub.once_texts.protected(
+            source.key, chat_id, message_id, original.text
+        )
+    ):
         raise MessageForwardNotAllowed
     if not original.media:
         if not original.text.strip():
@@ -1260,8 +1273,7 @@ async def ws_forward(
             translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
         )
     try:
-        if hub.is_deleted(source.key, chat_id, message_id):
-            raise MessageForwardNotAllowed
+        _check_forwardable(hub, source.key, chat_id, message_id)
         if native:
             sent = await asyncio.wait_for(
                 source.async_forward_message(chat_id, message_id, target_chat_id), 30
@@ -1383,8 +1395,7 @@ async def ws_forward_many(
     results: list[dict[str, Any]] = []
     for mid in message_ids:
         try:
-            if hub.is_deleted(source.key, chat_id, mid):
-                raise MessageForwardNotAllowed
+            _check_forwardable(hub, source.key, chat_id, mid)
             if native:
                 sent = await asyncio.wait_for(
                     source.async_forward_message(chat_id, mid, target_chat_id), 30

@@ -6216,7 +6216,16 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await page.locator(inMessenger('.attach')).click();
     await page.locator(inMessenger('[data-loc="once-text"]')).click();
     const textDialog = inMessenger('.rich-attachment');
-    const secret = 'Il1O0-Demo &<b> pass';
+    const secret = 'Il1O0-Demo https://example.invalid/secret';
+    await messenger.evaluate((el, secret) => {
+      const sync = el._syncDraftLink.bind(el);
+      el._syncDraftLink = (text) => {
+        if (text.includes(secret)) el.leakedDraft = true;
+        sync(text);
+      };
+    }, secret);
+    const checkDraft = async () => assert.equal(await messenger.evaluate((el) =>
+      !el.leakedDraft && !el._draftLink && el.shadowRoot.querySelector('.draft-link-preview').hidden), true);
     await page.type(`${textDialog} textarea`, '   ');
     await page.click(`${textDialog} [type="submit"]`);
     const textError = `${textDialog} .rich-attachment-error`;
@@ -6271,12 +6280,14 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
     assert.deepEqual(await messenger.evaluate((el) => { el._upload = el.testUpload; return el.testPhoto; }),
       { type: 'image/png', name: 'text.png', width: 1080, height: 540, dark: true, once: true });
+    await checkDraft();
     assert.equal(await page.evaluate((value) => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), secret), false);
 
     // Without view once: a normal message that is deleted for everyone later
     const abilities = await messenger.evaluate((el) => {
       const module = el._modules.find(({ key }) => key === 'telegram');
-      const before = { capabilities: module.capabilities, kind: el._open.kind };
+      const before = { capabilities: module.capabilities, kind: el._open.kind, timer: module.send_once_text };
+      module.send_once_text = true;
       module.capabilities = [...before.capabilities, 'delete_for_all'];
       el._open.kind = 'group';
       return before;
@@ -6294,8 +6305,11 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     assert.deepEqual(await commands(), [{ type: 'chatassistant/messenger/send_once_text', module: 'telegram',
       chat_id: 'demo-chat', text: secret, minutes: 15 }]);
     await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
+    await checkDraft();
     await messenger.evaluate((el, before) => {
-      el._modules.find(({ key }) => key === 'telegram').capabilities = before.capabilities;
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      module.capabilities = before.capabilities;
+      module.send_once_text = before.timer;
       el._open.kind = before.kind;
     }, abilities);
 

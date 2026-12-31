@@ -10,12 +10,15 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 import logging
+import re
 import time
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import ONCE_TEXT_STORE_KEY
@@ -28,6 +31,7 @@ from .messenger.base import (
     deletion_id,
     messenger_action_error,
 )
+from .messenger.matrix import MatrixModule
 from .messenger.whatsapp_waha import WahaWhatsAppModule
 from .scheduled import _unclear
 from .texts import home_text
@@ -43,7 +47,6 @@ ID_TIMEOUT = 10  # wait for the ID of a message the gateway did not name
 RETRY_DELAY = 60
 MAX_TRIES = 10  # with a connected messenger
 GIVE_UP = 86400  # seconds after the planned time, also without a connection
-KEEP_FAILED = 30 * 86400  # stays out of the archive this long
 IN_FLIGHT = 600  # a late confirmation still gets deleted
 # A code block keeps characters like * and _ that these would use as formatting
 _CODE_BLOCKS = {
@@ -85,7 +88,11 @@ class _InFlight:
         self.fingerprint = _fingerprint(module, text)
         self.due = due
         self.until = time.time() + IN_FLIGHT
+        self.preview = _fingerprint(module, text[:200])
         self.known = asyncio.Event()
+        self.echo: str | None = None
+        self.masked_ids: set[str] = set()
+        self.sending = True
 
 
 class OnceTexts:
@@ -105,6 +112,7 @@ class OnceTexts:
         self._running = False
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
+        self._sends: set[asyncio.Task[dict[str, Any]]] = set()
         hub.once_texts = self
         hub.archive.skip = self.is_once_text
 
@@ -140,8 +148,10 @@ class OnceTexts:
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
-        for task in list(self._tasks):
+        for task in (*self._tasks, *self._sends):
             task.cancel()
+        for flight in self._in_flight:
+            flight.known.set()
 
     async def async_send(
         self,
@@ -163,7 +173,8 @@ class OnceTexts:
             or chat_id.startswith("import_")
             # Signal keeps a local text history. Only use its view-once upload.
             or module_key == "signal"
-            or (module_key == "telegram" and chat_id.isdigit())
+            or (module_key == "telegram" and not re.fullmatch(r"-[1-9][0-9]*", chat_id))
+            or (isinstance(module, MatrixModule) and not module.can_redact_own(chat_id))
         ):
             raise messenger_action_error("messenger_delete_unavailable")
         if block := _CODE_BLOCKS.get(module_key):
@@ -179,30 +190,70 @@ class OnceTexts:
         )
         self._in_flight.append(flight)
         self._arm()
+        send = self._hass.async_create_task(
+            module.async_send_text(chat_id, text, reply_to)
+        )
+        self._sends.add(send)
         try:
-            sent = await asyncio.wait_for(
-                module.async_send_text(chat_id, text, reply_to), SEND_TIMEOUT
-            )
+            sent = await asyncio.wait_for(send, SEND_TIMEOUT)
+        except asyncio.CancelledError as err:
+            if self._running:
+                raise
+            raise MessengerSendUnconfirmedError(
+                translation_key="messenger_once_text_unconfirmed"
+            ) from err
         except Exception as err:  # gateway errors may echo the text
-            # Apply the same delivery rules as scheduled messages.
-            if _unclear(err) or flight.known.is_set():
+            if _unclear(err) or flight.echo is not None:
+                if flight.echo is not None:
+                    self._track(flight, flight.echo)
                 raise MessengerSendUnconfirmedError(
                     translation_key="messenger_once_text_unconfirmed"
                 ) from err
-            if flight in self._in_flight:
-                self._in_flight.remove(flight)
-                self._arm()
+            self._in_flight.remove(flight)
+            self._arm()
             raise messenger_action_error("messenger_once_text_failed") from err
-        if sent.get("id") not in (None, ""):
-            self._track(flight, sent["id"])
+        finally:
+            self._sends.discard(send)
+            flight.sending = False
+
+        # A concurrent outgoing message can have the same text. Only fall
+        # back to the event when the gateway supplied no authoritative ID.
+        mid = sent.get("id") or flight.echo
+        if mid is not None:
+            self._track(flight, mid)
         else:
             try:
                 await asyncio.wait_for(flight.known.wait(), ID_TIMEOUT)
             except TimeoutError as err:
                 raise messenger_action_error("messenger_once_text_unconfirmed") from err
-        # On disk before anything else: a restart must not forget the deletion
-        await self._store.async_save(self._data())
-        return self.masked({**sent, "module": module_key, "chat_id": chat_id})
+            mid = flight.echo
+        if mid is None or not self._running:
+            raise messenger_action_error("messenger_once_text_unconfirmed")
+        await self._async_save_confirmed(flight, str(mid))
+        return self.masked(
+            {**sent, "module": module_key, "chat_id": chat_id, "id": mid}
+        )
+
+    async def _async_save_confirmed(self, flight: _InFlight, mid: str) -> None:
+        """Store.async_save logs write failures. Verify through a fresh reader."""
+        reader: Store[dict[str, Any]] = Store(
+            self._hass, STORE_VERSION, ONCE_TEXT_STORE_KEY, private=True
+        )
+        try:
+            await self._store.async_save(self._data())
+            saved = await reader.async_load() or {}
+        except (HomeAssistantError, OSError):
+            saved = {}
+        if not self._running or not any(
+            item["module"] == flight.module
+            and item["account"] == flight.account
+            and item["chat_id"] == flight.chat_id
+            and item["message_id"] == mid
+            and item["due"] == flight.due
+            for item in saved.get("items", [])
+        ):
+            self._save()
+            raise messenger_action_error("messenger_once_text_unconfirmed")
 
     def masked(self, message: dict[str, Any]) -> dict[str, Any]:
         """Keep message position and manual deletion, stripping links and previews."""
@@ -223,14 +274,67 @@ class OnceTexts:
             module.canonical_chat_id(first) == module.canonical_chat_id(second)
         )
 
+    def _same_account(self, key: str, account: str) -> bool:
+        module = self._hub.modules.get(key)
+        if module is None:
+            return False
+        current = self._hub.action_account(module)
+        if current == account:
+            return True
+        if key != "whatsapp":
+            return False
+        # WAHA can learn the phone or LID later. Require a common identity
+        # in the same slot and reject any conflicting known identity.
+        common = [
+            a == b for a, b in zip(account.split("."), current.split(".")) if a and b
+        ]
+        return bool(common) and all(common)
+
+    def _message_key(self, module: str, chat_id: str, mid: int | str) -> str:
+        value = deletion_id(module, mid)
+        if module == "telegram" and value.isascii() and value.isdecimal():
+            return value.lstrip("0") or "0"
+        if module == "whatsapp":
+            # WAHA quotes carry just the stanza ID. Only strip an outgoing
+            # envelope if its embedded chat is a known alias of this chat.
+            parts = value.split("_", 2)
+            if (
+                len(parts) == 3
+                and parts[0] == "true"
+                and self._same_chat(module, chat_id, parts[1])
+            ):
+                return parts[2]
+        return value
+
     def tracked(self, module: str, chat_id: str, message_id: int | str) -> bool:
         """Match a known ID, including WhatsApp's different chat aliases."""
-        mid = deletion_id(module, message_id)
+        mid = self._message_key(module, chat_id, message_id)
         return any(
             item["module"] == module
-            and deletion_id(module, item["message_id"]) == mid
             and self._same_chat(module, item["chat_id"], chat_id)
+            and self._message_key(module, chat_id, item["message_id"]) == mid
             for item in self._items
+        )
+
+    def protected(
+        self, module: str, chat_id: str, mid: int | str | None, text: object = None
+    ) -> bool:
+        """Protect previews and actions without treating them as receipts."""
+        if mid is not None and self.tracked(module, chat_id, mid):
+            return True
+        if not self._in_flight:
+            return False
+        key = self._message_key(module, chat_id, mid) if mid is not None else None
+        fingerprint = _fingerprint(module, text) if text else None
+        return any(
+            flight.module == module
+            and flight.until > time.time()
+            and self._same_chat(module, flight.chat_id, chat_id)
+            and (
+                key in flight.masked_ids
+                or fingerprint in (flight.fingerprint, flight.preview)
+            )
+            for flight in self._in_flight
         )
 
     @callback
@@ -255,15 +359,22 @@ class OnceTexts:
                 and flight.fingerprint == fingerprint
                 and self._same_chat(module, flight.chat_id, chat_id)
             ):
-                if live:
-                    self._track(flight, message["id"])
+                # History can hide a provisional ID from edits and forwarding,
+                # but only a live event can turn it into a deletion target.
+                flight.masked_ids.add(self._message_key(module, chat_id, message["id"]))
+                if (
+                    live
+                    and self._running
+                    and self._same_account(module, flight.account)
+                ):
+                    flight.echo = str(message["id"])
+                    if not flight.sending:
+                        self._track(flight, flight.echo)
                 return True
         return False
 
     @callback
     def _track(self, flight: _InFlight, message_id: int | str) -> None:
-        if flight not in self._in_flight:
-            return  # the event was faster than the send call
         self._in_flight.remove(flight)
         self._items.append(
             {
@@ -293,9 +404,8 @@ class OnceTexts:
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
-        pending = [
-            i["due"] + KEEP_FAILED if i["failed"] else i["next"] for i in self._items
-        ]
+        # A failed deletion stays protected even when no more retries are due.
+        pending = [i["next"] for i in self._items if not i["failed"]]
         pending.extend(flight.until for flight in self._in_flight)
         if not self._running or not pending:
             return
@@ -313,11 +423,6 @@ class OnceTexts:
         async with self._lock:
             now = time.time()
             self._in_flight = [f for f in self._in_flight if f.until > now]
-            self._items = [
-                i
-                for i in self._items
-                if not i["failed"] or i["due"] > now - KEEP_FAILED
-            ]
             for item in list(self._items):
                 if not item["failed"] and item["next"] <= now:
                     await self._async_delete(item)
@@ -331,7 +436,7 @@ class OnceTexts:
             connected = (
                 module is not None
                 and module.status == STATUS_CONNECTED
-                and self._hub.action_account(module) == item["account"]
+                and self._same_account(key, item["account"])
             )
             try:
                 if module is None or not connected:

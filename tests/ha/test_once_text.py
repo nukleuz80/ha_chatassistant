@@ -15,17 +15,18 @@ from custom_components.chatassistant.messenger.base import (
     MessengerError,
     MessengerSendUnconfirmedError,
 )
+from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from custom_components.chatassistant.once_text import (
     GIVE_UP,
     IN_FLIGHT,
-    KEEP_FAILED,
     MAX_TRIES,
     RETRY_DELAY,
     OnceTexts,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from homeassistant.util.file import WriteError
 
 SEND = "chatassistant/messenger/send_once_text"
 STORE = "chatassistant.once_texts"
@@ -163,9 +164,10 @@ async def test_formatting_characters_survive(
 ) -> None:
     """A password must arrive with all of its characters."""
     module, ws, _, _ = await _start(hass, hass_ws_client, key)
-    values = {"module": key, "chat_id": "c1", "minutes": 5}
+    chat_id = "-123" if key == "telegram" else "c1"
+    values = {"module": key, "chat_id": chat_id, "minutes": 5}
     assert (await ws.cmd(SEND, text="a*b*_c_", **values))["success"]
-    assert module.sent == [("c1", expected)]
+    assert module.sent == [(chat_id, expected)]
     assert (await ws.cmd(SEND, text="a`b", **values))["success"] is (key == "matrix")
 
 
@@ -231,7 +233,9 @@ async def test_unclear_send_is_deleted_when_it_shows_up(
     assert await hub.archive.async_record_many([_event(76)]) == 0
     assert not once._items
     event = {"type": "message", "message": _event(77), "chat": {"last_text": "geheim"}}
-    with patch("custom_components.chatassistant.messenger.async_dispatcher_send") as send:
+    with patch(
+        "custom_components.chatassistant.messenger.async_dispatcher_send"
+    ) as send:
         hub.emit(event)
     assert "geheim" not in str(send.call_args.args[2])
     assert once.tracked("fake", "c1", 77)
@@ -297,9 +301,16 @@ async def test_gives_up_with_a_notification(
     notes = [str(n["message"]) for n in hass.data["persistent_notification"].values()]
     assert any("could not be deleted" in n and "geheim" not in n for n in notes)
     assert once.is_once_text(_event())
-    freezer.tick(KEEP_FAILED)
+    freezer.tick(31 * 86400)
     await once._async_run_due()
-    assert once._items == []
+    assert once._unsub is None
+    await once._store.async_flush()
+    once.async_stop()
+    again = OnceTexts(hass, hub)
+    await again.async_start()
+    hub.archive.configure(True)
+    assert again.is_once_text(_event())
+    assert await hub.archive.async_record_many([_event()]) == 0
 
 
 async def test_stop_during_a_deletion(
@@ -334,7 +345,16 @@ async def test_admin_only(
     assert module.sent == []
 
 
-@pytest.mark.parametrize(("key", "chat_id"), [("signal", "c1"), ("telegram", "123")])
+@pytest.mark.parametrize(
+    ("key", "chat_id"),
+    [
+        ("signal", "c1"),
+        ("telegram", "123"),
+        ("telegram", " 123"),
+        ("telegram", "+123"),
+        ("telegram", "-001"),
+    ],
+)
 async def test_no_downgrade(
     hass: HomeAssistant, hass_ws_client: Any, key: str, chat_id: str
 ) -> None:
@@ -399,7 +419,238 @@ async def test_whatsapp_alias(hass: HomeAssistant, hass_ws_client: Any) -> None:
     module.status = "connected"
     hub.modules["whatsapp"] = module
     module._phones["1@lid"] = "2@c.us"
-    with patch.object(module, "async_send_text", return_value={"id": "true_1@lid_3"}):
+    with patch.object(
+        module._client,
+        "request",
+        return_value={"id": "true_1@lid_3", "timestamp": 12345, "body": "demo"},
+    ):
         await once.async_send("whatsapp", "1@lid", "demo", 5)
     assert once.tracked("whatsapp", "2@c.us", "true_1@lid_3_suffix")
     assert not once.tracked("whatsapp", "4@c.us", "true_1@lid_3")
+    assert not once.tracked("whatsapp", "2@c.us", "false_2@c.us_3")
+    assert not once.tracked("whatsapp", "2@c.us", "true_4@c.us_3")
+    assert once.tracked("whatsapp", "2@c.us", "3")
+    history = _event("true_2@c.us_3", "demo", module="whatsapp", chat_id="2@c.us")
+    hub.archive.configure(True)
+    assert await hub.archive.async_record_many([history]) == 0
+    assert hub.visible_message(history)["once_text"]
+
+
+async def test_receipt_overrides_identical_outgoing_event(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    """An unrelated echo must never replace a gateway receipt."""
+    module, _, hub, once = await _start(hass, hass_ws_client)
+
+    async def send(*_args: object) -> dict[str, int]:
+        assert hub.visible_message(_event(900), live=True)["once_text"]
+        assert hub.visible_message(_event(901))["once_text"]
+        assert not once._items
+        return {"id": 901}
+
+    with patch.object(module, "async_send_text", side_effect=send):
+        await once.async_send("fake", "c1", "geheim", 1)
+    assert not once.is_once_text(_event(900))
+    assert once.is_once_text(_event(901))
+    await _tick(hass, freezer, 61)
+    assert module.removed == [("c1", "901")]
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_early_echo_without_receipt(
+    hass: HomeAssistant, hass_ws_client: Any, timeout: bool
+) -> None:
+    """An early echo remains usable if there is no authoritative receipt."""
+    module, ws, hub, once = await _start(hass, hass_ws_client)
+
+    async def send(*_args: object) -> dict[str, str]:
+        hub.emit({"type": "message", "message": _event()})
+        if timeout:
+            raise TimeoutError
+        return {}
+
+    with patch.object(module, "async_send_text", side_effect=send):
+        result = await ws.cmd(
+            SEND, module="fake", chat_id="c1", text="geheim", minutes=5
+        )
+    assert result["success"] is not timeout
+    assert once.tracked("fake", "c1", 901)
+
+
+async def test_unconfirmed_preview_and_foreign_receipt(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    """Chat previews hide uncertain sends without confirming their IDs."""
+    module, ws, hub, once = await _start(hass, hass_ws_client)
+    module.account_ids = ("first",)
+    with patch.object(module, "async_send_text", side_effect=TimeoutError):
+        await ws.cmd(SEND, module="fake", chat_id="c1", text="geheim", minutes=1)
+    chat = {"module": "fake", "id": "c1", "last_message_id": 77, "last_text": "geheim"}
+    with patch.object(module, "async_list_chats", return_value=[chat]):
+        chats = await ws.cmd("chatassistant/messenger/chats", module="fake")
+    assert chats["success"] and "geheim" not in str(chats)
+    assert hub.visible_message(_event(77))["once_text"]
+    assert once.protected("fake", "c1", 77)
+    assert not once.tracked("fake", "c1", 77)
+    module.account_ids = ("second",)
+    hub.emit({"type": "message", "message": _event(88)})
+    module.account_ids = ("first",)
+    await _tick(hass, freezer, 61)
+    assert not once._items and not module.removed
+    hub.emit({"type": "message", "message": _event(77)})
+    await _tick(hass, freezer, 1)
+    assert module.removed == [("c1", "77")]
+
+
+async def test_waha_learns_lid(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    """A missing WAHA identity may be filled in without changing accounts."""
+    module, _, _, once = await _start(hass, hass_ws_client, "whatsapp")
+    module.account_ids = ("phone", "")
+    await once.async_send("whatsapp", "c1", "demo", 1)
+    module.account_ids = ("other", "lid")
+    await _tick(hass, freezer, 61)
+    assert not module.removed
+    module.account_ids = ("phone", "lid")
+    await _tick(hass, freezer, RETRY_DELAY + 1)
+    assert module.removed == [("c1", "901")]
+
+
+async def test_failed_storage_write(
+    hass: HomeAssistant, hass_ws_client: Any, freezer: Any
+) -> None:
+    """HA logs WriteError without raising it. Never promise a durable timer."""
+    module, ws, _, once = await _start(hass, hass_ws_client)
+    await once.async_send("fake", "c1", "first", 5)
+    with patch.object(once._store, "_async_write_data", side_effect=WriteError("full")):
+        result = await ws.cmd(
+            SEND, module="fake", chat_id="c1", text="geheim", minutes=1
+        )
+    assert not result["success"] and "check the chat" in result["error"]["message"]
+    assert "geheim" not in str(result)
+    await _tick(hass, freezer, 61)
+    assert module.removed == [("c1", "902")]
+
+
+async def test_matrix_room_permissions_and_group_preview(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Use Matrix's actual power levels and /sync group event handling."""
+    _, ws, hub, _ = await _start(hass, hass_ws_client)
+    matrix = MatrixModule(hass, hub, {"user_id": "@demo:example.org"})
+    hub.modules["matrix"] = matrix
+    matrix.status = "connected"
+    room = matrix._room("!room")
+    room.encrypted = False
+    room.power_levels = {"events": {"m.room.redaction": 50}}
+    values = {"module": "matrix", "chat_id": "!room", "text": "geheim", "minutes": 5}
+    with patch.object(
+        matrix._client, "request", return_value={"event_id": "$msg"}
+    ) as request:
+        assert not (await ws.cmd(SEND, **values))["success"]
+        request.assert_not_called()
+        room.power_levels["users"] = {matrix.user_id: 50}
+        assert (await ws.cmd(SEND, **values))["success"]
+    events = [
+        {
+            "type": "m.room.message",
+            "sender": matrix.user_id,
+            "event_id": "$msg",
+            "content": {"msgtype": "m.text", "body": "geheim"},
+        },
+        {
+            "type": "m.room.name",
+            "state_key": "",
+            "event_id": "$name",
+            "sender": matrix.user_id,
+            "content": {"name": "Room"},
+        },
+    ]
+    with patch(
+        "custom_components.chatassistant.messenger.async_dispatcher_send"
+    ) as send:
+        matrix._apply_joined("!room", {"timeline": {"events": events}}, True, set())
+    assert any(
+        call.args[2].get("type") == "group_changed" for call in send.call_args_list
+    )
+    assert "geheim" not in str(send.call_args_list)
+
+
+async def test_protected_edits(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Edits cannot replace a placeholder on the bus or in the archive."""
+    _, _, hub, once = await _start(hass, hass_ws_client)
+    await once.async_send("fake", "c1", "demo", 5)
+    hub.archive.configure(True)
+    with (
+        patch(
+            "custom_components.chatassistant.messenger.async_dispatcher_send"
+        ) as send,
+        patch.object(hub.archive, "async_edit") as edit,
+    ):
+        hub.emit_edit("fake", "c1", 901, "secret edit", None)
+        send.assert_not_called()
+        edit.assert_not_called()
+
+
+async def test_stop_during_send(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Stop the outstanding gateway call before unloading the hub."""
+    module, _, _, once = await _start(hass, hass_ws_client)
+    entry = hass.config_entries.async_entries("chatassistant")[0]
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def slow_send(*_args: object) -> dict[str, int]:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+        return {"id": 901}
+
+    with patch.object(module, "async_send_text", side_effect=slow_send):
+        task = asyncio.create_task(once.async_send("fake", "c1", "demo", 5))
+        await started.wait()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        with pytest.raises(MessengerSendUnconfirmedError):
+            await task
+    assert cancelled.is_set() and not once._sends
+    assert once._unsub is None
+
+
+@pytest.mark.parametrize("native", [True, False])
+async def test_no_forward_from_old_cards(
+    hass: HomeAssistant, hass_ws_client: Any, native: bool
+) -> None:
+    """Both the single and batch commands must refuse a protected source."""
+    key, chat_id = ("telegram", "-123") if native else ("matrix", "c1")
+    module, ws, hub, once = await _start(hass, hass_ws_client, key)
+    if native:
+        module.capabilities |= {"forward"}
+    assert hub.describe(module)["send_once_text"]
+    await once.async_send(key, chat_id, "geheim", 1)
+    fields = {
+        "module": key,
+        "chat_id": chat_id,
+        "target_module": key,
+        "target_chat_id": "other",
+    }
+    with (
+        patch.object(module, "async_forward_message") as forward,
+        patch.object(module, "async_get_forward_source") as fetch,
+    ):
+        result = await ws.cmd(
+            "chatassistant/messenger/forward",
+            **fields,
+            message_id="0901" if native else "901",
+            mode="native" if native else "copy",
+        )
+        assert not result["success"]
+        many = await ws.cmd(
+            "chatassistant/messenger/forward_many", **fields, message_ids=["901"]
+        )
+        assert many["result"]["results"] == [
+            {"id": "901", "ok": False, "error": "not_allowed"}
+        ]
+        forward.assert_not_called()
+        fetch.assert_not_called()

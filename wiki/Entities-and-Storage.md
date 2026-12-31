@@ -96,7 +96,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.bridges` – Family groups with members and approvals
 * `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
-* `chatassistant.once_texts` – One-time text deletion tasks with messenger, account fingerprint, chat and message IDs, deadlines and retry status. No message text. After a final failure the archive filter retains this metadata for 30 days from the deletion deadline.
+* `chatassistant.once_texts` – One-time text deletion tasks with messenger, account fingerprint, chat and message IDs, deadlines and retry status. No message text. After a final deletion failure, ChatAssistant keeps this metadata without an expiry date so that reloading the chat cannot archive the text.
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger sessions and local Signal history

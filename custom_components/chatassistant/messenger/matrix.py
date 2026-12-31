@@ -1911,6 +1911,16 @@ class MatrixModule(MessengerModule):
             or "state_key" in event or _is_edit_or_redacted(event)
         ):
             return False
+        return self._can_redact_own(room)
+
+    def can_redact_own(self, chat_id: str) -> bool:
+        """Check room permissions before sending a text that needs redaction."""
+        room = self._rooms.get(chat_id)
+        return bool(
+            self.user_id and room and not room.invite and self._can_redact_own(room)
+        )
+
+    def _can_redact_own(self, room: _Room) -> bool:
         levels = room.power_levels
         users = levels.get("users") or {}
         events = levels.get("events") or {}

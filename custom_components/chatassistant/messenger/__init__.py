@@ -51,6 +51,7 @@ from ..const import (
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
 from ..privacy import UrlCipher
+from ..texts import home_text
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
@@ -331,6 +332,7 @@ class MessengerHub:
         """Describe a module for the card."""
         return {
             **module.as_dict(),
+            "send_once_text": self.once_texts is not None,
             "send_typing": self.send_typing,
             **self._account_marks(module),
         }
@@ -357,7 +359,10 @@ class MessengerHub:
         if self._stopping:
             return
         if event.get("type") == "status":
-            event = {**event, "send_typing": self.send_typing}
+            event = {
+                **event, "send_typing": self.send_typing,
+                "send_once_text": self.once_texts is not None,
+            }
             mod = self.modules.get(str(event.get("key") or ""))
             if mod is not None:
                 event.update(self._account_marks(mod))
@@ -443,8 +448,18 @@ class MessengerHub:
         event = {**event, "message": msg}
         if msg.get("deleted") and isinstance(chat := event.get("chat"), dict):
             event["chat"] = {**chat, "last_text": "", "last_deleted": True}
-        elif msg.get("once_text") and isinstance(chat := event.get("chat"), dict):
-            event["chat"] = {**chat, "last_text": msg["text"]}
+        elif (
+            isinstance(chat := event.get("chat"), dict)
+            and self.once_texts is not None
+            and (
+                msg.get("once_text")
+                or self.once_texts.protected(
+                    str(msg.get("module")), str(msg.get("chat_id")),
+                    chat.get("last_message_id"), chat.get("last_text"),
+                )
+            )
+        ):
+            event["chat"] = {**chat, "last_text": home_text(self.hass, "once_text_label")}
         if self.archive.enabled and not msg.get("once_text"):
             self.hass.async_create_background_task(
                 self.archive.async_record(msg), name="chatassistant_archive_msg"
@@ -814,7 +829,10 @@ class MessengerHub:
         **fields: Any,
     ) -> None:
         """Send an edit to subscribed cards and update an archived original."""
-        if self.is_deleted(module, chat_id, message_id):
+        if self.is_deleted(module, chat_id, message_id) or (
+            self.once_texts is not None
+            and self.once_texts.protected(module, chat_id, message_id)
+        ):
             return
         if self.archive.enabled:
             self.hass.async_create_background_task(
@@ -869,8 +887,10 @@ class MessengerHub:
         ):
             return {**message, "reply": {**reply, "text": "", "deleted": True}}
         if (
-            reply and reply.get("id") is not None and self.once_texts is not None
-            and self.once_texts.tracked(module, chat_id, reply["id"])
+            reply and self.once_texts is not None
+            and self.once_texts.protected(
+                module, chat_id, reply.get("id"), reply.get("text")
+            )
         ):
             return {**message, "reply": {**reply, "text": ""}}
         return message

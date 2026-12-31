@@ -30754,6 +30754,7 @@ class ChatAssistantMessenger extends HTMLElement {
         new_chat: !!event.new_chat,
         capabilities: event.capabilities ?? this._modules[idx]?.capabilities,
         send_typing: event.send_typing ?? this._modules[idx]?.send_typing,
+        send_once_text: event.send_once_text ?? this._modules[idx]?.send_once_text,
       };
       if (this._modules[idx]?.status === 'pairing' && mod.status !== 'pairing') {
         // The code ran out or the session restarts, also from another tab:
@@ -31651,7 +31652,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._messages = [];
     this._noMore = false;
     this._resetChatState();
-    const inputEl = this.shadowRoot.querySelector('textarea');
+    const inputEl = this.shadowRoot.querySelector('.composer textarea');
     const draft = this._getDraft(chat.module, chat.id);
     if (draft && inputEl) {
       inputEl.value = draft;
@@ -31670,7 +31671,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open !== chat || this._historyRequest !== request) return;
     if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
     if (searchHit) return this._jumpTo(searchHit, true);
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input && !String(chat.id || '').startsWith('import_') && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 
@@ -31679,7 +31680,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._syncSelection();
     this._historyRequest = null;
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
     this._stopRec(true);
     this._closeMsgMenu();
@@ -31778,7 +31779,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _send() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
     const max = this._attach ? CA_MSG_CAPTION_MAX : CA_MSG_TEXT_MAX;
@@ -31947,7 +31948,7 @@ class ChatAssistantMessenger extends HTMLElement {
       <div class="bar-text"><strong>↩ ${caEscape(this._reply.sender || caT('Antwort'))}</strong><span>${caEscape(this._reply.text || '…')}</span></div>
       <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="${caT('Antwort abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>` : '';
     if (m) {
-      const input = this.shadowRoot.querySelector('textarea');
+      const input = this.shadowRoot.querySelector('.composer textarea');
       if (input) input.focus();
     }
   }
@@ -31989,7 +31990,7 @@ class ChatAssistantMessenger extends HTMLElement {
   _renderComposer() {
     const root = this.shadowRoot;
     const send = root.querySelector('.send');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const composer = root.querySelector('.composer');
     const recBar = root.querySelector('.rec-bar');
     if (!send || !input) return;
@@ -32177,7 +32178,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _pickMention(idx) {
     const p = this._mentionList[idx];
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!p || !input || !this._mentionRange) {
       this._closeMentionPop();
       return;
@@ -32210,7 +32211,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._hass?.user?.is_admin !== true) return false;
       if (this._onceTextAsPhoto()) return true;
       if (chat.module === 'signal' || (chat.module === 'telegram' && !['group', 'channel'].includes(chat.kind))) return false;
-      return !!mod.capabilities?.includes('delete_for_all');
+      return mod.send_once_text === true && !!mod.capabilities?.includes('delete_for_all');
     }
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
     if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
@@ -32736,7 +32737,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!(m.own_reactions || []).includes(emoji)) this._setReaction(m, emoji);
       return;
     }
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!input || !emoji) return;
     const res = caInsertAtCursor(input.value, input.selectionStart, input.selectionEnd, emoji);
     input.value = res.text;
@@ -32750,7 +32751,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _confirmSched() {
     const chat = this._open;
-    const textarea = this.shadowRoot.querySelector('textarea');
+    const textarea = this.shadowRoot.querySelector('.composer textarea');
     const input = this.shadowRoot.querySelector('.sched-input');
     const text = (textarea.value || '').trim();
     if (!chat || !text || !input) return;
@@ -35186,7 +35187,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (name.startsWith('sched-')) this._schedAction(name, act);
     });
     const form = root.querySelector('.composer');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const fileInput = root.querySelector('.file-input');
     root.querySelector('.dismiss-link-preview').addEventListener('click', () => {
       if (!this._open) return;
@@ -36388,6 +36389,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _canForward(m) {
+    if (m.once_text) return false;
     const module = this._modules.find((mod) => mod.key === this._open?.module);
     return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
       && !String(this._open.id).startsWith('import_')
@@ -36503,7 +36505,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _mergeMessageEdit(m, event) {
-    if (m.deleted) return false;
+    if (m.deleted || m.once_text) return false;
     if (Date.parse(m.edit_updated_at || m.edited_at) > Date.parse(event.edit_updated_at || event.edited_at)) return false;
     m.text = event.text;
     m.edited_at = event.edited_at;
@@ -37038,7 +37040,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _translateDraft() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input?.value || '').trim();
     const target = chat ? this._chatLang[this._chatKey(chat.module, chat.id)] : '';
     if (!chat || !text || !target || this._tlComposing) return;

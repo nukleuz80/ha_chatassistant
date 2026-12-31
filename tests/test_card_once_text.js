@@ -37,10 +37,10 @@ const method = (name) => {
   return vm.runInNewContext(`({${src.slice(pos, src.indexOf('\n  }', pos) + 4)}}).${name}`);
 };
 
-function supported(key, capabilities, kind = 'user', admin = true, status = 'connected', id = '1') {
+function supported(key, capabilities, kind = 'user', admin = true, status = 'connected', id = '1', timer = true) {
   const card = {
     _open: { module: key, kind, id },
-    _modules: [{ key, capabilities, status }],
+    _modules: [{ key, capabilities, status, send_once_text: timer }],
     _hass: { user: { is_admin: admin } },
     _supports: (cap) => capabilities.includes(cap),
     _onceTextAsPhoto: method('_onceTextAsPhoto'),
@@ -70,4 +70,19 @@ test('one-time text: no fallback to ordinary text for Signal or Telegram direct 
   }
   assert.deepEqual(supported('telegram', all, 'group'), [true, false]);
   assert.deepEqual(supported('telegram', ['media_send', 'view_once'], 'group'), [false, false]);
+});
+
+test('older backends can offer view once but cannot schedule deletion', () => {
+  const legacy = (key, caps) => supported(key, caps, 'user', true, 'connected', '1', null);
+  assert.deepEqual(legacy('matrix', ['delete_for_all']), [false, false]);
+  assert.deepEqual(legacy('telegram', ['view_once', 'media_send']), [true, true]);
+});
+
+test('one-time placeholders cannot be forwarded or replaced by edits', () => {
+  const card = { _open: { module: 'matrix', id: 'room' }, _modules: [{ key: 'matrix', status: 'connected' }] };
+  const msg = { id: 'msg', once_text: true, text: 'One-time text' };
+  assert.equal(method('_canForward').call(card, msg), false);
+  assert.equal(method('_canForward').call(card, { ...msg, once_text: false }), true);
+  assert.equal(method('_mergeMessageEdit').call(card, msg, { text: 'secret' }), false);
+  assert.equal(msg.text, 'One-time text');
 });

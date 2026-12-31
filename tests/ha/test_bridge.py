@@ -20,6 +20,7 @@ from custom_components.chatassistant.messenger.base import (
     OutgoingMedia,
 )
 from custom_components.chatassistant.messenger.bridge import mirror_text
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from custom_components.chatassistant.runtime_data import get_runtime_data
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -632,3 +633,34 @@ def test_invalid_bridge_members() -> None:
             },
             None,
         )
+
+
+async def test_once_text_short_wa_quote(hass: HomeAssistant) -> None:
+    """A WAHA stanza ID alone identifies the protected quoted message."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    wa = WahaWhatsAppModule(hass, fb.hub, "http://localhost", "", "test")
+    fb.hub.modules["whatsapp"] = wa
+    wa.status = STATUS_CONNECTED
+    wa._client.request = AsyncMock(
+        return_value={"id": "true_fam@g.us_ABC", "timestamp": 12345, "body": "secret"}
+    )
+    await fb.hub.once_texts.async_send("whatsapp", "fam@g.us", "secret", 5)
+    reply = wa._visible_reply({"replyTo": {"id": "ABC", "body": "secret"}}, "fam@g.us")
+    assert reply and reply["text"] == "secret"
+    fb.hub.emit(
+        {
+            "type": "message",
+            "module": "whatsapp",
+            "message": {
+                "id": "false_fam@g.us_DEF",
+                "chat_id": "fam@g.us",
+                "out": False,
+                "text": "ordinary reply",
+                "reply": reply,
+            },
+        }
+    )
+    await _settle(hass)
+    for target in ("telegram", "signal"):
+        assert [text for _, text in mods[target].texts] == ["ordinary reply"]
