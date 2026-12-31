@@ -2168,6 +2168,21 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
   assert.equal(monitor.alerts.size, 0);
 });
 
+test('an escalated alarm still follows its original rating on another device', async () => {
+  const { CaBabyphone } = load({ caT: String, caEscape: String });
+  const monitor = new CaBabyphone({ _stations: [] });
+  monitor.panel = (html, close) => ({ close, querySelector: () => ({}) });
+  const event = {
+    action: 'alert', source: 'cam', token: 'live', profile: 'baby',
+    trigger: 'yamnet', night_id: 'a'.repeat(32),
+  };
+  await monitor.event({ ...event, held: true, alert_id: 'cry' });
+  await monitor.event({ ...event, held: false, escalated: true });
+  assert.equal(monitor.alerts.get('live/baby').id, 'cry');
+  monitor.trackReviews({ source: 'cam', token: 'live', alarms: [] });
+  assert.equal(monitor.alerts.size, 0);
+});
+
 function viewerFields() {
   const icon = { setAttribute(key, value) { this[key] = value; } };
   return {
