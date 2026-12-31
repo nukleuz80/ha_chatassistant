@@ -368,6 +368,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "babyphone_reset": (ADMIN, {}),
     "babyphone_retrain": (ADMIN, {}),
     "call": ("calls, own station", {"caller_id": "st_parent", "target_id": "all"}),
+    "door_camera_audio_test": (ADMIN, {"camera_entity": "camera.x"}),
     "door_decision": (ADMIN, {"session": "x", "answer": False}),
     "door_flow_get": (ADMIN, {"profile_id": "x"}),
     "door_flow_reset": (ADMIN, {"profile_id": "x"}),
