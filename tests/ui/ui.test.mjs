@@ -6385,6 +6385,125 @@ test('Startseite zeigt laufende Babyphones als Kachel und öffnet sie mit einem 
   }
 });
 
+for (const theme of themes) {
+  test(`Reolink camera talk / mobile / ${theme}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await openMock(page, theme, { ...viewports.mobile, width: 360 }, 'kameras');
+    await page.locator(inCard('[id="cam:demo_yard"]')).click();
+    await page.$eval(card, el => {
+      const room = window.room = { starts: [], stops: 0, tracks: [] };
+      const hass = el._hass;
+      const subscribe = hass.connection.subscribeMessage.bind(hass.connection);
+      hass.connection.subscribeMessage = async (update, message, options) => {
+        if (message.type !== 'chatassistant/camera_talk') return subscribe(update, message, options);
+        room.starts.push(message);
+        if (room.busy) throw { code: 'busy' };
+        room.update = update;
+        update({ phase: 'live' });
+        return async () => { room.stops++; };
+      };
+      const call = hass.callWS.bind(hass);
+      hass.callWS = async message => {
+        if (message.type !== 'chatassistant/camera_talk_audio') return call(message);
+        room.bytes = atob(message.pcm).length;
+      };
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (room.denied) throw new DOMException('Denied', 'NotAllowedError');
+        const stream = new AudioContext().createMediaStreamDestination().stream;
+        room.tracks.push(stream.getAudioTracks()[0]);
+        return stream;
+      };
+      el._rt.cameras.find(c => c.id === 'demo_yard').can_talk = true;
+      el._syncCameraTabs();
+    });
+    const talk = inCard('#cameraTalk');
+    const half = inCard('#cameraHalfDuplex');
+    const sound = inCard('#cameraSound');
+    const input = inCard('#cameraSay input');
+    const send = inCard('#cameraSay button');
+    const video = inCard('ha-camera-stream >>> ha-web-rtc-player >>> video');
+    const click = selector => page.$eval(selector, el => el.click());
+    const muted = () => page.$eval(video, el => el.muted);
+    const value = () => page.$eval(input, el => el.value);
+    await page.waitForSelector(half, { visible: true });
+    await page.waitForSelector(video);
+    await page.$eval(video, el => el.mock.playing());
+    for (const selector of [talk, half, sound, input, send]) {
+      assert.ok(await page.$eval(selector, el => {
+        const { width, height, left, right } = el.getBoundingClientRect();
+        return width >= 44 && height >= 44 && left >= 0 && right <= innerWidth
+          && document.documentElement.scrollWidth <= innerWidth;
+      }), selector);
+    }
+    const setHalf = checked => page.$eval(half, (el, active) => {
+      el.checked = active;
+      el.dispatchEvent(new Event('change'));
+    }, checked);
+    await setHalf(true);
+    await page.tap(sound);
+    assert.equal(await muted(), false);
+    await page.tap(talk);
+    await page.waitForFunction(() => window.room.bytes === 4096);
+    assert.equal(await muted(), true);
+    assert.equal(await page.$eval(talk, el => el.getAttribute('aria-pressed')), 'true');
+    await setHalf(false);
+    assert.equal(await muted(), false);
+    await setHalf(true);
+    assert.equal(await muted(), true);
+    await page.$eval(video, el => { el.muted = false; el.dispatchEvent(new Event('volumechange')); });
+    assert.equal(await muted(), true);
+    await click(sound);
+    await click(sound);
+    assert.equal(await muted(), true);
+    await click(talk);
+    assert.equal(await muted(), false);
+    assert.deepEqual(await page.evaluate(() => [room.stops, room.tracks[0].readyState]), [1, 'ended']);
+
+    await page.evaluate(() => { room.denied = true; });
+    await click(talk);
+    await page.waitForFunction(() => document.querySelector('chatassistant-card')._uiRoot()
+      .textContent.includes('Mikrofon nicht verfügbar'));
+    assert.equal(await page.evaluate(() => room.starts.length), 1);
+    await page.evaluate(() => { room.denied = false; room.busy = true; });
+    await page.type(input, 'Guten Tag');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('chatassistant-card')._uiRoot()
+      .textContent.includes('An dieser Kamera spricht gerade jemand.'));
+    assert.equal(await value(), 'Guten Tag');
+    await page.evaluate(() => { room.busy = false; });
+    await click(send);
+    assert.equal(await muted(), true);
+    await page.evaluate(() => room.update({ phase: 'failed' }));
+    assert.equal(await value(), 'Guten Tag');
+    await click(send);
+    await page.$eval(card, el => el._hass.connection.dispatchEvent(new Event('disconnected')));
+    assert.equal(await value(), 'Guten Tag');
+    assert.equal(await muted(), false);
+    await click(send);
+    await page.evaluate(() => room.update({ phase: 'ended' }));
+    assert.equal(await value(), '');
+    assert.equal(await page.evaluate(() => room.tracks.length), 1);
+
+    await click(talk);
+    await waitForCard(page, '#cameraTalk[aria-pressed="true"]');
+    await page.$eval(card, el => el._hass.connection.dispatchEvent(new Event('disconnected')));
+    assert.equal(await page.evaluate(() => room.tracks.at(-1).readyState), 'ended');
+    await click(talk);
+    await waitForCard(page, '#cameraTalk[aria-pressed="true"]');
+    await page.evaluate(() => window.uiStopCamera());
+    assert.equal(await page.evaluate(() => room.tracks.at(-1).readyState), 'ended');
+    assert.ok(await page.$eval(talk, el => el.disabled));
+    assert.ok(await page.$eval(send, el => el.disabled));
+    await click(inCard('#cameraResume'));
+    assert.ok(await page.$eval(talk, el => !el.disabled));
+    assert.deepEqual(errors, []);
+  });
+}
+
 test('Übersetzen an der Tür in Kameraansicht und Klingelfenster', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());

@@ -44,7 +44,9 @@ class FakeWire:
         self.setup = ""
         self.blocks: list[bytes] = []
         self.numbers: set[int] = set()
+        self.rate = 16000
         self.kind = "adpcm"
+        self.ability = ABILITY
         self.broken = False
 
     def _aes_encrypt(self, body: bytes) -> bytes:
@@ -56,7 +58,9 @@ class FakeWire:
         self.commands.append(cmd_id)
         if cmd_id == camera_talk.CONFIG:
             self.setup = body
-        return ABILITY.format(self.kind) if cmd_id == camera_talk.ABILITY else ""
+        if cmd_id == camera_talk.ABILITY:
+            return self.ability.format(self.kind).replace("16000", str(self.rate))
+        return ""
 
     async def audio(
         self, data: bytes, cmd_id: int, full_mess_id: int, channel: int | None = None
@@ -75,6 +79,11 @@ class FakeWire:
             assert int.from_bytes(media[10:12], "little") == 256
             self.blocks.append(media[12 : 12 + length])
             media = media[12 + length + -length % 8 :]
+
+
+def _speaker(wire: FakeWire) -> camera_talk.Speaker:
+    entry = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    return camera_talk.Speaker(PICTURE, wire, 0, entry)
 
 
 def decode(blocks: list[bytes]) -> list[int]:
@@ -177,11 +186,20 @@ async def test_live_microphone(hass: HomeAssistant, hass_ws_client: Any) -> None
     assert started["success"], started
     busy = await card.cmd("chatassistant/camera_talk", **base)
     assert busy["error"]["code"] == "busy"
+    other = await _card(hass_ws_client, "st_demo_other", "Other")
+    refused = await other.cmd(
+        "chatassistant/camera_talk_audio",
+        station_id=other.station_id,
+        camera_id="demo",
+        pcm=pcm,
+    )
+    assert refused["error"]["code"] == "rejected"
     for _ in range(3):
         sent = await card.cmd("chatassistant/camera_talk_audio", **base, pcm=pcm)
         assert sent["success"]
-    bad = await card.cmd("chatassistant/camera_talk_audio", **base, pcm="?")
-    assert bad["error"]["code"] == "rejected"
+    for invalid in ("?", "ä", "AAAA"):
+        bad = await card.cmd("chatassistant/camera_talk_audio", **base, pcm=invalid)
+        assert bad["error"]["code"] == "rejected"
     for _ in range(50):
         if len(wire.blocks) == 6:
             break
@@ -233,7 +251,7 @@ async def test_spoken_sentence(hass: HomeAssistant) -> None:
     """A sentence is converted, paced and padded to whole blocks."""
     wire = FakeWire()
     phases: list[dict[str, Any]] = []
-    speaker = camera_talk.Speaker(PICTURE, wire, 0)
+    speaker = _speaker(wire)
     talk = camera_talk.CameraTalk(hass, speaker, phases.append)
 
     class Proc:
@@ -251,7 +269,7 @@ async def test_spoken_sentence(hass: HomeAssistant) -> None:
     assert wire.commands[-1] == camera_talk.STOP
 
 
-@pytest.mark.parametrize("fault", ["format", "connection", "gone"])
+@pytest.mark.parametrize("fault", ["format", "rate", "connection", "gone"])
 async def test_camera_faults(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture, fault: str
 ) -> None:
@@ -259,12 +277,14 @@ async def test_camera_faults(
     wire = FakeWire()
     if fault == "format":
         wire.kind = "opus"
+    elif fault == "rate":
+        wire.rate = 8000
     elif fault == "connection":
         wire.broken = True
     else:
         wire._connection = None
     phases: list[dict[str, Any]] = []
-    speaker = camera_talk.Speaker(PICTURE, wire, 0)
+    speaker = _speaker(wire)
     talk = camera_talk.CameraTalk(hass, speaker, phases.append)
     assert not talk.feed(b"short")
     assert talk.feed(bytes(camera_talk.PACKET))
@@ -277,7 +297,7 @@ async def test_camera_faults(
 async def test_silent_microphone_ends(hass: HomeAssistant) -> None:
     """A card that vanished without a word does not hold the camera."""
     phases: list[dict[str, Any]] = []
-    speaker = camera_talk.Speaker(PICTURE, FakeWire(), 0)
+    speaker = _speaker(FakeWire())
     with patch.object(camera_talk, "SILENCE_S", 0.01):
         await camera_talk.CameraTalk(hass, speaker, phases.append).run(None)
     assert phases == [{"phase": "live"}, {"phase": "ended"}]
@@ -331,3 +351,139 @@ async def test_text_without_speech_output(
     assert wire.commands == []
     again = await card.cmd("chatassistant/camera_talk", **base)
     assert again["success"], again
+
+
+async def test_same_speaker_and_reolink_reload(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A second stream shares the lock. A reload releases it and the old wire."""
+    wire = FakeWire()
+    card, _ = await _talk_card(hass, hass_ws_client, wire)
+    entry = hass.config_entries.async_entries("reolink")[0]
+    alias = er.async_get(hass).async_get_or_create(
+        "camera", "reolink", "demo_0_main", config_entry=entry
+    )
+    manager = hass.data["chatassistant"]["session_manager"]
+    manager.cameras.append({"id": "other", "camera_entity": alias.entity_id})
+    base = {"station_id": card.station_id, "camera_id": "demo"}
+    started = await card.cmd("chatassistant/camera_talk", **base)
+    assert started["success"]
+    busy = await card.cmd(
+        "chatassistant/camera_talk", station_id=card.station_id, camera_id="other"
+    )
+    assert busy["error"]["code"] == "busy"
+    assert {"phase": "live"} in card.events
+    entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+    await hass.async_block_till_done()
+    await card.drain()
+    assert {"phase": "failed"} in card.events
+    assert not manager.camera_talks
+    assert wire.commands == [11, 10, 201]
+    entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+    replacement = FakeWire()
+    entry.runtime_data.host.api.baichuan = replacement
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    again = await card.cmd("chatassistant/camera_talk", **base)
+    assert again["success"]
+    await card.cmd("unsubscribe_events", subscription=again["id"])
+    assert replacement.commands == [11, 10, 201, 11]
+
+
+@pytest.mark.parametrize("text", ["", "Hallo"])
+async def test_chatassistant_unload_waits_for_talk(
+    hass: HomeAssistant, hass_ws_client: Any, text: str
+) -> None:
+    """Unload stops the microphone or a pending synthesis before returning."""
+    wire = FakeWire()
+    card, _ = await _talk_card(hass, hass_ws_client, wire)
+    entry = hass.config_entries.async_entries("chatassistant")[0]
+    manager = entry.runtime_data.session_manager
+    base = {"station_id": card.station_id, "camera_id": "demo"}
+    if text:
+        base["text"] = text
+    with patch.object(camera_talk, "synthesize") as tts:
+
+        async def wait_for_voice(*_: object) -> bytes:
+            await asyncio.Event().wait()
+            return b"wav"
+
+        tts.side_effect = wait_for_voice
+        started = await card.cmd("chatassistant/camera_talk", **base)
+        assert started["success"]
+        await card.drain()
+        assert bool(tts.await_count) == bool(text)
+        assert manager.camera_talks
+        if text:
+            pcm = base64.b64encode(bytes(camera_talk.PACKET)).decode()
+            reply = await card.cmd(
+                "chatassistant/camera_talk_audio",
+                station_id=card.station_id,
+                camera_id="demo",
+                pcm=pcm,
+            )
+            assert reply["error"]["code"] == "rejected"
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert not manager.camera_talks
+        assert wire.commands == ([] if text else [11, 10, 201, 11])
+        await card.cmd("unsubscribe_events", subscription=started["id"])
+        assert {"phase": "failed"} in card.events
+
+
+async def test_partial_packets_and_failed_stop(hass: HomeAssistant) -> None:
+    """Keep partial blocks and finish even if the camera goes away at stop."""
+    wire = FakeWire()
+    talk = camera_talk.CameraTalk(hass, _speaker(wire), lambda _: None)
+    await talk._open()
+    await talk._write(bytes(1024))
+    assert not wire.blocks
+    await talk._write(bytes(1024))
+    assert len(wire.blocks) == 1
+    with patch.object(wire, "send", side_effect=ConnectionError):
+        await talk._close()
+
+
+async def test_stalled_write_releases_speaker(hass: HomeAssistant) -> None:
+    """A missing response during live audio cannot hold the channel forever."""
+    wire = FakeWire()
+    phases: list[dict[str, Any]] = []
+    talk = camera_talk.CameraTalk(hass, _speaker(wire), phases.append)
+    talk.feed(bytes(camera_talk.PACKET))
+
+    async def stall(_: bytes) -> None:
+        await asyncio.Event().wait()
+
+    with (
+        patch.object(camera_talk, "MAX_TALK_S", 0.02),
+        patch.object(talk, "_write", side_effect=stall) as write,
+    ):
+        await talk.run(None)
+    write.assert_awaited_once()
+    assert phases[-1] == {"phase": "failed"}
+    assert wire.commands[-1] == camera_talk.STOP
+
+
+async def test_empty_conversion(hass: HomeAssistant) -> None:
+    """An empty FFmpeg result must keep the sentence available for retry."""
+    wire = FakeWire()
+    phases: list[dict[str, Any]] = []
+    talk = camera_talk.CameraTalk(hass, _speaker(wire), phases.append)
+    with patch.object(camera_talk, "ffmpeg") as process:
+        process.return_value.__aenter__.return_value.communicate.return_value = (
+            b"",
+            None,
+        )
+        await talk.run(b"invalid")
+    assert phases[-1] == {"phase": "failed"}
+    assert not wire.blocks
+    assert wire.commands[-1] == camera_talk.STOP
+
+
+@pytest.mark.parametrize("prefix", [" " * 65536, "<!DOCTYPE body>"])
+async def test_invalid_speaker_reply(hass: HomeAssistant, prefix: str) -> None:
+    """Reject document types and oversized replies before configuring audio."""
+    wire = FakeWire()
+    wire.ability = ABILITY.replace("<body>", prefix + "<body>")
+    phases: list[dict[str, Any]] = []
+    await camera_talk.CameraTalk(hass, _speaker(wire), phases.append).run(None)
+    assert phases == [{"phase": "failed"}]
+    assert wire.commands == [11, 10, 11]

@@ -103,12 +103,14 @@ async def test_camera_options_round_trip(
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
 
-    await edit_camera(name="Hofkamera", stream="demo_yard")
+    await edit_camera(name="Hofkamera", stream="demo_yard", talk_entity=DOORBELL)
+    assert entry.options[CONF_CAMERAS][0]["talk_entity"] == DOORBELL
     assert entry.options[CONF_CAMERAS][0]["id"] == camera_id
     assert {item["id"]: item["name"] for item in await _cameras(card)}[camera_id] == (
         "Hofkamera"
     )
     await edit_camera()
+    assert "talk_entity" not in entry.options[CONF_CAMERAS][0]
     assert entry.options[CONF_CAMERAS][0]["id"] == camera_id
     updated = {item["id"]: item for item in await _cameras(card)}[camera_id]
     assert updated["name"] == "Demo-Hof"

@@ -62,6 +62,14 @@ Ein Tablet, Handy oder eine Kamera im Kinderzimmer wird zum Babyphone. Du siehst
 
 Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlasse dich zur Aufsicht nicht allein darauf. [Babyphone einrichten](https://github.com/nukleuz80/ha_chatassistant/wiki/Babyphone)
 
+## Über eine Reolink-Kamera sprechen
+
+Für eine Reolink-Kamera mit Lautsprecher brauchst du die Reolink-Integration von Home Assistant. Öffne in den ChatAssistant-Optionen **Hausfunk & Karte → Kameras**. Ist die Reolink-Kamera schon als Bildquelle gewählt, lass **Sprechen über** leer. Kommt das Bild zum Beispiel von Frigate, wähle dort die passende Reolink-Kamera. Du brauchst Steuerrechte für beide Kameras.
+
+Tippe im Kamera-Reiter auf **Sprechen**, erlaube den Mikrofonzugriff und beende die Übertragung mit **Stoppen**. Mit **Halb-Duplex** bleibt der Kameraton beim Sprechen stumm. Pro Kameralautsprecher kann immer nur eine Person sprechen. Wenn du die Ansicht pausierst, endet die Übertragung.
+
+Unter **Text sprechen lassen** kannst du bis zu 300 Zeichen eingeben und mit **Senden** vorlesen lassen. Dafür braucht Home Assistant FFmpeg und die Sprachausgabe der gewählten Tür-Pipeline oder der Standard-Pipeline. Bei einer Cloud-Stimme erhält der Anbieter den gesendeten Text. Wähle eine lokale Stimme, wenn der Text im Haus bleiben soll.
+
 ## Autonomer Türassistent
 
 **🧪 Experimentell** · Diese Funktion ist neu und kann sich noch ändern. Wir freuen uns über [Rückmeldungen auf GitHub](https://github.com/nukleuz80/ha_chatassistant/issues/new).

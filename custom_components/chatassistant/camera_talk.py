@@ -11,18 +11,19 @@ from array import array
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from html import escape
 import logging
 import sys
 from typing import Any, Protocol
-from xml.etree import ElementTree
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
 from . import door_dialog
 from .door_audio import ffmpeg
 from .privacy import redact_sensitive_text
+from .tr064 import parse_xml
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ class Speaker:
     entity_id: str
     wire: _Baichuan
     channel: int
+    entry: ConfigEntry
 
 
 @callback
@@ -110,7 +112,7 @@ def find_speaker(hass: HomeAssistant, camera: dict[str, str]) -> Speaker | None:
     try:
         # Importing the camera integration would load its image library.
         channel = hass.data["camera"].get_entity(entity_id)._channel
-        return Speaker(entity_id, entry.runtime_data.host.api.baichuan, channel)
+        return Speaker(entity_id, entry.runtime_data.host.api.baichuan, channel, entry)
     except (AttributeError, KeyError) as err:
         _LOGGER.debug("Camera speaker unavailable (%s)", type(err).__name__)
         return None
@@ -174,7 +176,11 @@ class CameraTalk:
         wire, channel = self.speaker.wire, self.speaker.channel
         # A talk that ended without a stop would keep the camera busy.
         await self._close()
-        ability = ElementTree.fromstring(await wire.send(ABILITY, channel))
+        # Limit the reply and use the same DTD-free parser as for TR-064.
+        reply = await wire.send(ABILITY, channel)
+        if len(reply) > 65536:
+            raise ValueError("oversized speaker response")
+        ability = parse_xml(reply)
 
         def text(name: str) -> str:
             return ability.findtext(f".//{name}") or ""
@@ -193,8 +199,8 @@ class CameraTalk:
             channel,
             body=SETUP.format(
                 channel=channel,
-                duplex=text("duplex"),
-                mode=text("audioStreamMode"),
+                duplex=escape(text("duplex")),
+                mode=escape(text("audioStreamMode")),
                 rate=rate,
                 samples=samples,
             ),
@@ -276,10 +282,7 @@ class CameraTalk:
         await asyncio.sleep(LEAD_S * 2)
 
     async def _relay(self) -> None:
-        if self.rate != 16000:
-            raise ValueError("unsupported microphone rate")
-        end = self.hass.loop.time() + MAX_TALK_S
-        while self.hass.loop.time() < end:
+        while True:
             try:
                 async with asyncio.timeout(SILENCE_S):
                     packet = await self.packets.get()
@@ -293,21 +296,27 @@ class CameraTalk:
         try:
             async with asyncio.timeout(10):
                 await self._open()
+            if audio is None and self.rate != 16000:
+                raise ValueError("unsupported microphone rate")
             self.send({"phase": "live"})
             if audio is None:
-                await self._relay()
+                # Bound writes as well as waits for the next microphone packet.
+                async with asyncio.timeout(MAX_TALK_S):
+                    await self._relay()
             else:
-                await self._speak(audio)
+                async with asyncio.timeout(SPOKEN_S + 15):
+                    await self._speak(audio)
         except Exception as err:  # noqa: BLE001 - errors of the camera library
             phase = "failed"
             _LOGGER.warning(
-                "Speaking through %s failed (%s)",
-                self.speaker.entity_id,
+                "Camera talk failed (%s)",
                 redact_sensitive_text(type(err).__name__),
             )
         finally:
-            await asyncio.shield(self._close())
-            self.send({"phase": phase})
+            # Never reconnect an old Reolink client during its unload.
+            if self.speaker.entry.state is ConfigEntryState.LOADED:
+                await self._close()
+        self.send({"phase": phase})
 
     async def _close(self) -> None:
         try:

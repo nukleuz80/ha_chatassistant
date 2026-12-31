@@ -648,7 +648,9 @@ async def ws_camera_talk(
     speaker = camera and _camera_speaker(hass, connection, camera)
     if not speaker:
         raise Unauthorized
-    if speaker.entity_id in manager.camera_talks:
+    # Different stream entities can share one physical speaker.
+    key = (speaker.entry.entry_id, speaker.channel)
+    if key in manager.camera_talks:
         connection.send_error(msg["id"], "busy", "Somebody already talks here")
         return
 
@@ -656,9 +658,8 @@ async def ws_camera_talk(
         if msg["id"] in connection.subscriptions:
             connection.send_message(event_message(msg["id"], data))
 
-    talk = camera_talk.CameraTalk(
-        hass, speaker, send, (connection, msg["station_id"], msg["camera_id"])
-    )
+    owner = None if "text" in msg else (connection, msg["station_id"], msg["camera_id"])
+    talk = camera_talk.CameraTalk(hass, speaker, send, owner)
 
     async def speak() -> None:
         try:
@@ -674,9 +675,25 @@ async def ws_camera_talk(
         await talk.run(audio)
 
     task = hass.async_create_background_task(speak(), "Camera talk", eager_start=False)
-    manager.camera_talks[speaker.entity_id] = (talk, task)
-    task.add_done_callback(lambda _: manager.camera_talks.pop(speaker.entity_id, None))
-    connection.subscriptions[msg["id"]] = task.cancel
+    manager.camera_talks[key] = (talk, task)
+
+    @callback
+    def cancel() -> None:
+        if not task.cancelling():
+            task.cancel()
+
+    # The client belongs to this loaded Reolink entry, including while TTS runs.
+    unsubscribe = speaker.entry.async_on_state_change(cancel)
+
+    @callback
+    def finished(done: asyncio.Task[None]) -> None:
+        unsubscribe()
+        manager.camera_talks.pop(key)
+        if done.cancelled():
+            send({"phase": "failed"})
+
+    task.add_done_callback(finished)
+    connection.subscriptions[msg["id"]] = cancel
     connection.send_result(msg["id"])
 
 
@@ -696,12 +713,16 @@ async def ws_camera_talk_audio(
     msg: dict[str, Any],
 ) -> None:
     """Take one microphone packet from the station that opened the talk."""
-    for talk, _ in _get_manager(hass).camera_talks.values():
-        if talk.owner == (connection, msg["station_id"], msg["camera_id"]):
+    owner = (connection, msg["station_id"], msg["camera_id"])
+    for talk, task in _get_manager(hass).camera_talks.values():
+        if talk.owner == owner and not task.cancelling() and not task.done():
             try:
-                talk.feed(base64.b64decode(msg["pcm"], validate=True))
-            except binascii.Error:
+                pcm = base64.b64decode(msg["pcm"], validate=True)
+            except ValueError:
                 break
+            if len(pcm) != camera_talk.PACKET:
+                break
+            talk.feed(pcm)
             connection.send_result(msg["id"])
             return
     connection.send_error(msg["id"], "rejected", "No open talk")
