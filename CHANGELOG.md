@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.48] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- 🧪 **Autonomous door assistant for cameras:** The assistant can now also talk to visitors through Reolink cameras, not only through Eufy doorbells. Cameras with sound but without their own speaker talk through a `media_player` nearby. Open **Configure → Door assistant**, edit the doorbell and turn on **Check camera audio and echo now** under **Advanced**. A short test sentence plays at the door. Autonomous mode can only be turned on after the check has passed. Off by default. A complete conversation through a real Reolink camera has not been tested yet.
+- **Ringing comes first:** If the microphone or speaker fails, the doorbell rings as usual.
+
+---
+
 ## [1.1.0-rc.47] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.

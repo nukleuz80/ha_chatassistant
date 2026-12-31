@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.48] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- 🧪 **Autonomer Türassistent für Kameras:** Der Assistent kann jetzt auch über Reolink-Kameras mit Besuchern sprechen, nicht nur über Eufy-Klingeln. Kameras mit Ton, aber ohne eigenen Lautsprecher, sprechen über einen `media_player` in der Nähe. Öffne **Konfigurieren → Türassistent**, bearbeite die Klingel und schalte unter **Erweitert** den Punkt **Kamera-Ton und Echo jetzt prüfen** ein. Dabei ist ein kurzer Testsatz an der Tür zu hören. Erst nach bestandener Prüfung lässt sich der autonome Betrieb einschalten. Ab Werk aus. Ein vollständiges Gespräch über eine echte Reolink-Kamera ist noch nicht getestet.
+- **Klingeln geht vor:** Fallen Mikrofon oder Lautsprecher aus, klingelt es wie gewohnt.
+
+---
+
 ## [1.1.0-rc.47] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
