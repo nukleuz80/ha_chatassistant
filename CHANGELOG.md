@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.46] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- 🧪 **Any configured camera as a doorbell:** Turn on **Use as doorbell** for the camera under **Configure → Intercom & card → Cameras**. Then choose the ring button, door opener, stations and phones. Camera and doorbell share one tab. Off by default.
+- **More ring buttons and door openers:** Switches and toggle helpers can ring too. Switches, buttons and button helpers now also work as door openers. A switch turns itself off after 1 to 10 seconds. If possible, set the pulse in the device itself, because Home Assistant cannot turn the switch off after a crash.
+- 🧪 **Calls to read along:** For people with hearing loss, the card shows large captions and a light signal when it rings. Typed answers are read aloud. Turn it on under **Settings → Calls & sound** for each account and browser. Other participants are asked for consent first. Cloud speech services receive audio or text.
+
+### 🔧 Improved
+- **Measure camera sound:** The measurement now also shows how loud the camera microphone is and copes better with quiet microphones.
+
+---
+
 ## [1.1.0-rc.45] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.

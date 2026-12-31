@@ -641,7 +641,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P1 – Unique feature** | System check with suggestions: compares settings with device, network and HA system and says what to change (resolution, frame rate, Wi-Fi signal …), ideally with a button to apply it (Jan 12/24) | Integration, card | 🔵 In progress (stage 1 “this device” in `v1.1.0-rc.5`) |
 | **P1 – Doorbell** | Reolink cameras plus Reolink and Ring doorbells: 1. ringing, live picture and talking through the HA camera (HA feature "Two-way audio"), 2. autonomous door assistant on Reolink, 3. evaluate Ring. Also create a doorbell from any camera with a separate button and an optional door opener (✅ in `v1.1.0-beta.9`; talking, Reolink and Ring to follow) (Jan 12/24) | Integration, card | 🔵 In progress |
 | **P3 – Technical** | Quality Scale Platinum: fetch the FRITZ!Box phone book asynchronously instead of through fritzconnection, last open Platinum rule (async-dependency), Chat Assistant 2 (Jan 12/24) | Integration | ✅ Done `v1.1.0-rc.4` |
-| **P1 – Unique feature** | Captioned calls for people who are hard of hearing: large text, light flash when ringing, typed answers are read aloud, also on the landline (Idea, Jan 12/24) | Integration, card | 💡 Idea |
+| **P1 – Unique feature** | Captioned calls for people who are hard of hearing: large text, light flash when ringing, typed answers are read aloud, also on the landline (Idea, Jan 12/24) | Integration, card | 🧪 Testing `1.1.0-rc.46` |
 | **P1 – Unique feature** | The call that knows the house: during a call the card shows matching information from HA and buttons such as light or garage (Idea, Jan 12/24); concept and mockup ready (#611), on hold (Jan 12/25) | Integration, card | 💡 Idea |
 | **P2 – Unique feature** | Reading from afar: shared book pages in a video call, then dim the light and start sleep music (Idea, Jan 12/24) | Integration, card | 💡 Idea |
 | **P2 – Unique feature** | Emergency routine for smoke or water alarms: alarm on every device, live picture, "I am safe", whoever does not answer gets a call (does not replace an emergency call) (Idea, Jan 12/24) | Integration, card | 💡 Idea |
@@ -826,7 +826,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Baby monitor** | Messages name the room, first part of watching several rooms (31 Dec, #705) | – | Integration | ✅ Done `v1.1.0-rc.43` |
 | **P2 – Camera** | Typed sentences slower, larger audio buffer; listening test on the camera open (31 Dec, #801) | – | Integration | ✅ Done `v1.1.0-rc.43` |
 | **P3 – Baby monitor** | Settings below the live view as one consistent list (31 Dec, #802) | – | Card | ✅ Done `v1.1.0-rc.43` |
-| **P2 – Doorbell** | Ring button and door opener in the camera tab, then the autonomous mode through Reolink (31 Dec, #803) | – | Integration, card | 🔵 In progress |
+| **P2 – Doorbell** | Ring button and door opener in the camera tab (31 Dec, #803) | – | Integration, card | 🧪 Testing `1.1.0-rc.46` |
 | **P3 – Baby monitor** | Idea: announce the crying alert on HomePod, Google Nest and other speakers too; Echo sound detection as an extra detector (31 Dec) | – | Integration | 📋 Planned |
 | **P1 – Doorbell** | Autonomous door assistant for every camera that can speak, as its own module (31 Dec, plan #809) | – | Integration, card | 🔵 In progress |
 | **P2 – Doorbell** | Measure sound and echo of Reolink cameras (31 Dec, #807, #808) | – | Integration | 🧪 Testing `1.1.0-rc.44` |
