@@ -81,6 +81,8 @@ Am Elterngerät kannst du bis zu vier freigegebene Babyphones oder Geräuschwäc
 
 Nach dem Neuladen versucht das Elterngerät, alle offenen Räume wieder mit Ton zu verbinden. Ein Gerät kann nur eine Rolle übernehmen, entweder als Sender oder als Elterngerät.
 
+Wechselst du zurück zu einer älteren Karte ohne Mehrraumansicht, kann sie nur den ersten gespeicherten Raum wieder öffnen. Prüfe nach dem Wechsel, welchen Raum du hörst.
+
 ### Laufende Babyphones auf der Startseite
 
 Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet die Live-Ansicht mit Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.

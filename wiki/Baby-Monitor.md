@@ -81,6 +81,8 @@ On the parent device, you can open up to four baby monitors or noise monitors yo
 
 After a reload, the parent device tries to reconnect to all open rooms with audio only. Each device can have only one role at a time, either sender or parent device.
 
+If you switch back to an older card that supports only one room, it can reopen only the first saved room. Check which room you can hear after switching back.
+
 ### Running baby monitors on the start page
 
 While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to open the live view with audio. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.

@@ -322,3 +322,47 @@ test('Watch all starts audio only and keeps reviews and phone choices with their
   assert.equal((await layout()).wide, 0);
   await hears('a', 'b');
 });
+
+test('a stale room picker cannot replace a live stream opened from an alert', async () => {
+  await watch('a');
+  const pick = await page.evaluateHandle(async () => {
+    const { mum } = window;
+    mum.shared.panel.querySelector('[data-add]').click();
+    const button = [...document.body.children].find(el => el.shadowRoot?.querySelector('[data-pick]'))
+      .shadowRoot.querySelector('[data-pick="0"]');
+    await mum.event({ action: 'online', source: 'b', token: 'new' });
+    await mum.event({ action: 'alert', source: 'b', token: 'new', live: true });
+    const [alert] = mum.alerts.values();
+    alert.dialog.querySelector('[data-watch]').click();
+    return button;
+  });
+  await page.waitForFunction(() => window.mum.views.get('b')?.playing);
+  const result = await page.evaluate(async button => {
+    const { mum, sent } = window;
+    const peer = mum.peers.get('b');
+    sent.length = 0;
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return [mum.peers.get('b') === peer, mum.views.get('b')?.token, sent.filter(([op]) => op === 'watch')];
+  }, pick);
+  assert.deepEqual(result, [true, 'new', []]);
+  await hears('a', 'b');
+});
+
+test('destroy closes the room picker and prevents queued clicks from starting a viewer', async () => {
+  await watch('a');
+  const result = await page.evaluate(async () => {
+    const { mum, sent } = window;
+    mum.shared.panel.querySelector('[data-add]').click();
+    const picker = [...document.body.children].find(el => el.shadowRoot?.querySelector('[data-pick]'))
+      .shadowRoot.querySelector('dialog');
+    const button = picker.querySelector('[data-pick]');
+    mum.destroy();
+    const open = picker.open;
+    sent.length = 0;
+    button.click();
+    await mum.watch('c', 'tc');
+    return [open, mum.views.size, !!mum.connection, sent.filter(([op]) => op === 'watch')];
+  });
+  assert.deepEqual(result, [false, 0, false, []]);
+});

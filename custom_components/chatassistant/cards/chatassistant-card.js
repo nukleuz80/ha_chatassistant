@@ -13233,9 +13233,11 @@ class CaBabyphone {
     this.stopKey = this.storageKey + '_stop_' + card._hass?.user?.id;
     this.tabId = globalThis.crypto?.randomUUID?.() ?? String(Math.random());
     try {
-      // A single room is stored without the list, as in older versions.
-      const saved = [JSON.parse(localStorage.getItem(this.viewerKey))].flat();
-      for (const viewer of saved) {
+      // Also read the array used by earlier multi-room builds.
+      const saved = JSON.parse(localStorage.getItem(this.viewerKey));
+      const others = Array.isArray(saved?.others) ? saved.others : [];
+      const rooms = Array.isArray(saved) ? saved : [saved, ...others];
+      for (const viewer of rooms) {
         if (typeof viewer?.source === 'string' && viewer.source && viewer.source !== card._stationId &&
             typeof viewer.token === 'string' && viewer.token &&
             this.viewers.length < CA_BABY_ROOMS && !this.viewers.some(v => v.source === viewer.source)) {
@@ -13281,9 +13283,10 @@ class CaBabyphone {
   saveViewers(viewers) {
     this.viewers = viewers;
     try {
-      if (viewers.length) {
-        localStorage.setItem(this.viewerKey, JSON.stringify(viewers.length > 1 ? viewers : viewers[0]));
-      } else localStorage.removeItem(this.viewerKey);
+      // Keep the first room readable by cards that can only restore one.
+      const [first, ...others] = viewers;
+      if (first) localStorage.setItem(this.viewerKey, JSON.stringify(others.length ? { ...first, others } : first));
+      else localStorage.removeItem(this.viewerKey);
     } catch { /* memory only */ }
   }
 
@@ -13293,41 +13296,55 @@ class CaBabyphone {
     return /^[0-9a-f]{32}$/.test(link) ? link : null;
   }
 
+  clearLink() {
+    this.linkRequest = null;
+    if (!this.link()) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ca_babyphone');
+    history.replaceState(history.state, '', url);
+  }
+
+  async openLink(link, restoring) {
+    const closed = this.linkRequest?.link === link ? this.linkRequest.closed : new Set();
+    const request = this.linkRequest = { link, closed };
+    const before = new Map(this.views);
+    let sources;
+    try {
+      sources = await this.send('list', { link });
+    } catch {
+      return; // Keep the link for the next registration. Saved rooms resume independently.
+    }
+    const [item] = Object.entries(sources || {});
+    // A saved room may have expired. Give its resume a chance to free the slot.
+    if (item && !this.views.has(item[0]) && this.views.size >= CA_BABY_ROOMS) await restoring;
+    if (this.destroyed || this.linkRequest !== request || this.link() !== link ||
+        this.session || globalThis.document?.hidden || this.shared?.panel.open === false) return;
+    this.clearLink();
+    if (!item) return;
+    const [source, token] = item;
+    if (closed.has(source)) return;
+    this.closeAlerts(token);
+    const open = this.views.get(source);
+    if (open) {
+      // A room opened meanwhile takes precedence over an older answer.
+      if (open.token === token || open !== before.get(source)) return;
+      this.closeView(open);
+    }
+    if (this.views.size >= CA_BABY_ROOMS) return this.full();
+    this.rememberViewer({ source, token });
+    return this.watch(source, token, true);
+  }
+
   async resumeViewer() {
     const tabs = this.card._rt?.tabs;
     if (this.destroyed || globalThis.document?.hidden || this.resumeToken ||
         (tabs && !tabs.leader) || this.session) return;
     const link = this.link();
-    let full = false;
-    if (link) {
-      let sources;
-      try {
-        sources = await this.send('list', { link });
-      } catch {
-        return; // Station registration will retry the link.
-      }
-      if (this.destroyed || this.link() !== link || this.session || globalThis.document?.hidden) return;
-      const url = new URL(window.location.href);
-      url.searchParams.delete('ca_babyphone');
-      history.replaceState(history.state, '', url);
-      const [item] = Object.entries(sources);
-      // A stale link must not prevent restoring the other rooms. Count saved
-      // rooms too, before any of their connections have been created.
-      if (item) {
-        const [source, token] = item;
-        this.closeAlerts(token);
-        const open = this.views.get(source);
-        if (open && open.token !== token) this.closeView(open);
-        const rooms = new Set([...this.views.keys(), ...this.viewers.map(v => v.source)]);
-        full = !rooms.has(source) && rooms.size >= CA_BABY_ROOMS;
-        if (!full) this.rememberViewer({ source, token });
-      }
-    }
     const { checkLate } = this;
     this.checkLate = false;
     const open = [...this.views.values()];
     // Each room on its own: one that is gone does not hold up the others.
-    await Promise.all([
+    const restoring = Promise.all([
       ...open.map(s => {
         // Opening another room or returning to the app must not interrupt a live stream.
         const pc = this.peers.get(s.source);
@@ -13335,16 +13352,17 @@ class CaBabyphone {
           if (s.media.paused) return this.play(s);
           return;
         }
-        if (pc?.healing || (link && s.attempt)) return;
+        if (pc?.healing) return;
+        if (link && s.attempt) return s.attempt.ready;
         s.delay = 1000;
         s.picture.checked = false;
         return this.connectViewer(s);
       }),
       ...this.viewers.filter(v => !this.views.has(v.source)).map(v => this.watch(v.source, v.token, true)),
     ]);
-    if (this.session || this.destroyed) return;
-    if (full) return this.full();
-    if (!checkLate || this.views.size >= CA_BABY_ROOMS) return;
+    if (link) await Promise.all([restoring, this.openLink(link, restoring)]);
+    else await restoring;
+    if (this.session || this.destroyed || !checkLate || this.views.size >= CA_BABY_ROOMS) return;
     try {
       // Only grants made while this station was offline, never a closed viewer.
       const sources = await this.send('list', { view: 'late' });
@@ -13577,6 +13595,7 @@ class CaBabyphone {
   async reconnect() {
     clearTimeout(this.resumeRetry);
     if (this.destroyed) return;
+    if (this.views.size) this.listen();
     const stop = this.loadStop();
     if (stop) await this.sendStop(stop);
     await Promise.all([...this.left.values()].map(viewer => this.leave(viewer)));
@@ -15277,12 +15296,17 @@ class CaBabyphone {
       this.report(s, evidence, detector, Math.min(16000, delay * 2)), delay);
   }
 
-  watch(source, token, remembered = false) {
-    if (this.session) return;
+  async watch(source, token, remembered = false) {
+    if (this.destroyed || this.session) return;
     const open = this.views.get(source);
     if (open?.token === token) return;
-    // The device started anew: this is its current connection.
-    if (open) this.closeView(open, false);
+    if (open) {
+      // A menu or alert can outlive a sender session. Verify before dropping audio.
+      let sources;
+      try { sources = await this.send('list'); } catch { return; }
+      if (this.destroyed || this.views.get(source) !== open || sources?.[source] !== token) return;
+      this.closeView(open, false);
+    }
     if (this.views.size >= CA_BABY_ROOMS) return this.full();
     const s = { source, token, remembered, delay: 1000, muted: false };
     const name = caEscape(this.name(source));
@@ -15522,15 +15546,20 @@ class CaBabyphone {
   }
 
   addRoom() {
+    const { shared } = this;
+    if (!shared || shared.picker?.open) return;
     const rooms = this.otherRooms();
     if (!rooms.length) return;
     if (rooms.length === 1) return this.watch(...rooms[0]);
-    const d = this.panel(`<div class="baby-pick">${rooms.map(([source], i) =>
+    const d = shared.picker = this.panel(`<div class="baby-pick">${rooms.map(([source], i) =>
       `<button type="button" class="doorbell-btn" data-pick="${i}">${caEscape(this.name(source))}</button>`).join('')}</div>`,
-    undefined, { title: caT('Raum hinzufügen') });
+    () => { if (shared.picker === d) shared.picker = null; }, { title: caT('Raum hinzufügen') });
     for (const button of d.querySelectorAll('[data-pick]')) button.onclick = () => {
+      if (!d.open || this.shared !== shared) return;
       d.close();
-      void this.watch(...rooms[button.dataset.pick]);
+      const [source, token] = rooms[button.dataset.pick];
+      const current = this.live.get(source);
+      if (current?.token === token && !current.offline) void this.watch(source, token);
     };
   }
 
@@ -15894,6 +15923,12 @@ class CaBabyphone {
     this.viewerStatus(s, s.offline ? caT('Sender getrennt')
       : s.remembered ? caT('Verbinde wieder …') : caT('Verbinde …'));
     s.timeout = setTimeout(() => this.retry(s), 20000);
+    // A push link arriving during recovery can wait for this same slot.
+    attempt.ready = this.requestViewer(s, attempt, video);
+    return attempt.ready;
+  }
+
+  async requestViewer(s, attempt, video) {
     let result;
     try {
       const action = s.remembered ? 'resume' : 'watch';
@@ -16322,6 +16357,11 @@ class CaBabyphone {
   closeView(s, notify = true, preserve = false) {
     if (this.views.get(s.source) !== s) return;
     this.views.delete(s.source);
+    if (notify && !preserve) {
+      // A late push must never undo a deliberate close.
+      if (this.views.size) this.linkRequest?.closed.add(s.source);
+      else this.clearLink();
+    }
     if (!preserve) this.forgetViewer(s.token);
     this.clearWarning(s);
     this.resetViewer(s);
@@ -16336,6 +16376,7 @@ class CaBabyphone {
       this.rung = null;
       this.release();
       shared.lock?.release();
+      shared.picker?.close();
       shared.panel.close();
     }
     if (notify) void this.leave({ token: s.token, source: s.source }, preserve);

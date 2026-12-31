@@ -462,10 +462,12 @@ rules:
       Für PR #708 prüft test_one_viewer_watches_two_monitors in
       tests/ha/test_babyphone.py die getrennten Zustände und Ausfalltimer
       zweier Sender am selben Elterngerät. tests/test_babyphone.js prüft
-      Warnfristen, Quittierung, Wiederverbindung, Push-Links, getrenntes
+      Warnfristen, Quittierung, den Wechsel der HA-Verbindung, gespeicherte
+      Räume, verspätete und fehlgeschlagene Push-Abfragen, getrenntes
       Schließen und die Freigabe der gemeinsamen Wiedergabe. Im Browser
       prüft tests/ui/babyphone-multi.test.mjs bis zu vier WebRTC-Verbindungen,
-      Ton und Bild, Sprechen, Bedienung per Tastatur, Alarmbewertungen und
+      die Raumauswahl nach Senderwechsel und beim Entladen, Ton und Bild,
+      Sprechen, Bedienung per Tastatur, Alarmbewertungen und
       die Trennung von Handywahl je Raum und Dringlichkeit je Konto.
       Für #696 prüfen test_babyphone_push.py und test_babyphone_server.py
       Kamerarechte, Freigabe und Widerruf bei Schreibfehlern, Dringlichkeit
@@ -765,7 +767,8 @@ rules:
       Für PR #708 beschreiben wiki/Babyphone.md und wiki/Baby-Monitor.md
       die Auswahl von bis zu vier Räumen, den Start nur mit Ton, das
       Sprechen in einen Raum, Ausfallwarnungen je Sender sowie Schließen
-      und Wiederverbinden am Elterngerät.
+      und Wiederverbinden am Elterngerät und die Begrenzung auf einen Raum
+      bei der Rückkehr zur älteren Karte.
       README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
       mit Attributen und die Nachrichtenaktionen je Messenger. Einstellungen /
       Settings erklärt den Systemcheck mit Schwellen, Grenzen und Datenschutz.

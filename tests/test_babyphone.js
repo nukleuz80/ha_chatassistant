@@ -4708,6 +4708,22 @@ test('music that starts while a new context gets ready keeps its context', async
   monitor.close();
 });
 
+test('a remembered device keeps its name while it sleeps', () => {
+  const { CaBabyphone } = load({
+    caT: String, caEscape: String, document: { createElement: () => ({ querySelector: () => ({}) }) },
+  });
+  const card = { _stations: [{ station_id: 'phone', name: 'Handy' }] };
+  const monitor = new CaBabyphone(card);
+  assert.equal(monitor.name('phone'), 'Handy');
+  card._stations = [];
+  assert.equal(monitor.name('phone'), 'Handy');
+  const rows = [];
+  const list = { append: row => rows.push(row) };
+  monitor.session = { token: 'live', panel: { querySelector: () => list } };
+  void monitor.event({ action: 'viewers', token: 'live', viewers: [{ station: 'tablet', sleeping: true, name: 'Tablet' }] });
+  assert.equal(monitor.name('tablet'), 'Tablet');
+});
+
 // Several rooms at once. Every room has its own fields, timers run by hand.
 function roomsFixture({ sources = { a: 'ta', b: 'tb', c: 'tc', d: 'td', e: 'te' }, storage = new Map() } = {}) {
   const timers = new Map(), rings = [], commands = [], panels = [], handlers = {};
@@ -4980,10 +4996,10 @@ test('all rooms come back after a reload, a missing one does not hold up the res
   await first.watch('b', 'tb');
   await first.watch('c', 'tc');
   const saved = ['a', 'b', 'c'].map(source => ({ source, token: 't' + source }));
-  assert.deepEqual(JSON.parse(storage.get(key)), saved);
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: saved.slice(1) });
   window.dispatchEvent(new Event('pagehide'));
   assert.equal(first.busy, false);
-  assert.deepEqual(JSON.parse(storage.get(key)), saved);
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: saved.slice(1) });
   first.destroy();
   delete sources.b;
   commands.length = 0;
@@ -4991,13 +5007,14 @@ test('all rooms come back after a reload, a missing one does not hold up the res
   await next.reconnect();
   assert.deepEqual(commands.filter(([action]) => action === 'resume').map(([, source]) => source), ['a', 'b', 'c']);
   assert.deepEqual([...next.views.keys()], ['a', 'c']);
-  assert.deepEqual(JSON.parse(storage.get(key)), [saved[0], saved[2]]);
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: [saved[2]] });
   next.close();
   assert.equal(storage.has(key), false);
   next.destroy();
   // Old format, broken entries and more rooms than allowed
   for (const [value, expected] of [
-    [saved[0], ['a']], [[saved[0], null, { source: 'parent', token: 'x' }, { source: 'b' }, saved[0], saved[2]], ['a', 'c']],
+    [saved[0], ['a']], [saved, ['a', 'b', 'c']], [{ ...saved[0], others: 1 }, ['a']],
+    [[saved[0], null, { source: 'parent', token: 'x' }, { source: 'b' }, saved[0], saved[2]], ['a', 'c']],
     ['abcde'.split('').map(source => ({ source, token: 't' })), ['a', 'b', 'c', 'd']], [null, []], [7, []],
   ]) {
     storage.set(key, JSON.stringify(value));
@@ -5151,7 +5168,8 @@ test('expired and fifth-room push links preserve every room across a cold start'
     await monitor.reconnect();
     assert.equal(window.location.search, '');
     assert.deepEqual([...monitor.views.keys()], ids);
-    assert.deepEqual(JSON.parse(storage.get(monitor.viewerKey)).map(v => v.source), ids);
+    const saved = JSON.parse(storage.get(monitor.viewerKey));
+    assert.deepEqual([saved, ...saved.others].map(v => v.source), ids);
     assert.deepEqual(commands.filter(([op]) => op === 'resume').map(([, id]) => id), ids);
     if (linked.e) assert.match(panels.at(-1).html, /Mehr als vier Räume/);
     monitor.destroy();
@@ -5185,4 +5203,152 @@ test('registration adds only late grants and keeps live video and a healing peer
   second.onconnectionstatechange();
   assert.ok(b.connected && !b.warnPending);
   monitor.destroy();
+});
+
+test('ending all rooms cancels an outstanding push link even across registration', async () => {
+  const { create, connect, window, storage, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+    monitor.peers.get(id).connectionState = 'connected';
+  }
+  window.location.searchParams.set('ca_babyphone', 'a'.repeat(32));
+  const send = monitor.send;
+  let reply;
+  monitor.send = (action, data) => data?.link ? new Promise(resolve => { reply = resolve; }) : send(action, data);
+  const pending = monitor.resumeViewer();
+  commands.length = 0;
+  monitor.shared.panel.close();
+  reply({ b: 'tb' });
+  await pending;
+  monitor.send = send;
+  await monitor.reconnect();
+  assert.equal(window.location.search, '');
+  assert.equal(monitor.views.size, 0);
+  assert.equal(storage.has(monitor.viewerKey), false);
+  assert.deepEqual(commands, [['leave', 'a'], ['leave', 'b'], ['list', 'late']]);
+  monitor.destroy();
+});
+
+test('a failed push lookup leaves saved rooms running with their own deadlines and retries the link', async () => {
+  const { create, window, storage, commands, timers } = roomsFixture();
+  const monitor = create();
+  const saved = ['a', 'b'].map(source => ({ source, token: 't' + source }));
+  storage.set(monitor.viewerKey, JSON.stringify(saved));
+  monitor.destroy();
+  window.location.searchParams.set('ca_babyphone', 'b'.repeat(32));
+  const next = create();
+  const send = next.send;
+  next.send = async (action, data) => {
+    if (data?.link) throw Error('offline');
+    return send(action, data);
+  };
+  await next.reconnect();
+  assert.deepEqual(commands, [['resume', 'a'], ['resume', 'b']]);
+  for (const s of next.views.values()) assert.equal(timers.get(s.warningTimer)?.ms, 20000);
+  assert.ok(next.link());
+  next.send = (action, data) => data?.link ? { c: 'tc' } : send(action, data);
+  await next.reconnect();
+  assert.deepEqual([...next.views.keys()], ['a', 'b', 'c']);
+  assert.equal(next.link(), null);
+  next.destroy();
+});
+
+for (const during of [false, true]) {
+  test(`a push link opened ${during ? 'during' : 'before'} recovery takes an expired room’s place`, async () => {
+    const { create, window, storage, commands, panels, settle } = roomsFixture();
+    const first = create();
+    for (const id of ['a', 'b', 'c', 'd']) await first.watch(id, 't' + id);
+    first.destroy();
+    panels.length = 0;
+    const link = () => window.location.searchParams.set('ca_babyphone', 'c'.repeat(32));
+    if (!during) link();
+    const monitor = create();
+    const send = monitor.send;
+    let expire;
+    monitor.send = (action, data) => {
+      if (data?.link) return { e: 'te' };
+      if (action === 'resume' && data.source === 'b') return new Promise(resolve => { expire = resolve; });
+      return send(action, data);
+    };
+    const pending = monitor.reconnect();
+    await settle();
+    assert.deepEqual([...monitor.views.keys()], ['a', 'b', 'c', 'd']);
+    if (during) link();
+    const opening = during ? monitor.resumeViewer() : pending;
+    await settle();
+    expire(false);
+    await Promise.all([pending, opening]);
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], ['a', 'c', 'd', 'e']);
+    const saved = JSON.parse(storage.get(monitor.viewerKey));
+    assert.deepEqual([saved, ...saved.others].map(v => v.source), ['a', 'c', 'd', 'e']);
+    assert.equal(commands.filter(([op, id]) => op === 'resume' && id === 'e').length, 1);
+    assert.equal(panels.length, 1);
+    monitor.destroy();
+  });
+}
+
+test('healthy rooms follow a replacement HA connection without restarting their peers', async () => {
+  const { create, connect, timers, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+    monitor.peers.get(id).connectionState = 'connected';
+  }
+  const old = monitor.card._hass.connection;
+  const current = monitor.card._hass.connection = new EventTarget();
+  commands.length = 0;
+  await monitor.reconnect();
+  assert.deepEqual(commands, [['list', 'late']]);
+  old.dispatchEvent(new Event('disconnected'));
+  assert.ok([...monitor.views.values()].every(s => s.connected));
+  current.dispatchEvent(new Event('disconnected'));
+  assert.equal(monitor.views.size, 2);
+  for (const s of monitor.views.values()) {
+    assert.equal(s.connected, false);
+    assert.equal(timers.get(s.warningTimer)?.ms, 20000);
+  }
+  monitor.destroy();
+});
+
+test('only a current sender token can replace a connected room', async () => {
+  const { create, connect, sources, commands } = roomsFixture();
+  const monitor = create();
+  await monitor.watch('b', 'tb');
+  const b = await connect(monitor, 'b');
+  const peer = monitor.peers.get('b');
+  commands.length = 0;
+  await monitor.watch('b', 'old');
+  assert.equal(monitor.views.get('b'), b);
+  assert.ok(b.connected && !peer.closed);
+  assert.ok(!commands.some(([op]) => op === 'watch'));
+  sources.b = 'new';
+  await monitor.watch('b', 'new');
+  assert.equal(monitor.views.get('b').token, 'new');
+  assert.ok(peer.closed);
+  monitor.destroy();
+});
+
+test('closing one room during a push lookup cancels only a link for that room', async () => {
+  for (const id of ['b', 'c']) {
+    const { create, window, commands } = roomsFixture();
+    const monitor = create();
+    await monitor.watch('a', 'ta');
+    await monitor.watch('b', 'tb');
+    window.location.searchParams.set('ca_babyphone', 'a'.repeat(32));
+    const send = monitor.send;
+    let reply;
+    monitor.send = (action, data) => data?.link ? new Promise(resolve => { reply = resolve; }) : send(action, data);
+    const pending = monitor.resumeViewer();
+    monitor.closeView(monitor.views.get('b'));
+    reply({ [id]: 't' + id });
+    await pending;
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], id === 'b' ? ['a'] : ['a', 'c']);
+    assert.ok(!commands.some(([op, source]) => op === 'resume' && source === 'b'));
+    monitor.destroy();
+  }
 });
