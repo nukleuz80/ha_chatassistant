@@ -347,6 +347,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
+      ausgeschaltete Kartenoption für Mitlesen je HA-Konto und Browser.
       Einstellungen und Settings erläutern für PR #705, wie die bestehende
       Anonymisierung auch Gerätenamen in Babyphone-Meldungen ausblendet.
       Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
@@ -459,6 +461,14 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      PR #691 prüft in tests/ui/ui.test.mjs Schalter und Tastatur, Zustimmung
+      je Station, Lichtsignal mit reduzierter Bewegung, Mikrofonrückgabe,
+      Widerruf in einem zweiten Tab, deaktivierte Transkription, SIP-Besetzt,
+      ausgehende RTP-Pakete bei der Ansage, Rechteentzug und die Erholung
+      nach Verbindungsverlust. test_call_abort.js und test_transcript_consent.js
+      prüfen Anrufabbruch, fehlende STT-Ergebnisse und Konferenzzustimmung.
+      tests/ha/test_live_transcripts.py prüft die beidseitige Freigabe der
+      KI-Zusammenfassung mit und ohne Protokollspeicherung.
       Für PR #708 prüft test_one_viewer_watches_two_monitors in
       tests/ha/test_babyphone.py die getrennten Zustände und Ausfalltimer
       zweier Sender am selben Elterngerät. tests/test_babyphone.js prüft
@@ -748,6 +758,10 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
+      Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
+      Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der
+      Festnetzansage und den Chat-Ersatz nur bei Einzelgesprächen.
       Messenger-Module.md und Messenger-Modules.md unterscheiden
       Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
       beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
@@ -764,6 +778,9 @@ rules:
   docs-supported-functions:
     status: done
     comment: >-
+      PR #691 beschreibt Lichtsignal, große Untertitel und vorgelesene
+      Antworten im Transkriptions-Wiki (DE/EN). PRIVACY_de.md und PRIVACY.md
+      trennen flüchtige Festnetzuntertitel von gespeicherten Protokollen.
       Für PR #708 beschreiben wiki/Babyphone.md und wiki/Baby-Monitor.md
       die Auswahl von bis zu vier Räumen, den Start nur mit Ton, das
       Sprechen in einen Raum, Ausfallwarnungen je Sender sowie Schließen

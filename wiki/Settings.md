@@ -408,6 +408,8 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 
 ## 9. 📝 Transcription (captions & voice messages) (`transcription`)
 
+In the card, open **Settings → Calls & sound** to enable [Calls to read along](Transcription-Transcripts-and-AI#calls-to-read-along-for-hearing-loss). Large captions, the light signal and spoken replies are off by default for each account and browser.
+
 The form shows the available speech recognition engine and its language. Open saved transcripts from **Transcript** in the call history. This also applies to landline calls with transcription enabled.
 
 | Field | Default | Effect and prerequisites |

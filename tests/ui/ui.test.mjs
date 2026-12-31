@@ -2754,11 +2754,17 @@ for (const [source, target, mode, size] of [
   });
 }
 
-async function openMockCall(t, { variant = 'direkt', mode = 'video', environment = 'desktop' } = {}) {
+async function openMockCall(t, {
+  variant = 'direkt', mode = 'video', environment = 'desktop', captions = false, transcription,
+} = {}) {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
   await openMock(page, 'light', viewports.desktop);
+  if (captions) await enableMockCaptions(page);
+  if (transcription) await page.$eval(card, (el, value) => {
+    el.setConfig({ ...el._config, transcription: value });
+  }, transcription);
   await page.$eval(card, async (el, { variant, mode, environment }) => {
     const engine = el._rt.engine;
     const rtc = engine._webrtc;
@@ -2836,6 +2842,7 @@ async function openMockCall(t, { variant = 'direkt', mode = 'video', environment
       const id = engine._isConference ? peerId : 'p2p_default';
       const { pc } = await openRemote(id, callMode);
       await setRemoteDescription(id, offer);
+      if (variant === 'recvonly') pc.getTransceivers()[0].direction = 'sendonly';
       await pc.setLocalDescription(await pc.createAnswer());
       const event = {
         event_type: 'call_answered', callee_id: peerId, accepted_mode: callMode,
@@ -5290,6 +5297,858 @@ test('Eigene Stichworte gehen vom Gespräch ins Protokoll und nur in die eigene 
   } finally {
     await page.close();
   }
+});
+
+test('Mitlesen: Zustimmung Dritter ersetzt die eigene in der Konferenz nicht', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const signal = (sender, action) => engine._onSignalingEvent({
+      event_type: 'transcript_consent', is_conference: true, sender_id: sender, sender_name: sender, action,
+    });
+    signal('A', 'request');
+    signal('B', 'accept');
+    return [el._txState, el._transcription._running, !!el.shadowRoot.querySelector('#btnTxYes')];
+  });
+  assert.deepEqual(result, ['asked', false, true]);
+});
+
+test('Mitlesen: Tastatur, ausdrückliche Zustimmung und Schalter pro Konto', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile);
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-calls'));
+  const toggle = inCard('#btnCaptions');
+  const pressed = () => page.$eval(toggle, (button) => button.getAttribute('aria-pressed'));
+  assert.equal(await pressed(), 'false');
+  assert.ok(await page.$eval(toggle, (button) => button.offsetHeight >= 44 && button.offsetWidth >= 44));
+  await page.focus(toggle);
+  await page.keyboard.press('Enter');
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  assert.equal(await pressed(), 'false');
+  await page.focus(toggle);
+  await page.keyboard.press('Space');
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForSelector(inCard('#btnCaptions[aria-pressed="true"]'), { visible: true });
+  assert.equal(await page.$eval(card, (el) =>
+    el._captionsOn.call({ _hass: { user: { id: 'second-demo' } } })), false);
+  await page.click(toggle);
+  assert.equal(await pressed(), 'false');
+});
+
+async function enableMockCaptions(page) {
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    window.requests = [];
+    const connection = el._hass.connection;
+    const send = connection.sendMessagePromise.bind(connection);
+    connection.sendMessagePromise = async (msg) => {
+      if (msg.type === 'chatassistant/transcript_consent') {
+        window.requests.push([msg.action, msg.analysis_notice]);
+        return { delivered: 1 };
+      }
+      if (msg.type === 'chatassistant/stt/info') throw new Error('offline');
+      return send(msg);
+    };
+  });
+}
+
+test('Mitlesen: automatische Anfragen und Zusagen geben keine KI-Auswertung frei', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  const requests = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'stop' });
+    engine._onTranscriptConsent({ action: 'request' });
+    el._answerTxRequest(true);
+    return window.requests;
+  });
+  assert.deepEqual(requests, [['request', false], ['accept', false], ['accept', false], ['accept', true]]);
+});
+
+test('Mitlesen: Ausschalten und Ablehnen verhindern die vorgemerkte Anfrage', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+    engine._requestCaptions(0);
+    await el._toggleCaptions();
+    await tick();
+    engine._onTranscriptConsent({ action: 'accept' });
+    const running = engine._transcription._running;
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    engine._resetTranscriptConsent();
+    engine._requestCaptions(0);
+    engine._onTranscriptConsent({ action: 'request' });
+    el._answerTxRequest(false);
+    await tick();
+    return [running, engine._txState, window.requests.map(([action]) => action)];
+  });
+  assert.deepEqual(result, [false, 'off', ['decline']]);
+});
+
+test('Mitlesen: Ausschalten zieht eine laufende automatische Anfrage zurück', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    await el._toggleCaptions();
+    el._rt.engine._onTranscriptConsent({ action: 'accept' });
+    return [el._txState, el._transcription._running, window.requests.map(([action]) => action)];
+  }), ['off', false, ['request', 'stop']]);
+});
+
+test('Mitlesen: Widerruf in einem anderen Tab und verspätete Zustimmung', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  const other = await page.browserContext().newPage();
+  await other.goto(`${origin}/matrix-avatar-test`);
+  const key = await page.$eval(card, (el) => {
+    window.browserStarts = 0;
+    window.SpeechRecognition = class { start() { window.browserStarts++; } abort() {} };
+    el._rt.engine._requestCaptions(0);
+    return `chatassistant_captions_${el._hass.user.id}`;
+  });
+  await page.waitForFunction(() => window.requests.length);
+  await other.evaluate((key) => localStorage.setItem(key, ''), key);
+  await page.waitForFunction(() => window.requests.at(-1)?.[0] === 'stop');
+  const result = await page.$eval(card, async (el, key) => {
+    const { engine } = el._rt;
+    engine._onTranscriptConsent({ action: 'accept' });
+    // The consent message can also beat delivery of the storage event.
+    localStorage.setItem(key, '1');
+    await engine._requestTranscript(true);
+    localStorage.removeItem(key);
+    engine._onTranscriptConsent({ action: 'request' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return [engine._txState, engine._transcription._running, window.browserStarts, window.requests.map(([a]) => a)];
+  }, key);
+  assert.deepEqual(result, ['off', false, 0, ['request', 'stop', 'request', 'stop']]);
+});
+
+test('Mitlesen: transcription off auf der sichtbaren Karte verhindert die Anfrage der Engine', async (t) => {
+  const page = await openMockCall(t, { captions: true, transcription: 'off' });
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const scheduled = !!engine._captionsTimer;
+    engine._requestCaptions(0);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    engine._onTranscriptConsent({ action: 'accept' });
+    return [el._txAvailable(), engine._txAvailable(), scheduled, window.requests, engine._txState];
+  }), [false, false, false, [], 'off']);
+});
+
+test('Mitlesen: Auflegen vor Zustimmung schließt den vorbereiteten Audiokontext', async (t) => {
+  const page = await openMockCall(t, { captions: true });
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const ctx = engine._transcription._primedCtx;
+    const before = ctx.state;
+    engine._terminateCall(true);
+    return [before, ctx.state, engine._transcription._primedCtx];
+  }), ['running', 'closed', null]);
+});
+
+test('Mitlesen: bei HA-Ausfall bleibt die Browser-Spracherkennung aus', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, (el) => {
+    window.browserStarts = 0;
+    window.SpeechRecognition = class { start() { window.browserStarts++; } abort() {} };
+    el._rt.engine._requestCaptions(0);
+  });
+  await page.waitForFunction(() => window.requests.length);
+  await page.$eval(card, (el) => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
+  await page.waitForFunction((host) => document.querySelector(host)._transcription.status !== 'idle', {}, card);
+  assert.deepEqual(await page.$eval(card, (el) => [el._transcription.status, window.browserStarts]), ['unavailable', 0]);
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const tx = el._transcription;
+    tx.setMuted(true);
+    tx.setMuted(false);
+    return [tx.mode, tx.status, tx.statusText, window.browserStarts];
+  }), ['off', 'unavailable', 'Untertitel nicht verfügbar', 0]);
+});
+
+// Half a second of silence as speech output of Home Assistant.
+async function mockSpeech(page) {
+  await page.$eval(card, (el) => {
+    const samples = 8000;
+    const bytes = new DataView(new ArrayBuffer(44 + samples * 2));
+    const text = (at, value) => [...value].forEach((char, i) => bytes.setUint8(at + i, char.charCodeAt(0)));
+    text(0, 'RIFF'); bytes.setUint32(4, 36 + samples * 2, true); text(8, 'WAVEfmt ');
+    bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
+    bytes.setUint32(24, 16000, true); bytes.setUint32(28, 32000, true); bytes.setUint16(32, 2, true); bytes.setUint16(34, 16, true);
+    text(36, 'data'); bytes.setUint32(40, samples * 2, true);
+    const path = '/api/tts_proxy/demo.wav';
+    const { fetch } = window;
+    window.fetch = (url, ...rest) => (String(url).endsWith(path) ? Promise.resolve(new Response(bytes)) : fetch(url, ...rest));
+    window.spokenTexts = [];
+    window.speechCache = [];
+    el._hass.states['tts.demo'] = { state: 'idle', attributes: {} };
+    el._hass.callApi = async (_method, command, body) => {
+      if (command !== 'tts_get_url') return {};
+      window.spokenTexts.push(body.message);
+      window.speechCache.push(body.cache);
+      return { path };
+    };
+  });
+}
+
+for (const size of ['desktop', 'mobile']) {
+  test(`Anrufe zum Mitlesen: einschalten, Zustimmung, große Untertitel, getippte Antwort (${size})`, async (t) => {
+    const page = await openMockCall(t, { mode: size === 'mobile' ? 'audio' : 'video' });
+    // Changing to touch emulation would load the page again.
+    await page.setViewport({ ...viewports[size], isMobile: false, hasTouch: false });
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `captions-${name}-${size}.png`) });
+    assert.equal(await page.$(inCard('.ca-say')), null);
+    await mockSpeech(page);
+    await page.$eval(card, (el) => {
+      window.consent = [];
+      window.texts = [];
+      const signaling = el._rt.engine._signaling;
+      signaling.sendTranscriptConsent = async (action) => { window.consent.push(action); return { delivered: 1 }; };
+      signaling.sendTranscription = async (_to, text, final) => { window.texts.push([text, final]); };
+      void el._toggleCaptions();
+    });
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-dialog'), (el) => el.textContent), /fragt die Karte die anderen automatisch/);
+    await page.$eval(inCard('.ca-dialog [data-act="ok"]'), (el) => el.click());
+    await page.waitForSelector(inCard('.stage.is-captions .ca-say input'), { visible: true });
+
+    // Asks at once in a running call, and by itself in a new one. Nothing is
+    // written before the others agree.
+    await page.waitForFunction(() => window.consent.length === 1);
+    assert.equal(await page.$eval(card, (el) => Boolean(el._transcription._running)), false);
+    await page.$eval(card, (el) => { window.consent.length = 0; el._rt.engine._resetTranscriptConsent(); });
+    await page.waitForFunction(() => window.consent.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.consent), ['request']);
+    assert.equal(await page.$eval(card, (el) => el._txState), 'requested');
+    await page.$eval(card, (el) => {
+      const { engine } = el._rt;
+      engine._transcription.start = async function start() { this._running = true; this.mode = 'ha'; };
+      engine._onTranscriptConsent({ action: 'accept', sender_name: 'Demo' });
+      engine._transcription.addSubtitle('Demo-Werkstatt', 'Hallo, kannst du mich gut lesen?', true);
+      engine._transcription.addSubtitle('Demo-Werkstatt', 'Ich bringe später noch das Werkzeug vorbei.', true);
+      el._updateSubtitles();
+    });
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelectorAll('.transcript-line.peer').length === 2, {}, card);
+    const fontSize = await page.$eval(inCard('.transcript-line.peer'), (el) => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(fontSize >= 20, `${fontSize}px`);
+
+    // The typed answer goes into the call in place of the microphone and back.
+    await page.focus(inCard('.ca-say input'));
+    await page.keyboard.type('Ja, danke');
+    await page.$eval(card, (el) => el._updateView());
+    assert.equal(await page.$eval(inCard('.ca-say input'), (el) => el.value), 'Ja, danke');
+    assert.ok(await page.$eval(inCard('.ca-say'), (form) => {
+      const notices = form.getRootNode().querySelector('.ca-toasts');
+      return !notices?.childElementCount || notices.getBoundingClientRect().bottom <= form.getBoundingClientRect().top;
+    }), 'Statusmeldungen lassen das Antwortfeld frei');
+    await shot('call');
+    await page.evaluate(() => { window.screenShareMock.replacements.length = 0; });
+    await page.focus(inCard('.ca-say input'));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.screenShareMock.replacements.filter(({ track }) => track?.kind === 'audio').length === 2);
+    const result = await page.evaluate(() => {
+      const { rtc, replacements } = window.screenShareMock;
+      const [spoken, back] = replacements.map(({ track }) => track);
+      const microphone = rtc._localStream.getAudioTracks()[0];
+      return { spoken: spoken !== microphone, back: back === microphone, texts: window.texts, said: window.spokenTexts };
+    });
+    assert.deepEqual(result, { spoken: true, back: true, texts: [['Ja, danke', true]], said: ['Ja, danke'] });
+
+    // Audio paused by the browser or a call that ends: the microphone comes back.
+    const broken = await page.$eval(card, async (el) => {
+      const { rtc, replacements } = window.screenShareMock;
+      const line = () => rtc.spokenLine();
+      const spoken = el._rt.engine._spoken;
+      const last = () => replacements.at(-1).track === rtc._localStream.getAudioTracks()[0];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = () => {};
+      const paused = await spoken.say(el._hass, 'Pause', line).then(() => 'gesprochen', () => 'abgebrochen');
+      const first = last();
+      AudioBufferSourceNode.prototype.start = start;
+      const ended = spoken.say(el._hass, 'Ende', line).then(() => 'gesprochen', () => 'abgebrochen');
+      setTimeout(() => spoken.stop(), 250);
+      return [paused, first, await ended, last()];
+    });
+    assert.deepEqual(broken, ['abgebrochen', true, 'abgebrochen', true]);
+
+    // Without speech output the answer lands in the chat.
+    const messages = await page.$eval(card, async (el) => {
+      const sent = [];
+      el._sendChatMessage = (text) => { sent.push(text); };
+      delete el._hass.states['tts.demo'];
+      const others = Object.keys(el._hass.states).filter((id) => id.startsWith('tts.'));
+      others.forEach((id) => { delete el._hass.states[id]; });
+      await el._say('Nur Text');
+      return sent;
+    });
+    assert.deepEqual(messages, ['Nur Text']);
+  });
+}
+
+async function startMockReply(page) {
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    window.sent = [];
+    engine._sendChatMessage = (text) => window.sent.push(text);
+    window.screenShareMock.replacements.length = 0;
+    window.answer = engine._say('Test');
+  });
+  await page.waitForFunction(() => window.screenShareMock.replacements.length > 0);
+}
+
+test('Mitlesen: Mikrofonwechsel lässt die Antwort zu Ende laufen und stellt das neue Mikrofon her', async (t) => {
+  const page = await openMockCall(t, { mode: 'audio' });
+  await startMockReply(page);
+  const result = await page.evaluate(async () => {
+    const { rtc, replacements } = window.screenShareMock;
+    const old = rtc._localStream.getAudioTracks()[0];
+    const { sender, track } = replacements[0];
+    await rtc.switchDevice('audioinput', '');
+    const mic = rtc._localStream.getAudioTracks()[0];
+    const speaking = sender.track === track;
+    await window.answer;
+    return [mic !== old, speaking, sender.track === mic, replacements.length, window.sent];
+  });
+  assert.deepEqual(result, [true, true, true, 2, []]);
+});
+
+test('Mitlesen: Besetzt am Festnetz erhält Entwurf, Anfrage und Sprachausgabe der Station', async (t) => {
+  const page = await openMockCall(t);
+  await startMockReply(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    engine._phoneInit();
+    engine._requestCaptions(10000);
+    const timer = engine._captionsTimer;
+    engine._sayDraft = 'Entwurf';
+    const listeners = {};
+    let status;
+    engine._phone._newSession({ originator: 'remote', session: {
+      on(event, handler) { listeners[event] = handler; },
+      terminate(options) { status = options.status_code; listeners.failed({ cause: 'Busy' }); },
+    } });
+    await window.answer;
+    return [status, engine._call.state, engine._sayDraft, !!timer && timer === engine._captionsTimer, window.sent];
+  });
+  assert.deepEqual(result, [486, 'connected', 'Entwurf', true, []]);
+});
+
+test('Mitlesen: vier getippte Antworten bleiben zwei Minuten und ohne Zustimmung lokal', async (t) => {
+  const page = await openMockCall(t);
+  const lines = await page.$eval(card, (el) => {
+    const tx = el._transcription;
+    tx.keepLong = true;
+    const sent = [];
+    tx._onLocal = text => sent.push(text);
+    for (let i = 1; i <= 5; i++) tx.typed(String(i));
+    window.uiClockOffset = 119999;
+    tx._expire();
+    const visible = tx._lines.map(line => line.text);
+    window.uiClockOffset = 120000;
+    tx._expire();
+    return [visible, tx._lines.length, sent, tx.log];
+  });
+  assert.deepEqual(lines, [['2', '3', '4', '5'], 0, [], []]);
+});
+
+test('Anrufe zum Mitlesen: Untertitel und Antwortfeld in der Konferenz', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    const { engine } = el._rt;
+    engine._transcription.keepLong = true;
+    engine._transcription._running = true;
+    engine._txState = 'on';
+    engine._transcription.addSubtitle('Demo-Werkstatt', 'Können mich alle lesen?', true);
+    el._updateView();
+  });
+  await page.waitForSelector(inCard('.conference-stage.is-captions .ca-say input'), { visible: true });
+  const overlap = await page.$eval(card, (el) => {
+    const box = (selector) => el.shadowRoot.querySelector(selector).getBoundingClientRect();
+    return box('#btnTxLog').bottom > box('.subtitles-box').top
+      || box('.subtitles-box').bottom > box('.ca-say').top || box('.ca-say').bottom > box('.action-bar').top;
+  });
+  assert.equal(overlap, false);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'captions-conference.png') });
+});
+
+test('Anrufe zum Mitlesen: langsames Lichtsignal nur solange es klingelt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  const flash = () => page.evaluate(() => {
+    const el = document.querySelector('.ca-ring-flash');
+    return el && { duration: el.getAnimations()[0]?.effect.getTiming().duration || 0, clicks: getComputedStyle(el).pointerEvents };
+  });
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  const ring = () => page.$eval(card, (el) => { el._rt.engine._initModules(); el._rt.engine._playIncomingRing('call'); });
+  await ring();
+  assert.equal(await flash(), null);
+  await page.$eval(card, (el) => localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1'));
+  await ring();
+  assert.deepEqual(await flash(), { duration: 1600, clicks: 'none' });
+  await page.$eval(card, (el) => el._audioSynth.stop());
+  assert.equal(await flash(), null);
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await ring();
+  assert.deepEqual(await flash(), { duration: 0, clicks: 'none' });
+  await page.$eval(card, (el) => el._audioSynth.stop());
+});
+
+test('Mitlesen: erneute Anmeldung beendet ein verpasstes Klingeln', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const caller = 'ui_demo_workshop';
+    engine._onSignalingEvent({ event_type: 'incoming_call', caller_id: caller, call_mode: 'audio', sdp: {} });
+    const connection = el._hass.connection;
+    const send = connection.sendMessagePromise.bind(connection);
+    let inCall = true;
+    connection.sendMessagePromise = async (msg) => {
+      const result = await send(msg);
+      if (msg.type === 'chatassistant/register') result.in_call = inCall;
+      return result;
+    };
+    const reconnect = async () => {
+      connection.dispatchEvent(new Event('ready'));
+      await engine._signaling.init();
+      return [engine._call?.state || null, !!engine._pendingOffer, !!document.querySelector('.ca-ring-flash')];
+    };
+    const ringing = await reconnect();
+    inCall = false;
+    return [ringing, await reconnect()];
+  });
+  assert.deepEqual(result, [['ringing', true, true], [null, false, false]]);
+});
+
+test('Mitlesen: Rechteentzug beendet Raumgespräch und Sprachausgabe', async (t) => {
+  const page = await openMockCall(t, { variant: 'Raum' });
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    engine._hass.user.is_admin = false;
+    el._rt.setAreas(['calls', 'chat']);
+    const visible = () => !!el.shadowRoot.querySelector('[data-say]');
+    const before = visible();
+    window.screenShareMock.replacements.length = 0;
+    const queued = el._say('Eins');
+    engine._onSignalingEvent({ event_type: 'access_updated', areas: ['chat'] });
+    await Promise.all([queued, el._say('Zwei')]);
+    return [before, engine._may('calls'), !!engine._call, visible(), window.spokenTexts, window.screenShareMock.replacements.length];
+  });
+  assert.deepEqual(result, [true, false, false, false, [], 0]);
+});
+
+for (const mode of ['ha', 'off']) {
+  test(`Mitlesen: kein zusätzlicher Protokolleintrag im Konferenzchat (${mode})`, async (t) => {
+    const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+    await enableMockCaptions(page);
+    const result = await page.$eval(card, async (el, mode) => {
+      const { engine } = el._rt;
+      const sent = [];
+      const connection = el._hass.connection;
+      const send = connection.sendMessagePromise.bind(connection);
+      connection.sendMessagePromise = async (msg) => {
+        if (msg.type === 'chatassistant/stt/info') return { available: true, call_mode: mode };
+        if (['chatassistant/transcription', 'chatassistant/chat_message'].includes(msg.type)) {
+          sent.push([msg.type, msg.text]);
+          return {};
+        }
+        return send(msg);
+      };
+      for (const id of Object.keys(el._hass.states)) if (id.startsWith('tts.')) delete el._hass.states[id];
+      await el._say('Vorher');
+      engine._onTranscriptConsent({ action: 'request' });
+      el._answerTxRequest(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await el._say('Nachher');
+      return sent;
+    }, mode);
+    assert.deepEqual(result, mode === 'ha' ? [['chatassistant/transcription', 'Nachher']] : []);
+  });
+}
+
+for (const variant of ['recvonly', 'no packets', 'sendrecv']) {
+  test(`Mitlesen: Festnetzansage über lokales WebRTC / ${variant}`, async (t) => {
+    const page = await openMockCall(t, { variant, mode: 'audio' });
+    await enableMockCaptions(page);
+    await mockSpeech(page);
+    const direction = await page.$eval(card, (el, variant) => {
+      // Reuse the two connected local peers as the SIP media leg.
+      const { engine } = el._rt;
+      const { pc } = engine._webrtc._peers.get('p2p_default');
+      const channel = pc.getTransceivers().find((item) => item.sender.track?.kind === 'audio');
+      if (variant === 'no packets') {
+        channel.sender.getStats = async () => new Map([
+          ['audio', { type: 'outbound-rtp', kind: 'audio', packetsSent: 42 }],
+        ]);
+      }
+      engine._call = null;
+      engine._updateView();
+      engine._phoneInit();
+      const phone = engine._phone;
+      phone.call = { state: 'active', direction: 'in', answered: Date.now() };
+      phone._session = { connection: pc };
+      phone._remoteStream = new MediaStream([channel.receiver.track]);
+      engine._onPhoneCall(phone.call);
+      const tx = engine._phoneTranscriber;
+      tx.info = tx._remote._loadInfo = async () => ({ available: true });
+      return channel.currentDirection;
+    }, variant);
+    assert.equal(direction, variant === 'recvonly' ? 'recvonly' : 'sendrecv');
+    await page.click(inCard('#phRead'));
+    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.waitForFunction((host) => {
+      const el = document.querySelector(host);
+      return el._phoneTranscriber.active || el.shadowRoot.querySelector('.ca-dialog')?.textContent.includes('Ansage nicht möglich');
+    }, {}, card);
+    const sent = variant === 'sendrecv';
+    assert.deepEqual(await page.$eval(card, (el) => {
+      const tx = el._phoneTranscriber;
+      return [tx.active, tx._remote._running];
+    }), [sent, sent]);
+    if (!sent) {
+      await page.click(inCard('.ca-dialog [data-act="ok"]'));
+      await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber.active, {}, card);
+    }
+  });
+}
+
+test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._phoneInit();
+    const phone = engine._phone;
+    phone.call = { state: 'active', direction: 'in', answered: Date.now(), held: false, muted: false };
+    const mic = { kind: 'audio', enabled: true };
+    const sender = {
+      track: mic,
+      getStats: async () => new Map(),
+      async replaceTrack(track) {
+        this.track = track;
+        if (track === mic) return;
+        setTimeout(() => {
+          phone.toggleHold();
+          window.held = !track.enabled;
+          phone.toggleHold();
+          window.resumed = track.enabled;
+        }, 250);
+      },
+    };
+    phone._session = {
+      hold: () => false, unhold: () => false,
+      connection: {
+        connectionState: 'connected', getSenders: () => [sender], getReceivers: () => [],
+        getTransceivers: () => [{ sender, currentDirection: 'sendrecv' }],
+      },
+    };
+    phone.audioStreams = () => ({});
+    engine._onPhoneCall(phone.call);
+    engine._phoneTranscriber.info = async () => ({ available: true });
+  });
+  await page.click(inCard('#phRead'));
+  await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction((host) => {
+    const el = document.querySelector(host);
+    return el._phoneTranscriber.active || el.shadowRoot.querySelector('.ca-dialog')?.textContent.includes('Ansage nicht möglich');
+  }, {}, card);
+  assert.deepEqual(await page.$eval(card, (el) => [window.held, window.resumed, el._phoneTranscriber.active]), [true, true, false]);
+});
+
+async function openPhoneCaptions(t, available = true) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await enableMockCaptions(page);
+  await page.$eval(card, async (el, available) => {
+    const { engine } = el._rt;
+    const call = { state: 'active', direction: 'in', answered: Date.now() };
+    const remote = new AudioContext().createMediaStreamDestination().stream;
+    engine._phone = { call, config: {}, audioStreams: () => ({ remote }) };
+    engine._onPhoneCall(call);
+    const tx = engine._phoneTranscriber;
+    tx.info = async () => ({ available: true });
+    tx._remote._loadInfo = async () => ({ available });
+    await tx.start(call, engine._phone, { captionsOnly: true });
+  }, available);
+  await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber._remote.status !== 'idle', {}, card);
+  return page;
+}
+
+test('Mitlesen: Rechteentzug entfernt das sichtbare Festnetz-Overlay auch ohne SIP-Endereignis', async (t) => {
+  const page = await openPhoneCaptions(t);
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._hass.user.is_admin = false;
+    el._rt.setAreas(['phone', 'calls']);
+    engine._phone.stop = () => {};
+    engine._phoneTranscriber._record('Gegenstelle', 'Test', true);
+    const visible = () => el.shadowRoot.querySelector('#phCaptions')?.textContent.includes('Test') || false;
+    const before = visible();
+    el._rt.setAreas(['calls']);
+    return [before, visible(), engine._phoneTranscriber.active, engine._phoneTranscriber.lines];
+  }), [true, false, false, 0]);
+});
+
+test('Mitlesen: ein verlorenes STT-Ergebnis blockiert nach Wiederverbindung keine weiteren Zeilen', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    const remote = tx._remote;
+    const segment = () => {
+      const item = new window.ChatAssistantStt.CaSttSegment(remote, ++remote._seq);
+      remote._segments.add(item);
+      return item;
+    };
+    const lost = segment();
+    lost.end();
+    segment()._onEvent({ type: 'result', text: 'Zwei' });
+    const before = tx.lines;
+    engine._onSignalingEvent({ event_type: 'signaling_resumed' });
+    lost._onEvent({ type: 'result', text: 'Alt' });
+    segment()._onEvent({ type: 'result', text: 'Drei' });
+    return [before, tx.recent(4).map((line) => line.text), remote._segments.size, remote._results.size];
+  });
+  assert.deepEqual(result, [0, ['Zwei', 'Drei'], 0, 0]);
+});
+
+test('Mitlesen: Ausschalten während der STT-Abfrage verhindert einen verspäteten Start', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const state = await page.$eval(card, async (el) => {
+    const tx = el._phoneTranscriber;
+    let resume;
+    tx.info = () => new Promise((resolve) => { resume = resolve; });
+    const pending = tx.start(el._phone.call, el._phone, { captionsOnly: true });
+    await el._toggleCaptions();
+    resume({ available: true });
+    await pending;
+    return [tx.active, tx._remote._running, !!el.shadowRoot.querySelector('#phRead')];
+  });
+  assert.deepEqual(state, [false, false, false]);
+});
+
+test('Mitlesen: Festnetztext hinterlässt nach dem Auflegen keinen Verlauf', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    for (let seq = 1; seq <= 5; seq++) tx._remote._segmentResult({ seq }, String(seq));
+    const before = tx.recent(5).map((line) => line.text);
+    const ended = engine._phone.call;
+    engine._phone.call = null;
+    engine._onPhoneCall(null, ended);
+    return [before, tx.lines, tx._remote.log, tx._remote._lines];
+  });
+  assert.deepEqual(result, [['2', '3', '4', '5'], 0, [], []]);
+});
+
+test('Mitlesen: offene Sätze beim Auflegen bleiben aus dem nächsten Telefonat heraus', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    const remote = tx._remote;
+    const segment = () => {
+      const item = new window.ChatAssistantStt.CaSttSegment(remote, ++remote._seq);
+      remote._segments.add(item);
+      return item;
+    };
+    const pending = segment();
+    const ended = engine._phone.call;
+    engine._phone.call = null;
+    engine._onPhoneCall(null, ended);
+    engine._phone.call = { ...ended };
+    engine._onPhoneCall(engine._phone.call);
+    await tx.start(engine._phone.call, engine._phone, { captionsOnly: true });
+    pending._onEvent({ type: 'result', text: 'Alt' });
+    segment()._onEvent({ type: 'result', text: 'Neu' });
+    return tx.recent(4).map((line) => line.text);
+  });
+  assert.deepEqual(result, ['Neu']);
+});
+
+test('Mitlesen: Ausfall der Festnetz-Spracherkennung ist sichtbar', async (t) => {
+  const page = await openPhoneCaptions(t, false);
+  assert.match(await page.$eval(inCard('#phCaptions'), (el) => el.textContent), /Untertitel nicht verfügbar/);
+});
+
+test('Mitlesen: Antworten werden ohne TTS-Dateicache angefordert', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    await el._say('Test');
+    return window.speechCache;
+  }), [false]);
+});
+
+test('Mitlesen: bei angehaltener Audioausgabe kommt das Mikrofon sofort zurück', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  const result = await page.$eval(card, async (el) => {
+    const spoken = new window.ChatAssistantStt.CaSpokenReply();
+    spoken.prime();
+    const tracks = [];
+    const line = () => [{
+      sender: { replaceTrack: async () => {
+        tracks.push('spoken');
+        setTimeout(() => spoken._ctx.suspend(), 50);
+      } },
+      restore: async () => tracks.push('mic'),
+    }];
+    const complete = await spoken.say(el._hass, 'Test', line).then(() => true, () => false);
+    spoken.stop();
+    return [complete, tracks];
+  });
+  assert.deepEqual(result, [false, ['spoken', 'mic']]);
+});
+
+test('Mitlesen: Auflegen verwirft wartende Antworten vor der Sprachausgabe', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  const sent = await page.$eval(card, async (el) => {
+    const jobs = [el._say('Eins'), el._say('Zwei')];
+    await Promise.resolve();
+    el._rt.engine._terminateCall();
+    await Promise.all(jobs);
+    return window.spokenTexts;
+  });
+  assert.deepEqual(sent, ['Eins']);
+});
+
+test('Festnetz mitlesen: erst Ansage, dann nur die Gegenseite, nichts wird gespeichert', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    const { engine } = el._rt;
+    window.tracks = [];
+    const microphone = { enabled: true };
+    let packetsSent = 0;
+    const sender = {
+      track: microphone,
+      getStats: async () => new Map([['audio', { type: 'outbound-rtp', kind: 'audio', packetsSent: ++packetsSent }]]),
+      async replaceTrack(track) {
+        this.track = track;
+        window.tracks.push(track === microphone ? 'mic' : 'spoken');
+      },
+    };
+    const pc = { connectionState: 'connected', getTransceivers: () => [{ sender, currentDirection: 'sendrecv' }] };
+    window.testCall = { state: 'active', direction: 'in', number: '5550100', started: Date.now(), answered: Date.now(), muted: true };
+    window.microphone = microphone;
+    window.saved = [];
+    engine._savePhoneTranscript = (...args) => window.saved.push(args);
+    engine._phone = {
+      call: window.testCall, config: { save_transcripts: false },
+      audioStreams: () => ({}),
+      spokenLine: () => [{ pc, sender, restore: async () => { microphone.enabled = !window.testCall.muted; await sender.replaceTrack(microphone); } }],
+    };
+    engine._initPhoneTranscriber();
+    engine._phoneTranscriber.info = async () => ({ available: true, call_mode: 'auto', engine_name: 'Demo-STT' });
+    engine._renderPhoneOverlay();
+  });
+  await page.waitForSelector(inCard('#phRead'), { visible: true });
+  await page.click(inCard('#phRead'));
+  await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.active), false);
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber.active, {}, card);
+  assert.deepEqual(await page.evaluate(() => [window.tracks, window.microphone.enabled]), [['spoken', 'mic'], false]);
+  assert.match((await page.evaluate(() => window.spokenTexts))[0], /lese mit.*nicht gespeichert/);
+
+  await page.focus(inCard('.ph-card .ca-say input'));
+  await page.keyboard.type('Moment');
+  await page.$eval(card, (el) => {
+    const remote = { getAudioTracks: () => [{}] };
+    const transcriber = el._phoneTranscriber;
+    const started = [];
+    transcriber._local.start = async () => { started.push('local'); };
+    transcriber._remote.start = async () => { started.push('remote'); };
+    transcriber.setStreams({ local: remote, remote });
+    window.started = started;
+    transcriber._record('Gegenstelle', 'Guten Tag, hier ist die Praxis.', true);
+  });
+  assert.deepEqual(await page.evaluate(() => window.started), ['remote']);
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.getElementById('phCaptions').textContent.includes('Praxis'), {}, card);
+  // New text does not take the typed answer away.
+  assert.equal(await page.$eval(inCard('.ph-card .ca-say input'), (el) => el.value === 'Moment' && el.getRootNode().activeElement === el), true);
+  assert.equal(await page.$eval(inCard('.ph-card'), (el) => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth), true);
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'captions-phone.png') });
+  await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const ended = { ...window.testCall };
+    engine._phone.call = null;
+    engine._onPhoneCall(null, ended);
+  });
+  assert.deepEqual(await page.evaluate(() => window.saved), []);
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.lines), 0);
+});
+
+test('Festnetz mitlesen: ohne hörbare Ansage wird nichts mitgelesen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    localStorage.setItem(`chatassistant_captions_${el._hass.user.id}`, '1');
+    const { engine } = el._rt;
+    const call = { state: 'active', direction: 'in', number: '5550100', started: Date.now(), answered: Date.now() };
+    // Put on hold while the announcement runs: it stays silent.
+    const sender = { replaceTrack: async (track) => { if (track) track.enabled = false; } };
+    engine._phone = {
+      call, config: {}, audioStreams: () => ({}),
+      spokenLine: () => [{ sender, restore: async () => {} }],
+    };
+    engine._initPhoneTranscriber();
+    engine._phoneTranscriber.info = async () => ({ available: true, call_mode: 'auto', engine_name: 'Demo-STT' });
+    engine._renderPhoneOverlay();
+  });
+  await page.waitForSelector(inCard('#phRead'), { visible: true });
+  await page.click(inCard('#phRead'));
+  await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+  await page.click(inCard('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('.ca-dialog')
+    ?.textContent.includes('Ansage nicht möglich'), {}, card);
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.active), false);
+  await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+  await page.waitForSelector(inCard('.ca-dialog'), { hidden: true });
+  assert.equal(await page.$eval(card, (el) => el._phoneTranscriber.active), false);
 });
 
 test('Stichworte im Telefonat landen beim Telefonprotokoll, auch nach dem Auflegen', async () => {
