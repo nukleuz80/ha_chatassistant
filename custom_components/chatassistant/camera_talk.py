@@ -34,6 +34,8 @@ MAX_TALK_S = 300
 SILENCE_S = 12
 SPOKEN_S = 60
 LEAD_S = 0.25
+# A sentence is known in advance: more in stock bridges gaps in the radio link.
+SENTENCE_LEAD_S = 1.0
 
 ABILITY, STOP, CONFIG, AUDIO = 10, 11, 201, 202
 HEADER = b"\xf0\xde\xbc\x0a"
@@ -52,8 +54,10 @@ SETUP = (
 )
 
 # Small camera speakers sound tinny: less treble, a fuller voice, even level.
+# Spoken a little slower, so it stays clear outdoors.
 WARM = (
-    "highpass=f=160,equalizer=f=350:t=q:w=1:g=4,equalizer=f=3000:t=q:w=1:g=-6,"
+    "atempo=0.9,highpass=f=160,"
+    "equalizer=f=350:t=q:w=1:g=4,equalizer=f=3000:t=q:w=1:g=-6,"
     "lowpass=f=7000,acompressor=threshold=0.12:ratio=3:attack=5:release=80:makeup=2,"
     "alimiter=limit=0.7:level=false,apad=pad_dur=0.3"
 )
@@ -276,10 +280,10 @@ class CameraTalk:
         for start in range(0, len(pcm), size * 2):
             await self._write(pcm[start : start + size * 2])
             # Stay a little ahead of the speaker, never seconds.
-            due = started + (start + size * 2) / 2 / self.rate - LEAD_S
+            due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
             await asyncio.sleep(max(0.0, due - loop.time()))
         # Stopping cuts off what the camera has not played yet.
-        await asyncio.sleep(LEAD_S * 2)
+        await asyncio.sleep(SENTENCE_LEAD_S + LEAD_S)
 
     async def _relay(self) -> None:
         while True:
