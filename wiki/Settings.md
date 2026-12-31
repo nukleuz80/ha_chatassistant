@@ -688,7 +688,7 @@ These fields use existing Home Assistant services for call alerts and visitor ph
 | **Keep visitor snapshots for** (`snapshot_retention_days`) | 14 days | Deletes older visitor snapshots. A value of 0 disables time-based deletion. |
 | **Keep call transcripts for** (`transcript_retention_days`) | 30 days | Deletes older saved call transcripts. A value of 0 disables time-based deletion. |
 | **Hide call summaries in HA sensor** (`summary_sensor_privacy`) | Off | Hides caller names and AI summaries from the Home Assistant sensor and its attributes. |
-| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. For Xplora, a generic alert replaces the watch name and message text. |
+| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. For incoming Xplora messages, a generic alert replaces the watch name and message text. Baby monitor alerts on phones, Echo and Xplora omit device names. |
 | **Send messenger read receipts** (`messenger_send_read_receipts`) | Off | 🌍 Sends read receipts to chat partners on supported messenger modules. |
 | **Send messenger typing indicators** (`messenger_send_typing`) | Off | 🌍 Shows chat partners when you are typing on supported messenger modules. The draft stays local. |
 | **Archive messenger chats in SQLite database** (`messenger_archive_enabled`) | Off | Stores incoming, outgoing and viewed messenger messages locally in `.storage/chatassistant_archive.sqlite3` for history and search. |

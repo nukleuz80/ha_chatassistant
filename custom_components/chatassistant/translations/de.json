@@ -43,8 +43,8 @@
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
     "babyphone_stopped": "Das Babyphone wurde beendet. Die Ausfallwarnung ist damit erledigt.",
-    "babyphone_unheard": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Alarme kommen weiter als Push. Tippe hier, um wieder zuzuhören.",
-    "babyphone_unheard_paused": "{device} hört beim Babyphone „{source}“ nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
+    "babyphone_unheard": "{device} hört beim Babyphone nicht mehr mit. Alarme kommen weiter als Push. Tippe hier, um wieder zuzuhören.",
+    "babyphone_unheard_paused": "{device} hört beim Babyphone nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
     "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
     "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
     "babyphone_hot": "Im Raum ist es zu warm ({value}).",
@@ -1460,7 +1460,7 @@
           "snapshot_retention_days": "Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).",
           "transcript_retention_days": "Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).",
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
-          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.",
+          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen. Bei Babyphone-Meldungen per Push, Echo und Xplora entfallen die Gerätenamen.",
           "messenger_send_read_receipts": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.",
           "messenger_send_typing": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet sehen Chatpartner, wenn du in der Karte eine Nachricht tippst. Der Entwurf bleibt lokal.",
           "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
@@ -2708,15 +2708,15 @@
         },
         "phones": {
           "name": "Push-Dienste (mobile_app_… ohne notify.)",
-          "description": "Optionale externe Nachricht ohne Bild und Ton."
+          "description": "Optionale externe Nachricht ohne Bild und Ton. Ohne Anonymisierung steht der Sendername im Titel."
         },
         "echo": {
           "name": "Echo-Durchsagen",
-          "description": "Optionale Ansage über Alexa Media Player."
+          "description": "Optionale Ansage über Alexa Media Player. Ohne Anonymisierung nennt Echo zuerst den Sender."
         },
         "watch": {
           "name": "Xplora-Nachrichtensensor",
-          "description": "Optionale Textmeldung über Xplora."
+          "description": "Optionale Textmeldung über Xplora. Ohne Anonymisierung steht der Sendername vor dem Text."
         }
       }
     },

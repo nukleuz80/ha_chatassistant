@@ -43,8 +43,8 @@
     "babyphone_down": "Baby monitor offline. Please check immediately.",
     "babyphone_up": "Baby monitor reconnected.",
     "babyphone_stopped": "Baby monitor was stopped. The outage warning no longer applies.",
-    "babyphone_unheard": "{device} is no longer listening to the baby monitor “{source}”. Alerts still arrive as push notifications. Tap here to listen again.",
-    "babyphone_unheard_paused": "{device} is no longer listening to the baby monitor “{source}”. Noise detection is paused, so alerts do not arrive right now either. Tap here to listen again.",
+    "babyphone_unheard": "{device} is no longer listening to the baby monitor. Alerts still arrive as push notifications. Tap here to listen again.",
+    "babyphone_unheard_paused": "{device} is no longer listening to the baby monitor. Noise detection is paused, so alerts do not arrive right now either. Tap here to listen again.",
     "babyphone_unplugged": "Baby monitor is running on battery ({level}%). Please connect the charger.",
     "babyphone_low": "Baby monitor battery is below 20% ({level}%). Please check the charger.",
     "babyphone_hot": "The room is too warm ({value}).",
@@ -1460,7 +1460,7 @@
           "snapshot_retention_days": "Snapshots older than this are deleted automatically (0 = disable TTL pruning).",
           "transcript_retention_days": "Transcripts older than this are deleted automatically (0 = disable TTL pruning).",
           "summary_sensor_privacy": "Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.",
-          "anonymize_notifications": "Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google.",
+          "anonymize_notifications": "Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google. Also hides device names in baby monitor alerts sent by push, Echo or Xplora.",
           "messenger_send_read_receipts": "Off by default. 🌍 Leaves your home: when on, the sender learns when you opened their chat.",
           "messenger_send_typing": "Off by default. 🌍 Leaves your home: when enabled, contacts can see when you type a message in the card. The draft stays local.",
           "messenger_archive_enabled": "Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.",
@@ -2708,15 +2708,15 @@
         },
         "phones": {
           "name": "Push services (mobile_app_… without notify.)",
-          "description": "Optional external notification without audio or video."
+          "description": "Optional external notification without audio or video. The title shows the sender’s name unless you enable anonymization."
         },
         "echo": {
           "name": "Echo announcements",
-          "description": "Optional announcement via Alexa Media Player."
+          "description": "Optional announcement via Alexa Media Player. Echo names the sender first unless you enable anonymization."
         },
         "watch": {
           "name": "Xplora message sensor",
-          "description": "Optional text alert via Xplora."
+          "description": "Optional text alert via Xplora. The sender’s name comes before the text unless you enable anonymization."
         }
       }
     },

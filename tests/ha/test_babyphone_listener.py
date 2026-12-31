@@ -36,21 +36,29 @@ class Night(Home):
         self.token = "live"
         self.cards: dict[str, Card] = {}
         self.sent: list[tuple[str, str, dict[str, Any]]] = []
+        self.titles: list[str | None] = []
         self.gate: asyncio.Event | None = None
 
     async def deliver(
-        self, message: str, *, target: list[str], data: dict[str, Any]
+        self,
+        message: str,
+        *,
+        target: list[str],
+        data: dict[str, Any],
+        title: str | None = None,
     ) -> None:
         if self.gate:
             await self.gate.wait()
         if self.broken:
             raise HomeAssistantError("private")
         self.sent.append((target[0], message, data))
+        self.titles.append(title)
 
     async def join(self, key: str) -> Card:
         token = self.tokens.get(key)
         client = {"access_token": token} if token else {}
-        self.cards[key] = await _card(self.client, key, key, **client)
+        name = "Nursery" if key == "cam" else key
+        self.cards[key] = await _card(self.client, key, name, **client)
         return self.cards[key]
 
     async def connect(self) -> None:
@@ -157,7 +165,8 @@ async def test_lost_viewer_is_told_once(night: Night, how: str) -> None:
     ((phone, message, data),) = night.sent
     session = night.monitors.sessions["cam"]
     assert phone == "mum"
-    assert "mum" in message and "cam" in message and "still arrive" in message
+    assert night.titles == ["Nursery"]
+    assert "mum" in message and "Nursery" not in message and "still arrive" in message
     assert data["url"] == data["clickAction"]
     assert data["url"].endswith(f"?ca_babyphone={session.link}")
     # Heard through a focus, but not as loud as an outage.
@@ -174,9 +183,52 @@ async def test_lost_viewer_is_told_once(night: Night, how: str) -> None:
         await night.join("mum")
     await night.watch("mum")
     assert night.sent[1:] == [("mum", CLEAR, {"tag": data["tag"]})]
+    assert night.titles[-1] is None
     await lose()
     await night.passed(62)
     assert night.told == ["mum", "mum"]
+
+
+async def test_anonymous_listener_warning(night: Night) -> None:
+    await night.begin("mum")
+    night.manager.anonymize_notifications = True
+    night.lose("mum")
+    await night.passed(62)
+    ((phone, message, _),) = night.sent
+    assert phone == "mum" and night.titles == [None]
+    assert "mum" not in message and "Nursery" not in message
+
+
+async def test_listener_name_belongs_to_original_viewer(night: Night) -> None:
+    await night.begin("dad")
+    night.lose("dad")
+    await _card(night.client, "dad", "Replacement")
+    night.lose("dad")
+    await night.passed(62)
+    ((phone, message, _),) = night.sent
+    assert phone == "dad" and night.titles == ["Nursery"]
+    assert "Replacement" not in message and "dad" in message
+
+
+async def test_offline_phone_without_the_area_learns_no_room(night: Night) -> None:
+    await night.begin("mum", "dad")
+    owner = night.manager.get_station("dad").user_id
+    night.lose("dad")
+    night.hass.config_entries.async_update_entry(
+        night.entry, options={**night.entry.options, "user_areas": {owner: ["chat"]}}
+    )
+    await night.hass.async_block_till_done()
+    session = night.monitors.sessions["cam"]
+    assert session.restored and not night.manager.access.allows(owner, BABYPHONE)
+    await night.passed(32)
+    await night.resume()
+    await night.monitors.alert("cam", session, "yamnet", "baby")
+    await night.hass.async_block_till_done()
+    told = list(zip(night.told, night.titles, strict=True))
+    # The alerts themselves still arrive, but only the allowed account sees the room.
+    assert told.count(("mum", "Nursery")) == 3
+    assert {title for phone, title in told if phone == "dad"} == {None}
+    assert not [text for _, text, _ in night.sent if "Nursery" in text]
 
 
 async def test_back_in_time(night: Night) -> None:
@@ -334,11 +386,14 @@ async def test_viewer_missing_after_a_restart(night: Night) -> None:
     await night.begin("mum")
     assert await night.leave("mum", failed=True)
     await night.watch("mum")
+    assert night.manager.rename_station("mum", "Parent tablet")
     await night.restart()
+    assert night.monitors.sessions["cam"].viewers["mum"].name == "Parent tablet"
     await night.passed(118)
     assert not night.sent
     await night.passed(122)
     assert night.told == ["mum"]
+    assert "Parent tablet" in night.sent[0][1]
 
 
 async def test_still_starting(night: Night) -> None:
@@ -390,6 +445,7 @@ async def test_paused_detection(night: Night) -> None:
     await night.passed(62)
     (message,) = [text for _, text, _ in night.sent if "longer" in text]
     assert "still arrive" not in message and "paused" in message
+    assert night.titles[-1] == "Nursery" and "Nursery" not in message
 
 
 async def test_phones_of_the_action_are_not_used(night: Night) -> None:
@@ -590,6 +646,7 @@ async def test_server_app(night: Night) -> None:
     assert not night.told
     await night.passed(62)
     assert night.told == ["mum"]
+    assert night.titles == ["Test"] and SOURCE not in night.sent[0][1]
     assert await send(app, {**UP, "ready": False})
     await night.join("mum")
     assert await command(night.cards["mum"], "resume", **args) == "offline"

@@ -94,6 +94,7 @@ async def test_repeated_until_delivered(home: Home, kind: str) -> None:
     await home.later(40)
     assert len(messages(home)) == 1
     assert ("58" if kind == "battery" else "26.0") in messages(home)[0]
+    assert home.pushes[0].data["title"] == "Camera"
     assert (session.battery_warned, session.climate_warned) == (
         ({"unplugged"}, set()) if kind == "battery" else (set(), {"hot"})
     )

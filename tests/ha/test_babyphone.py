@@ -26,7 +26,14 @@ from custom_components.chatassistant.diagnostics import (
 from custom_components.chatassistant.push import PhoneTarget
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.media_player.const import MediaPlayerEntityFeature
-from homeassistant.core import Context, HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.core import (
+    Context,
+    HomeAssistant,
+    ServiceCall,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -2082,6 +2089,7 @@ async def test_outage_and_reload(
     await hass.async_block_till_done()
     assert len(pushes) == 2 and not pushes[-1].data["data"]
     assert pushes[0].data["message"] != pushes[-1].data["message"]
+    assert [call.data["title"] for call in pushes] == ["Camera", "Camera"]
     monitors.disconnect("cam")
     assert await command(cam, "stop", token=token)
     await hass.async_block_till_done()
@@ -2223,6 +2231,250 @@ async def test_alert_isolation_and_urgency(
     assert await command(cam, "stop", token=session.token, failed=True)
     await hass.async_block_till_done()
     assert len(calls) == 7 and calls[-1].data["data"] == {}
+
+
+async def test_messages_name_the_room(
+    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    """Two monitors at once: every route tells which of them reports."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    monitors = manager.babyphones
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    rooms = {"cam_a": "Nursery", "cam_b": "Living room"}
+    cams = {key: await _card(hass_ws_client, key, name) for key, name in rooms.items()}
+    calls: list[ServiceCall] = []
+    for domain, service in (
+        ("notify", "mobile_app_test"),
+        ("notify", "alexa_media_test"),
+        ("xplora_watch", "send_message"),
+    ):
+        hass.services.async_register(domain, service, calls.append)
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "own": SimpleNamespace(
+                data={
+                    "device_name": "Own",
+                    "device_id": "own",
+                    "user_id": hass_admin_user.id,
+                }
+            )
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_own": "own"}, async_send_message=send
+        ),
+    }
+    for source, cam in cams.items():
+        await hass.services.async_call(
+            "chatassistant",
+            "babyphone",
+            {
+                "station_id": source,
+                "active": True,
+                "targets": ["viewer"],
+                "phones": ["mobile_app_test"],
+                "echo": ["media_player.test"],
+                "watch": "sensor.watch",
+            },
+            blocking=True,
+        )
+        token = monitors.sessions[source].token
+        assert await command(cam, "ready", token=token)
+        args = {"source": source, "token": token, "video": False}
+        assert await command(viewer, "watch", **args)
+        assert await command(viewer, "watch", phone="mobile_app_own", **args)
+
+    def check_delivery(name: str | None, *, noise: bool = False) -> None:
+        """Both phones get the same unprefixed body, only noise goes to all routes."""
+        (push,) = [call.data for call in calls if call.service == "mobile_app_test"]
+        send.assert_awaited_once()
+        message = push["message"]
+        assert send.await_args.args == (message,)
+        assert push.get("title") == send.await_args.kwargs.get("title") == name
+        assert not name or name not in message
+        spoken = [
+            call.data["message"] for call in calls if call.service != "mobile_app_test"
+        ]
+        expected = f"{name}: {message}" if name else message
+        assert spoken == ([expected, expected] if noise else [])
+        calls.clear()
+        send.reset_mock()
+
+    for source, name in rooms.items():
+        await monitors.alert(source, monitors.sessions[source], "yamnet", "baby")
+        await hass.async_block_till_done()
+        check_delivery(name, noise=True)
+
+    session = monitors.sessions["cam_b"]
+    with patch.object(manager, "anonymize_notifications", True):
+        session.cooldowns.clear()
+        await monitors.alert("cam_b", session, "yamnet", "baby")
+        await hass.async_block_till_done()
+        check_delivery(None, noise=True)
+
+    # A new owner of the same ID cannot supply a name to the old session.
+    station = manager.get_station("cam_b")
+    with (
+        patch.object(station, "user_id", "other"),
+        patch.object(station, "name", "New"),
+    ):
+        assert await monitors.async_status_push("cam_b", session, "down")
+        check_delivery("Living room")
+
+    # A rename after start also applies during an outage.
+    assert manager.rename_station("cam_b", "Playroom")
+    manager.unregister_station("cam_b")
+    manager.quiet.forget({"cam_b"})
+    assert await monitors.async_status_push("cam_b", session, "down")
+    check_delivery("Playroom")
+    assert monitors.sessions["cam_a"].ready and not monitors.sessions["cam_a"].down
+
+    # The session still knows its sender when the directory entry is gone.
+    manager.unregister_station("cam_a")
+    manager.quiet.forget({"cam_a"})
+    other = monitors.sessions["cam_a"]
+    assert await monitors.async_status_push("cam_a", other, "down")
+    check_delivery("Nursery")
+
+    # An unknown name must never expose an internal ID on any route.
+    other.usage.name = "cam_a"
+    other.cooldowns.clear()
+    await monitors.alert("cam_a", other, "yamnet", "baby")
+    await hass.async_block_till_done()
+    check_delivery(None, noise=True)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("service", "Camera"),
+        ("renamed", "Playroom"),
+        ("switched", "Camera"),
+        # Older sessions have no trusted name until the original sender returns.
+        ("legacy", None),
+    ],
+)
+async def test_outage_name_after_restart(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    scenario: str,
+    expected: str | None,
+) -> None:
+    """The directory and the receiver store can disagree after a restart."""
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    cam = await _card(hass_ws_client, "cam", "Camera")
+    calls: list[ServiceCall] = []
+    hass.services.async_register("notify", "mobile_app_test", calls.append)
+    switched = scenario in {"switched", "legacy"}
+    if switched:
+        # Save the original account in the receiver store.
+        await command(cam, "list", view="menu")
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {"station_id": "cam", "active": True, "phones": ["mobile_app_test"]},
+        blocking=True,
+    )
+    token = manager.babyphones.sessions["cam"].token
+    assert await command(cam, "ready", token=token)
+    if scenario == "renamed":
+        assert manager.rename_station("cam", "Playroom")
+    manager.unregister_station("cam")
+    if switched:
+        await _card(
+            hass_ws_client,
+            "cam",
+            "Replacement",
+            access_token=hass_read_only_access_token,
+        )
+        manager.unregister_station("cam")
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    if scenario == "legacy":
+        store = manager.babyphones.recovery
+        saved = await store.async_load()
+        del saved["sessions"]["cam"]["source_name"]
+        del saved["sessions"]["cam"]["viewer_names"]
+        await store.async_save(saved)
+    manager.babyphones = babyphone.Babyphones(manager)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=32))
+    await hass.async_block_till_done()
+    assert [call.data.get("title") for call in calls] == [expected]
+
+
+@pytest.mark.parametrize("echo", ["alexa_media_test", "alexa_media"])
+async def test_private_alarm_delivery(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    caplog: pytest.LogCaptureFixture,
+    echo: str,
+) -> None:
+    """A provider can fail with the full message without leaking the alert."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    cam = await _card(hass_ws_client, "cam", "PrivateRoom")
+    calls: list[ServiceCall] = []
+
+    async def fail(call: ServiceCall) -> None:
+        calls.append(call)
+        raise RuntimeError(call.data["message"])
+
+    @callback
+    def phone(call: ServiceCall) -> None:
+        assert call.data["validated"]
+        calls.append(call)
+
+    hass.services.async_register("notify", echo, fail)
+    hass.services.async_register(
+        "notify",
+        "mobile_app_test",
+        phone,
+        vol.Schema(
+            {vol.Optional("validated", default=True): bool}, extra=vol.ALLOW_EXTRA
+        ),
+    )
+    hass.services.async_register(
+        "notify",
+        "mobile_app_response",
+        calls.append,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register("xplora_watch", "send_message", calls.append)
+    await hass.services.async_call(
+        "chatassistant",
+        "babyphone",
+        {
+            "station_id": "cam",
+            "active": True,
+            "phones": ["mobile_app_test", "mobile_app_response"],
+            "echo": ["media_player.test"],
+            "watch": "sensor.watch",
+        },
+        blocking=True,
+    )
+    session = monitors.sessions["cam"]
+    assert await command(cam, "ready", token=session.token)
+    events = []
+    hass.bus.async_listen(EVENT_CALL_SERVICE, events.append)
+    caplog.clear()
+    await monitors.alert("cam", session, "yamnet", "baby")
+    assert await monitors.async_status_push("cam", session, "down")
+    await hass.async_block_till_done()
+    assert sorted(c.service for c in calls) == [
+        echo,
+        "mobile_app_test",
+        "mobile_app_test",
+        "send_message",
+    ]
+    assert all("PrivateRoom" in str(c.data) for c in calls)
+    assert "Echo announcement failed (RuntimeError)" in caplog.text
+    assert "PrivateRoom" not in caplog.text
+    assert not [e for e in events if e.data["domain"] in {"notify", "xplora_watch"}]
 
 
 async def test_new_manager_restores_only_verified_sender(

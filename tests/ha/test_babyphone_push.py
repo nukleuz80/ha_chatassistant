@@ -333,6 +333,7 @@ async def test_without_the_area_no_buttons_and_no_picture(
         await home.cam.drain()
         assert not music_events(home.cam, "music_command")
         home.session.options["camera"] = "camera.nursery"
+        home.session.usage.name = "Nursery"
         await _cry(hass, home)
     sent = _sent(home.send)
     # Nothing leaks from the message to the other account.
@@ -340,6 +341,10 @@ async def test_without_the_area_no_buttons_and_no_picture(
     data = sent["two"]
     assert "actions" not in data and "image" not in data
     assert data["push"]["interruption-level"] == "critical"
+    last = {
+        call.kwargs["target"][0]: call.kwargs for call in home.send.await_args_list
+    }
+    assert last["one"]["title"] == "Nursery" and "title" not in last["two"]
 
 
 async def test_picture_and_buttons_stay_on_the_own_phone(
