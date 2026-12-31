@@ -42,6 +42,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.network import NoURLAvailableError
+from homeassistant.setup import async_setup_component
 
 CAMERA_ENTITY = "camera.demo_door"
 MEDIA_ENTITY = "media_player.door_speaker"
@@ -305,6 +306,7 @@ async def test_media_player_unauthenticated_clip_fetch_and_cleanup(
     hass: HomeAssistant, hass_client_no_auth: Any
 ) -> None:
     """Speaker fetches temporary WAV without auth during play, and gets 404 after."""
+    assert await async_setup_component(hass, "http", {"http": {}})
     hass.config.internal_url = "http://127.0.0.1:8123"
     hass.states.async_set(MEDIA_ENTITY, "idle", {"supported_features": 0})
     wav_data = _wav_bytes(0.05)
