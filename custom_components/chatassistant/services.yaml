@@ -286,6 +286,25 @@ door_talkback_test:
           step: 0.01
           mode: box
 
+door_camera_audio_test:
+  fields:
+    camera_entity:
+      required: true
+      selector:
+        entity:
+          domain: camera
+    text:
+      selector:
+        text:
+    repeat:
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+          mode: box
+
 test_doorbell:
   fields:
     profile_id:
