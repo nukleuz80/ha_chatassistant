@@ -23,7 +23,7 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 ## 1. Live-Untertitel im Gespräch
 
 * **Nur mit Zustimmung:** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **⋯ → Mitschreiben (Untertitel)** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
-* **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Stummgeschaltet wird nichts übertragen.
+* **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Bei stummgeschaltetem Mikrofon wird deine Stimme nicht übertragen.
 * **Modi (`call_transcription`):**
   * `ha` *(Standard bei neuen Installationen)*: Nur die Spracherkennung von Home Assistant. Fehlt sie oder fällt sie aus, bleiben die Untertitel aus; die Karte schaltet nie still auf den Browser um.
   * `auto` *(Standard bei älteren, aktualisierten Installationen)*: Home Assistant, sonst die Spracherkennung des Browsers.
@@ -33,14 +33,14 @@ Der Türassistent hat eine eigene Pipeline. Prüfe dort auch Konversationsagent 
 
 ### Anrufe zum Mitlesen (bei Hörverlust)
 
-Unter **⚙️ Einstellungen → Anrufe & Ton → Anrufe zum Mitlesen** stellst du deine Anrufe auf Lesen um. Der Schalter gilt für dich auf diesem Gerät.
+Öffne in der Karte **Einstellungen → Anrufe & Ton → Anrufe zum Mitlesen**. Die Funktion ist ab Werk aus. Lies den Hinweis und bestätige mit **Einschalten**. Die Wahl gilt für dein Home-Assistant-Konto in diesem Browser. Am selben Schalter kannst du sie wieder ausschalten.
 
-* **Lichtsignal:** Klingelt es, pulsiert der ganze Bildschirm langsam in der Farbe deines Themes. Hast du in deinem System Bewegungen reduziert, erscheint stattdessen ein ruhiger Rahmen. Bei **Nicht stören** und **Lautlos** gibt es kein Signal. ChatAssistant muss auf dem Gerät geöffnet sein.
-* **Große Untertitel:** Kurz nach dem Verbinden fragt die Karte die anderen von selbst, ob mitgeschrieben werden darf. Erst wenn sie zustimmen, erscheinen ihre Sätze groß im Bild. Deine Stimme wird dann ebenfalls als Text übertragen. Zum Mitlesen nutzt die Karte nur die Spracherkennung von Home Assistant. Die automatische Anfrage gibt das Protokoll nicht zur KI-Auswertung frei.
-* **Antworten tippen:** Schreib deine Antwort in das Feld unter den Untertiteln. Home Assistant liest sie im Anruf vor, auch wenn dein Mikrofon stummgeschaltet ist. Dafür brauchst du eine Sprachausgabe (TTS) in Home Assistant. Klappt das Vorlesen bei einem Einzelgespräch zwischen Stationen oder im Raum nicht, geht die Antwort bei vorhandener Chatberechtigung in den Anrufchat. In Konferenzen erscheint sie bei aktiver Mitschrift nur als Untertitel.
-* **Festnetz:** Tippe im Telefonat auf **Mitlesen**. Die Gegenseite hört zuerst eine Ansage, dass du mitliest, danach siehst du ihre Worte als Text. Dieser Text wird nicht gespeichert. Dafür ist eine Spracherkennung in Home Assistant nötig. Getippte Antworten werden auch hier vorgelesen, aber nicht, solange das Gespräch gehalten wird.
+* **Lichtsignal** – Während es klingelt, pulsiert die Seite alle 1,6 Sekunden in der Farbe deines Themes. Bei reduzierter Bewegung erscheint ein fester Rahmen. Die Seite muss geöffnet sein. Bei **Nicht stören** oder **Lautlos** bleibt das Signal aus.
+* **Untertitel** – In Stationsgesprächen und Konferenzen fragt die Karte nach dem Verbinden automatisch nach Zustimmung. Mit dem Einschalten stimmst du für deine eigene Stimme zu. Jede Station entscheidet für sich. Die Karte zeigt bis zu vier Beiträge für bis zu zwei Minuten an. Deine Karte nutzt dafür ausschließlich die Spracherkennung von Home Assistant. Die bisherigen Speichereinstellungen gelten weiter. Die automatische Anfrage erteilt keine Freigabe zur KI-Auswertung.
+* **Antworten tippen** – Schreib unter die Untertitel und drücke die Eingabetaste oder tippe auf das Vorlesesymbol. Du brauchst eine Mikrofonspur und eine Sprachausgabe in Home Assistant. Die Antwort ersetzt kurz das Mikrofon, auch wenn du es stummgeschaltet hast. Bei aktiver Mitschrift kann sie Teil des Protokolls werden. Scheitert das Vorlesen, sendet die Karte sie bei einem Einzelgespräch zwischen Stationen oder im Raum mit Chatberechtigung in den Anrufchat. Bei Konferenzen und im Festnetz entfällt dieser Ersatz.
+* **Festnetz** – Tippe im Telefonat auf **Mitlesen** und bestätige **Ansagen und mitlesen**. Bei einer unterbrochenen oder fehlenden Ansage informiere die Gegenseite selbst und bestätige erst dann **Gesagt – mitlesen**. Die Karte verarbeitet nur die Stimme der Gegenseite. Erneutes Tippen auf **Mitlesen** oder Auflegen löscht den Text. **Protokoll** startet eine separate Mitschrift mit eigener Zustimmung.
 
-Spracherkennung macht Fehler und braucht einen Moment. Verlass dich für Notrufe nicht darauf, sondern nutze den Notruf-Dienst für Gehörlose und Hörgeschädigte in deinem Land.
+Bei Cloud-Diensten gehen Ton oder getippte Antworten an den jeweiligen Anbieter. Spracherkennung kann sich verzögern und Fehler machen. Verlass dich bei Notrufen nicht auf Untertitel.
 
 ## 2. Festnetz-Telefonate als Text protokollieren
 
@@ -54,7 +54,7 @@ Spracherkennung macht Fehler und braucht einen Moment. Verlass dich für Notrufe
   Mikrofon und die entfernte WebRTC-Audiospur getrennt über die ausgewählte
   Home-Assistant-STT-Engine. Gespeichert werden nur Textzeilen mit `Ich` und
   `Gegenstelle`; Asterisk zeichnet kein Audio auf.
-* **Keine Live-Untertitel:** Die Telefon-Mitschrift wird während des Gesprächs
+* **Live-Untertitel:** Die Telefon-Mitschrift wird während des Gesprächs
   nur eingeblendet, wenn **Anrufe zum Mitlesen** eingeschaltet ist. Nach dem Auflegen erscheint das Ergebnis
   im Reiter **Protokolle** und ist mit dem Festnetz-Anrufverlauf verknüpft.
 * **Betriebsgrenze:** Ist der Browser/Tab geschlossen oder die Station verliert

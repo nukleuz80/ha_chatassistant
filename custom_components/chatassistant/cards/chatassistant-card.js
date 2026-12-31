@@ -930,7 +930,8 @@ const CA_PHONE_CSS = `
   .ph-name { font-size: 1.3rem; font-weight: 600; word-break: break-word; }
   .ph-sub { color: var(--secondary-text-color); font-size: 0.9rem; margin-top: 2px; }
   .ph-state { color: var(--secondary-text-color); margin: 8px 0 14px; font-variant-numeric: tabular-nums; min-height: 1.2em; }
-  .ph-card.is-captions { width: min(720px, 100%); box-sizing: border-box; }
+  .ph-box:has(.is-captions) { width: min(720px, 100%); min-width: 0; max-height: 100%; overflow-y: auto; }
+  .ph-card.is-captions { width: 100%; box-sizing: border-box; }
   .ph-captions { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; min-height: 180px; max-height: 45vh; overflow: hidden; margin: 8px 0; padding: 14px;
     text-align: left; border-radius: var(--ca-r-lg); background: var(--ca-surface-2); font-size: clamp(1.35rem, 3.2vw, 2.1rem); line-height: 1.3; overflow-wrap: anywhere; }
   .ph-captions p { margin: 0; }
@@ -5862,6 +5863,7 @@ class TranscriptionEngine {
     } else {
       this._lines.push({ sender: 'Ich', text, final: true, ts: Date.now() });
       this._trim();
+      this._sweep ||= setInterval(() => this._expire(), 2000);
     }
     this._onChange();
   }
@@ -5948,7 +5950,7 @@ class TranscriptionEngine {
     this._lines = this._lines.filter((l) => !l.final || finals.includes(l));
   }
 
-  // Finished lines fade out after 15 s of quiet; live lines after 8 s
+  // Keep finished lines for two minutes in reading mode, otherwise 15 seconds.
   _expire() {
     const now = Date.now();
     const before = this._lines.length;
@@ -6050,9 +6052,10 @@ class CaPhoneTranscriber {
   async start(call, phone, { captionsOnly = false } = {}) {
     this.reset();
     this.captionsOnly = captionsOnly;
+    const request = this._startRequest = {};
     const info = await this.info();
-    if (phone?.call !== call) return;
-    if (!info || !info.available) {
+    if (this._startRequest !== request || phone?.call !== call) return;
+    if (!info?.available || info.call_mode === 'off') {
       const err = new Error('no_ha_stt');
       err.code = info && info.error ? info.error : 'no_ha_stt';
       throw err;
@@ -6074,6 +6077,7 @@ class CaPhoneTranscriber {
   }
 
   stop() {
+    this._startRequest = null;
     this._active = false;
     this._local.stop();
     this._remote.stop();
@@ -6133,7 +6137,8 @@ class CaPhoneTranscriber {
     const clean = String(text || '').trim();
     if (!this._active || !isFinal || !clean) return;
     this._entries.push({ sender, text: clean, time: Date.now() / 1000 });
-    if (this._entries.length > 3000) this._entries.splice(0, this._entries.length - 3000);
+    const limit = this.captionsOnly ? 4 : 3000;
+    if (this._entries.length > limit) this._entries.splice(0, this._entries.length - limit);
     this._onChange();
   }
 }
@@ -6186,7 +6191,7 @@ class CaSpokenReply {
     const response = await within(fetch(path.startsWith('/') && hass.hassUrl ? hass.hassUrl(path) : path), 20000);
     if (!response.ok) throw new Error(`TTS ${response.status}`);
     const ctx = this._ctx;
-    const audio = await ctx.decodeAudioData(await within(response.arrayBuffer(), 20000));
+    const audio = await within(ctx.decodeAudioData(await within(response.arrayBuffer(), 20000)), 20000);
     if (run !== this._run) throw interrupted();
     const targets = line();
     if (!targets.length || ctx.state !== 'running') throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
@@ -6197,20 +6202,23 @@ class CaSpokenReply {
     source.connect(out);
     this._source = source;
     try {
-      await Promise.all(targets.map(({ sender }) => sender.replaceTrack(track)));
+      await within(Promise.all(targets.map(({ sender }) => sender.replaceTrack(track))), 5000);
       if (run !== this._run) throw interrupted();
       // The browser may pause the audio; the microphone must come back anyway.
-      await within(new Promise((resolve) => {
+      await within(new Promise((resolve, reject) => {
+        ctx.onstatechange = () => { if (ctx.state !== 'running') reject(interrupted()); };
         source.onended = () => setTimeout(resolve, 200); // let the last word through
         source.start(ctx.currentTime + 0.15);
       }), audio.duration * 1000 + 4000);
       // Hung up, muted or put on hold in between
-      if (run !== this._run || !track.enabled) throw interrupted();
+      if (run !== this._run || !track.enabled || track.readyState === 'ended'
+          || ctx.state !== 'running') throw interrupted();
     } finally {
+      ctx.onstatechange = null;
       this._source = null;
       source.disconnect();
       track.stop();
-      await Promise.all(targets.map(({ restore }) => restore().catch(() => { /* the call is over */ })));
+      await within(Promise.all(targets.map(({ restore }) => restore())), 5000);
     }
   }
 
@@ -6218,6 +6226,8 @@ class CaSpokenReply {
   stop() {
     this._run += 1;
     try { this._source?.stop(); } catch (_err) { /* not started yet */ }
+    if (this._ctx && this._ctx.state !== 'closed') this._ctx.close().catch(() => {});
+    this._ctx = null;
   }
 }
 
@@ -17793,10 +17803,6 @@ class ChatAssistantCard extends HTMLElement {
             this._call = null;
             this._pendingOffer = null;
             if (this._webrtc) this._webrtc._pendingCandidates = [];
-          } else if (this._call?.state === 'ringing' && !this._call.is_room
-              && mine?.status === 'idle' && mine.current_peer_id === null) {
-            // A call that ended while offline has no pending hang-up event.
-            this._terminateCall(true);
           }
           if (mine && mine.name) this._myLabel = mine.name;
           this._takeQuiet(mine);
@@ -18528,6 +18534,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     this._initCallModules();
+    if (this._captionsOn()) this._transcription.prime();
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
       this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
@@ -19736,9 +19743,8 @@ class ChatAssistantCard extends HTMLElement {
   // Mute/camera buttons always drawn from the real state, so a re-render
   // (chat opened, station list update) cannot show a muted mic as on (v2.11.36)
   // ---- Transcription only with consent (v2.11.48) -----------------------
-  // Nothing is transcribed by itself any more. "Mitschreiben" asks the
-  // others; every station transcribes only its own voice, and only after
-  // its user agreed (the asking side by pressing, the others by accepting).
+  // A station asks manually or via the opt-in. It transcribes only its
+  // own voice after a second participant agrees.
   // States: off | requested (waiting) | asked (prompt shown) | on
   _resetTranscriptConsent() {
     this._txAutomatic = false;
@@ -19755,25 +19761,32 @@ class ChatAssistantCard extends HTMLElement {
 
   // ---- Calls to read along (captions for people with hearing loss) ------
   _captionsOn() {
-    return safeGetStorage(`chatassistant_captions_${this._hass?.user?.id}`, '') === '1';
+    const user = this._hass?.user?.id;
+    return !!user && safeGetStorage(`chatassistant_captions_${user}`, '') === '1';
   }
 
   async _toggleCaptions() {
+    const user = this._hass?.user?.id;
+    if (!user) return;
     const on = !this._captionsOn();
     if (on && !await caDialog(this.shadowRoot, {
       title: caT('Anrufe zum Mitlesen'),
-      message: caT('In jedem Anruf fragt die Karte die anderen automatisch, ob mitgeschrieben werden darf. Stimmen sie zu, wird auch deine Stimme als Text übertragen. Sind Gesprächsprotokolle eingeschaltet, wird der Text wie gewohnt gespeichert. Spracherkennung und Sprachausgabe laufen über Home Assistant; bei einem Cloud-Dienst gehen Ton und getippte Antworten an diesen Anbieter.'),
+      message: caT('Bei Stationsanrufen und Konferenzen fragt die Karte die anderen automatisch, ob mitgeschrieben werden darf. Stimmen sie zu, wird auch deine Stimme als Text übertragen. Sind Gesprächsprotokolle eingeschaltet, wird der Text wie gewohnt gespeichert. Bei Cloud-Diensten für Spracherkennung oder Sprachausgabe gehen Ton oder getippte Antworten an den Anbieter. Scheitert das Vorlesen in einem Einzelgespräch zwischen Stationen oder im Raum, wird die Antwort bei vorhandener Berechtigung im Chat gesendet.'),
       confirmText: caT('Einschalten'),
     })) return;
-    safeSetStorage(`chatassistant_captions_${this._hass?.user?.id}`, on ? '1' : '');
+    if (this._hass?.user?.id !== user) return;
+    safeSetStorage(`chatassistant_captions_${user}`, on ? '1' : '');
     if (this._transcription) this._transcription.keepLong = on;
     if (on) this._requestCaptions(0);
     else {
       this._stopCaptions();
+      this._audioSynth?.flash?.();
+      if (this._audioSynth) this._audioSynth.flash = null;
       if (this._call && this._txAutomatic && ['requested', 'on'].includes(this._txState)) void this._onTxButton();
       if (this._phoneTranscriber?.captionsOnly) this._phoneTranscriber.reset();
     }
     this._updateView();
+    if (this._phone?.call) this._renderPhoneOverlay();
   }
 
   /** Ask by itself; the setting carries the user's own consent. */
@@ -19802,6 +19815,7 @@ class ChatAssistantCard extends HTMLElement {
     this._cancelCaptionRequest();
     this._spoken?.stop();
     this._sayDraft = '';
+    this._sayFocus = false;
   }
 
   /** Field for typed answers; stays the same when the view is drawn again. */
@@ -19833,9 +19847,15 @@ class ChatAssistantCard extends HTMLElement {
   /** Speak into the running call; rejects when that did not work. */
   async _speakInCall(text) {
     const phone = this._phone?.call?.state === 'active' ? this._phone : null;
+    const call = phone ? phone.call : this._call;
+    if (phone && (call.held || call.remoteHeld)) throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
     this._spoken ||= new CaSpokenReply();
     this._spoken.prime();
-    await this._spoken.say(this._hass, text, () => (phone ? phone.spokenLine() : this._webrtc?.spokenLine() || []));
+    await this._spoken.say(this._hass, text, () => {
+      if (!this._captionsOn() || !this._may(phone ? 'phone' : 'calls')) return [];
+      if (phone) return this._phone?.call === call ? phone.spokenLine() : [];
+      return this._call === call ? this._webrtc?.spokenLine() || [] : [];
+    });
   }
 
   async _say(text) {
@@ -19848,15 +19868,17 @@ class ChatAssistantCard extends HTMLElement {
     else this._transcription?.typed(text);
     try {
       await this._speakInCall(text);
-    } catch (err) {
+    } catch {
       if (!current()) return;
-      const reason = err?.message || caT('Vorlesen ging nicht.');
+      const reason = !caReadEngine(this._hass) ? caT('Keine Sprachausgabe (TTS) in Home Assistant eingerichtet.')
+        : phone?.held || phone?.remoteHeld ? caT('Dieser Anruf überträgt gerade keinen Ton.')
+          : caT('Vorlesen ging nicht.');
       // Conference chat is also filed in the transcript, even before consent.
       if (!phone && !this._isConference && this._may('chat')) {
         this._sendChatMessage(text);
         caToast(this.shadowRoot, caT('{0} Deine Antwort steht jetzt im Chat.', reason), 'info', 7000);
       } else {
-        caToast(this.shadowRoot, caT('Deine Antwort wurde nicht vorgelesen: {0}', reason), 'error', 7000);
+        caToast(this.shadowRoot, reason, 'error', 7000);
       }
     }
   }
@@ -19936,9 +19958,9 @@ class ChatAssistantCard extends HTMLElement {
     this._txState = 'requested';
     this._renderTxUi();
     const delivered = await this._sendTxConsent('request');
-    if (this._call !== call) return false;
+    if (this._call !== call || this._txState !== 'requested') return false;
     if (!delivered) {
-      if (this._txState === 'requested') this._txState = 'off';
+      this._txState = 'off';
       this._renderTxUi();
       if (!(automatic && this._isConference)) caToast(this.shadowRoot, caT('Die Gegenseite ist nicht erreichbar und kann dem Mitschreiben nicht zustimmen. Es wird nichts transkribiert.'), 'info');
       return false;
@@ -23400,14 +23422,16 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .transcript-line.live { opacity: 0.75; font-style: italic; }
+          #btnCaptions { min-height: 44px; min-width: 44px; }
+          .card-box:has(.stage.is-captions) ~ .ca-toasts { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
           .stage.is-captions { height: min(72vh, 640px); min-height: 390px; }
-          .is-captions .subtitles-box { right: 14px; bottom: 142px; max-height: calc(100% - 200px); justify-content: flex-end; overflow: hidden; }
-          .is-captions .transcript-line { max-width: 900px; padding: 8px 14px; background: rgba(0, 0, 0, 0.85); color: white; font-size: clamp(1.35rem, 3.2vw, 2.1rem); line-height: 1.3; }
+          .is-captions .subtitles-box { right: 14px; bottom: 142px; max-height: calc(100% - 244px); justify-content: flex-end; overflow: hidden; }
+          .is-captions .transcript-line { max-width: 900px; overflow-wrap: anywhere; padding: 8px 14px; background: rgba(0, 0, 0, 0.85); color: white; font-size: clamp(1.35rem, 3.2vw, 2.1rem); line-height: 1.3; }
           .is-captions .transcript-line.live { opacity: 1; font-style: normal; }
           .is-captions .transcript-line.me { font-size: 1.1rem; }
           .is-captions .transcript-status { font-size: 1rem; padding: 6px 12px; }
           .is-captions #localVideo:not(.conf-video) { top: 52px; bottom: auto; }
-          .is-captions .tx-log-btn { top: auto; bottom: 14px; }
+          .is-captions .tx-log-btn { left: 12px; right: auto; min-height: 44px; }
           .transcript-text.original { opacity: 0.7; font-size: 0.85em; }
           .transcript-translation { font-weight: 600; margin-top: 2px; }
           .transcript-status {
@@ -25027,14 +25051,14 @@ class ChatAssistantCard extends HTMLElement {
   async _phoneToggleReading() {
     const call = this._phone?.call;
     const transcriber = this._phoneTranscriber;
-    if (call?.state !== 'active' || !transcriber) return;
+    if (call?.state !== 'active' || !transcriber || !this._may('phone')) return;
     if (transcriber.active) {
       transcriber.reset();
       this._renderPhoneOverlay();
       return;
     }
-    const current = () => this._captionsOn() && this._phone?.call === call
-      && call.state === 'active' && !transcriber.active;
+    const current = () => this._captionsOn() && this._may('phone') && this._phone?.call === call
+      && call.state === 'active' && !transcriber.active && !transcriber.lines;
     transcriber.prime();
     const info = await transcriber.info();
     if (!current() || !this._phoneSttReady(info)) return;
@@ -25048,11 +25072,11 @@ class ChatAssistantCard extends HTMLElement {
     if (!ok || !current()) return;
     try {
       await this._speakInCall(notice);
-    } catch (err) {
+    } catch {
       if (!current()) return;
       const told = await caDialog(this.shadowRoot, {
         title: caT('Ansage nicht möglich'),
-        message: caT('{0} Sag der Gegenseite bitte selbst, dass du mitliest.', err?.message || caT('Vorlesen ging nicht.')),
+        message: caT('{0} Sag der Gegenseite bitte selbst, dass du mitliest.', caT('Vorlesen ging nicht.')),
         confirmText: caT('Gesagt – mitlesen'),
       });
       if (!told) return;
@@ -28479,7 +28503,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-set-row">
           <ha-icon icon="mdi:ear-hearing-off"></ha-icon>
           <div class="ca-set-text"><div>${caT('Anrufe zum Mitlesen')}</div><small>${this._captionsOn() ? caT('An – große Untertitel, Lichtsignal beim Klingeln, getippte Antworten werden vorgelesen') : caT('Bei Hörverlust: große Untertitel, Lichtsignal und vorgelesene Antworten')}</small></div>
-          <button type="button" class="chip-btn ${this._captionsOn() ? 'dnd-active' : ''}" id="btnCaptions" aria-pressed="${this._captionsOn()}">${this._captionsOn() ? caT('Ausschalten') : caT('Einschalten')}</button>
+          <button type="button" class="chip-btn ${this._captionsOn() ? 'dnd-active' : ''}" id="btnCaptions" aria-label="${caT('Anrufe zum Mitlesen')}" aria-pressed="${this._captionsOn()}">${this._captionsOn() ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
         ${this._may('calls') ? `<div class="ca-set-row">
           <ha-icon icon="mdi:account-voice"></ha-icon>
@@ -40259,12 +40283,11 @@ function caEnTexts() {
     'Person 2': 'Person 2',
     'Person 3': 'Person 3',
     'Anrufe zum Mitlesen': 'Calls to read along',
-    'In jedem Anruf fragt die Karte die anderen automatisch, ob mitgeschrieben werden darf. Stimmen sie zu, wird auch deine Stimme als Text übertragen. Sind Gesprächsprotokolle eingeschaltet, wird der Text wie gewohnt gespeichert. Spracherkennung und Sprachausgabe laufen über Home Assistant; bei einem Cloud-Dienst gehen Ton und getippte Antworten an diesen Anbieter.': 'In every call the card asks the others by itself whether the call may be transcribed. If they agree, your voice is sent as text as well. If call transcripts are switched on, the text is saved as usual. Speech recognition and speech output run through Home Assistant; with a cloud service, audio and typed answers go to that provider.',
+    'Bei Stationsanrufen und Konferenzen fragt die Karte die anderen automatisch, ob mitgeschrieben werden darf. Stimmen sie zu, wird auch deine Stimme als Text übertragen. Sind Gesprächsprotokolle eingeschaltet, wird der Text wie gewohnt gespeichert. Bei Cloud-Diensten für Spracherkennung oder Sprachausgabe gehen Ton oder getippte Antworten an den Anbieter. Scheitert das Vorlesen in einem Einzelgespräch zwischen Stationen oder im Raum, wird die Antwort bei vorhandener Berechtigung im Chat gesendet.': 'The card automatically asks the other participants for consent to transcribe station calls and conferences. If they agree, your voice is also sent as text. If call transcripts are enabled, the text is saved as usual. Cloud speech services receive audio or typed answers. If speech fails in a one-to-one station or room call and you have chat access, your answer is sent to the chat.',
     'Antwort tippen – wird vorgelesen': 'Type an answer – it is read aloud',
     'Antwort im Anruf vorlesen': 'Read the answer aloud in the call',
     'Dieser Anruf überträgt gerade keinen Ton.': 'This call is not sending any sound right now.',
     '{0} Deine Antwort steht jetzt im Chat.': '{0} Your answer is now in the chat.',
-    'Deine Antwort wurde nicht vorgelesen: {0}': 'Your answer was not read aloud: {0}',
     'Telefonat mitlesen': 'Read along with the call',
     'Mitlesen': 'Read along',
     'Tippe auf „Mitlesen“, um die Gegenseite als Text zu sehen.': 'Tap “Read along” to see the other side as text.',

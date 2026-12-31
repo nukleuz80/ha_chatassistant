@@ -42,6 +42,8 @@ function setup() {
   };
   const { WebRTCManager, Card } = vm.runInNewContext(`${section("const CA_SCREEN_SHARE_CHANNEL", "class ConsentDialog")}
     class Card {
+      ${section("  _captionsOn() {", "  async _toggleCaptions(")}
+      ${section("  _cancelCaptionRequest() {", "  /** Field for typed answers")}
       ${section("  async _startCall(", "  _handleIncomingCall(")}
       ${section("  _handleCallRejected(", "  _mediaNoticeHtml(")}
       ${section("  _onCallEndedByPeer(", "  _terminateCall(")}
