@@ -568,6 +568,19 @@ async def ws_cameras(
     manager = _get_manager(hass)
     can_access = connection.user.permissions.check_entity
     target = await live_door_station(manager, connection, msg["station_id"])
+    profiles = _camera_profiles(manager, connection, msg["station_id"])
+    visible = {p.id for p in profiles}
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    links = {
+        c["camera_entity"]: c for c in manager.cameras if c.get("doorbell_id") in active
+    }
+    # Keep unrelated legacy profiles intact. When several profiles use one
+    # camera, the explicitly selected one owns its tab wherever it is visible.
+    chosen = {
+        entity: camera["doorbell_id"]
+        for entity, camera in links.items()
+        if camera["doorbell_id"] in visible
+    }
     cameras = [
         {
             "id": profile.id,
@@ -601,13 +614,21 @@ async def ws_cameras(
             and not profile.card_button
             and can_access(profile.opener, POLICY_CONTROL),
             **({"unlock_lock": True} if profile.unlock_lock else {}),
+            **({"unlock_device": True} if profile.unlock_device else {}),
             **({"card_button": True} if profile.card_button else {}),
         }
-        for profile in _camera_profiles(manager, connection, msg["station_id"])
+        for profile in profiles
+        if chosen.get(profile.camera_entity, profile.id) == profile.id
     ]
+    for tab in cameras:
+        if tab["camera_entity"] in chosen:
+            camera = links[tab["camera_entity"]]
+            tab["linked_camera"] = True
+            if _camera_speaker(hass, connection, camera):
+                tab.update(can_talk=True, speech_camera_id=camera["id"])
     for camera in manager.cameras:
         entity_id = camera["camera_entity"]
-        if not can_access(entity_id, POLICY_READ):
+        if entity_id in links or not can_access(entity_id, POLICY_READ):
             continue
         state = hass.states.get(entity_id)
         speaker = _camera_speaker(hass, connection, camera)
@@ -646,6 +667,16 @@ async def ws_camera_talk(
     """Speak through a camera while the subscription lasts."""
     manager = _get_manager(hass)
     camera = next((c for c in manager.cameras if c["id"] == msg["camera_id"]), None)
+    if (
+        camera
+        and (link := camera.get("doorbell_id"))
+        and any(p.id == link and p.enabled for p in manager.doorbells.profiles)
+        and not any(
+            p.id == link
+            for p in _camera_profiles(manager, connection, msg["station_id"])
+        )
+    ):
+        raise Unauthorized
     speaker = camera and _camera_speaker(hass, connection, camera)
     if not camera or not speaker:
         raise Unauthorized
@@ -885,28 +916,45 @@ async def ws_camera_unlock(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Open with the configured script or lock as the same HA user as the dock."""
+    """Run only the configured opener as the authenticated user."""
     manager = _get_manager(hass)
     if (profile := _get_camera_profile(manager, connection, msg)) is None:
         return
-    if (
-        not profile.opener
-        or not connection.user.permissions.check_entity(profile.opener, POLICY_CONTROL)
+    if not profile.opener or not connection.user.permissions.check_entity(
+        profile.opener, POLICY_CONTROL
     ):
         connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
         return
     if not manager.doorbells.may_open(profile, msg["station_id"]):
         connection.send_error(msg["id"], "not_ringing", "Only shortly after a ring")
         return
+    context = connection.context(msg)
+    domain = profile.opener.partition(".")[0]
     try:
-        await hass.services.async_call(
-            "lock" if profile.unlock_lock else "script",
-            profile.lock_action if profile.unlock_lock else "turn_on",
-            {"entity_id": profile.opener},
-            blocking=True,
-            context=connection.context(msg),
-        )
-    except HomeAssistantError:
+        if domain == "switch":
+            await manager.doorbells.async_pulse(
+                profile, context, connection.subscriptions
+            )
+        else:
+            service = {
+                "lock": profile.lock_action,
+                "script": "turn_on",
+                "button": "press",
+                "input_button": "press",
+            }[domain]
+            await hass.services.async_call(
+                domain,
+                service,
+                {"entity_id": profile.opener},
+                blocking=True,
+                context=context,
+            )
+    except Exception as err:  # Provider exceptions may contain private details.
+        if (
+            isinstance(err, HomeAssistantError)
+            and err.translation_key == "opener_off_failed"
+        ):
+            raise
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="camera_unlock_failed"
         ) from None

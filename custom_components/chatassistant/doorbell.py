@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Hashable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
@@ -29,6 +29,7 @@ from homeassistant.const import (
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
+    CoreState,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -48,6 +49,7 @@ from homeassistant.util.hass_dict import HassKey
 from .announce import async_announce
 from .const import (
     CARD_DASHBOARD_PATH,
+    CONF_CAMERAS,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
     CONF_DOORBELL_IMAGE_ENTITY,
@@ -88,9 +90,18 @@ EVENT_DOORBELL = "chatassistant_doorbell_event"
 TRIGGER_BINARY = "binary_sensor"
 TRIGGER_EVENT = "event"
 TRIGGER_BUTTONS = ("button", "input_button")
+TRIGGER_SWITCHES = ("switch", "input_boolean")
+OPENER_DEVICES = ("switch", *TRIGGER_BUTTONS)
+DEFAULT_PULSE_S = 3
 # No entity at all: only the button in the card rings
 TRIGGER_CARD = "card"
-TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT, *TRIGGER_BUTTONS, TRIGGER_CARD)
+TRIGGER_KINDS = (
+    TRIGGER_BINARY,
+    TRIGGER_EVENT,
+    *TRIGGER_BUTTONS,
+    *TRIGGER_SWITCHES,
+    TRIGGER_CARD,
+)
 CARD_RING_COOLDOWN_S = 10.0
 RING_EVENT_TYPES = ("ring", "ding", "doorbell", "doorbell_ring", "doorbell_press")
 LOCK_UNLOCK = "unlock"
@@ -157,6 +168,8 @@ class DoorbellProfile:
     stream: str = ""
     unlock_script: str = ""
     unlock_lock: str = ""
+    unlock_device: str = ""
+    pulse_s: int = DEFAULT_PULSE_S
     lock_action: str = LOCK_UNLOCK
     card_button: bool = False
     prepare_script: str = ""
@@ -177,6 +190,11 @@ class DoorbellProfile:
         live = data.get("live") or {}
         actions = data.get("actions") or {}
         presentation = data.get("presentation") or {}
+        script = _optional_entity(actions.get("unlock_script"))
+        device = _optional_entity(actions.get("unlock_device"))
+        if device.partition(".")[0] not in OPENER_DEVICES:
+            device = ""
+        pulse = actions.get("pulse_s")
         lock = _optional_entity(actions.get("unlock_lock"))
         if not lock.startswith("lock."):
             lock = ""
@@ -210,7 +228,13 @@ class DoorbellProfile:
             camera_entity=camera_entity,
             image_entity=_optional_entity(poster.get("image_entity")),
             stream=str(live.get("go2rtc_stream") or "").strip(),
-            unlock_script=_optional_entity(actions.get("unlock_script")),
+            unlock_script=script
+            if script.startswith("script.") and not (device or lock)
+            else "",
+            unlock_device=device if not lock else "",
+            pulse_s=max(1, min(10, pulse))
+            if isinstance(pulse, int) and device.startswith("switch.")
+            else DEFAULT_PULSE_S,
             unlock_lock=lock,
             lock_action=(
                 LOCK_OPEN if actions.get("lock_action") == LOCK_OPEN else LOCK_UNLOCK
@@ -268,6 +292,12 @@ class DoorbellProfile:
             "actions": {
                 "prepare_script": self.prepare_script,
                 "unlock_script": self.unlock_script,
+                **({"unlock_device": self.unlock_device} if self.unlock_device else {}),
+                **(
+                    {"pulse_s": self.pulse_s}
+                    if self.unlock_device.startswith("switch.")
+                    else {}
+                ),
                 **(
                     {
                         "unlock_lock": self.unlock_lock,
@@ -295,8 +325,8 @@ class DoorbellProfile:
 
     @property
     def opener(self) -> str:
-        """The script or lock that opens this door."""
-        return self.unlock_lock or self.unlock_script
+        """The one configured manual opener."""
+        return self.unlock_lock or self.unlock_device or self.unlock_script
 
     @property
     def valid(self) -> bool:
@@ -633,6 +663,7 @@ def _payload(
         "stream": profile.stream,
         "unlock_script": "" if profile.unlock_lock else profile.unlock_script,
         **({"unlock_lock": True} if profile.unlock_lock else {}),
+        **({"unlock_device": True} if profile.unlock_device else {}),
         "timeout_seconds": profile.timeout_s,
         "ringing": True,
         "ring_changed_at": changed,
@@ -1795,6 +1826,78 @@ async def _ring_picture(
     return None
 
 
+class _OpenerPulse:
+    """One bounded pulse, including cleanup even if turn_on fails."""
+
+    def __init__(
+        self, hass: HomeAssistant, profile: DoorbellProfile, context: Context
+    ) -> None:
+        self._timer: asyncio.Timeout | None = None
+        self._stopped = False
+        # HA cancels background tasks before firing its stop event. Keep
+        # this finite task alive so shutdown can await even an ongoing retry.
+        self.task = hass.async_create_task(
+            self._run(hass, profile, context), "Door opener pulse", eager_start=False
+        )
+
+    @callback
+    def stop(self) -> None:
+        """Interrupt turn_on or the wait, never interrupt turn_off."""
+        self._stopped = True
+        if self._timer is not None and not self._timer.expired():
+            self._timer.reschedule(asyncio.get_running_loop().time())
+
+    async def _run(
+        self, hass: HomeAssistant, profile: DoorbellProfile, context: Context
+    ) -> None:
+        async def call(service: str) -> None:
+            await hass.services.async_call(
+                "switch",
+                service,
+                {"entity_id": profile.opener},
+                blocking=True,
+                context=context,
+            )
+
+        if self._stopped:
+            return
+        on = False
+        self._timer = asyncio.timeout(profile.pulse_s)
+        try:
+            async with self._timer:
+                await call("turn_on")
+                on = True
+                # A provider may have caught cancellation at the deadline.
+                if not self._timer.expired():
+                    await asyncio.Future[None]()
+        except TimeoutError:
+            if not on:
+                raise
+        finally:
+            self._timer = None
+            for attempt in range(3):
+                try:
+                    async with asyncio.timeout(2):
+                        await call("turn_off")
+                    break
+                except Exception:  # noqa: BLE001 - always retry provider failures
+                    if attempt == 2:
+                        _LOGGER.error(
+                            "Door opener switch failed to turn off after three attempts"
+                        )
+                        # The initiating browser may already have disconnected.
+                        persistent_notification.async_create(
+                            hass,
+                            home_text(hass, "opener_off_failed"),
+                            notification_id=f"{DOMAIN}_opener_off_failed",
+                        )
+                        raise HomeAssistantError(
+                            translation_domain=DOMAIN,
+                            translation_key="opener_off_failed",
+                        ) from None
+                    await asyncio.sleep(0.2)
+
+
 class DoorbellManager:
     """Listeners, provider adapters and active-ring replay per profile."""
 
@@ -1811,6 +1914,7 @@ class DoorbellManager:
         self._active: dict[str, dict[str, Any]] = {}
         # Last ring of each door; other than _active it outlives the pop-up
         self._last_rings: dict[str, dict[str, Any]] = {}
+        self._pulses: dict[str, _OpenerPulse] = {}
         self._unlocks: dict[str, tuple[str, asyncio.TimerHandle]] = {}
         self._sent_at = hass.data.setdefault(_RING_SENT, {})
         self._captures: dict[str, asyncio.Event] = {}
@@ -1873,7 +1977,15 @@ class DoorbellManager:
         self.keep = bool(options.get("door_keep"))
         self.options = options
         self.profiles = normalize_profiles(options)
+        # Camera-only values are resolved at runtime, never copied into options.
+        linked = {
+            c["doorbell_id"]: c
+            for c in options.get(CONF_CAMERAS, [])
+            if c.get("doorbell_id")
+        }
         for profile in self.profiles:
+            if camera := linked.get(profile.id):
+                profile.stream = profile.stream or camera.get("stream", "")
             if profile.assistant.get("mode") == "autonomous":
                 # Keep the script for manual camera and doorbell controls only.
                 profile.notify_unlock = False
@@ -1915,7 +2027,12 @@ class DoorbellManager:
                 MOBILE_ACTION_EVENT, self._on_push_action
             )
         if any(
-            p.enabled and p.assistant.get("mode") == "autonomous" for p in self.profiles
+            p.enabled
+            and (
+                p.assistant.get("mode") == "autonomous"
+                or p.unlock_device.startswith("switch.")
+            )
+            for p in self.profiles
         ):
             self._stop_unsub = self.hass.bus.async_listen(
                 EVENT_HOMEASSISTANT_STOP, self._shutdown
@@ -1927,7 +2044,11 @@ class DoorbellManager:
 
     async def unload(self) -> None:
         self.async_stop()
-        tasks = self.dialog_tasks | self.listeners
+        tasks = (
+            self.dialog_tasks
+            | self.listeners
+            | {pulse.task for pulse in self._pulses.values()}
+        )
         await asyncio.gather(*tasks, return_exceptions=True)
         self.dialog_tasks.difference_update(tasks)
         self.listeners.difference_update(tasks)
@@ -1980,7 +2101,20 @@ class DoorbellManager:
                 or old_state.state == new_state.state
             ):
                 continue
-            if profile.trigger_kind == TRIGGER_BINARY:
+            if (
+                new_state.domain in TRIGGER_SWITCHES
+                or profile.trigger_kind in TRIGGER_SWITCHES
+            ):
+                if (
+                    self.hass.state != CoreState.running
+                    or old_state is None
+                    or old_state.state != "off"
+                    or new_state.state != "on"
+                    or old_state.attributes.get("restored")
+                    or new_state.attributes.get("restored")
+                ):
+                    continue
+            elif profile.trigger_kind == TRIGGER_BINARY:
                 if new_state.state != profile.trigger_state:
                     continue
                 if old_state is not None and old_state.state == profile.trigger_state:
@@ -2036,6 +2170,35 @@ class DoorbellManager:
         self._active[profile.id] = payload
         self._ring(profile, payload, test=False)
         return True
+
+    async def async_pulse(
+        self,
+        profile: DoorbellProfile,
+        context: Context,
+        subscriptions: dict[Hashable, CALLBACK_TYPE],
+    ) -> None:
+        """Keep the opener busy through turn_off, across all stations."""
+        entity = profile.opener
+        if entity in self._pulses:
+            return
+        if not self._stop_unsub or self.hass.is_stopping:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_unlock_failed"
+            )
+        pulse = self._pulses[entity] = _OpenerPulse(self.hass, profile, context)
+        subscriptions[pulse] = pulse.stop
+
+        @callback
+        def finished(task: asyncio.Task[None]) -> None:
+            self._pulses.pop(entity)
+            subscriptions.pop(pulse, None)
+
+        pulse.task.add_done_callback(finished)
+        try:
+            await asyncio.shield(pulse.task)
+        except asyncio.CancelledError:
+            pulse.stop()
+            raise
 
     def may_open(self, profile: DoorbellProfile, station_id: str) -> bool:
         """Return True if this station may use the door opener now.
@@ -2543,6 +2706,12 @@ class DoorbellManager:
     ) -> bool:
         if profile.id in self._camera_preparing:
             return False
+        # Automatic preparation must never run a manual opener, even when
+        # two different profiles reference the same script.
+        if profile.prepare_script and any(
+            p.opener == profile.prepare_script for p in [profile, *self.profiles]
+        ):
+            return False
         self._camera_prepared_at[profile.id] = time.monotonic()
         self._camera_preparing.add(profile.id)
         adapter = ADAPTER_REGISTRY.get(
@@ -2604,6 +2773,8 @@ class DoorbellManager:
 
     @callback
     def async_stop(self) -> None:
+        for pulse in self._pulses.values():
+            pulse.stop()
         if self.visit:
             self.visit.stop()
         for task in self.listeners:

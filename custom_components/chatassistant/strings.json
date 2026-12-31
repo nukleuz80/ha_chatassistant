@@ -453,7 +453,8 @@
     "door_option_echo": "Echo",
     "door_option_voice": "Voice assistant for the doorbell ·",
     "door_option_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant.",
-    "door_option_no_alerts": "To get alerts, connect a phone or speaker to Home Assistant."
+    "door_option_no_alerts": "To get alerts, connect a phone or speaker to Home Assistant.",
+    "opener_off_failed": "The door opener switch could not be turned off. Check the door immediately."
   },
   "config": {
     "step": {
@@ -850,13 +851,15 @@
           "stream": "go2rtc stream name (optional)",
           "talk_entity": "Speak through (optional)",
           "talk_pipeline": "Voice for typed sentences (optional)",
-          "back": "↩ Back"
+          "back": "↩ Back",
+          "use_doorbell": "Use as doorbell"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
           "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly.",
           "talk_entity": "Only for Reolink cameras with a speaker: choose the camera from the Reolink integration if another picture is selected above, for example from Frigate.",
-          "talk_pipeline": "The speech output of this assistant reads the sentence. Empty: the voice of the door assistant, otherwise the one of your preferred assistant."
+          "talk_pipeline": "The speech output of this assistant reads the sentence. Empty: the voice of the door assistant, otherwise the one of your preferred assistant.",
+          "use_doorbell": "Set up the ring button and door opener on the next page. Switching this off disables the linked profile and keeps its settings."
         }
       },
       "camera_choose": {
@@ -875,13 +878,16 @@
           "talk_entity": "Speak through (optional)",
           "talk_pipeline": "Voice for typed sentences (optional)",
           "delete": "Remove this tab",
-          "back": "↩ Back"
+          "back": "↩ Back",
+          "use_doorbell": "Use as doorbell"
         },
         "data_description": {
           "name": "Leave blank to use the camera name in Home Assistant.",
           "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly.",
           "talk_entity": "Only for Reolink cameras with a speaker: choose the camera from the Reolink integration if another picture is selected above, for example from Frigate.",
-          "talk_pipeline": "The speech output of this assistant reads the sentence. Empty: the voice of the door assistant, otherwise the one of your preferred assistant."
+          "talk_pipeline": "The speech output of this assistant reads the sentence. Empty: the voice of the door assistant, otherwise the one of your preferred assistant.",
+          "use_doorbell": "Set up the ring button and door opener on the next page. Switching this off disables the linked profile and keeps its settings.",
+          "delete": "Also removes a profile created here. A linked pre-existing profile stays."
         }
       },
       "door_assistant": {
@@ -1002,7 +1008,7 @@
           "dialog_mode": "The doorbell can speak directly or a station at the door can answer. Off keeps automatic answering disabled.",
           "dialog_pipeline": "Local services keep conversations at home. Cloud services receive audio or text.",
           "dialog_targets": "Leave empty for no alerts. Speakers announce only when someone is home. Echo and phone alerts use external services. Phones may receive visitor replies and messages. Quiet hours apply.",
-          "trigger_entity": "Choose the signal sent when someone presses the button."
+          "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state. Leave empty for “Only the button in the card”. Switches and toggles ring only when changing from off to on."
         },
         "sections": {
           "advanced": {
@@ -1029,7 +1035,7 @@
               "image_entity": "Event image",
               "stream": "go2rtc stream name (optional)",
               "prepare_script": "Prepare stream script (optional)",
-              "unlock_script": "Door opener: script or lock (optional)",
+              "unlock_script": "Door opener (optional)",
               "lock_open": "Pull the door open instead of only unlocking",
               "timeout_s": "Close overlay after",
               "target_stations": "Only these stations (empty = all open stations)",
@@ -1038,7 +1044,8 @@
               "notify_unlock": "\"Open door\" button in the push",
               "dialog_faces": "Known faces: source",
               "dialog_face_names": "Known faces: names and form of address",
-              "dialog_face_seconds": "Known faces: time window around the ring"
+              "dialog_face_seconds": "Known faces: time window around the ring",
+              "pulse_s": "Pulse length for switches"
             },
             "data_description": {
               "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
@@ -1046,13 +1053,13 @@
               "dialog_presence": "Leave empty to keep the current flow. Home, on or an occupied zone indicates presence. Otherwise visitors can leave a message instead of a handoff. On consent, selected Companion Apps receive the text and a protected audio link (24 hours). Quiet hours apply. Select a mobile target and allow enough time for the conversation.",
               "dialog_delivery": "Set the state to the carrier name only for a delivery expected today (maximum age 30 minutes). Otherwise no location is given.",
               "dialog_transcript": "Requires enabled transcripts and explicit visitor consent. Administrators only.",
-              "trigger_entity": "Choose the signal sent when someone presses the button.",
+              "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state. Leave empty for “Only the button in the card”. Switches and toggles ring only when changing from off to on.",
               "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
               "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
               "image_entity": "Fast poster source. The camera proxy is the fallback.",
               "stream": "Advanced override for a go2rtc key; leave empty for direct HA camera streaming.",
               "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
-              "unlock_script": "Script: only a dashboard-safe one, it must own impulse duration, safety checks and audit notifications. Lock: only from the card after a question, never from the push notification. Locks that ask for a code are not supported.",
+              "unlock_script": "Choose a switch, button, helper button, lock without a code or dashboard-safe script. Only scripts support opening from a push. A script must handle timing, safeguards and logging itself.",
               "lock_open": "Only for locks that support it.",
               "target_stations": "Leave empty to reach every currently connected local station.",
               "delete": "The profile is removed; the camera and integration remain untouched.",
@@ -1063,7 +1070,8 @@
               "dialog_face_names": "One line per person: name from the face recognition = form of address, for example “erika = Grandma”. Anyone not on the list is treated like any other visitor.",
               "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
               "card_button": "Every signed-in user who may see the camera can ring. The camera view of this doorbell then shows no door opener.",
-              "dialog_url": "Enter the Eufy server address starting with ws:// or wss:// without credentials. The doorbell needs talkback and FFmpeg."
+              "dialog_url": "Enter the Eufy server address starting with ws:// or wss:// without credentials. The doorbell needs talkback and FFmpeg.",
+              "pulse_s": "Only for switches, 1–10 seconds. A pulse set on the device is safer. Home Assistant cannot turn it off after a crash."
             }
           }
         }
@@ -1694,6 +1702,29 @@
         "data_description": {
           "contacts": "Choose chats from connected messengers. You can remove saved approvals even when offline. Check the chat ID if names match."
         }
+      },
+      "camera_doorbell": {
+        "title": "Use camera as doorbell",
+        "description": "Save to activate the profile. For other settings, including event filters and messenger recipients, open the profile under Door assistant.",
+        "data": {
+          "link_profile": "Link existing profile",
+          "trigger_entity": "Ring button",
+          "unlock_script": "Door opener (optional)",
+          "pulse_s": "Pulse length for switches",
+          "lock_open": "Pull the door open instead of only unlocking",
+          "target_stations": "Only these stations (empty = all open stations)",
+          "notify_targets": "Push to phones (Companion app)",
+          "back": "↩ Back"
+        },
+        "data_description": {
+          "link_profile": "Selecting another profile loads its settings before you save.",
+          "trigger_entity": "Choose an event, binary sensor, button, helper button, switch or toggle. Switches and toggles ring only from off to on.",
+          "unlock_script": "Choose a switch, button, helper button, lock without a code or dashboard-safe script. Only scripts support opening from a push. A script must handle timing, safeguards and logging itself.",
+          "pulse_s": "Only for switches, 1–10 seconds. A pulse set on the device is safer. Home Assistant cannot turn it off after a crash.",
+          "lock_open": "Only for locks that support it.",
+          "target_stations": "Leave empty to reach every currently connected local station.",
+          "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive."
+        }
       }
     },
     "error": {
@@ -1811,7 +1842,11 @@
       "door_serial": "Under Advanced, enter the doorbell serial number.",
       "door_voice": "Select an available voice assistant for the doorbell.",
       "door_voice_changed": "The voice assistant changed. Check the new selection before saving.",
-      "door_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant."
+      "door_no_voice": "For the doorbell to answer, set up a voice assistant that can listen and speak in Home Assistant.",
+      "camera_linked": "Change the camera in the linked doorbell profile.",
+      "camera_already_linked": "This camera is already linked. Edit the existing camera tab.",
+      "opener_prepare": "Choose different scripts for preparing the stream and opening the door.",
+      "camera_profile_changed": "The doorbell profile changed while this form was open. Check the latest settings before saving."
     },
     "abort": {
       "friend_admin_only": "Only administrators can configure these connections.",
@@ -2106,7 +2141,9 @@
         "binary_sensor": "Sensor (on/off)",
         "button": "Button",
         "input_button": "Helper button",
-        "card": "Only the button in the card"
+        "card": "Only the button in the card",
+        "switch": "Switch",
+        "input_boolean": "Toggle helper"
       }
     },
     "user_areas": {
@@ -2630,6 +2667,9 @@
     },
     "messenger_action_failed": {
       "message": "Fully sent to {sent} chats. Recipient positions starting at 1. Failed {failed}. Partially sent {partial}. Unconfirmed {unclear}. Check delivery before resending."
+    },
+    "opener_off_failed": {
+      "message": "The door opener switch could not be turned off. Check the door immediately."
     }
   },
   "services": {

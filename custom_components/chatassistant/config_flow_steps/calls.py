@@ -67,13 +67,16 @@ from ..doorbell import (
     ADAPTERS,
     LOCK_OPEN,
     LOCK_UNLOCK,
+    OPENER_DEVICES,
     TRIGGER_CARD,
     TRIGGER_KINDS,
     VISIT_TYPES,
     DoorbellProfile,
     door_bots,
     door_telegram,
+    event_types,
     migrate_legacy_doorbell,
+    ring_event_type,
 )
 from ..messenger_action import chosen_contacts
 from ..tablet_wake import CONF_TABLET_WAKE, browser_mod_loaded, browser_options
@@ -309,6 +312,44 @@ def _dialog_steps(labels: dict[str, str]) -> ObjectSelector:
     )
 
 
+def _opener_fields(model: DoorbellProfile) -> dict[Any, Any]:
+    return {
+        vol.Optional(
+            "unlock_script", description={"suggested_value": model.opener}
+        ): EntitySelector(
+            EntitySelectorConfig(domain=["script", "lock", *OPENER_DEVICES])
+        ),
+        vol.Optional("pulse_s", default=model.pulse_s): NumberSelector(
+            NumberSelectorConfig(
+                min=1,
+                max=10,
+                step=1,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement="s",
+            )
+        ),
+        vol.Optional("lock_open", default=model.lock_action == LOCK_OPEN): bool,
+    }
+
+
+def _opener_actions(values: dict[str, Any]) -> dict[str, str | int]:
+    opener = str(values.get("unlock_script") or "").strip()
+    domain = opener.partition(".")[0]
+    actions: dict[str, str | int] = {
+        "unlock_script": opener if domain == "script" else ""
+    }
+    if domain == "lock":
+        actions.update(
+            unlock_lock=opener,
+            lock_action=LOCK_OPEN if values.get("lock_open") else LOCK_UNLOCK,
+        )
+    elif domain in OPENER_DEVICES:
+        actions["unlock_device"] = opener
+        if domain == "switch":
+            actions["pulse_s"] = int(values["pulse_s"])
+    return actions
+
+
 class CallsOptionsMixin(_OptionsBase):
     """Options flow steps for reachability, cameras, and doorbells."""
 
@@ -458,6 +499,74 @@ class CallsOptionsMixin(_OptionsBase):
         """Save or delete the selected camera tab."""
         return await self._async_camera_form("camera_choose_edit", user_input)
 
+    def _door_destinations(self, model: DoorbellProfile) -> dict[Any, Any]:
+        """Offer the same local stations and phones in both editors."""
+        schema_fields: dict[Any, Any] = {}
+        runtime_data = self._runtime_data()
+        manager = (
+            runtime_data.session_manager
+            if runtime_data is not None
+            else self.hass.data.get(DOMAIN, {}).get("session_manager")
+        )
+        stations: dict[str, str] = {}
+        if manager is not None:
+            stations = {
+                station.station_id: station.label
+                for station in manager._stations.values()
+                if not station.is_remote
+            }
+        # A selected device may be offline. Without its option the form could
+        # neither be saved nor could the device be removed.
+        for station_id in model.target_stations:
+            known = manager.quiet.stations.get(station_id, {}) if manager else {}
+            stations.setdefault(station_id, known.get("label") or station_id)
+        station_options = [
+            SelectOptionDict(value=station_id, label=label)
+            for station_id, label in stations.items()
+        ]
+        if station_options:
+            schema_fields[
+                vol.Optional("target_stations", default=list(model.target_stations))
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=station_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                )
+            )
+        push_options = sorted(
+            {
+                *(
+                    service
+                    for service in self.hass.services.async_services_for_domain(
+                        "notify"
+                    )
+                    if service.startswith("mobile_app_")
+                ),
+                *model.notify_targets,
+            }
+        )
+        if push_options:
+            schema_fields[
+                vol.Optional("notify_targets", default=list(model.notify_targets))
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=push_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        return schema_fields
+
+    _camera_draft: dict[str, str | bool]
+    _camera_profile: str | None
+    _camera_original: dict[str, Any] | None
+
+    def _camera_profiles(self) -> list[dict[str, Any]]:
+        return migrate_legacy_doorbell(
+            {**self.config_entry.data, **self.config_entry.options}
+        )
+
     async def _async_camera_form(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
@@ -465,18 +574,39 @@ class CallsOptionsMixin(_OptionsBase):
         selected = next((c for c in cameras if c["id"] == self._camera_id), None)
         if self._camera_id is not None and selected is None:
             return await self.async_step_cameras()
+        link = selected and selected.get("doorbell_id")
+        profiles = self._camera_profiles() if link else []
+        linked = next((p for p in profiles if p.get("id") == link), None)
+        enabled = bool(linked and linked.get("enabled", True))
         errors: dict[str, str] = {}
         if user_input is not None:
             self._read_form(user_input)
+            if (
+                linked or user_input.get("use_doorbell")
+            ) and not _cf.is_admin_request():
+                return self.async_abort(reason="action_contacts_admin_only")
             if selected and user_input.get("delete"):
                 cameras.remove(selected)
-                return self._save({CONF_CAMERAS: cameras})
+                changes = {CONF_CAMERAS: cameras}
+                if linked and selected.get("doorbell_created"):
+                    profiles.remove(linked)
+                    changes[CONF_DOORBELL_PROFILES] = profiles
+                return self._save(changes)
             stream = user_input.get("stream", "").strip()
             if stream and not re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream):
                 errors["stream"] = "camera_stream_name"
             entity_id = user_input.get("camera_entity") or ""
             if not valid_entity_id(entity_id) or not entity_id.startswith("camera."):
                 errors["camera_entity"] = "camera_entity_invalid"
+            if linked and selected and selected["camera_entity"] != entity_id:
+                errors["camera_entity"] = "camera_linked"
+            if user_input.get("use_doorbell") and any(
+                c.get("doorbell_id")
+                and c["camera_entity"] == entity_id
+                and c != selected
+                for c in cameras
+            ):
+                errors["camera_entity"] = "camera_already_linked"
             talk_entity = user_input.get("talk_entity") or ""
             talk_pipeline = user_input.get("talk_pipeline") or ""
             if not errors:
@@ -488,11 +618,23 @@ class CallsOptionsMixin(_OptionsBase):
                     **({"talk_entity": talk_entity} if talk_entity else {}),
                     **({"talk_pipeline": talk_pipeline} if talk_pipeline else {}),
                 }
+                if linked and selected:
+                    camera["doorbell_id"] = linked["id"]
+                    if selected.get("doorbell_created"):
+                        camera["doorbell_created"] = True
+                if user_input.get("use_doorbell"):
+                    self._camera_draft = camera
+                    self._camera_profile = camera.get("doorbell_id")
+                    return await self.async_step_camera_doorbell()
                 if selected:
                     cameras[cameras.index(selected)] = camera
                 else:
                     cameras.append(camera)
-                return self._save({CONF_CAMERAS: cameras})
+                changes = {CONF_CAMERAS: cameras}
+                if linked and enabled:
+                    profiles[profiles.index(linked)] = {**linked, "enabled": False}
+                    changes[CONF_DOORBELL_PROFILES] = profiles
+                return self._save(changes)
 
         suggested = user_input or selected or {}
         camera_field = (
@@ -521,11 +663,143 @@ class CallsOptionsMixin(_OptionsBase):
                 "talk_pipeline",
                 description={"suggested_value": suggested.get("talk_pipeline")},
             ): AssistPipelineSelector(),
+            vol.Optional("use_doorbell", default=enabled): bool,
         }
         if selected:
             fields[vol.Optional("delete", default=False)] = bool
         return self.async_show_form(
             step_id=step_id, data_schema=vol.Schema(fields), errors=errors
+        )
+
+    async def async_step_camera_doorbell(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Commit the camera and its single profile together."""
+        if not _cf.is_admin_request():
+            return self.async_abort(reason="action_contacts_admin_only")
+        camera = self._camera_draft
+        entity = str(camera["camera_entity"])
+        cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
+        # Another editor may have linked the same camera since page one.
+        if any(
+            c.get("doorbell_id")
+            and c["camera_entity"] == entity
+            and c["id"] != self._camera_id
+            for c in cameras
+        ):
+            return await self.async_step_cameras()
+        profiles = self._camera_profiles()
+        matches = {
+            p["id"]: p
+            for p in profiles
+            if p.get("live", {}).get("camera_entity") == entity
+        }
+        fields: dict[Any, Any] = {}
+        if matches and not camera.get("doorbell_id"):
+            # Changing the selection must first reload that profile's values.
+            choice = (user_input or {}).get("link_profile") or next(iter(matches))
+            if choice != self._camera_profile:
+                self._camera_profile = choice
+                user_input = None
+            fields[vol.Required("link_profile", default=choice)] = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=key, label=item.get("name") or entity)
+                        for key, item in matches.items()
+                    ]
+                )
+            )
+        existing = matches.get(self._camera_profile or "")
+        if self._camera_profile and not existing:
+            return await self.async_step_cameras()
+        state = self.hass.states.get(entity)
+        raw = existing or {
+            "id": f"doorbell_{uuid.uuid4().hex[:10]}",
+            "name": camera.get("name") or (state.name if state else entity),
+            "live": {"camera_entity": entity},
+            "assistant": {"mode": "off"},
+        }
+        model = DoorbellProfile.from_dict(raw)
+        errors: dict[str, str] = {}
+        if user_input is not None and existing != self._camera_original:
+            # Another editor saved this profile while this form was open.
+            user_input = None
+            errors["base"] = "camera_profile_changed"
+        self._camera_original = existing
+        if user_input is not None:
+            self._read_form(user_input)
+            trigger = user_input.get("trigger_entity") or ""
+            if not trigger and not model.card_button:
+                errors["trigger_entity"] = "doorbell_incomplete"
+            elif model.prepare_script and model.prepare_script == user_input.get(
+                "unlock_script"
+            ):
+                errors["unlock_script"] = "opener_prepare"
+            else:
+                actions = dict(raw.get("actions", {}))
+                for key in ("unlock_lock", "lock_action", "unlock_device", "pulse_s"):
+                    actions.pop(key, None)
+                actions.update(_opener_actions(user_input))
+                updated = {
+                    **raw,
+                    "enabled": True,
+                    "actions": actions,
+                    "presentation": {
+                        **raw.get("presentation", {}),
+                        "target_stations": user_input.get(
+                            "target_stations", model.target_stations
+                        ),
+                    },
+                    "push": {
+                        **raw.get("push", {}),
+                        "targets": user_input.get(
+                            "notify_targets", model.notify_targets
+                        ),
+                    },
+                }
+                if trigger != model.trigger_entity:
+                    updated["trigger"] = {
+                        "entity_id": trigger,
+                        "kind": trigger.partition(".")[0] or TRIGGER_CARD,
+                        "card_button": model.card_button,
+                    }
+                    if trigger.startswith("event."):
+                        kinds = event_types(self.hass.states.get(trigger))
+                        updated["trigger"]["event_type"] = ring_event_type(kinds)
+                camera["doorbell_id"] = model.id
+                if existing:
+                    profiles[profiles.index(existing)] = updated
+                else:
+                    profiles.append(updated)
+                    camera["doorbell_created"] = True
+                if self._camera_id:
+                    for index, saved in enumerate(cameras):
+                        if saved["id"] == self._camera_id:
+                            cameras[index] = camera
+                            break
+                    else:
+                        return await self.async_step_cameras()
+                else:
+                    cameras.append(camera)
+                return self._save(
+                    {CONF_CAMERAS: cameras, CONF_DOORBELL_PROFILES: profiles}
+                )
+        fields[
+            vol.Optional(
+                "trigger_entity",
+                description={"suggested_value": model.trigger_entity or None},
+            )
+        ] = EntitySelector(
+            EntitySelectorConfig(
+                domain=[kind for kind in TRIGGER_KINDS if kind != TRIGGER_CARD]
+            )
+        )
+        fields.update(_opener_fields(model))
+        fields.update(self._door_destinations(model))
+        return self.async_show_form(
+            step_id="camera_doorbell",
+            data_schema=vol.Schema(fields),
+            errors=errors,
         )
 
     async def _door_labels(self) -> dict[str, str]:
@@ -981,7 +1255,6 @@ class CallsOptionsMixin(_OptionsBase):
         if user_input is not None:
             self._read_form(user_input)
             opener = str(user_input.get("unlock_script") or "").strip()
-            lock = opener if opener.startswith("lock.") else ""
             trigger_kind = str(user_input["trigger_kind"])
             template = str(user_input.get("ring_text") or "").strip()
             literal = re.sub(r"{(doorbell|time|person|visitor)}", "", template)
@@ -1034,17 +1307,7 @@ class CallsOptionsMixin(_OptionsBase):
                     "prepare_script": str(
                         user_input.get("prepare_script") or ""
                     ).strip(),
-                    "unlock_script": "" if lock else opener,
-                    **(
-                        {
-                            "unlock_lock": lock,
-                            "lock_action": LOCK_OPEN
-                            if user_input.get("lock_open")
-                            else LOCK_UNLOCK,
-                        }
-                        if lock
-                        else {}
-                    ),
+                    **_opener_actions(user_input),
                 },
                 "presentation": {
                     "timeout_s": int(user_input["timeout_s"]),
@@ -1120,9 +1383,25 @@ class CallsOptionsMixin(_OptionsBase):
             if replies:
                 assistant["replies"] = replies
             updated["assistant"] = assistant
+            if (
+                opener
+                and opener == user_input.get("prepare_script")
+                and not user_input.get("delete")
+            ):
+                errors["unlock_script"] = "opener_prepare"
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
                 errors["base"] = "doorbell_incomplete"
+            if (
+                not user_input.get("delete")
+                and candidate.camera_entity != model.camera_entity
+                and any(
+                    c.get("doorbell_id") not in (None, candidate.id)
+                    and c["camera_entity"] == candidate.camera_entity
+                    for c in current.get(CONF_CAMERAS, [])
+                )
+            ):
+                errors["camera_entity"] = "camera_already_linked"
             if not errors:
                 if bool(user_input.get("delete")):
                     profiles = [
@@ -1139,30 +1418,18 @@ class CallsOptionsMixin(_OptionsBase):
                     profiles.append(updated)
                 profiles.sort(key=lambda item: str(item.get("name", "")).casefold())
                 self._doorbell_profile = None
-                return self._save({CONF_DOORBELL_PROFILES: profiles})
+                changes = {CONF_DOORBELL_PROFILES: profiles}
+                cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
+                for camera in cameras:
+                    if camera.get("doorbell_id") == candidate.id:
+                        if user_input.get("delete"):
+                            camera.pop("doorbell_id")
+                            camera.pop("doorbell_created", None)
+                        else:
+                            camera["camera_entity"] = candidate.camera_entity
+                        changes[CONF_CAMERAS] = cameras
+                return self._save(changes)
 
-        runtime_data = self._runtime_data()
-        manager = (
-            runtime_data.session_manager
-            if runtime_data is not None
-            else self.hass.data.get(DOMAIN, {}).get("session_manager")
-        )
-        stations: dict[str, str] = {}
-        if manager is not None:
-            stations = {
-                station.station_id: station.label
-                for station in manager._stations.values()
-                if not station.is_remote
-            }
-        # A selected device may be offline. Without its option the form could
-        # neither be saved nor could the device be removed.
-        for station_id in model.target_stations:
-            known = manager.quiet.stations.get(station_id, {}) if manager else {}
-            stations.setdefault(station_id, known.get("label") or station_id)
-        station_options = [
-            SelectOptionDict(value=station_id, label=label)
-            for station_id, label in stations.items()
-        ]
         schema_fields: dict[Any, Any] = {
             vol.Required("enabled", default=model.enabled): bool,
             vol.Required("name", default=model.name): str,
@@ -1201,11 +1468,7 @@ class CallsOptionsMixin(_OptionsBase):
                 "prepare_script",
                 description={"suggested_value": model.prepare_script},
             ): EntitySelector(EntitySelectorConfig(domain="script")),
-            vol.Optional(
-                "unlock_script",
-                description={"suggested_value": model.opener},
-            ): EntitySelector(EntitySelectorConfig(domain=["script", "lock"])),
-            vol.Optional("lock_open", default=model.lock_action == LOCK_OPEN): bool,
+            **_opener_fields(model),
             vol.Required("timeout_s", default=model.timeout_s): NumberSelector(
                 NumberSelectorConfig(
                     min=10,
@@ -1309,28 +1572,6 @@ class CallsOptionsMixin(_OptionsBase):
             schema_fields[
                 vol.Optional("dialog_targets", default=settings.get("targets", []))
             ] = SelectSelector(SelectSelectorConfig(options=targets, multiple=True))
-        if station_options:
-            schema_fields[
-                vol.Optional("target_stations", default=list(model.target_stations))
-            ] = SelectSelector(
-                SelectSelectorConfig(
-                    options=station_options,
-                    multiple=True,
-                    mode=SelectSelectorMode.LIST,
-                )
-            )
-        push_options = sorted(
-            {
-                *(
-                    service
-                    for service in self.hass.services.async_services_for_domain(
-                        "notify"
-                    )
-                    if service.startswith("mobile_app_")
-                ),
-                *model.notify_targets,
-            }
-        )
         schema_fields[vol.Optional("ring_picture", default=model.ring_picture)] = bool
         if contacts:
             schema_fields.update(
@@ -1369,16 +1610,9 @@ class CallsOptionsMixin(_OptionsBase):
                 schema_fields[
                     vol.Optional("ring_link", default=ring.get("link", False))
                 ] = bool
-        if push_options:
-            schema_fields[
-                vol.Optional("notify_targets", default=list(model.notify_targets))
-            ] = SelectSelector(
-                SelectSelectorConfig(
-                    options=push_options,
-                    multiple=True,
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
-            )
+        destinations = self._door_destinations(model)
+        schema_fields.update(destinations)
+        if "notify_targets" in destinations:
             schema_fields[
                 vol.Optional("notify_unlock", default=model.notify_unlock)
             ] = bool

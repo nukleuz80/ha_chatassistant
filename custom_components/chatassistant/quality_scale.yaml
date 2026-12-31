@@ -57,6 +57,8 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_camera_doorbell.py prüft für #803 die Verknüpfung, Profilwahl,
+      Änderungen in beiden Formularen, Deaktivierung und Löschregeln.
       test_messenger_facebook.py prüft Opt-in, Supervisor-Kopplung, fehlende
       App und Abmeldung ohne Cookies in den Optionen. test_disabled_during_repair
       prüft, dass eine offene Reparatur nach dem Ausschalten keine Anmeldung
@@ -265,6 +267,9 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      DoorbellManager.unload wartet für #803 auf das Abschalten laufender
+      Türöffner-Impulse. test_switch_pulse und test_interrupt_switch prüfen
+      Verbindungsabbruch, Neuladen, Entladen und HA-Stopp.
       OnceTexts.async_stop beendet Zeitgeber, Versand und Löschversuche vor
       dem Entladen der Plattformen. test_once_text.py prüft den Abbruch
       beim Versand und das Nachholen der Löschung nach erneutem Start.
@@ -347,6 +352,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Einstellungen und Settings erläutern für #803 die zweite Kameraseite,
+      Profilverknüpfung und Impulsdauer für Schalter.
       Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
       ausgeschaltete Kartenoption für Mitlesen je HA-Konto und Browser.
       Einstellungen und Settings erläutern für PR #705, wie die bestehende
@@ -461,6 +468,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_camera_doorbell.py prüft für #803 Klingelsignale, Berechtigungen,
+      Öffner, Fehler beim Schalten und die gemeinsame Kameraansicht.
+      test_doorbell_fallback.js prüft die Rückfrage und den einzelnen Reiter.
       PR #691 prüft in tests/ui/ui.test.mjs Schalter und Tastatur, Zustimmung
       je Station, Lichtsignal mit reduzierter Bewegung, Mikrofonrückgabe,
       Widerruf in einem zweiten Tab, deaktivierte Transkription, SIP-Besetzt,
@@ -758,6 +768,8 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Türklingel und Doorbell erklären für #803, weshalb ein Hardware-Impuls
+      bei einem Absturz sicherer ist und wann Schalter beim Einschalten stumm bleiben.
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
       Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der
@@ -859,6 +871,8 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      opener_off_failed meldet für #803 den fehlgeschlagenen Abschaltversuch
+      in beiden Sprachen, auch nach Trennung des Browsers als HA-Hinweis.
       messenger_once_text_* und once_text_failed in strings.json und
       translations/{de,en}.json erklären die Versand- und Löschfehler
       ohne Nachrichteninhalt. test_gateway_error_privacy prüft die Fehlertexte.
@@ -960,6 +974,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      _OpenerPulse kapselt für #803 den typisierten Timer und die Aufgabe
+      für den Schaltimpuls. Die Integration wird mit mypy --strict geprüft.
       In babyphone.py beschreiben PhoneChoice und CriticalChoice die
       gespeicherten Einstellungen und Button die Empfänger je Weinalarm.
       _Deletion in once_text.py typisiert die gespeicherten Löschaufträge

@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Doorbell)
 
-Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Die Tür öffnet nur ein Skript oder Schloss, das du auswählst.
+Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Du wählst den Türöffner aus und bestätigst vor dem Öffnen.
 
 ## Klingelbilder
 
@@ -8,11 +8,25 @@ Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf 
 
 **Klingelnachricht** bleibt ohne Empfänger aus. Gib unter **Konfigurieren → Messenger → Kontakte für Automationen** die gewünschten Chats frei. Wähle sie dann im Klingelprofil unter **Messenger-Kontakte beim Klingeln** aus. Nach einem Kontowechsel wiederholst du beide Schritte. Im Text stehen `{doorbell}` für den Namen, `{time}` für die Ortszeit, `{person}` für die erkannte Anrede und `{visitor}` für die letzte bereits bekannte Aussage aus dem Türdialog mit Zustimmung zur Abschrift. Unbekannte Werte bleiben leer. Die Pause beginnt, sobald ein Klingeln die Versandbedingungen erfüllt. Sie beträgt anfangs 60 Sekunden pro Klingel und gilt auch nach einem Neuladen der Integration oder einem fehlgeschlagenen Versand. ChatAssistant prüft jede ausgewählte Person und jedes Gruppenmitglied beim Klingeln und erneut vor jedem Versand. Anwesenheit und unbekannter Status verhindern den Versand. Gleiche Start- und Endzeiten erlauben den ganzen Tag, auch Zeitfenster über Mitternacht sind möglich.
 
-**Anmelde-Link zur Türansicht hinzufügen** ist je Klingel ausgeschaltet. Speichere zuerst ein Schloss oder ein Öffnerskript und öffne das Profil erneut. Bei freigegebenen Messenger-Kontakten kannst du den Link aktivieren. Damit erhalten der Messenger und der Chat die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Ohne externe URL bleibt die Nachricht ohne Link. Der Link enthält kein Token und erteilt keine Rechte. Nach der Anmeldung siehst du bei entsprechender Berechtigung das Livebild. Wenn der Eintrag noch verfügbar ist, öffnet sich die Tabelle mit dem markierten Klingeln. Auch nach Ablauf des Klingelns gelten die üblichen Regeln der Türansicht. Zum Öffnen brauchst du die Türberechtigung und musst „Tür öffnen“ bestätigen.
+**Anmelde-Link zur Türansicht hinzufügen** ist je Klingel ausgeschaltet. Speichere zuerst einen Türöffner und öffne das Profil erneut. Bei freigegebenen Messenger-Kontakten kannst du den Link aktivieren. Damit erhalten der Messenger und der Chat die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Ohne externe URL bleibt die Nachricht ohne Link. Der Link enthält kein Token und erteilt keine Rechte. Nach der Anmeldung siehst du bei entsprechender Berechtigung das Livebild. Wenn der Eintrag noch verfügbar ist, öffnet sich die Tabelle mit dem markierten Klingeln. Auch nach Ablauf des Klingelns gelten die üblichen Regeln der Türansicht. Zum Öffnen brauchst du die Türberechtigung und musst „Tür öffnen“ bestätigen.
 
 Pro ausgewähltem Chat gibt es einen Sendeversuch. Bei aktivierter Aufnahme wird der Text zur Bildunterschrift. Fehlt das Bild nach 15 Sekunden oder unterstützt der Dienst keine Bildunterschriften, geht nur Text raus. Ein neues Klingeln an derselben Tür beendet das Warten auf das vorige Bild. Beim Testklingeln entfallen Aufnahme und Chatversand. Die Bedingungen für Chats ändern nichts an der Aufnahme und den Handy-Benachrichtigungen.
 
 ## Einrichten
+
+### Kamera mit einzelnen Bausteinen als Türklingel nutzen
+
+1. Öffne **Konfigurieren → Hausfunk & Karte → Kameras**. Füge eine Kamera hinzu oder bearbeite sie. Schalte **Als Türklingel verwenden** ein. Ab Werk ist die Option aus.
+2. Wähle den Klingelknopf und bei Bedarf Türöffner, lokale Stationen und Handys. Ohne Stationsauswahl klingelt es auf allen lokalen Stationen. Ohne Handyauswahl bleibt Push aus. Nutzt bereits ein Profil die Kamera, prüfe **Vorhandenes Profil verknüpfen**. Beim Profilwechsel siehst du vor dem Speichern die Einstellungen des gewählten Profils.
+3. Speichern aktiviert das Profil. Kamera und Klingel teilen sich einen Reiter. Du kannst weiterhin über die eingerichtete Kamera sprechen und die gewählte Stimme nutzen. Ereignisfilter, Messenger-Versand und weitere Einstellungen findest du unter **Türassistent**. Beide Formulare bearbeiten dasselbe Profil.
+
+Schaltest du die Option aus, wird das Profil deaktiviert. Der Kamera-Reiter und die gespeicherten Einstellungen bleiben erhalten. Entfernst du den Reiter, wird nur ein im Kameraformular erstelltes Profil gelöscht. Ein zuvor vorhandenes Profil bleibt bestehen.
+
+Schalter und Schalter-Helfer klingeln nur beim Wechsel von Aus auf Ein. Beim Start, beim Wiederherstellen eines Zustands und bei der Rückkehr aus „unbekannt“ oder „nicht verfügbar“ bleiben sie stumm. Tasten und Helfer-Tasten mit dem Zustand „unbekannt“ klingeln schon beim ersten Druck.
+
+**Türöffner.** Eine Taste oder Helfer-Taste wird einmal gedrückt. Ein Schalter bleibt 1–10 Sekunden an (Standard 3). Erneutes Drücken ändert die Dauer nicht. Auch bei Verbindungsabbruch, Neuladen, Entladen, Herunterfahren oder Fehlern beim Einschalten versucht der Server abzuschalten. Prüfe nach drei fehlgeschlagenen Versuchen sofort die Tür. **Stelle nach Möglichkeit einen Hardware-Impuls direkt im Gerät ein. Nach einem Absturz kann Home Assistant den Schalter nicht mehr ausschalten.** Öffnen per Push geht nur mit einem Skript. Verwende ein Öffnerskript nie zur Stream-Vorbereitung.
+
+### In der Karte einrichten
 
 Jede Kamera in Home Assistant kann zur Türklingel werden, auch ohne eigene Klingeltaste. Öffne als Administrator in der Karte **Einstellungen → Türklingel → Türklingel mit Kamera → Einrichten**:
 
@@ -28,7 +42,7 @@ Eine Fernbedienung ohne eigene Entität klingelt über eine Automation: Lege in 
 Der Knopf **Klingeln** erscheint im Kamera-Reiter und ist ab Werk aus. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf und auf dessen Gerät die Türklingel erscheint, höchstens einmal in zehn Sekunden. Das Gerät, auf dem geklingelt wird, zeigt kein Klingelfenster. In der Kameraansicht dieser Türklingel gibt es keinen Türöffner, auf den anderen Geräten steht er im Klingelfenster. Öffnen lässt sich die Tür nur nach dem Klingeln, bis zu drei Minuten lang oder solange der Türassistent mit dem Besuch spricht. Das Gerät, auf dem zuletzt geklingelt wurde, kann es nie. Ist die Klingeldauer länger als drei Minuten, gilt sie.
 
 > [!IMPORTANT]
-> Hängt ein Tablet draußen, gib ihm ein eigenes Benutzerkonto, das weder Schloss noch Skript bedienen darf, und sperre es in einen Kioskmodus.
+> Hängt ein Tablet draußen, gib ihm ein eigenes Benutzerkonto, das keinen Türöffner bedienen darf, und sperre es in einen Kioskmodus.
 
 ### Schloss als Türöffner
 
@@ -40,7 +54,7 @@ Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Ein
 
 ## Overlay in der Karte und auf allen Seiten
 
-* Als Klingelsignal sind `event.*`, `binary_sensor.*`, `button.*` und `input_button.*` möglich. Beim Signal öffnen die ausgewählten verbundenen lokalen
+* Als Klingelsignal sind `event.*`, `binary_sensor.*`, `button.*`, `input_button.*`, `switch.*` und `input_boolean.*` möglich. Beim Signal öffnen die ausgewählten verbundenen lokalen
   ChatAssistant-Stationen sofort das Overlay.
 * Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
   der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
@@ -48,8 +62,8 @@ Push, Klingeldauer, Eufy und Türassistent stellst du im Profil ein. Unter **Ein
 * Bei Eufy nutzt ChatAssistant einen laufenden Stream mit. Ist die Kamera inaktiv, startet beim Klingeln der P2P-Stream. Hängt ein Stream, startet ChatAssistant ihn einmal neu. Bricht die Verbindung zur Eufy-App ab, versucht ChatAssistant, die Integration neu zu laden, höchstens einmal in zehn Minuten.
 * Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
   als optionaler Advanced-Schnellpfad verfügbar.
-* **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
-  gewählte Skript oder Schloss auf. Das rohe Relais bzw. `switch.*` wird an die Karte
+* **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur den
+  gewählten Türöffner auf. Das rohe Relais bzw. `switch.*` wird an die Karte
   nicht weitergegeben.
 * Läuft bereits eine Hauskonferenz oder ein Festnetzgespräch, erscheint die
   Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
