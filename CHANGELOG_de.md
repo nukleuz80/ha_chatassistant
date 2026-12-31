@@ -5,6 +5,36 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.42] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Durch die Kamera sprechen:** Im Kamera-Reiter startet **Sprechen** das Mikrofon, erneutes Antippen beendet es. Alternativ schreibst du einen Satz, den die Kamera vorliest. Das geht mit Reolink-Kameras mit Lautsprecher, die in Home Assistant über die Integration **Reolink** eingebunden sind. Kommt das Bild aus einer anderen Integration, wählst du die Reolink-Kamera unter **Sprechen über** aus.
+
+---
+
+## [1.1.0-rc.41] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Facebook Messenger (Versuch):** Persönliche Facebook-Chats in einem eigenen Reiter lesen und beantworten, mit Fotos. Dafür ist die eigene Brücken-App nötig. Ab Werk aus.
+- **Nachrichten aus Automationen:** Die Aktion `chatassistant.send_messenger_message` sendet Text, ein Kamerabild oder beides an WhatsApp, Telegram, Signal, Matrix, Discord und PlayStation. Nur an Chats, die du unter **Konfigurieren → Messenger → Kontakte für Automationen** freigibst.
+- **Einmal-Text:** Passwörter und Ähnliches über **Plus → Einmal-Text** verschicken. Je nach Messenger lässt sich der Text nur einmal ansehen oder wird nach 1 bis 60 Minuten für alle gelöscht. Der Empfänger kann ihn trotzdem kopieren.
+- **Türklingel:** Pro Klingel lässt sich ein Bild aufnehmen und zusammen mit einer Nachricht an ausgewählte Chats senden, höchstens eine Nachricht pro Klingeln und Chat. Die letzten 50 Bilder bleiben privat im Klingelverlauf. Alles ab Werk aus.
+- **Freunde, Entitäten freigeben:** Einzelne Sensoren mit dem Home Assistant eines Freundes teilen, auf Wunsch bis zu einem Datum. Ausgewählte Lampen, Schalter, Ventilatoren und Rollos darf er auf Wunsch auch schalten. Türen und Tore sind ausgeschlossen.
+- **Freunde als Kacheln:** Im Chat zwischen Liste und Kacheln wechseln. Kacheln zeigen die freigegebenen Werte.
+- **Freund für alle:** Administratoren machen einen persönlichen Freund ohne neue Einladung zum gemeinsamen Kontakt.
+- **Freunde im Heimnetz:** Private Adressen lassen sich einzeln erlauben. Ist ein Freund nur in einer Richtung erreichbar, steht das jetzt dabei.
+
+### 🔧 Behoben
+- **Babyphone:** Das Kindergerät zeigt „Pausiert“, solange ein Elternteil spricht.
+- **Bilder im Chat:** Fotos erscheinen als begrenzte Vorschau und öffnen sich per Antippen groß.
+- Alle Korrekturen aus 1.0.6, 1.0.7 und 1.0.8 sind enthalten. **Bitte beachten:** Das FRITZ!Box-Telefonbuch braucht einen eigenen Zugang unter **Konfigurieren → Telefon**, und die Nummer der Xplora-Uhr trägst du unter **Konfigurieren → Messenger → Xplora-Freigaben** ein.
+
+---
+
 ## [1.1.0-rc.31] - 2026-12-29
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
@@ -224,6 +254,59 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Raum-Chat:** Ein Foto oder eine Sprachnachricht, die nicht gesendet werden konnte, ist jetzt als fehlgeschlagen markiert.
 - **Telefonbuch:** Nummern in der Schreibweise „+49 (0)30 …“ werden erkannt, der Name erscheint also auch bei diesen Anrufen.
 - **Hinweis auf eine veraltete Seite:** Er vergleicht Vorabversionen jetzt richtig und zeigt wieder den Knopf zum Neuladen.
+
+---
+
+## [1.0.8] - 2026-12-30
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Behoben
+- **Bilder im Chat:** Fotos erscheinen als begrenzte Vorschau statt in Originalgröße und öffnen sich per Antippen groß. Beim Nachladen bleibt die Position im Verlauf erhalten. Das gilt für Haus-, Freunde-, Anruf-, Messenger- und Xplora-Chats.
+
+---
+
+## [1.0.7] - 2026-12-30
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ⚠️ Bitte einmal einrichten, wenn du es nutzt
+- **FRITZ!Box-Telefonbuch:** ChatAssistant übernimmt das Passwort nicht mehr aus **FRITZ!Box Tools**. Trage Adresse, Benutzer und Kennwort der FRITZ!Box einmal unter **Konfigurieren → Telefon** ein. Unter „Reparaturen“ erinnert dich ein Hinweis daran.
+
+### 🔒 Datenschutz
+- **Telefonnummern:** Der Sensor für verpasste Anrufe nennt bei Festnetzanrufen nur noch Namen aus dem Telefonbuch. Die KI-Zusammenfassung schreibt keine Nummer mehr in Sensor und Ereignis.
+
+### 🔧 Behoben
+- **Babyphone:** Kurze Verbindungslücken werden abgewartet, statt die Verbindung neu aufzubauen. Beim Zurückkehren in die App bleibt eine gesunde Verbindung bestehen.
+- **Freunde einladen am Handy:** Der Dialog lässt sich scrollen. Code und PIN haben eigene Kopieren-Knöpfe, und der Dialog bleibt dabei offen.
+
+### 📖 Doku
+- Kontakt über Discord und Matrix verlinkt.
+
+---
+
+## [1.0.6] - 2026-12-29
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu, auch auf dem Gerät im Kinderzimmer.
+
+### ⚠️ Bitte einmal einrichten, wenn du es nutzt
+- **Xplora-Uhr anrufen:** Trage die Telefonnummer der Uhr unter **Konfigurieren → Messenger → Xplora-Freigaben** ein. ChatAssistant liest sie nicht mehr selbst aus dem Xplora-Konto.
+- **Schulzeiten und Erinnerungen der Uhr:** Beide Reiter lesen jetzt die Sensoren der Xplora-Integration. Sind sie ausgeschaltet, schalten Administratoren sie im Reiter mit **Sensor einschalten** ein.
+
+### 🔄 Geändert
+- **Andere Integrationen:** ChatAssistant spricht mit der Xplora-Uhr und dem Telegram-Bot von Home Assistant nur noch über deren öffentliche Schnittstellen. Antworten auf eine Türklingel-Nachricht sind damit auch für deine Automationen als normale Telegram-Ereignisse sichtbar.
+- **Kein automatisches Neuladen:** Die Seite lädt sich nicht mehr von selbst neu. Meldet sich ein anderer Benutzer an, erscheint ein Hinweis mit Knopf.
+- **Apps:** Babyphone, Signal, Telefon und WAHA haben ein gemeinsames Aussehen.
+
+### 🔧 Behoben
+- **WhatsApp:** Der QR-Code erscheint zuverlässig, ein abgelaufener lässt sich neu anfordern, und fehlende Schritte beim Verbinden werden erklärt. Pro Person gibt es nur noch einen Chat, der Chat „None“ entsteht nicht mehr.
+- **Signal:** Ein neues Handy lässt sich gezielt verbinden, Fehler bei PIN und SMS werden verständlich genannt. Jedes Konto hat einen eigenen Chatverlauf. Bearbeiten, Zitieren und Löschen treffen die richtige Nachricht.
+- **Matrix, Discord und Telegram:** Einrichtung und Anmeldung laufen zuverlässiger. Größere Dateien aus Discord kommen vollständig an.
+- **Messenger-Einrichtung:** Bei WhatsApp und Signal wird die Adresse der installierten App vorgeschlagen, und Eingaben bleiben nach einem Fehler stehen. Nach einem Kontowechsel schließt sich der offene Chat, damit nichts über das falsche Konto geht.
+- **Geplante Nachrichten:** Ist unklar, ob eine Nachricht ankam, wird sie nicht mehrfach gesendet. Du wirst gefragt.
+- **Babyphone:** Hängt die Kamera beim Start, wird es erneut versucht und der Grund genannt. **Stoppen** wirkt auch nach einem Verbindungsabbruch oder Neuladen, und eine Ausfallwarnung wird danach aufgehoben. Ein im System stummes Mikrofon wird nicht mehr als aktiv angezeigt.
+- **Türassistent:** Er wartet länger auf ein langsames Kamerabild und zeigt an, wenn er nicht antworten konnte.
+- **Mikrofon:** ChatAssistant gibt den Ton frei, wenn eine andere Seite in Home Assistant das Mikrofon braucht.
 
 ---
 

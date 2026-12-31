@@ -140,6 +140,7 @@ def _commands() -> dict[str, frozenset[str]]:
         (
             _ADMIN,
             ("messenger/participants messenger/send_location messenger/send_contact"
+            " messenger/send_once_text"
             " messenger/send_sticker messenger/react messenger/edit"
             " messenger/delete_for_all messenger/forward messenger/delete_many"
             " messenger/forward_many messenger/copy_many messenger/reaction_details"

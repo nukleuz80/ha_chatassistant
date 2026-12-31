@@ -9,6 +9,9 @@ const messengers = params.has('messengers') ? [
   { key: 'text_only', name: 'Textchat', status: 'connected', capabilities: [] },
   { key: 'telegram', name: 'Telegram', status: 'connected' },
 ] : [];
+if (params.has('facebook')) {
+  messengers.push({ key: 'facebook', name: 'Facebook', status: 'connected', capabilities: ['media_send'] });
+}
 const reactionsEnabled = params.has('reactions');
 const reactionPollEnabled = params.has('reaction_poll');
 const activityEnabled = params.has('activity');
@@ -359,7 +362,7 @@ let globalReachability = !params.has('no_global_reachability');
 async function callWS(message) {
   wsCommands.push(message.type);
   if (parityEnabled) {
-    if (/call_reject|chat_timer_set|status_(send|delete)$/.test(message.type) && message.type.includes('/messenger/')) {
+    if (/call_reject|chat_timer_set|send_once_text|status_(send|delete)$/.test(message.type) && message.type.includes('/messenger/')) {
       parityCommands.push(message);
       if (message.type.endsWith('status_delete')) parityStatus.pop();
       return { seconds: message.seconds };

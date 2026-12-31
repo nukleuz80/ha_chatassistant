@@ -68,6 +68,7 @@
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
     "menu_matrix": "Matrix",
+    "menu_facebook": "Facebook",
     "menu_playstation": "PlayStation",
     "menu_discord": "Discord",
     "menu_phone": "Landline",
@@ -330,6 +331,8 @@
     "note_from_call": "From the conversation: “{quote}”",
     "scheduled_unclear": "It is unclear whether a scheduled {module} message arrived. Please check the chat before sending it again from the scheduled messages.",
     "scheduled_failed": "A scheduled {module} message could not be sent. The scheduled messages in the chat show why.",
+    "once_text_label": "One-time text",
+    "once_text_failed": "A one-time text in {module} could not be deleted. Please delete it there yourself.",
     "dashboard_overview": "Overview",
     "automation_note": "Prepared by ChatAssistant. Add conditions and actions in the Home Assistant automation editor.",
     "log_voice": "🎤 Voice message",
@@ -501,6 +504,15 @@
           "matrix_token": "Access token"
         }
       },
+      "reauth_facebook": {
+        "title": "Sign in to Facebook again",
+        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge.",
+        "data": {
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr"
+        }
+      },
       "reauth_playstation": {
         "title": "Sign in to PlayStation again",
         "description": "This access is unofficial. Sony may block it or restrict your account. We recommend a separate account. Only paste the NPSSO token from your own account. Never enter your password.",
@@ -547,6 +559,7 @@
       "already_configured": "ChatAssistant is already configured.",
       "dashboard_gone": "This dashboard has no view that can take a card.",
       "reauth_successful": "Reauthentication succeeded and the module was reloaded.",
+      "facebook_disabled": "Facebook is turned off. To enable it, open the messenger options.",
       "reauth_unsupported": "Reauthentication is not supported for this module."
     },
     "error": {
@@ -566,6 +579,12 @@
       "matrix_invalid_login": "Matrix username, password or token was rejected.",
       "matrix_discovery_failed": "Could not verify the Matrix homeserver. Check the server address and its discovery settings.",
       "matrix_cannot_connect": "Could not reach the Matrix homeserver.",
+      "facebook_missing": "Start the ChatAssistant Messenger Bridge app and try again.",
+      "facebook_fields": "Enter all three cookie values.",
+      "facebook_account": "Use the previously linked account.",
+      "facebook_login": "The bridge rejected the login. Check your session values.",
+      "facebook_checkpoint": "Open Facebook and confirm the sign-in, then retry.",
+      "facebook_protocol": "Unexpected bridge response. Check the app version.",
       "playstation_missing_token": "Enter your NPSSO token.",
       "playstation_invalid_token": "PlayStation rejected the sign-in. Copy a fresh NPSSO token.",
       "playstation_cannot_connect": "Could not reach PlayStation. Try again later.",
@@ -654,6 +673,7 @@
           "signal": "💬 Signal (new number or linked device)",
           "matrix": "🟩 Matrix (any homeserver, also bridges)",
           "discord": "🎮 Discord (your own bot)",
+          "facebook": "📨 Facebook",
           "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Child messenger",
           "xplora_access": "⌚ Xplora sharing",
@@ -1343,6 +1363,18 @@
           }
         }
       },
+      "facebook": {
+        "title": "Facebook Messenger",
+        "description": "Unofficial. Meta may lock or restrict your account. A second account is safest for the first test. Two-factor sign-in lowers the risk. Start Messenger Bridge and copy the three session values from your own browser as described in the wiki. Protect them like a password. They go to the local bridge. When enabling Facebook again, leave all three fields blank to reuse the saved session. Turning Facebook off keeps you signed in.",
+        "data": {
+          "messenger_facebook_enabled": "Enable Facebook",
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr",
+          "facebook_forget": "Sign out of the bridge and disable Facebook",
+          "back": "↩ Back"
+        }
+      },
       "playstation": {
         "title": "PlayStation",
         "description": "This access is unofficial. Sony may block it or restrict your account. We recommend a separate account. Only paste the NPSSO token from your own account. Never enter your password.",
@@ -1464,15 +1496,14 @@
       },
       "phone": {
         "title": "Landline",
-        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}\n\n**Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Choose your FRITZ!Box Tools entry, or ✏️ for an own FRITZ!Box login (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: {phonebook}",
+        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}\n\n**Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Enter the address and login below (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: {phonebook}",
         "data": {
           "phone_enabled": "Use the landline",
           "phone_host": "Address of the app",
           "phone_secret": "Secret (as in the app)",
-          "phonebook_entry": "Phone book from",
-          "phonebook_host": "FRITZ!Box address (✏️ only)",
-          "phonebook_user": "FRITZ!Box user (✏️ only)",
-          "phonebook_password": "FRITZ!Box password (✏️ only)",
+          "phonebook_host": "FRITZ!Box address (phone book)",
+          "phonebook_user": "FRITZ!Box user",
+          "phonebook_password": "FRITZ!Box password",
           "carddav_url": "CardDAV URL (without FRITZ!Box)",
           "carddav_user": "CardDAV user / email",
           "carddav_password": "CardDAV password / app password",
@@ -1481,8 +1512,7 @@
         "data_description": {
           "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app). The optional Assist extension (*44, echo without a pipeline named *44) requires 127.0.0.1 and a SIP phone registered directly with the app. It stays blocked via FRITZ!Box because internal and external calls may look identical.",
           "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
-          "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
-          "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
+          "phonebook_host": "e.g. 192.168.178.1 or fritz.box. Empty = no FRITZ!Box phone book. Read every 6 hours and kept.",
           "phonebook_password": "Leave empty to keep the stored one.",
           "carddav_url": "e.g. contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.",
           "carddav_password": "Leave empty to keep the stored one."
@@ -1695,6 +1725,12 @@
       "matrix_cannot_connect": "The Matrix server cannot be reached.",
       "telegram_logout_failed": "Telegram could not confirm sign-out. The session is still saved. Try again or end it in Telegram under Settings → Devices.",
       "matrix_identity_changed": "Sign in again with a password or access token to change the Matrix account or homeserver.",
+      "facebook_missing": "Start the ChatAssistant Messenger Bridge app and try again.",
+      "facebook_fields": "Enter all three cookie values.",
+      "facebook_account": "Use the previously linked account.",
+      "facebook_login": "The bridge rejected the login. Check your session values.",
+      "facebook_checkpoint": "Open Facebook and confirm the sign-in, then retry.",
+      "facebook_protocol": "Unexpected bridge response. Check the app version.",
       "playstation_missing_token": "Enter your NPSSO token.",
       "playstation_invalid_token": "PlayStation rejected the sign-in. Copy a fresh NPSSO token.",
       "playstation_cannot_connect": "Could not reach PlayStation. Try again later.",
@@ -2305,6 +2341,18 @@
     "messenger_disappearing_invalid": {
       "message": "Choose one of the supported disappearing message timers (off, 24h, 7d, 90d)."
     },
+    "messenger_once_text_minutes": {
+      "message": "Choose 1, 5, 15 or 60 minutes until deletion."
+    },
+    "messenger_once_text_failed": {
+      "message": "Could not send the one-time text."
+    },
+    "messenger_once_text_backtick": {
+      "message": "One-time texts with a backtick (`) are not possible in this messenger."
+    },
+    "messenger_once_text_unconfirmed": {
+      "message": "Delivery is unconfirmed. Please check the chat and delete the text yourself if necessary."
+    },
     "messenger_view_once_unsupported": {
       "message": "View-once media is not supported for this messenger."
     },
@@ -2355,6 +2403,15 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "This messenger account cannot vote in polls."
+    },
+    "facebook_missing": {
+      "message": "Start the ChatAssistant Messenger Bridge app and try again."
+    },
+    "facebook_image": {
+      "message": "Facebook supports pictures only."
+    },
+    "facebook_portal": {
+      "message": "This Facebook chat is unavailable."
     },
     "playstation_invalid_token": {
       "message": "PlayStation rejected the sign-in. Copy a fresh NPSSO token."
@@ -2985,6 +3042,10 @@
     "telefon_ami_unreachable": {
       "title": "Telefon add-on (AMI) unreachable",
       "description": "Home Assistant cannot reach the Telefon add-on via AMI ({host}:{port}). Please check the add-on status, enable the Watchdog in the add-on settings, and restart the Telefon add-on if needed."
+    },
+    "phonebook_login_needed": {
+      "title": "Enter the FRITZ!Box login for the phone book",
+      "description": "ChatAssistant no longer takes over the login of FRITZ!Box Tools. Enter the FRITZ!Box address, user and password once in the ChatAssistant options under Phone."
     }
   }
 }

@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Messenger-Module)
 
-ChatAssistant brings six messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
+ChatAssistant brings seven messenger clients as **dedicated tabs** inside the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**, 🧪 **Facebook**, 🧪 **PlayStation**), plus classic **doorbell snapshot bridges**.
 
 > [!NOTE]
 > **Privacy & permissions:** Messenger tabs are visible to **administrators only** (and can be hidden per card with `show_chats: false`). The card loads Telegram and WhatsApp chats live. ChatAssistant keeps Signal history [locally](#setting-up-signal). If you turn on the local archive, Home Assistant also stores messages on disk. The archive is off by default.
@@ -18,6 +18,7 @@ ChatAssistant brings six messenger clients as **dedicated tabs** inside the card
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Yes (`addon/signal`) | Register a new number or link your phone; local history (max 500/chat) |
 | 🟩 **Matrix** | Any homeserver (`matrix.org` or custom) | No | Password or access token; supports bridges (unencrypted rooms) |
 | 🎮 **Discord** **🧪 Experimental** | Dedicated Discord bot | No | Server text channels & DMs; requires Message Content Intent |
+| 💬 **Facebook** 🧪 | Private Matrix bridge | Messenger Bridge | Direct and group chats, text and pictures |
 | 🕹️ **PlayStation** **🧪 Experimental** | Unofficial access via NPSSO | No | Existing direct and group conversations, text and photos |
 
 ---
@@ -113,6 +114,20 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ---
 
+## Setting up Facebook Messenger
+
+**Unofficial and off by default.** Meta may lock or restrict the account.
+A second account is safest for the first test. Two-factor sign-in lowers the risk.
+
+1. Install and start **Messenger Bridge (ChatAssistant)** in Home Assistant. It needs Supervisor and no port mapping. Use a trusted app network. Your Matrix account stays separate.
+2. Sign in to your own account on Facebook in your browser. Open developer tools and select **Application** (Firefox **Storage**) → Cookies → Facebook. Copy only the individual values of **c_user**, **xs** and **datr**. They grant access to your session. Never share them and clear the clipboard afterwards.
+3. Enable **ChatAssistant → Configure → Messengers → Facebook** and paste the three values. Never enter your Facebook password. The local bridge stores the login and history. Protect your backups.
+4. For a checkpoint, open Facebook and confirm the sign-in. If the session expires, use the Home Assistant repair with fresh values. If the app is unreachable, first check whether it is running.
+
+The **Facebook** tab shows the connection status, existing direct and group chats and unread counts. Open a chat and type your reply. Choose **+ → Photos** to send a picture with an optional caption. On a phone you can also choose **Camera**. Older encrypted history may be missing. Calls, stories and reels are unsupported.
+
+**Disabling and signing out** are separate. Turning Facebook off keeps the bridge signed in. Leave all three fields blank when enabling it again to reuse the saved session. To sign out, keep the app running and choose **Sign out of the bridge and disable Facebook**. Local messages and pictures remain in the app data. Before switching accounts, uninstall the app and delete its data. This leaves any separate ChatAssistant archive intact.
+
 ## Setting up PlayStation
 
 > [!WARNING]
@@ -192,6 +207,13 @@ The card shows how many messages were deleted or forwarded. If the action failed
 **Disappearing messages.** Tap **Message timer** in **Chat info** and choose 24 hours, 7 days or 90 days. The timer applies to new messages and to everyone in the chat. For Signal, you can only turn it off in the Signal app.
 
 **View once.** Tap the plus and choose **View once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
+
+**One-time text.** As an administrator, choose **Plus → One-time text** in a connected chat and enter up to 500 characters. You opt in for each message. Regular messages and the chat timer stay unchanged. The menu item appears only in supported chats.
+
+* **View-once picture.** On Signal with gateway 0.94 or later and in Telegram direct chats, the card draws a picture on your device in a monospace font. The picture can contain up to 30 lines after wrapping. The recipient can still photograph it.
+* **Normal message with timed deletion.** On WhatsApp, Matrix, Discord and in Telegram groups, choose 1, 5, 15 or 60 minutes. Until deletion the recipient can copy the text. Notifications may also contain it. WhatsApp, Telegram and Discord use a code block to preserve asterisks and underscores. Backticks are unavailable there.
+
+ChatAssistant excludes confirmed one-time texts from the archive and family group and blocks forwarding, even after a permanent deletion failure. In Matrix rooms where you lack permission to redact your own messages, ChatAssistant refuses to send the text. It saves only [deletion metadata](Entities-and-Storage), never the text. Confirmed deletions remain scheduled across restarts. If delivery is unconfirmed, check the chat and delete the message yourself if necessary. While running, ChatAssistant can still match a late confirmation for up to ten minutes. If deletion fails, it retries every minute. Home Assistant displays a notification after ten failed attempts while connected or one day without success.
 
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 

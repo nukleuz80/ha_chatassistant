@@ -27,7 +27,7 @@ call sensors directly. You can leave the page open without refreshing it.
 | `sensor.chatassistant_hub_talk_time_today`<br>`sensor.chatassistant_hub_gesprachszeit_heute` | Today's talk time in `min` *(optional)* | `calls` (answered calls count). Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_talk_time_this_month`<br>`sensor.chatassistant_hub_gesprachszeit_diesen_monat` | Monthly talk time in `min` *(optional)* | `calls`. Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_calls_today`<br>`sensor.chatassistant_hub_anrufe_heute` | Answered calls today *(optional)* | Resets at midnight. Requires *Statistics sensors* enabled. |
-| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name/ID of most recent missed caller). |
+| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name of the most recent missed caller; for the landline only a name from the phone book, never a number). |
 | `sensor.chatassistant_hub_messages_today`<br>`sensor.chatassistant_hub_nachrichten_heute` | Messenger messages today *(optional)* | `received`, `sent`. Requires *Statistics sensors* **and** *Count messenger messages* enabled. |
 
 ## Binary Sensors
@@ -96,6 +96,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.bridges` – Family groups with members and approvals
 * `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
+* `chatassistant.once_texts` – One-time text deletion tasks with messenger, account fingerprint, chat and message IDs, deadlines and retry status. No message text. After a final deletion failure, ChatAssistant keeps this metadata without an expiry date so that reloading the chat cannot archive the text.
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger sessions and local Signal history

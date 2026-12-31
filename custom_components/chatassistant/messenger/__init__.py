@@ -20,12 +20,15 @@ from homeassistant.helpers.translation import async_get_translations
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
+    from ..once_text import OnceTexts
+
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
     CHILD_SEND_LIMITS,
     CONF_CHILD_MESSENGER,
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -48,6 +51,7 @@ from ..const import (
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
 from ..privacy import UrlCipher
+from ..texts import home_text
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
@@ -136,6 +140,7 @@ class MessengerHub:
         self.modules: dict[str, MessengerModule] = {}
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
+        self.once_texts: OnceTexts | None = None
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)
@@ -327,6 +332,7 @@ class MessengerHub:
         """Describe a module for the card."""
         return {
             **module.as_dict(),
+            "send_once_text": self.once_texts is not None,
             "send_typing": self.send_typing,
             **self._account_marks(module),
         }
@@ -353,7 +359,10 @@ class MessengerHub:
         if self._stopping:
             return
         if event.get("type") == "status":
-            event = {**event, "send_typing": self.send_typing}
+            event = {
+                **event, "send_typing": self.send_typing,
+                "send_once_text": self.once_texts is not None,
+            }
             mod = self.modules.get(str(event.get("key") or ""))
             if mod is not None:
                 event.update(self._account_marks(mod))
@@ -434,11 +443,24 @@ class MessengerHub:
     def _message_event(
         self, event: dict[str, Any], msg: dict[str, Any]
     ) -> dict[str, Any]:
-        msg = self.visible_message(msg, remember=True)
+        # Observe confirmations even with both archive and bridge off.
+        msg = self.visible_message(msg, remember=True, live=event["type"] == "message")
         event = {**event, "message": msg}
         if msg.get("deleted") and isinstance(chat := event.get("chat"), dict):
             event["chat"] = {**chat, "last_text": "", "last_deleted": True}
-        if self.archive.enabled:
+        elif (
+            isinstance(chat := event.get("chat"), dict)
+            and self.once_texts is not None
+            and (
+                msg.get("once_text")
+                or self.once_texts.protected(
+                    str(msg.get("module")), str(msg.get("chat_id")),
+                    chat.get("last_message_id"), chat.get("last_text"),
+                )
+            )
+        ):
+            event["chat"] = {**chat, "last_text": home_text(self.hass, "once_text_label")}
+        if self.archive.enabled and not msg.get("once_text"):
             self.hass.async_create_background_task(
                 self.archive.async_record(msg), name="chatassistant_archive_msg"
             )
@@ -807,7 +829,10 @@ class MessengerHub:
         **fields: Any,
     ) -> None:
         """Send an edit to subscribed cards and update an archived original."""
-        if self.is_deleted(module, chat_id, message_id):
+        if self.is_deleted(module, chat_id, message_id) or (
+            self.once_texts is not None
+            and self.once_texts.protected(module, chat_id, message_id)
+        ):
             return
         if self.archive.enabled:
             self.hass.async_create_background_task(
@@ -836,7 +861,7 @@ class MessengerHub:
 
     @callback
     def visible_message(
-        self, message: dict[str, Any], *, remember: bool = False
+        self, message: dict[str, Any], *, remember: bool = False, live: bool = False
     ) -> dict[str, Any]:
         """Sanitize messages and quoted previews during concurrent gateway reads."""
         module, chat = message.get("module"), message.get("chat_id")
@@ -852,11 +877,22 @@ class MessengerHub:
             self._remember_message(key, message)
         if message.get("deleted") or revoked:
             return deleted_message(message)
+        if self.once_texts is not None and self.once_texts.is_once_text(
+            message, live=live
+        ):
+            return self.once_texts.masked(message)
         reply = message.get("reply")
         if reply and reply.get("id") is not None and self.is_deleted(
             module, chat_id, reply["id"]
         ):
             return {**message, "reply": {**reply, "text": "", "deleted": True}}
+        if (
+            reply and self.once_texts is not None
+            and self.once_texts.protected(
+                module, chat_id, reply.get("id"), reply.get("text")
+            )
+        ):
+            return {**message, "reply": {**reply, "text": ""}}
         return message
 
     @callback
@@ -1073,6 +1109,13 @@ class MessengerHub:
             if matrix_session:
                 self.modules["matrix"] = MatrixModule(self.hass, self, matrix_session)
 
+        if options.get(CONF_MSG_FACEBOOK_ENABLED):
+            from .facebook import FacebookModule, async_load_session as load_facebook
+
+            self.modules["facebook"] = FacebookModule(
+                self.hass, self, await load_facebook(self.hass)
+            )
+
         if options.get(CONF_MSG_PLAYSTATION_ENABLED):
             from .playstation import PlayStationModule, async_load_session as load_psn
 
@@ -1147,3 +1190,34 @@ class MessengerHub:
         self._child_sends.clear()
         self._clear_activity()
         self._last_typing.clear()
+
+    @callback
+    def replace_module(self, old: MessengerModule, new: MessengerModule) -> None:
+        """Swap a running module for a fresh one of the same messenger.
+
+        Signal asks for this when the gateway uses another account: one
+        instance keeps to one account. The swap runs in its own task, so a
+        task of the old module can ask without waiting for itself. Nothing is
+        swapped while the hub stops or restarts, or once *old* is no longer
+        the active module.
+        """
+        if self._stopping or self.modules.get(old.key) is not old:
+            return
+        task = self.hass.async_create_background_task(
+            self._async_replace_module(old, new),
+            name=f"chatassistant_messenger_{old.key}",
+        )
+        self._start_tasks.add(task)
+        task.add_done_callback(self._start_tasks.discard)
+
+    async def _async_replace_module(
+        self, old: MessengerModule, new: MessengerModule
+    ) -> None:
+        try:
+            await old.async_stop()
+        except Exception:
+            _LOGGER.exception("Messenger %s did not stop cleanly", old.key)
+        if self._stopping or self.modules.get(old.key) is not old:
+            return
+        self.modules[old.key] = new
+        await self._async_start_module(new)

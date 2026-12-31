@@ -28,6 +28,7 @@ from ..const import (
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -44,7 +45,7 @@ from ..const import (
     CONF_WAHA_URL,
     DEFAULT_WAHA_SESSION,
 )
-from ..messenger import playstation
+from ..messenger import facebook, playstation
 from ..messenger.base import MessengerError
 from ..messenger.discord import DiscordApiError
 from ..messenger.matrix import MatrixApiError, MatrixDiscoveryError
@@ -328,6 +329,30 @@ class MessengerOptionsMixin(_OptionsBase):
         )
         return self.async_show_form(step_id="matrix", data_schema=schema, errors=errors)
 
+    async def async_step_facebook(
+        self, user_input: dict[str, object] | None = None
+    ) -> ConfigFlowResult:
+        """Keep all cookie fields out of options, including failed attempts."""
+        flag = CONF_MSG_FACEBOOK_ENABLED
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            forget = bool(user_input.get("facebook_forget"))
+            if not forget and not user_input[flag]:
+                return self._save({flag: False})
+            if error := await facebook.async_configure(self.hass, user_input):
+                errors["base"] = error
+            else:
+                return self._save_login({flag: not forget})
+        schema = vol.Schema(
+            {
+                vol.Required(flag, default=self.config_entry.options.get(flag, False)): bool,
+                **{vol.Optional(key): _PASSWORD_SELECTOR for key in facebook.FIELDS},
+                vol.Optional("facebook_forget", default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="facebook", data_schema=schema, errors=errors)
+
     async def async_step_playstation(
         self, user_input: dict[str, object] | None = None
     ) -> ConfigFlowResult:
@@ -443,7 +468,14 @@ class MessengerOptionsMixin(_OptionsBase):
             }
             current.update(changes)
             shown_url = url
+            # Accounts of another app are not new because of an old link:
+            # a changed address ends it, also when Signal is turned off
+            moved = url != str(
+                self.config_entry.options.get(CONF_SIGNAL_URL) or ""
+            ).rstrip("/")
             if not changes[CONF_MSG_SIGNAL_ENABLED]:
+                if moved:
+                    changes[CONF_SIGNAL_LINK_KNOWN] = None
                 return self._save(changes)
             if not url.startswith(("http://", "https://")):
                 errors[CONF_SIGNAL_URL] = "waha_invalid_url"

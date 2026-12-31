@@ -20,6 +20,7 @@ from custom_components.chatassistant.messenger.base import (
     OutgoingMedia,
 )
 from custom_components.chatassistant.messenger.bridge import mirror_text
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from custom_components.chatassistant.runtime_data import get_runtime_data
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -243,6 +244,19 @@ async def test_disappearing_and_view_once_not_mirrored(hass: HomeAssistant) -> N
     _incoming(hass, "signal", "oma", "2", "", media="photo", view_once=True)
     await _settle(hass)
     assert mods["whatsapp"].texts == [] and mods["whatsapp"].media == []
+
+
+async def test_once_text_not_mirrored(hass: HomeAssistant) -> None:
+    """A copy in another messenger would never be deleted."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    mods["telegram"].capabilities = frozenset({"delete_for_all"})
+    await fb.hub.once_texts.async_send("telegram", "-100", "geheim", 5)
+    mid = fb.hub.once_texts._items[0]["message_id"]
+    _incoming(hass, "telegram", "-100", mid, "geheim", out=True)
+    _incoming(hass, "telegram", "-100", "78", "normal", out=True)
+    await _settle(hass)
+    assert [text for _, text in mods["whatsapp"].texts] == ["normal"]
 
 
 async def test_media_and_fallback_label(hass: HomeAssistant) -> None:
@@ -619,3 +633,53 @@ def test_invalid_bridge_members() -> None:
             },
             None,
         )
+
+
+async def test_direct_send_skips_a_module_swapped_meanwhile(
+    hass: HomeAssistant, monkeypatch: Any
+) -> None:
+    """A module swapped by an earlier send of the same message gets nothing."""
+    fb, mods = await _setup(hass)
+    b = await _bridge(fb)
+    newer = FakeModule("signal")
+    first = mods["whatsapp"].async_send_text
+
+    async def swap(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        fb.hub.modules["signal"] = newer
+        return await first(*args, **kwargs)
+
+    monkeypatch.setattr(mods["whatsapp"], "async_send_text", swap)
+    assert await fb.async_send(b["id"], "Hallo") == 2
+    assert mods["signal"].texts == [] and newer.texts == []
+    assert mods["telegram"].texts == [("-100", "Hallo")]
+
+
+async def test_once_text_short_wa_quote(hass: HomeAssistant) -> None:
+    """A WAHA stanza ID alone identifies the protected quoted message."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    wa = WahaWhatsAppModule(hass, fb.hub, "http://localhost", "", "test")
+    fb.hub.modules["whatsapp"] = wa
+    wa.status = STATUS_CONNECTED
+    wa._client.request = AsyncMock(
+        return_value={"id": "true_fam@g.us_ABC", "timestamp": 12345, "body": "secret"}
+    )
+    await fb.hub.once_texts.async_send("whatsapp", "fam@g.us", "secret", 5)
+    reply = wa._visible_reply({"replyTo": {"id": "ABC", "body": "secret"}}, "fam@g.us")
+    assert reply and reply["text"] == "secret"
+    fb.hub.emit(
+        {
+            "type": "message",
+            "module": "whatsapp",
+            "message": {
+                "id": "false_fam@g.us_DEF",
+                "chat_id": "fam@g.us",
+                "out": False,
+                "text": "ordinary reply",
+                "reply": reply,
+            },
+        }
+    )
+    await _settle(hass)
+    for target in ("telegram", "signal"):
+        assert [text for _, text in mods[target].texts] == ["ordinary reply"]

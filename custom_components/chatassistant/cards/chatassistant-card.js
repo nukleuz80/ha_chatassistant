@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.31
+ * Version: 1.1.0-rc.42
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.31';
+const CA_VERSION = '1.1.0-rc.42';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -695,6 +695,64 @@ async function caSmallPhoto(file) {
   return photo;
 }
 
+// Lines that fit: broken at spaces, longer words between two characters
+function caWrapText(text, fits) {
+  const letters = (word) => (typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter().segment(word), (part) => part.segment) : Array.from(word));
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/(?<= )/)) {
+      if (fits((line + word).trimEnd())) { line += word; continue; }
+      if (line) lines.push(line.trimEnd());
+      line = '';
+      for (const letter of letters(word)) {
+        if (line && !fits(line + letter)) { lines.push(line); line = ''; }
+        line += letter;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+const CA_ONCE_TEXT_MAX = 500;
+const CA_ONCE_TEXT_LINES = 30;
+
+/** Text as a photo: messengers show only photos and videos once. Null if it has too many lines. */
+async function caTextPhoto(text) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  const width = 1080;
+  const margin = 72;
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').trim().split('\n');
+  // Monospace tells l, I and 1 apart; a password stays in one line if possible
+  const font = (size) => `600 ${size}px ui-monospace, Menlo, Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace`;
+  const fits = (line) => ctx.measureText(line).width <= width - 2 * margin;
+  let size = 72;
+  ctx.font = font(size);
+  while (size > 36 && !lines.every(fits)) {
+    size -= 4;
+    ctx.font = font(size);
+  }
+  const wrapped = caWrapText(lines.join('\n'), fits);
+  if (wrapped.length > CA_ONCE_TEXT_LINES) return null;
+  const step = Math.round(size * 1.45);
+  canvas.width = width;
+  canvas.height = Math.max(540, wrapped.length * step + 2 * margin);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#111';
+  ctx.font = font(size); // resizing resets it
+  ctx.textBaseline = 'middle';
+  const top = (canvas.height - (wrapped.length - 1) * step) / 2;
+  wrapped.forEach((line, i) => ctx.fillText(line, margin, top + i * step));
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('no png');
+  return new File([blob], 'text.png', { type: 'image/png' });
+}
+
 // Safe storage utilities
 // ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
 // Replaces alert/confirm/prompt: those block the whole page, look different
@@ -840,10 +898,14 @@ const CA_UI_CSS = `
   @keyframes ca-toast-in { from { opacity: 0; transform: translateY(8px); } }
   /* Über dem Klingel-Pop-up (10002), sonst liegt „Tür öffnen?“ unsichtbar darunter. */
   .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center;
-    justify-content: center; background: rgba(0,0,0,.5); padding: 16px; }
+    justify-content: center; background: rgba(0,0,0,.5);
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
   .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
     color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
-    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px; }
+    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px;
+    max-height: calc(100% - 40px); overflow: auto; overscroll-behavior: contain; }
+  /* A tall dialog scrolls as a whole instead of squeezing its parts. */
+  .ca-dialog > * { flex-shrink: 0; }
   .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
   .ca-dialog p { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-dialog input, .ca-dialog select, .ca-dialog textarea { width: 100%; box-sizing: border-box; padding: 10px 12px;
@@ -883,6 +945,12 @@ const CA_UI_CSS = `
   .ca-dialog:has(> .ca-dialog-img + .ca-dialog-actions) .ca-dialog-img { flex-shrink: 1; min-height: 0; }
   .ca-dialog:has(.ca-dialog-img) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
+  .ca-dialog-pre, .ca-invite-pin { -webkit-user-select: text; user-select: text; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-pre { max-height: 18vh; }
+  .ca-dialog:has(.ca-invite-share) .ca-dialog-img { max-height: 40vh; }
+  .ca-invite-share { display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: var(--ca-fs-sm); }
+  .ca-invite-pin { font-size: 1.5rem; letter-spacing: 2px; }
+  .ca-dialog .ca-invite-share button { min-height: 44px; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -1469,7 +1537,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     root.appendChild(back);
     const initialFocus = content?.querySelector('button:enabled:not([data-operation])')
       || (focusCancel && back.querySelector('[data-act="cancel"]'));
-    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
+    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm))
+      .focus({ preventScroll: true });
   });
 }
 
@@ -13096,6 +13165,8 @@ class CaBabyZoom {
     }
   }
 }
+// How long a listener waits for an interrupted connection before a new one.
+const CA_BABY_HEAL_MS = 8000;
 
 class CaBabyphone {
   constructor(card) {
@@ -13118,12 +13189,18 @@ class CaBabyphone {
     };
     this.hide = () => this.close(!!this.session?.source, true);
     this.visible = () => {
+      const s = this.session;
       if (globalThis.document?.hidden) {
-        if (this.session?.source) this.stopTalk(this.session);
+        if (s?.source) this.stopTalk(s);
         return;
       }
-      if (this.session) this.wake(this.session);
-      if (!this.session || this.session.source) void this.resumeViewer();
+      if (s) this.wake(s);
+      if (s && !s.source) return;
+      // Back in the app: a connection that still runs stays as it is.
+      const alive = s?.connected && !this.link() &&
+        this.peers.get(s.source)?.connectionState === 'connected';
+      if (!alive) void this.resumeViewer();
+      else if (s.media.paused) void this.play(s);
     };
     this.show = event => { if (event.persisted && !this.session) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
@@ -15546,9 +15623,26 @@ class CaBabyphone {
       const ice = pc.iceConnectionState;
       const state = pc.connectionState;
       console.info('[Babyphone] ICE', ice, state);
-      if ([ice, state].some(value => value === 'failed' || value === 'disconnected')) {
+      const lost = value => ice === value || state === value;
+      if (lost('failed')) {
         if (s.source) this.retry(s);
         else this.drop(peer);
+        return;
+      }
+      if (lost('disconnected')) {
+        // Mostly a short radio gap that heals by itself. The sender waits for
+        // `failed` or a new request, the viewer keeps the picture meanwhile.
+        if (s.source && s.connected) {
+          s.connected = false;
+          pc.healing = true;
+          clearInterval(s.levelTimer);
+          clearTimeout(s.noImage);
+          s.noImage = null;
+          this.viewerStatus(s, caT('Verbinde wieder …'), true);
+          s.overlay.textContent = caT('Verbinde wieder …');
+          clearTimeout(s.timeout);
+          s.timeout = setTimeout(() => this.retry(s), CA_BABY_HEAL_MS);
+        } else if (s.source && !pc.healing) this.retry(s); // never came up
         return;
       }
       if (state !== 'connected' && !['connected', 'completed'].includes(ice)) return;
@@ -15557,6 +15651,7 @@ class CaBabyphone {
       s.connected = true;
       void this.send('ready', { source: s.source, token: s.token })
         .catch(() => { /* The next connection says it again. */ });
+      pc.healing = false;
       this.clearWarning(s);
       s.delay = 1000;
       clearTimeout(s.timeout);
@@ -26782,18 +26877,43 @@ class ChatAssistantCard extends HTMLElement {
         const warning = res.warning === 'private' ? caT('Private Adresse. Vor dem Teilen müssen beide Seiten unter „Freunde im Heimnetz erlauben“ die jeweils andere HTTPS-Adresse freigeben. Alternativ könnt ihr einen Raumcode nutzen.')
           : res.warning === 'dns' ? caT('Name nicht auflösbar. Nutze einen Raumcode oder richte hier eine externe HTTPS-Adresse ein.')
           : res.warning === 'missing' ? caT('HTTPS-Adresse fehlt. Teile diesen Code nicht. Richte eine externe HTTPS-Adresse ein und erstelle einen neuen Code oder nutze einen Raumcode.') : '';
-        const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
-        const copy = await caDialog(root, {
+        // Code and PIN are shown only here, so copying must not close the dialog.
+        const share = document.createElement('div');
+        share.className = 'ca-invite-share';
+        const copyButton = (label, value) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ca-btn-filled';
+          button.textContent = label;
+          button.onclick = async () => {
+            const ok = await caCopyText(value);
+            button.textContent = ok ? caT('Kopiert.') : label;
+            if (ok) setTimeout(() => { button.textContent = label; }, 2500);
+            else await caCopy(root, value, label);
+          };
+          share.appendChild(button);
+        };
+        copyButton(caT('Code kopieren'), res.code);
+        if (res.pin) {
+          const hint = document.createElement('div');
+          hint.textContent = caT('Einmal-PIN (am besten getrennt mitteilen)');
+          const pin = document.createElement('strong');
+          pin.className = 'ca-invite-pin';
+          pin.textContent = res.pin;
+          share.append(hint, pin);
+          copyButton(caT('PIN kopieren'), res.pin);
+        }
+        await caDialog(root, {
           title: caT('Einladungscode'),
           message: res.warning === 'missing' ? warning : (warning ? warning + '\n\n' : '') + (res.qr
             ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
-            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
+            : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')),
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
           pre: res.code,
-          confirmText: caT('Code kopieren'),
-          cancelText: caT('Schließen'),
+          content: share,
+          confirmText: caT('Fertig'),
+          cancelText: null,
         });
-        if (copy) await caCopy(root, res.code, caT('Einladungscode'));
       } else {
         let pin;
         if (code.startsWith('CAF2.')) {
@@ -29548,6 +29668,7 @@ const CA_MESSENGER_MODULES = caTable({
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: caK('Signal'), icon: '💬', color: '#3a76f0' },
   matrix: { label: caK('Matrix'), icon: '🟩', color: '#0dbd8b' },
+  facebook: { label: caK('Facebook'), icon: '💬', color: 'var(--primary-color)' },
   playstation: { label: caK('PlayStation'), icon: '🕹️', color: 'var(--primary-color)' },
   discord: { label: caK('Discord'), icon: '🎮', color: '#5865f2' },
 });
@@ -29557,6 +29678,7 @@ const CA_MESSENGER_TAB_ICONS = {
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
   matrix: 'mdi:matrix',
+  facebook: 'mdi:message-outline',
   playstation: 'mdi:gamepad-variant-outline',
   discord: 'mdi:controller',
 };
@@ -30878,6 +31000,7 @@ class ChatAssistantMessenger extends HTMLElement {
         new_chat: !!event.new_chat,
         capabilities: event.capabilities ?? this._modules[idx]?.capabilities,
         send_typing: event.send_typing ?? this._modules[idx]?.send_typing,
+        send_once_text: event.send_once_text ?? this._modules[idx]?.send_once_text,
       };
       if (this._modules[idx]?.status === 'pairing' && mod.status !== 'pairing') {
         // The code ran out or the session restarts, also from another tab:
@@ -31332,7 +31455,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const canDelete = this._canDelete(m);
     const canForward = this._canForward(m);
     const canStar = this._canStar(m);
-    const canReply = this._open.kind !== 'channel' && this._open.module !== 'playstation';
+    const canReply = this._open.kind !== 'channel' && !['playstation', 'facebook'].includes(this._open.module);
     const transcript = el.querySelector('.tr-slot') && this._transcriptAction(m);
     const translate = this._translationAction(m);
     const arrival = m.media === 'voice' && this._hass?.user?.is_admin
@@ -31775,7 +31898,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._messages = [];
     this._noMore = false;
     this._resetChatState();
-    const inputEl = this.shadowRoot.querySelector('textarea');
+    const inputEl = this.shadowRoot.querySelector('.composer textarea');
     const draft = this._getDraft(chat.module, chat.id);
     if (draft && inputEl) {
       inputEl.value = draft;
@@ -31794,7 +31917,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open !== chat || this._historyRequest !== request) return;
     if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
     if (searchHit) return this._jumpTo(searchHit, true);
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input && !String(chat.id || '').startsWith('import_') && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 
@@ -31803,7 +31926,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._syncSelection();
     this._historyRequest = null;
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
     this._stopRec(true);
     this._closeMsgMenu();
@@ -31902,7 +32025,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _send() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
     const max = this._attach ? CA_MSG_CAPTION_MAX : CA_MSG_TEXT_MAX;
@@ -31964,9 +32087,10 @@ class ChatAssistantMessenger extends HTMLElement {
   _uploadLimit() {
     // const.py MESSENGER_UPLOAD_MAX_BYTES, capped by Matrix media config.
     if (this._open?.module === 'playstation') return 1024 * 1024;
-    if (this._open?.module !== 'matrix') return CA_MSG_UPLOAD_MAX;
+    const module = this._open?.module;
+    if (!['matrix', 'facebook'].includes(module)) return CA_MSG_UPLOAD_MAX;
     const server = this._open.upload_max_bytes
-      || this._chats.find((chat) => chat.module === 'matrix' && chat.upload_max_bytes)?.upload_max_bytes;
+      || this._chats.find((chat) => chat.module === module && chat.upload_max_bytes)?.upload_max_bytes;
     return server > 0 ? Math.min(server, CA_MSG_UPLOAD_MAX) : CA_MSG_UPLOAD_MAX;
   }
 
@@ -31974,6 +32098,10 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     const error = reportError || ((text) => this._toast(text));
+    if (chat.module === 'facebook' && !file.type.startsWith('image/')) {
+      error(caT('Facebook unterstützt nur Bilder als Anhänge.'));
+      return false;
+    }
     if (chat.module === 'playstation' && (caption || !['image/jpeg', 'image/png'].includes(file.type))) {
       error(caT('Bitte wähle ein JPEG oder PNG und sende den Text separat.'));
       return false;
@@ -32058,7 +32186,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _setReply(m) {
-    if (m && this._open?.module === 'playstation') return;
+    if (m && ['playstation', 'facebook'].includes(this._open?.module)) return;
     this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? caT('Du') : (m.sender || this._open?.name || '') } : null;
     const bar = this.shadowRoot.querySelector('.reply-bar');
     bar.hidden = !this._reply;
@@ -32066,7 +32194,7 @@ class ChatAssistantMessenger extends HTMLElement {
       <div class="bar-text"><strong>↩ ${caEscape(this._reply.sender || caT('Antwort'))}</strong><span>${caEscape(this._reply.text || '…')}</span></div>
       <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="${caT('Antwort abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>` : '';
     if (m) {
-      const input = this.shadowRoot.querySelector('textarea');
+      const input = this.shadowRoot.querySelector('.composer textarea');
       if (input) input.focus();
     }
   }
@@ -32108,7 +32236,7 @@ class ChatAssistantMessenger extends HTMLElement {
   _renderComposer() {
     const root = this.shadowRoot;
     const send = root.querySelector('.send');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const composer = root.querySelector('.composer');
     const recBar = root.querySelector('.rec-bar');
     if (!send || !input) return;
@@ -32296,7 +32424,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _pickMention(idx) {
     const p = this._mentionList[idx];
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!p || !input || !this._mentionRange) {
       this._closeMentionPop();
       return;
@@ -32325,10 +32453,21 @@ class ChatAssistantMessenger extends HTMLElement {
       || this._hass?.user?.is_admin === false) return false;
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
+    if (kind === 'once-text') {
+      if (this._hass?.user?.is_admin !== true) return false;
+      if (this._onceTextAsPhoto()) return true;
+      if (chat.module === 'signal' || (chat.module === 'telegram' && !['group', 'channel'].includes(chat.kind))) return false;
+      return mod.send_once_text === true && !!mod.capabilities?.includes('delete_for_all');
+    }
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
-    if (kind === 'gif' && chat.module === 'playstation') return false;
+    if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
+  }
+
+  /** Otherwise the text is deleted for everyone after a while. */
+  _onceTextAsPhoto() {
+    return this._viewOnceOffered() && this._supports('media_send');
   }
 
   _canSendLocation() {
@@ -32341,7 +32480,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hasAttachmentMenu() {
-    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['once-text', 'contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -32368,9 +32507,11 @@ class ChatAssistantMessenger extends HTMLElement {
         { tool: true, name: `${caT('Übersetzen')}: ${caT('In {0} übersetzen', String(lang || '').toUpperCase())} (${caT('Experimentell')})` }) : ''}
       ${media ? option('photos', 'image-multiple', '--blue-color, #2196f3', caT('Fotos')) : ''}
       ${this._offersCamera() ? option('camera', 'camera', '--pink-color, #e91e63', caT('Kamera')) : ''}
-      ${media && this._open.module !== 'playstation' ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
+      ${media && !['playstation', 'facebook'].includes(this._open.module) ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
+      ${this._richAttachmentSupported('once-text') ? option('once-text', 'form-textbox-password', '--teal-color, #009688', caT('Einmal-Text'),
+        { name: `${caT('Einmal-Text')}: ${this._onceTextAsPhoto() ? caT('Text zum einmaligen Ansehen, z. B. ein Passwort') : caT('Text mit automatischer Löschung für alle')}` }) : ''}
       ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'account-circle', '--cyan-color, #00bcd4', caT('Kontakt')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', '--amber-color, #ffc107', caT('Umfrage')) : ''}
@@ -32420,7 +32561,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const sticker = this._richAttachmentSupported('sticker');
     const gif = this._richAttachmentSupported('gif');
     const accept = [sticker && '.webp', sticker && chat?.module === 'telegram' && '.tgs', gif && '.gif'].filter(Boolean).join(',');
-    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), animation: this._animationTitle(sticker, gif) }[kind];
+    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), 'once-text': caT('Einmal-Text senden'), animation: this._animationTitle(sticker, gif) }[kind];
     const fields = {
       contact: `
         <label class="contact-book" hidden>${caT('Telefonbuch')}
@@ -32435,6 +32576,13 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="poll-fields"></div>
         <button type="button" class="ca-btn-text add-poll-option">${caT('Antwort hinzufügen')}</button>
         <label class="rich-check"><input name="multiple_answers" type="checkbox">${caT('Mehrfachauswahl erlauben')}</label>`,
+      'once-text': `
+        <label>${caT('Text')}<textarea name="text" rows="4" required autofocus aria-describedby="once-text-hint"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+        ${this._onceTextAsPhoto()
+          ? `<p id="once-text-hint" class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`
+          : `<label>${caT('Für alle löschen nach')}<select name="minutes">${[1, 5, 15, 60].map((n) => `<option value="${n}"${n === 5 ? ' selected' : ''}>${n === 1 ? caT('1 Minute') : caT('{0} Minuten', n)}</option>`).join('')}</select></label>
+        <p id="once-text-hint" class="rich-hint">${caT('In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.')}</p>`}`,
       animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
     };
     dialog.innerHTML = `
@@ -32460,6 +32608,9 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (kind === 'contact') this._loadContactChoices(form);
     if (kind === 'poll') this._wirePollFields(form);
+    if (kind === 'once-text') {
+      form.elements.text.oninput = () => { form.querySelector('.rich-attachment-error').textContent = ''; };
+    }
     form.querySelector('[data-cancel]').onclick = () => dialog.close();
     form.onsubmit = (ev) => {
       ev.preventDefault();
@@ -32540,6 +32691,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     let command;
     let fields;
+    const asPhoto = kind === 'once-text' && !form.elements.minutes;
     if (kind === 'contact') {
       command = 'send_contact';
       const contact_id = values.get('contact_id');
@@ -32562,6 +32714,20 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       fields = { question, options, multiple_answers: values.has('multiple_answers') };
+    } else if (kind === 'once-text') {
+      const text = values.get('text').trim();
+      if (!text || Array.from(text).length > CA_ONCE_TEXT_MAX) {
+        reportError(text ? caT('Gib höchstens {0} Zeichen ein.', CA_ONCE_TEXT_MAX) : caT('Gib einen Text ein.'));
+        return;
+      }
+      if (asPhoto !== this._onceTextAsPhoto()) {
+        reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+        return;
+      }
+      if (!asPhoto) {
+        command = 'send_once_text';
+        fields = { text, minutes: Number(values.get('minutes')) };
+      }
     } else {
       if (!file?.size || !form.elements.file.accept.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
         reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
@@ -32582,6 +32748,18 @@ class ChatAssistantMessenger extends HTMLElement {
       if (isGif) {
         const gif = file.type === 'image/gif' ? file : new File([file], file.name, { type: 'image/gif' });
         if (!await this._upload(gif, { reportError })) return;
+      } else if (asPhoto) {
+        const photo = await caTextPhoto(values.get('text')).catch(() => undefined);
+        if (!photo) {
+          reportError(photo === null ? caT('Der Text hat zu viele Zeilen.') : caT('Aus dem Text lässt sich hier kein Bild erstellen.'));
+          return;
+        }
+        if (this._open !== chat || !form.isConnected || !dialog.open || this._sending) return;
+        if (!this._richAttachmentSupported(kind) || !this._onceTextAsPhoto()) {
+          reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+          return;
+        }
+        if (!await this._upload(photo, { once: true, reportError })) return;
       } else {
         this._sending = true;
         this._renderComposer();
@@ -32606,7 +32784,7 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       reportError(caT('Senden fehlgeschlagen: {0}', err?.message || ''));
     } finally {
-      if (!isGif) {
+      if (!isGif && !asPhoto) {
         this._sending = false;
         this._renderComposer();
       }
@@ -32805,7 +32983,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!(m.own_reactions || []).includes(emoji)) this._setReaction(m, emoji);
       return;
     }
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!input || !emoji) return;
     const res = caInsertAtCursor(input.value, input.selectionStart, input.selectionEnd, emoji);
     input.value = res.text;
@@ -32819,7 +32997,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _confirmSched() {
     const chat = this._open;
-    const textarea = this.shadowRoot.querySelector('textarea');
+    const textarea = this.shadowRoot.querySelector('.composer textarea');
     const input = this.shadowRoot.querySelector('.sched-input');
     const text = (textarea.value || '').trim();
     if (!chat || !text || !input) return;
@@ -34350,7 +34528,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _chatAvatar(chat, withBadge = false) {
     const id = chat.avatar_id;
-    const path = ['matrix', 'signal', 'whatsapp', 'playstation'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
+    const path = ['matrix', 'signal', 'whatsapp', 'playstation', 'facebook'].includes(chat.module) && /^avatar-[a-f0-9]{24}$/.test(id || '')
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
@@ -34367,6 +34545,11 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      else if (m.key === 'facebook' && m.status === 'connected' && this._only === m.key) lines.push(caT('Facebook ist verbunden.'));
+      else if (m.key === 'facebook' && m.error === 'checkpoint') lines.push(caT('Öffne Facebook und bestätige die Anmeldung.'));
+      else if (m.key === 'facebook' && m.error === 'app_missing') lines.push(caT('Facebook: Installiere oder starte die Messenger-Brücke.'));
+      else if (m.key === 'facebook' && m.error === 'bridge_offline') lines.push(caT('Facebook: Die Brücke ist offline.'));
+      else if (m.key === 'facebook' && m.status === 'unauthorized') lines.push(caT('Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.'));
       else if (m.status === 'unauthorized' && m.error === 'choose_account') lines.push(caT('{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_required') lines.push(caT('{0}: Zum Koppeln verlangt WhatsApp zusätzlich einen Passkey. Bitte die Kopplung im WAHA-Dashboard abschließen.', name));
       else if (m.status === 'unauthorized' && m.error === 'passkey_confirmation') lines.push(caT('{0}: Bitte im WAHA-Dashboard prüfen, ob der Code mit dem am Handy übereinstimmt, und die Kopplung dort bestätigen.', name));
@@ -34383,6 +34566,7 @@ class ChatAssistantMessenger extends HTMLElement {
           : `<br>${caT('Ein Administrator kann einen neuen QR-Code anzeigen.')}`;
         lines.push(`<div class="pair"><strong>${caT('{0}: Der QR-Code ist abgelaufen.', name)}</strong>${action}</div>`);
       }
+      else if (m.status === 'error' && m.error === 'history_unavailable') lines.push(caT('{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.', name));
       else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || caT('Unbekannter Fehler'))));
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
@@ -34392,6 +34576,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
+      // A disconnected bridge already has a translated status above.
+      if (key === 'facebook' && mod?.status !== 'connected') continue;
       // The expired QR code already explains why there are no chats
       if (mod && mod.status === 'error' && mod.error === 'qr_expired') continue;
       const label = caEscape((mod && mod.name) || key);
@@ -34818,6 +35004,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .messenger-dialog button:disabled { opacity: .6; }
         .rich-attachment input[type="file"] { padding-block: 0; }
         .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
+        .rich-attachment .ca-dialog:has(#once-text-hint) .ca-dialog-actions button { min-height: 48px; }
+        .rich-attachment .rich-hint { margin: 0; font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
         .rich-attachment .add-poll-option { justify-self: start; }
         .rich-attachment .rich-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; }
         .rich-attachment .rich-check input { width: 20px; min-height: auto; accent-color: var(--primary-color); }
@@ -35246,7 +35434,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (name.startsWith('sched-')) this._schedAction(name, act);
     });
     const form = root.querySelector('.composer');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const fileInput = root.querySelector('.file-input');
     root.querySelector('.dismiss-link-preview').addEventListener('click', () => {
       if (!this._open) return;
@@ -35284,7 +35472,7 @@ class ChatAssistantMessenger extends HTMLElement {
     let pickOnce = false;
     const pickFile = (kind) => {
       pickOnce = kind === 'once';
-      fileInput.accept = this._open?.module === 'playstation' ? 'image/jpeg,image/png' : kind === 'file' ? '' : 'image/*,video/*';
+      fileInput.accept = this._open?.module === 'facebook' ? 'image/*' : this._open?.module === 'playstation' ? 'image/jpeg,image/png' : kind === 'file' ? '' : 'image/*,video/*';
       fileInput.toggleAttribute('capture', kind === 'camera');
       fileInput.click();
     };
@@ -36448,10 +36636,11 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _canForward(m) {
+    if (m.once_text) return false;
     const module = this._modules.find((mod) => mod.key === this._open?.module);
     return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
       && !String(this._open.id).startsWith('import_')
-      && module.key !== 'playstation'
+      && !['playstation', 'facebook'].includes(module.key)
       && !(module.key === 'matrix' && m.reaction_allowed === false)
       && (!!m.text || !!m.media || module.capabilities?.includes('forward'));
   }
@@ -36563,7 +36752,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _mergeMessageEdit(m, event) {
-    if (m.deleted) return false;
+    if (m.deleted || m.once_text) return false;
     if (Date.parse(m.edit_updated_at || m.edited_at) > Date.parse(event.edit_updated_at || event.edited_at)) return false;
     m.text = event.text;
     m.edited_at = event.edited_at;
@@ -37098,7 +37287,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _translateDraft() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input?.value || '').trim();
     const target = chat ? this._chatLang[this._chatKey(chat.module, chat.id)] : '';
     if (!chat || !text || !target || this._tlComposing) return;
@@ -38673,6 +38862,19 @@ function caEnTexts() {
     'Einmal ansehen geht nur mit Fotos und Videos.': 'View once only works with photos and videos.',
     'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
     'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
+    'Einmal-Text': 'One-time text',
+    'Text zum einmaligen Ansehen, z. B. ein Passwort': 'Text to view once, such as a password',
+    'Einmal-Text senden': 'Send one-time text',
+    'Text mit automatischer Löschung für alle': 'Text with automatic deletion for everyone',
+    'Gib höchstens {0} Zeichen ein.': 'Enter at most {0} characters.',
+    'Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.': 'The text is sent as a picture that the recipient can open only once. It can still be photographed.',
+    'Aus dem Text lässt sich hier kein Bild erstellen.': 'This browser cannot turn the text into a picture.',
+    'Für alle löschen nach': 'Delete for everyone after',
+    '1 Minute': '1 minute',
+    '{0} Minuten': '{0} minutes',
+    'In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.': 'This chat has no view-once function. The recipient can copy this normal message or see it in notifications. ChatAssistant will try to delete it for everyone after the selected time.',
+    'Der Text hat zu viele Zeilen.': 'The text has too many lines.',
+    'Gib einen Text ein.': 'Enter a text.',
     'Ablaufzeit einstellen': 'Set message timer',
     'Ablaufzeit': 'Message timer',
     'Ablaufzeit: {0}': 'Message timer: {0}',
@@ -39501,7 +39703,8 @@ function caEnTexts() {
     'Einer von euch erstellt einen Einladungscode, der andere gibt ihn ein. Der Code gilt 24 Stunden und nur einmal.': 'One of you creates an invitation code, the other enters it. The code is valid for 24 hours and only once.',
     'Einladungscode erstellen': 'Create invitation code',
     'Einladungscode eingeben': 'Enter invitation code',
-    '\n\nEinmal-PIN (am besten getrennt mitteilen): {0}': '\n\nOne-time PIN (best shared separately): {0}',
+    'Einmal-PIN (am besten getrennt mitteilen)': 'One-time PIN (best shared separately)',
+    'PIN kopieren': 'Copy PIN',
     'Einladungscode': 'Invitation code',
     'Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.': 'Your friend scans the QR code in their own card under Friends → Add. If an external HA URL is configured, it is visible in the QR code. You can also copy and send the code.',
     'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.': 'Send this code to your friend (for example by messenger). They enter it in their ChatAssistant card under Friends → Add → “Enter invitation code”.',
@@ -39818,6 +40021,13 @@ function caEnTexts() {
     'Telegram': 'Telegram',
     'Signal': 'Signal',
     'Matrix': 'Matrix',
+    'Facebook': 'Facebook',
+    'Facebook ist verbunden.': 'Facebook is connected.',
+    'Facebook unterstützt nur Bilder als Anhänge.': 'Facebook only supports image attachments.',
+    'Öffne Facebook und bestätige die Anmeldung.': 'Open Facebook and confirm the sign-in.',
+    'Facebook: Installiere oder starte die Messenger-Brücke.': 'Facebook: Install or start Messenger Bridge.',
+    'Facebook: Die Brücke ist offline.': 'Facebook: The bridge is offline.',
+    'Facebook: Abgemeldet. Melde dich in den ChatAssistant-Optionen erneut an.': 'Facebook: Signed out. Sign in again in ChatAssistant options.',
     'PlayStation': 'PlayStation',
     'Bitte wähle ein JPEG oder PNG und sende den Text separat.': 'Choose a JPEG or PNG and send the text separately.',
     'Discord': 'Discord',
@@ -39937,6 +40147,7 @@ function caEnTexts() {
     'Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.': 'No messenger active. Turn one on under Settings → Devices & services → ChatAssistant → Configure.',
     '{0} verbindet …': '{0} connecting …',
     '{0}: Die Signal-App hat mehrere Konten. Wähle eines aus unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Signal.': '{0}: the Signal app has several accounts. Choose one under Settings → Devices & services → ChatAssistant → Configure → Signal.',
+    '{0}: Der Chatverlauf kann nicht gelesen oder gespeichert werden. Neuer Versuch läuft.': '{0}: the chat history cannot be read or saved. Trying again.',
     '{0}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.': '{0}: the number is not registered yet – please register or link it in the ChatAssistant options.',
     '{0}: bitte in den ChatAssistant-Optionen anmelden.': '{0}: please sign in via the ChatAssistant options.',
     '{0} koppeln': 'Link {0}',

@@ -142,6 +142,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
+    facebook: '&messengers&facebook',
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
@@ -1466,6 +1467,47 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
 }
+
+test('Facebook tab sends text and a photo through the selected chat on mobile', async (t) => {
+  const page = await openMessengerChat(t, 'facebook', 'dark', viewports.mobile, 'facebook');
+  await page.waitForSelector(inMessenger('.chat-head .name'));
+  assert.match(await page.$eval(inMessenger('.status'), (el) => el.textContent), /Facebook ist verbunden/);
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    window.facebookRequests = [];
+    const callWS = chat._hass.callWS.bind(chat._hass);
+    chat._hass = {
+      ...chat._hass,
+      async callWS(message) {
+        if (message.type !== 'chatassistant/messenger/send') return callWS(message);
+        window.facebookRequests.push(message);
+        return {};
+      },
+      async fetchWithAuth(path, { method, body }) {
+        window.facebookRequests.push({ path, method, mime: body.get('file').type, caption: body.get('caption') });
+        return Response.json({});
+      },
+    };
+  });
+  const input = inMessenger('.composer textarea');
+  await page.type(input, 'Test');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 1);
+  await page.tap(inMessenger('.attach'));
+  assert.deepEqual(await page.$$eval(inMessenger('.attach-pop button'), (buttons) =>
+    buttons.filter((b) => b.offsetParent).map((b) => b.dataset.loc)), ['photos', 'camera']);
+  const [chooser] = await Promise.all([
+    page.waitForFileChooser(), page.tap(inMessenger('[data-loc="photos"]')),
+  ]);
+  assert.equal(await page.$eval(inMessenger('.file-input'), (el) => el.accept), 'image/*');
+  await chooser.accept([join(import.meta.dirname, 'camera-poster.png')]);
+  await page.type(input, 'Bild');
+  await page.tap(inMessenger('.composer .send'));
+  await page.waitForFunction(() => window.facebookRequests.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.facebookRequests), [
+    { type: 'chatassistant/messenger/send', module: 'facebook', chat_id: 'demo-chat', text: 'Test' },
+    { path: '/api/chatassistant/messenger/upload/facebook/demo-chat', method: 'POST', mime: 'image/png', caption: 'Bild' },
+  ]);
+});
 
 test('Gemeinsamer Posteingang: ein Reiter, Antwort über den Messenger des Chats', async (t) => {
   for (const [size, viewport] of Object.entries(viewports)) {
@@ -4237,6 +4279,7 @@ test('Profilbilder laden nur bei sichtbaren Chats, kommen nach einem Fehler wied
 });
 
 for (const [module, title, photoChat, emptyChat] of [
+  ['facebook', 'Facebook', '!portal:meta.local', '!empty:meta.local'],
   ['matrix', 'Matrix', '!room:example.org', '!empty:example.org'],
   ['whatsapp', 'WhatsApp', '15550000001@c.us', '120363000000000001@g.us'],
 ]) test(`${title} shows chat photos and retains initials when an image fails`, async () => {
@@ -5310,6 +5353,43 @@ test('friend QR image without BarcodeDetector and prefilled invitation link', as
   }
 });
 
+test('friend invitation scrolls on a phone and copying keeps code and PIN open', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setViewport({ ...viewports.mobile, height: 560 });
+    await page.goto(origin);
+    await waitForStart(page);
+    await page.$eval(card, (el) => {
+      const real = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => (msg.type === 'chatassistant/friends/invite'
+        ? { code: `CAF2.${'a1B2'.repeat(120)}`, pin: '123456789012', qr: 'data:image/svg+xml,'
+          + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"/>') }
+        : real(msg));
+      window.copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: async (text) => { window.copied.push(text); } } });
+      el._addFriend();
+    });
+    const ok = inCard('.ca-dialog [data-act="ok"]');
+    await page.click(ok);
+    await waitForCard(page, '.ca-dialog select option[value="shared"]');
+    await page.click(ok);
+    await waitForCard(page, '.ca-invite-share');
+    const box = await (await page.$(inCard('.ca-dialog'))).evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, scrolls: el.scrollHeight > el.clientHeight, height: window.innerHeight };
+    });
+    assert.ok(box.top >= 0 && box.bottom <= box.height, JSON.stringify(box));
+    assert.ok(box.scrolls, JSON.stringify(box));
+    for (const button of await page.$$(inCard('.ca-invite-share button'))) await button.click();
+    assert.deepEqual(await page.evaluate(() => window.copied.map((text) => text.slice(0, 5))), ['CAF2.', '12345']);
+    await page.click(ok); // scrolled into view by the click itself
+    await page.waitForFunction((host) => !document.querySelector(host).shadowRoot.querySelector('.ca-dialog'), {}, card);
+  } finally {
+    await page.close();
+  }
+});
+
 test('friend QR link on page load and local camera fallback', async () => {
   const page = await browser.newPage();
   try {
@@ -6168,6 +6248,107 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await messenger.evaluate((el) => el._setAttach(new File(['x'], 'b.png', { type: 'image/png' })));
     assert.equal(await page.$eval(once, (el) => el.getAttribute('aria-pressed')), 'false', 'nicht für das nächste Foto merken');
     await messenger.evaluate((el) => el._setAttach(null));
+
+    // One-time text: drawn as a photo, sent as view once, kept nowhere
+    await page.locator(inMessenger('.attach')).click();
+    await page.locator(inMessenger('[data-loc="once-text"]')).click();
+    const textDialog = inMessenger('.rich-attachment');
+    const secret = 'Il1O0-Demo https://example.invalid/secret';
+    await messenger.evaluate((el, secret) => {
+      const sync = el._syncDraftLink.bind(el);
+      el._syncDraftLink = (text) => {
+        if (text.includes(secret)) el.leakedDraft = true;
+        sync(text);
+      };
+    }, secret);
+    const checkDraft = async () => assert.equal(await messenger.evaluate((el) =>
+      !el.leakedDraft && !el._draftLink && el.shadowRoot.querySelector('.draft-link-preview').hidden), true);
+    await page.type(`${textDialog} textarea`, '   ');
+    await page.click(`${textDialog} [type="submit"]`);
+    const textError = `${textDialog} .rich-attachment-error`;
+    await page.waitForFunction((el) => el.textContent === 'Gib einen Text ein.', {}, await page.$(textError));
+    await page.$eval(`${textDialog} textarea`, (el) => { el.value = 'a\n'.repeat(40); });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent === 'Der Text hat zu viele Zeilen.', {}, await page.$(textError));
+    assert.equal((await commands()).length, 0, 'nothing sent yet');
+    const fillSecret = (value) => page.$eval(`${textDialog} textarea`, (el, text) => {
+      el.value = text;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    await fillSecret('x'.repeat(501));
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent.includes('500'), {}, await page.$(textError));
+    assert.equal((await commands()).length, 0);
+    await fillSecret(secret);
+    // Losing the capability must never downgrade an open picture dialog.
+    const caps = await messenger.evaluate((el) => {
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      const previous = module.capabilities;
+      module.capabilities = ['delete_for_all'];
+      return previous;
+    });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent.includes('nicht unterstützt'), {}, await page.$(textError));
+    assert.deepEqual(await commands(), []);
+    await messenger.evaluate((el, previous) => {
+      el._modules.find(({ key }) => key === 'telegram').capabilities = previous;
+    }, caps);
+    await fillSecret(secret);
+    assert.ok(await page.$$eval(`${textDialog} button`, (buttons) => buttons.every((b) => b.offsetHeight >= 44)));
+    await snap('einmal-text');
+    await messenger.evaluate((el) => {
+      el.testUpload = el._upload;
+      el._upload = async (file, options) => {
+        const picture = await createImageBitmap(file);
+        const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(picture, 0, 0);
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let dark = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 128) dark += 1;
+        el.testPhoto = { type: file.type, name: file.name, width: picture.width, height: picture.height, dark: dark > 2000,
+          once: options.once, caption: options.caption };
+        return el.testUpload(file, options);
+      };
+    });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.ok((await commands())[0].fields.includes('view_once'));
+    await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
+    assert.deepEqual(await messenger.evaluate((el) => { el._upload = el.testUpload; return el.testPhoto; }),
+      { type: 'image/png', name: 'text.png', width: 1080, height: 540, dark: true, once: true });
+    await checkDraft();
+    assert.equal(await page.evaluate((value) => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), secret), false);
+
+    // Without view once: a normal message that is deleted for everyone later
+    const abilities = await messenger.evaluate((el) => {
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      const before = { capabilities: module.capabilities, kind: el._open.kind, timer: module.send_once_text };
+      module.send_once_text = true;
+      module.capabilities = [...before.capabilities, 'delete_for_all'];
+      el._open.kind = 'group';
+      return before;
+    });
+    await page.locator(inMessenger('.attach')).click();
+    await page.locator(inMessenger('[data-loc="once-text"]')).click();
+    const minutes = `${textDialog} [name="minutes"]`;
+    assert.deepEqual(await page.$eval(minutes, (el) => [el.value, ...[...el.options].map((o) => o.textContent)]),
+      ['5', '1 Minute', '5 Minuten', '15 Minuten', '60 Minuten']);
+    await page.type(`${textDialog} textarea`, secret);
+    await page.select(minutes, '15');
+    await snap('einmal-text-loeschen');
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction(() => window.uiMock.parityCommands.length);
+    assert.deepEqual(await commands(), [{ type: 'chatassistant/messenger/send_once_text', module: 'telegram',
+      chat_id: 'demo-chat', text: secret, minutes: 15 }]);
+    await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
+    await checkDraft();
+    await messenger.evaluate((el, before) => {
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      module.capabilities = before.capabilities;
+      module.send_once_text = before.timer;
+      el._open.kind = before.kind;
+    }, abilities);
 
     // Straight from the paperclip menu
     const pick = async (name) => {

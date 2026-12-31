@@ -23,6 +23,10 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
+      Facebook prüft vor dem Matrix-Long-Poll die Bridge-Sitzung und wartet bei
+      fehlender Anmeldung 30 Sekunden. Transportfehler nutzen Matrix-Backoff.
+      test_malformed_sync prüft, dass die Abfrage nach fehlerhaften Raumdaten
+      mit dem letzten gültigen Sync-Token wiederholt wird.
       Sender bündelt Melder für mindestens fünf Sekunden und Messwerte für
       eine Minute. Eine vollständige Liste alle fünf Minuten gleicht Verluste
       aus (test_sender_timing_and_identity). test_control_peer_upgrade prüft
@@ -53,6 +57,10 @@ rules:
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_messenger_facebook.py prüft Opt-in, Supervisor-Kopplung, fehlende
+      App und Abmeldung ohne Cookies in den Optionen. test_disabled_during_repair
+      prüft, dass eine offene Reparatur nach dem Ausschalten keine Anmeldung
+      auslöst. test_reauth verlangt neue Sitzungswerte für dasselbe Konto.
       test_door_options.py prüft für #774 die Adminrechte, die leere
       Empfängerliste, die Platzhalterprüfung, die Standardpause und die
       Bindung der Linkoption an einen eingerichteten Türöffner.
@@ -154,6 +162,8 @@ rules:
   docs-installation-instructions:
     status: done
     comment: >-
+      wiki/Messenger-Module.md und Messenger-Modules.md erklären die lokale
+      Messenger-Brücke, die Risiken und die Anmeldung für Facebook.
       README.md, README_de.md sowie wiki/Installation-and-Setup.md und
       wiki/Installation-und-Einrichtung.md enthalten Schritt-für-Schritt-Anleitungen
       für HACS/Marketplace, manuelle Installation, Apps und Docker.
@@ -253,6 +263,13 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      OnceTexts.async_stop beendet Zeitgeber, Versand und Löschversuche vor
+      dem Entladen der Plattformen. test_once_text.py prüft den Abbruch
+      beim Versand und das Nachholen der Löschung nach erneutem Start.
+      FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
+      test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
+      test_stop_during_send prüft den Abbruch vor dem Upload, nach dem Upload
+      und vor einem erneuten Sendeversuch.
       async_unload_entry bricht Messenger-Aktionen vor dem Entladen der Plattformen ab.
       test_unload_stops_batch_before_platforms_finish prüft den zweiten Empfänger.
       test_matrix_revoked_before_unload_starts und test_playstation_revoked_during_upload
@@ -325,6 +342,8 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
+      die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
       Einstellungen und Settings nennen für #774 alle acht Felder mit
       Standardwerten. Türklingel und Doorbell erklären die Kontofreigabe,
       die Bildaufbewahrung und die Bestätigung beim Öffnen. Beide
@@ -387,6 +406,10 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      Facebook meldet Ausfall und Rückkehr über den AvailabilityLogger im Hub.
+      HTTP-Fehler der Brücke enthalten nur den Statuscode. test_missing_app
+      prüft den Verbindungsfehler ohne fremden Fehlertext im Log. Unpassende
+      Portale melden einmalig den Grund ohne Raum- oder Kontokennung.
       SharedEntities protokolliert Funkstille und Rückkehr ohne Namen oder
       Werte. Der Versand verwendet AvailabilityLogger für Zustellfehler.
       test_phone_connections.py und test_phonebook_boundaries.py prüfen
@@ -405,6 +428,11 @@ rules:
   reauthentication-flow:
     status: done
     comment: >-
+      Facebook löst bei abgelaufener Sitzung die Reparatur über den Hub aus.
+      test_messenger_facebook.py prüft die Bindung an dasselbe Konto.
+      test_logout_during_repair prüft die Abmeldung während der Kopplung
+      und beider Anmeldeschritte. Verspätete Antworten stellen die Sitzung
+      nicht wieder her.
       Bei abgelehnter PlayStation-Anmeldung stoppt die Abfrage. Der Hub
       startet den Reparaturdialog einmal. test_reauth in test_messenger_playstation.py
       prüft auch, dass ein Kontowechsel die Sitzung nicht überschreibt.
@@ -420,6 +448,28 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_once_text.py prüft Adminrechte, abweichende und fehlende
+      Bestätigungen, Kontowechsel, WhatsApp-Aliasse, Matrix-Raumrechte,
+      Archivschutz, Vorschauen, Bearbeitungen, Weiterleitungen sowie
+      Schreib- und Löschfehler. test_bridge.py prüft den Ausschluss aus
+      der Familiengruppe auch bei WhatsApp-Zitaten mit kurzer ID.
+      Zusammen decken beide Dateien für PR #757 in once_text.py
+      260 von 268 ausführbaren Zeilen ab (97 %).
+      test_card_once_text.js und ui.test.mjs prüfen Menü, Zeilenumbruch,
+      ältere Backends, Einmal-Bild, Löschfrist und den Ausschluss aus der
+      Linkvorschau auf Desktop und Handy.
+      test_messenger_facebook.py prüft die Provisioning-API mit Testantworten,
+      Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
+      test_invalid_portal_state und test_stale_invitation prüfen ungültige
+      Raumdaten und verfallene Einladungen. test_parallel_sync prüft beide
+      Konten mit derselben Raumkennung. test_late_history_after_revocation
+      prüft beide Verlaufsabfragen nach einem Kontowechsel. test_own_edits,
+      test_bot_redaction und test_read_marker_for_hidden_video prüfen
+      Änderungen, Löschungen und Lesebestätigungen bei ausgeblendeten Medien.
+      ui.test.mjs prüft Text und Foto über
+      den Facebook-Reiter auf dem Handy. addon/meta/test-offline.sh prüft
+      die Kopplung, die erlaubten Anfragen, den Widerruf des lokalen Tokens
+      im Gateway und in Synapse sowie den Neustart ohne Netzwerk.
       test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
       Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
       test_snapshot_storage.py prüft getrennte Speichergrenzen und das
@@ -656,6 +706,10 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md unterscheiden
+      Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
+      beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
+      erklären den unbefristeten Archivschutz bei endgültigem Löschfehler.
       Messenger-Module.md und Messenger-Modules.md beschreiben den inoffiziellen
       PlayStation-Zugang, Kontorisiken, Bildgrenzen und das Entfernen der Sitzung.
       FAQ (DE/EN), Abschnitt Unterstützte Geräte und bekannte Grenzen, nennt
@@ -736,6 +790,11 @@ rules:
   exception-translations:
     status: done
     comment: >-
+      messenger_once_text_* und once_text_failed in strings.json und
+      translations/{de,en}.json erklären die Versand- und Löschfehler
+      ohne Nachrichteninhalt. test_gateway_error_privacy prüft die Fehlertexte.
+      facebook_image, facebook_portal und facebook_missing in strings.json
+      und translations/{de,en}.json erklären die Fehler der Messenger-Brücke.
       messenger_action_* meldet Empfängerpositionen und den Versandstatus
       auf Deutsch und Englisch. test_contact_error_privacy prüft das
       Skriptprotokoll auf private Kontaktdaten.
@@ -789,6 +848,11 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      once_text.py verwendet die vorhandenen asynchronen Messenger-Methoden,
+      FlushableStore und async_track_point_in_utc_time für die Löschfristen.
+      Ein separater Store liest den Auftrag vor der Versandbestätigung zurück.
+      Facebook nutzt die asynchronen Supervisor- und Matrix-Clients.
+      Synapse und mautrix-meta laufen außerhalb des HA-Prozesses.
       Für #774 fragt doorbell.py Kamera und Bildentität asynchron ab.
       Bildprüfung und Dateizugriffe laufen im Executor.
       camera_talk.py nutzt für #798 die bestehende asynchrone Verbindung
@@ -804,6 +868,8 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      Facebook verwendet MatrixClient mit async_get_clientsession auch für
+      die lokale Anmeldung und folgt dabei keinen Weiterleitungen.
       Freigaben und Schaltbefehle laufen über RemoteLink._async_post_remote mit
       async_get_clientsession und der Adressprüfung in async_friend_post.
       messenger/playstation.py verwendet async_create_clientsession mit
@@ -825,6 +891,10 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      _Deletion in once_text.py typisiert die gespeicherten Löschaufträge
+      einschließlich Kontobindung und Wiederholungsstatus.
+      messenger/facebook.py verwendet Store[dict[str, str]] für die private
+      Sitzung. Die Prüfung umfasst beide Matrix-Module.
       RingMessage typisiert die optionalen Klingeleinstellungen in
       doorbell.py. Die gemeinsame Bildprüfung liefert OutgoingMedia.
       Für #798 beschreiben die Protokolle _Wire und _Baichuan in

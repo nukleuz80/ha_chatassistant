@@ -11,7 +11,7 @@ Als Administrator öffnest du in der Karte **Einstellungen → Hilfe & Kontakt �
 
 ## Hilfe & Kontakt
 
-Unter **Einstellungen → Hilfe & Kontakt** kannst du mit **Idee / Frage auf GitHub** ein [neues Issue in ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) in einem neuen Fenster öffnen. Dabei wird kein Fehlerbericht übertragen. Über **Matrix-Gruppe** kannst du dem öffentlichen Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) beitreten.
+Unter **Einstellungen → Hilfe & Kontakt** kannst du mit **Idee / Frage auf GitHub** ein [neues Issue in ChatAssistant](https://github.com/nukleuz80/ha_chatassistant/issues/new/choose) in einem neuen Fenster öffnen. Dabei wird kein Fehlerbericht übertragen. Über **Matrix-Gruppe** kannst du dem öffentlichen Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) beitreten. Fragen kannst du auch auf dem öffentlichen [Discord-Server](https://discord.gg/DEp8PMKRex) stellen.
 
 Nur Administratoren sehen **Fehler melden**. Einträge aus Anruflisten, Gesprächsprotokollen und Klingel-Ereignissen werden nicht in den Bericht übernommen.
 

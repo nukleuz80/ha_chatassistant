@@ -842,3 +842,21 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Architektur** | Nur öffentliche Schnittstellen von Xplora und Telegram-Bot, kein automatisches Neuladen (29.12., #762, #765) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
 | **P1 – Fehler** | PlayStation-Chat: Chatliste lud nicht, weil die Sprachangabe fehlte; Fehlergrund in Karte und Protokoll (29.12., #767). Verlauf, Senden und Bilder mit echtem Konto noch offen | – | Integration + Karte | ✅ Erledigt `v1.1.0-rc.30` |
 | **P1 – Fehler** | PlayStation-Chat: Einzelchats fehlten in der Liste, weil ihre Kennung `~` und einen Punkt enthält (29.12., #768). Liste und Verlauf mit echtem Konto geprüft, Senden und Bilder noch offen | – | Integration | ✅ Erledigt `v1.1.0-rc.31` |
+| **P2 – Fix** | Babyphone: Warnungen zum Akku gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ⏳ Offen |
+| **P2 – Anrufe** | Abgebrochene Anrufe geben die Kamera frei, verspätete Ablehnungen und altes Klingeln stören nicht mehr (27.12., #709) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P3 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen (27.12., #706) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P2 – Messenger** | WhatsApp: ein Chat pro Person, QR-Code neu anfordern (29.12., #725, #726, #742, #756) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Messenger** | Signal: eigener Verlauf je Konto, klare PIN- und SMS-Fehler (29.12., #729, #737–#739) | Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Babyphone** | Kamera hängt beim Start, Stoppen nach Verbindungsabbruch (29.12., #721, #722, #741) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P1 – Chat** | Bilder im Chat als begrenzte Vorschau statt in Originalgröße (30.12., #789) | Karte | ✅ Erledigt `v1.0.8` |
+| **P1 – Marketplace** | Eigener FRITZ!Box-Zugang, keine Telefonnummern in Sensor-Attributen (30.12., #782) | Integration | ✅ Erledigt `v1.0.7` |
+| **P2 – Babyphone** | Kurze Verbindungslücken abwarten (30.12., #777) | Karte | ✅ Erledigt `v1.0.7` |
+| **P2 – Freunde** | Einladungsdialog am Handy scrollt, Code und PIN kopierbar (30.12., #779) | Karte | ✅ Erledigt `v1.0.7` |
+| **P2 – Messenger** | Facebook Messenger als Versuch über eine eigene Brücken-App, Test mit echtem Konto offen (30.12., #770) | – | Integration, Karte, App | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Automation** | Aktion „Messenger-Nachricht senden“ mit Text und Kamerabild (30.12., #772) | – | Integration | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Messenger** | Einmal-Text für Passwörter in allen Messengern (31.12., #757) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Türklingel** | Klingelbild privat speichern und mit einer Nachricht an ausgewählte Chats senden (30.12., #775) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Freunde** | Entitäten freigeben, auf Wunsch schaltbar, Kacheln im Chat, persönlichen Freund für alle freigeben (30.12., #781, #784, #787, #790) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Freunde** | Heimnetz-Adressen einzeln erlauben, beide Richtungen prüfen (30.12., #778) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P3 – Babyphone** | Kindergerät zeigt „Pausiert“, solange ein Elternteil spricht (30.12., #793) | – | Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Kamera** | Durch Reolink-Kameras sprechen, live oder als getippter Satz; Test an der Kamera offen (31.12., #799) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.42` |

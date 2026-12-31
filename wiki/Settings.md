@@ -597,10 +597,9 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **Secret (as in the app)** (`phone_secret`) | Empty | Sets the shared secret of at least 16 characters. Empty retains the saved secret. |
 | **Manager port (AMI)** (`phone_ami_port`) | 5038 | Port for the Telefon app's Asterisk Manager interface. Must match the app configuration. |
 | **WebSocket port** (`phone_ws_port`) | 8188 | Port for the Telefon app's WebSocket connection. Must match the app configuration. |
-| **Phone book from** (`phonebook_entry`) | **—** (no FRITZ!Box phone book) | Uses a **FRITZ!Box Tools** entry with a saved password or your own credentials via **✏️ …**. The phone book supplies caller names and search results when dialing. It refreshes every six hours and retains the last results if the connection fails. |
-| **FRITZ!Box address (✏️ only)** (`phonebook_host`) | Empty | Address of the FRITZ!Box when configuring it manually via **✏️ …**. |
-| **FRITZ!Box user (✏️ only)** (`phonebook_user`) | Empty | User for the manual FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
-| **FRITZ!Box password (✏️ only)** (`phonebook_password`) | Empty | Password for manual FRITZ!Box access. Empty retains the saved password. |
+| **FRITZ!Box address (phone book)** (`phonebook_host`) | Empty | Address of the FRITZ!Box for the phone book; empty = none. It supplies caller names and search results when dialing, refreshes every six hours and retains the last results if the connection fails. |
+| **FRITZ!Box user** (`phonebook_user`) | Empty | User for the FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
+| **FRITZ!Box password** (`phonebook_password`) | Empty | Password for the FRITZ!Box phone book. Empty retains the saved password. |
 | **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. Use an address with `https://`; with `http://` the user and password cross the network unencrypted. ChatAssistant only sends them to this server (with iCloud also to other iCloud servers). If the address redirects elsewhere, even just from `http://` to `https://`, enter the target address instead. |
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |

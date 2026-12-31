@@ -175,6 +175,7 @@ CONF_MATRIX_HOMESERVER = "matrix_homeserver"
 CONF_MATRIX_USER = "matrix_user"
 MATRIX_SESSION_STORE_KEY = f"{DOMAIN}.matrix_session"
 MATRIX_SESSION_STORE_VERSION = 1
+CONF_MSG_FACEBOOK_ENABLED = "messenger_facebook_enabled"
 CONF_MSG_PLAYSTATION_ENABLED = "messenger_playstation_enabled"
 
 MESSENGER_DISCORD = "discord"
@@ -280,6 +281,7 @@ CONF_STATS_SENSORS = "stats_sensors"
 
 # Scheduled messenger messages (v2.24.0)
 SCHEDULED_STORE_KEY = f"{DOMAIN}.scheduled"
+ONCE_TEXT_STORE_KEY = f"{DOMAIN}.once_texts"
 
 # Push notifications with reply buttons (v2.25.0)
 CARD_DASHBOARD_PATH = "/chatassistant/home"

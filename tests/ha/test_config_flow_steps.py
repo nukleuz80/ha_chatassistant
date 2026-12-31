@@ -293,6 +293,7 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
             "signal",
             "matrix",
             "discord",
+            "facebook",
             "playstation",
             "child_messenger",
             "xplora_access",
