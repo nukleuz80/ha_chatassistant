@@ -695,6 +695,64 @@ async function caSmallPhoto(file) {
   return photo;
 }
 
+// Lines that fit: broken at spaces, longer words between two characters
+function caWrapText(text, fits) {
+  const letters = (word) => (typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter().segment(word), (part) => part.segment) : Array.from(word));
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(/(?<= )/)) {
+      if (fits((line + word).trimEnd())) { line += word; continue; }
+      if (line) lines.push(line.trimEnd());
+      line = '';
+      for (const letter of letters(word)) {
+        if (line && !fits(line + letter)) { lines.push(line); line = ''; }
+        line += letter;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+const CA_ONCE_TEXT_MAX = 500;
+const CA_ONCE_TEXT_LINES = 30;
+
+/** Text as a photo: messengers show only photos and videos once. Null if it has too many lines. */
+async function caTextPhoto(text) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  const width = 1080;
+  const margin = 72;
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').trim().split('\n');
+  // Monospace tells l, I and 1 apart; a password stays in one line if possible
+  const font = (size) => `600 ${size}px ui-monospace, Menlo, Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace`;
+  const fits = (line) => ctx.measureText(line).width <= width - 2 * margin;
+  let size = 72;
+  ctx.font = font(size);
+  while (size > 36 && !lines.every(fits)) {
+    size -= 4;
+    ctx.font = font(size);
+  }
+  const wrapped = caWrapText(lines.join('\n'), fits);
+  if (wrapped.length > CA_ONCE_TEXT_LINES) return null;
+  const step = Math.round(size * 1.45);
+  canvas.width = width;
+  canvas.height = Math.max(540, wrapped.length * step + 2 * margin);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#111';
+  ctx.font = font(size); // resizing resets it
+  ctx.textBaseline = 'middle';
+  const top = (canvas.height - (wrapped.length - 1) * step) / 2;
+  wrapped.forEach((line, i) => ctx.fillText(line, margin, top + i * step));
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('no png');
+  return new File([blob], 'text.png', { type: 'image/png' });
+}
+
 // Safe storage utilities
 // ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
 // Replaces alert/confirm/prompt: those block the whole page, look different
@@ -30758,6 +30816,7 @@ class ChatAssistantMessenger extends HTMLElement {
         new_chat: !!event.new_chat,
         capabilities: event.capabilities ?? this._modules[idx]?.capabilities,
         send_typing: event.send_typing ?? this._modules[idx]?.send_typing,
+        send_once_text: event.send_once_text ?? this._modules[idx]?.send_once_text,
       };
       if (this._modules[idx]?.status === 'pairing' && mod.status !== 'pairing') {
         // The code ran out or the session restarts, also from another tab:
@@ -31655,7 +31714,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._messages = [];
     this._noMore = false;
     this._resetChatState();
-    const inputEl = this.shadowRoot.querySelector('textarea');
+    const inputEl = this.shadowRoot.querySelector('.composer textarea');
     const draft = this._getDraft(chat.module, chat.id);
     if (draft && inputEl) {
       inputEl.value = draft;
@@ -31674,7 +31733,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._open !== chat || this._historyRequest !== request) return;
     if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
     if (searchHit) return this._jumpTo(searchHit, true);
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input && !String(chat.id || '').startsWith('import_') && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 
@@ -31683,7 +31742,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._syncSelection();
     this._historyRequest = null;
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
     this._stopRec(true);
     this._closeMsgMenu();
@@ -31782,7 +31841,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _send() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
     const max = this._attach ? CA_MSG_CAPTION_MAX : CA_MSG_TEXT_MAX;
@@ -31951,7 +32010,7 @@ class ChatAssistantMessenger extends HTMLElement {
       <div class="bar-text"><strong>↩ ${caEscape(this._reply.sender || caT('Antwort'))}</strong><span>${caEscape(this._reply.text || '…')}</span></div>
       <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="${caT('Antwort abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>` : '';
     if (m) {
-      const input = this.shadowRoot.querySelector('textarea');
+      const input = this.shadowRoot.querySelector('.composer textarea');
       if (input) input.focus();
     }
   }
@@ -31993,7 +32052,7 @@ class ChatAssistantMessenger extends HTMLElement {
   _renderComposer() {
     const root = this.shadowRoot;
     const send = root.querySelector('.send');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const composer = root.querySelector('.composer');
     const recBar = root.querySelector('.rec-bar');
     if (!send || !input) return;
@@ -32181,7 +32240,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _pickMention(idx) {
     const p = this._mentionList[idx];
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!p || !input || !this._mentionRange) {
       this._closeMentionPop();
       return;
@@ -32210,10 +32269,21 @@ class ChatAssistantMessenger extends HTMLElement {
       || this._hass?.user?.is_admin === false) return false;
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
+    if (kind === 'once-text') {
+      if (this._hass?.user?.is_admin !== true) return false;
+      if (this._onceTextAsPhoto()) return true;
+      if (chat.module === 'signal' || (chat.module === 'telegram' && !['group', 'channel'].includes(chat.kind))) return false;
+      return mod.send_once_text === true && !!mod.capabilities?.includes('delete_for_all');
+    }
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
     if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
     return !!mod.capabilities?.includes(capability);
+  }
+
+  /** Otherwise the text is deleted for everyone after a while. */
+  _onceTextAsPhoto() {
+    return this._viewOnceOffered() && this._supports('media_send');
   }
 
   _canSendLocation() {
@@ -32226,7 +32296,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hasAttachmentMenu() {
-    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+    return this._supports('media_send') || this._canSendLocation() || this._viewOnceOffered() || ['once-text', 'contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
   }
 
   _openAttachPop(last = false) {
@@ -32256,6 +32326,8 @@ class ChatAssistantMessenger extends HTMLElement {
       ${media && !['playstation', 'facebook'].includes(this._open.module) ? option('file', 'file-document', '--indigo-color, #3f51b5', caT('Datei')) : ''}
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
+      ${this._richAttachmentSupported('once-text') ? option('once-text', 'form-textbox-password', '--teal-color, #009688', caT('Einmal-Text'),
+        { name: `${caT('Einmal-Text')}: ${this._onceTextAsPhoto() ? caT('Text zum einmaligen Ansehen, z. B. ein Passwort') : caT('Text mit automatischer Löschung für alle')}` }) : ''}
       ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'account-circle', '--cyan-color, #00bcd4', caT('Kontakt')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', '--amber-color, #ffc107', caT('Umfrage')) : ''}
@@ -32305,7 +32377,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const sticker = this._richAttachmentSupported('sticker');
     const gif = this._richAttachmentSupported('gif');
     const accept = [sticker && '.webp', sticker && chat?.module === 'telegram' && '.tgs', gif && '.gif'].filter(Boolean).join(',');
-    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), animation: this._animationTitle(sticker, gif) }[kind];
+    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), 'once-text': caT('Einmal-Text senden'), animation: this._animationTitle(sticker, gif) }[kind];
     const fields = {
       contact: `
         <label class="contact-book" hidden>${caT('Telefonbuch')}
@@ -32320,6 +32392,13 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="poll-fields"></div>
         <button type="button" class="ca-btn-text add-poll-option">${caT('Antwort hinzufügen')}</button>
         <label class="rich-check"><input name="multiple_answers" type="checkbox">${caT('Mehrfachauswahl erlauben')}</label>`,
+      'once-text': `
+        <label>${caT('Text')}<textarea name="text" rows="4" required autofocus aria-describedby="once-text-hint"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+        ${this._onceTextAsPhoto()
+          ? `<p id="once-text-hint" class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`
+          : `<label>${caT('Für alle löschen nach')}<select name="minutes">${[1, 5, 15, 60].map((n) => `<option value="${n}"${n === 5 ? ' selected' : ''}>${n === 1 ? caT('1 Minute') : caT('{0} Minuten', n)}</option>`).join('')}</select></label>
+        <p id="once-text-hint" class="rich-hint">${caT('In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.')}</p>`}`,
       animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
     };
     dialog.innerHTML = `
@@ -32345,6 +32424,9 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (kind === 'contact') this._loadContactChoices(form);
     if (kind === 'poll') this._wirePollFields(form);
+    if (kind === 'once-text') {
+      form.elements.text.oninput = () => { form.querySelector('.rich-attachment-error').textContent = ''; };
+    }
     form.querySelector('[data-cancel]').onclick = () => dialog.close();
     form.onsubmit = (ev) => {
       ev.preventDefault();
@@ -32425,6 +32507,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     let command;
     let fields;
+    const asPhoto = kind === 'once-text' && !form.elements.minutes;
     if (kind === 'contact') {
       command = 'send_contact';
       const contact_id = values.get('contact_id');
@@ -32447,6 +32530,20 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       fields = { question, options, multiple_answers: values.has('multiple_answers') };
+    } else if (kind === 'once-text') {
+      const text = values.get('text').trim();
+      if (!text || Array.from(text).length > CA_ONCE_TEXT_MAX) {
+        reportError(text ? caT('Gib höchstens {0} Zeichen ein.', CA_ONCE_TEXT_MAX) : caT('Gib einen Text ein.'));
+        return;
+      }
+      if (asPhoto !== this._onceTextAsPhoto()) {
+        reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+        return;
+      }
+      if (!asPhoto) {
+        command = 'send_once_text';
+        fields = { text, minutes: Number(values.get('minutes')) };
+      }
     } else {
       if (!file?.size || !form.elements.file.accept.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
         reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
@@ -32467,6 +32564,18 @@ class ChatAssistantMessenger extends HTMLElement {
       if (isGif) {
         const gif = file.type === 'image/gif' ? file : new File([file], file.name, { type: 'image/gif' });
         if (!await this._upload(gif, { reportError })) return;
+      } else if (asPhoto) {
+        const photo = await caTextPhoto(values.get('text')).catch(() => undefined);
+        if (!photo) {
+          reportError(photo === null ? caT('Der Text hat zu viele Zeilen.') : caT('Aus dem Text lässt sich hier kein Bild erstellen.'));
+          return;
+        }
+        if (this._open !== chat || !form.isConnected || !dialog.open || this._sending) return;
+        if (!this._richAttachmentSupported(kind) || !this._onceTextAsPhoto()) {
+          reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+          return;
+        }
+        if (!await this._upload(photo, { once: true, reportError })) return;
       } else {
         this._sending = true;
         this._renderComposer();
@@ -32491,7 +32600,7 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       reportError(caT('Senden fehlgeschlagen: {0}', err?.message || ''));
     } finally {
-      if (!isGif) {
+      if (!isGif && !asPhoto) {
         this._sending = false;
         this._renderComposer();
       }
@@ -32690,7 +32799,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!(m.own_reactions || []).includes(emoji)) this._setReaction(m, emoji);
       return;
     }
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     if (!input || !emoji) return;
     const res = caInsertAtCursor(input.value, input.selectionStart, input.selectionEnd, emoji);
     input.value = res.text;
@@ -32704,7 +32813,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _confirmSched() {
     const chat = this._open;
-    const textarea = this.shadowRoot.querySelector('textarea');
+    const textarea = this.shadowRoot.querySelector('.composer textarea');
     const input = this.shadowRoot.querySelector('.sched-input');
     const text = (textarea.value || '').trim();
     if (!chat || !text || !input) return;
@@ -34711,6 +34820,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .messenger-dialog button:disabled { opacity: .6; }
         .rich-attachment input[type="file"] { padding-block: 0; }
         .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
+        .rich-attachment .ca-dialog:has(#once-text-hint) .ca-dialog-actions button { min-height: 48px; }
+        .rich-attachment .rich-hint { margin: 0; font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
         .rich-attachment .add-poll-option { justify-self: start; }
         .rich-attachment .rich-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; }
         .rich-attachment .rich-check input { width: 20px; min-height: auto; accent-color: var(--primary-color); }
@@ -35139,7 +35250,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (name.startsWith('sched-')) this._schedAction(name, act);
     });
     const form = root.querySelector('.composer');
-    const input = root.querySelector('textarea');
+    const input = root.querySelector('.composer textarea');
     const fileInput = root.querySelector('.file-input');
     root.querySelector('.dismiss-link-preview').addEventListener('click', () => {
       if (!this._open) return;
@@ -36341,6 +36452,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _canForward(m) {
+    if (m.once_text) return false;
     const module = this._modules.find((mod) => mod.key === this._open?.module);
     return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
       && !String(this._open.id).startsWith('import_')
@@ -36456,7 +36568,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _mergeMessageEdit(m, event) {
-    if (m.deleted) return false;
+    if (m.deleted || m.once_text) return false;
     if (Date.parse(m.edit_updated_at || m.edited_at) > Date.parse(event.edit_updated_at || event.edited_at)) return false;
     m.text = event.text;
     m.edited_at = event.edited_at;
@@ -36991,7 +37103,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _translateDraft() {
     const chat = this._open;
-    const input = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.composer textarea');
     const text = (input?.value || '').trim();
     const target = chat ? this._chatLang[this._chatKey(chat.module, chat.id)] : '';
     if (!chat || !text || !target || this._tlComposing) return;
@@ -38566,6 +38678,19 @@ function caEnTexts() {
     'Einmal ansehen geht nur mit Fotos und Videos.': 'View once only works with photos and videos.',
     'Der Empfänger kann das nur einmal ansehen.': 'The recipient can view this only once.',
     'Einmal ansehen (nur am Handy)': 'View once (on the phone only)',
+    'Einmal-Text': 'One-time text',
+    'Text zum einmaligen Ansehen, z. B. ein Passwort': 'Text to view once, such as a password',
+    'Einmal-Text senden': 'Send one-time text',
+    'Text mit automatischer Löschung für alle': 'Text with automatic deletion for everyone',
+    'Gib höchstens {0} Zeichen ein.': 'Enter at most {0} characters.',
+    'Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.': 'The text is sent as a picture that the recipient can open only once. It can still be photographed.',
+    'Aus dem Text lässt sich hier kein Bild erstellen.': 'This browser cannot turn the text into a picture.',
+    'Für alle löschen nach': 'Delete for everyone after',
+    '1 Minute': '1 minute',
+    '{0} Minuten': '{0} minutes',
+    'In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.': 'This chat has no view-once function. The recipient can copy this normal message or see it in notifications. ChatAssistant will try to delete it for everyone after the selected time.',
+    'Der Text hat zu viele Zeilen.': 'The text has too many lines.',
+    'Gib einen Text ein.': 'Enter a text.',
     'Ablaufzeit einstellen': 'Set message timer',
     'Ablaufzeit': 'Message timer',
     'Ablaufzeit: {0}': 'Message timer: {0}',

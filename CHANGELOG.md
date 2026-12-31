@@ -12,6 +12,7 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 ### ✨ New
 - **Facebook Messenger (experimental):** Read and answer personal Facebook chats in a tab of their own, including photos. This needs the separate bridge app. Off by default.
 - **Messages from automations:** The action `chatassistant.send_messenger_message` sends text, a camera picture or both to WhatsApp, Telegram, Signal, Matrix, Discord and PlayStation. Only to chats you allow under **Configure → Messengers → Contacts for automations**.
+- **One-time text:** Send passwords and the like with **Plus → One-time text**. Depending on the messenger, the text can be viewed only once or is deleted for everyone after 1 to 60 minutes. The recipient can still copy it.
 - **Doorbell:** Each doorbell can take a picture and send it with a message to chosen chats, at most one message per ring and chat. The last 50 pictures stay private in the doorbell history. All of it is off by default.
 - **Friends, share entities:** Share single sensors with a friend's Home Assistant, until a date if you like. You can also let them control chosen lights, switches, fans and covers. Doors and gates are excluded.
 - **Friends as tiles:** Switch between list and tiles in the chat. Tiles show the shared values.

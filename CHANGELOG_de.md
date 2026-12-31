@@ -12,6 +12,7 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 ### ✨ Neu
 - **Facebook Messenger (Versuch):** Persönliche Facebook-Chats in einem eigenen Reiter lesen und beantworten, mit Fotos. Dafür ist die eigene Brücken-App nötig. Ab Werk aus.
 - **Nachrichten aus Automationen:** Die Aktion `chatassistant.send_messenger_message` sendet Text, ein Kamerabild oder beides an WhatsApp, Telegram, Signal, Matrix, Discord und PlayStation. Nur an Chats, die du unter **Konfigurieren → Messenger → Kontakte für Automationen** freigibst.
+- **Einmal-Text:** Passwörter und Ähnliches über **Plus → Einmal-Text** verschicken. Je nach Messenger lässt sich der Text nur einmal ansehen oder wird nach 1 bis 60 Minuten für alle gelöscht. Der Empfänger kann ihn trotzdem kopieren.
 - **Türklingel:** Pro Klingel lässt sich ein Bild aufnehmen und zusammen mit einer Nachricht an ausgewählte Chats senden, höchstens eine Nachricht pro Klingeln und Chat. Die letzten 50 Bilder bleiben privat im Klingelverlauf. Alles ab Werk aus.
 - **Freunde, Entitäten freigeben:** Einzelne Sensoren mit dem Home Assistant eines Freundes teilen, auf Wunsch bis zu einem Datum. Ausgewählte Lampen, Schalter, Ventilatoren und Rollos darf er auf Wunsch auch schalten. Türen und Tore sind ausgeschlossen.
 - **Freunde als Kacheln:** Im Chat zwischen Liste und Kacheln wechseln. Kacheln zeigen die freigegebenen Werte.

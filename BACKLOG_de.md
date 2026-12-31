@@ -854,6 +854,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Freunde** | Einladungsdialog am Handy scrollt, Code und PIN kopierbar (30.12., #779) | Karte | ✅ Erledigt `v1.0.7` |
 | **P2 – Messenger** | Facebook Messenger als Versuch über eine eigene Brücken-App, Test mit echtem Konto offen (30.12., #770) | – | Integration, Karte, App | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Automation** | Aktion „Messenger-Nachricht senden“ mit Text und Kamerabild (30.12., #772) | – | Integration | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Messenger** | Einmal-Text für Passwörter in allen Messengern (31.12., #757) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Türklingel** | Klingelbild privat speichern und mit einer Nachricht an ausgewählte Chats senden (30.12., #775) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Freunde** | Entitäten freigeben, auf Wunsch schaltbar, Kacheln im Chat, persönlichen Freund für alle freigeben (30.12., #781, #784, #787, #790) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Freunde** | Heimnetz-Adressen einzeln erlauben, beide Richtungen prüfen (30.12., #778) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |

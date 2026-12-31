@@ -281,6 +281,7 @@ CONF_STATS_SENSORS = "stats_sensors"
 
 # Scheduled messenger messages (v2.24.0)
 SCHEDULED_STORE_KEY = f"{DOMAIN}.scheduled"
+ONCE_TEXT_STORE_KEY = f"{DOMAIN}.once_texts"
 
 # Push notifications with reply buttons (v2.25.0)
 CARD_DASHBOARD_PATH = "/chatassistant/home"
