@@ -36,6 +36,9 @@
     "dream_post_waiting": "Ein neues Traumglas wartet. Höre es an und gib es frei: in ChatAssistant unter Babyphone → Traumglas-Post.",
     "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
+    "babyphone_view": "Ansehen",
+    "babyphone_lullaby": "Spieluhr starten",
+    "babyphone_quieter": "Leiser",
     "babyphone_no": "Fehlalarm",
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
@@ -838,11 +841,15 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
+          "talk_pipeline": "Stimme für getippte Sätze (optional)",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
+          "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten."
         }
       },
       "camera_choose": {
@@ -858,12 +865,16 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
+          "talk_pipeline": "Stimme für getippte Sätze (optional)",
           "delete": "Diesen Reiter entfernen",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
+          "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten."
         }
       },
       "door_assistant": {

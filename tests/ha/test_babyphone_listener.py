@@ -210,7 +210,7 @@ async def test_listener_name_belongs_to_original_viewer(night: Night) -> None:
     assert "Replacement" not in message and "dad" in message
 
 
-async def test_offline_phone_loses_access_on_options_reload(night: Night) -> None:
+async def test_offline_phone_without_the_area_learns_no_room(night: Night) -> None:
     await night.begin("mum", "dad")
     owner = night.manager.get_station("dad").user_id
     night.lose("dad")
@@ -224,8 +224,11 @@ async def test_offline_phone_loses_access_on_options_reload(night: Night) -> Non
     await night.resume()
     await night.monitors.alert("cam", session, "yamnet", "baby")
     await night.hass.async_block_till_done()
-    assert night.told == ["mum"] * 3
-    assert night.titles == ["Nursery"] * 3
+    told = list(zip(night.told, night.titles, strict=True))
+    # The alerts themselves still arrive, but only the allowed account sees the room.
+    assert told.count(("mum", "Nursery")) == 3
+    assert {title for phone, title in told if phone == "dad"} == {None}
+    assert not [text for _, text, _ in night.sent if "Nursery" in text]
 
 
 async def test_back_in_time(night: Night) -> None:

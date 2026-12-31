@@ -821,3 +821,4 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Friends** | Share entities, optionally with control, tiles in the chat, share a personal friend with everyone (30 Dec, #781, #784, #787, #790) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
 | **P2 – Friends** | Allow home network addresses one by one, check both directions (30 Dec, #778) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
 | **P3 – Baby monitor** | The nursery device shows "Paused" while a parent talks (30 Dec, #793) | – | Card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Camera** | Speak through Reolink cameras, live or as a typed sentence; test on the camera open (31 Dec, #799) | – | Integration, card | ✅ Done `v1.1.0-rc.42` |

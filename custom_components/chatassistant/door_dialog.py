@@ -52,7 +52,7 @@ QUESTION_S = 15
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
 
 
-def get_pipeline(hass: HomeAssistant, pipeline_id: str) -> Pipeline:
+def get_pipeline(hass: HomeAssistant, pipeline_id: str | None) -> Pipeline:
     from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 
     return async_get_pipeline(hass, pipeline_id)

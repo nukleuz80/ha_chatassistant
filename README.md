@@ -62,6 +62,14 @@ A tablet, phone or camera in the nursery becomes a baby monitor. Watch and liste
 
 Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision. [Set up the baby monitor](https://github.com/nukleuz80/ha_chatassistant/wiki/Baby-Monitor)
 
+## Speak through a Reolink camera
+
+Set up a camera with a speaker in Home Assistant’s Reolink integration. In the ChatAssistant options, open **Intercom & card → Cameras**. Leave **Speak through** blank if the Reolink camera already provides the picture. If the picture comes from another integration such as Frigate, select the matching Reolink camera under **Speak through**. **Voice for typed sentences** sets whose speech output reads them. You need permission to control both cameras.
+
+In the camera tab, tap **Speak**, allow microphone access and tap **Stop** when you finish. Turn on **Half-duplex** to mute the camera sound while you speak. Only one person can use a camera speaker at a time. Pausing the view ends the transmission.
+
+Under **Speak typed text**, enter up to 300 characters and tap **Send**. This requires FFmpeg and uses the voice from the selected door pipeline or Home Assistant’s default Assist pipeline. If you use a cloud voice, the provider receives the text you send. Choose a local voice to keep the text at home.
+
 ## Autonomous door assistant
 
 **🧪 Experimental** · This feature is new and its behavior may change. We welcome [feedback via GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues/new).
