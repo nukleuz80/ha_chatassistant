@@ -228,6 +228,7 @@ async def test_dialog_run_through_real_open_door_audio(
         language="en",
         tts_engine="tts.test",
         tts_language="en",
+        tts_voice=None,
         stt_engine="stt.test",
         stt_language="en",
     )
@@ -274,7 +275,7 @@ async def test_dialog_run_through_real_open_door_audio(
         )
         manager = doorbell.DoorbellManager(hass, MagicMock(return_value=1))
         visit = doorbell.DoorVisit(manager, profile, f"ev_{kind}")
-        visit.stop = MagicMock()
+        visit.stop = MagicMock(wraps=visit.stop)
         manager.visit = visit
         dialog = door_dialog.Dialog(visit)
         manager.dialog = dialog
