@@ -215,6 +215,108 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
     assert manager.dialog is None
 
 
+async def test_dialog_run_through_real_open_door_audio(
+    hass: HomeAssistant,
+) -> None:
+    """Complete Dialog.run() passes through real open_door_audio for Eufy and camera."""
+    from collections import defaultdict
+
+    from custom_components.chatassistant import door_audio, door_dialog, doorbell
+
+    pipeline = SimpleNamespace(
+        id="p1",
+        language="en",
+        tts_engine="tts.test",
+        tts_language="en",
+        stt_engine="stt.test",
+        stt_language="en",
+    )
+    speaker_entity = MagicMock()
+    speaker_entity.async_get_tts_audio = AsyncMock(return_value=("wav", b"tts"))
+    vocab: dict[str, str] = defaultdict(lambda: "Prompt")
+    vocab["title"] = "Door"
+
+    class _FakeAudio:
+        async def play(self, _audio: bytes, started: Any) -> None:
+            started()
+
+        async def listen(self, _seconds: int) -> tuple[bytes, float]:
+            return b"\x01\x00" * 160, 1.0
+
+    for kind in ("eufy", "camera"):
+        assistant: dict[str, Any] = (
+            {
+                "mode": "autonomous",
+                "url": "ws://example.invalid",
+                "serial": "s1",
+                "pipeline": "p1",
+            }
+            if kind == "eufy"
+            else {
+                "mode": "autonomous",
+                "url": "",
+                "serial": "",
+                "pipeline": "p1",
+                "audio_check_passed": True,
+                "stream_delay_s": 1.2,
+                "echo_tail_s": 0.3,
+            }
+        )
+        profile = doorbell.DoorbellProfile.from_dict(
+            {
+                "id": f"p_{kind}",
+                "enabled": True,
+                "name": "Front",
+                "trigger": {"entity_id": "binary_sensor.ring", "kind": "state"},
+                "live": {"camera_entity": "camera.front"},
+                "assistant": assistant,
+            }
+        )
+        manager = doorbell.DoorbellManager(hass, MagicMock(return_value=1))
+        visit = doorbell.DoorVisit(manager, profile, f"ev_{kind}")
+        visit.stop = MagicMock()
+        manager.visit = visit
+        dialog = door_dialog.Dialog(visit)
+        manager.dialog = dialog
+
+        @asynccontextmanager
+        async def fake_eufy(*_a: Any, **_kw: Any) -> AsyncIterator[Any]:
+            yield _FakeAudio()
+
+        @asynccontextmanager
+        async def fake_listener(*_a: Any, **_kw: Any) -> AsyncIterator[Any]:
+            yield SimpleNamespace(
+                set_playing=MagicMock(),
+                listen=AsyncMock(return_value=(b"\x01\x00" * 160, 1.0)),
+            )
+
+        with (
+            patch.object(door_dialog, "get_pipeline", return_value=pipeline),
+            patch.object(door_dialog, "vocabulary", AsyncMock(return_value=vocab)),
+            patch.object(door_dialog, "get_speaker", return_value=speaker_entity),
+            patch.object(door_dialog, "Transcriber") as transcriber,
+            patch.object(door_audio, "encode", AsyncMock(return_value=[b"f"])),
+            patch.object(
+                registry, "open_eufy_audio", side_effect=fake_eufy
+            ) as eufy_ctx,
+            patch.object(registry, "_build_speaker", return_value=(_FakeAudio(), None)),
+            patch.object(
+                registry, "open_stream_listener", side_effect=fake_listener
+            ) as stream_ctx,
+        ):
+            transcriber.return_value.async_transcribe_stream = AsyncMock(
+                return_value="No"
+            )
+            await dialog.run()
+            if kind == "eufy":
+                eufy_ctx.assert_called_once()
+                stream_ctx.assert_not_called()
+            else:
+                stream_ctx.assert_called_once()
+                eufy_ctx.assert_not_called()
+            visit.stop.assert_called_once_with("ended")
+
+
 async def test_check_door_audio_refuses_high_delay_and_stretch(
     hass: HomeAssistant,
 ) -> None:
