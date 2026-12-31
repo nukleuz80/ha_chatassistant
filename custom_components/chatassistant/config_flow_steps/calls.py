@@ -1344,9 +1344,26 @@ class CallsOptionsMixin(_OptionsBase):
             else:
                 assistant.pop("speaker_entity", None)
             new_camera = updated["live"]["camera_entity"]
+            talk_entity = str(
+                next(
+                    (
+                        c.get("talk_entity") or ""
+                        for c in current.get(CONF_CAMERAS, [])
+                        if c.get("camera_entity") == new_camera
+                    ),
+                    "",
+                )
+            ).strip()
+            if talk_entity:
+                assistant["talk_entity"] = talk_entity
+            else:
+                assistant.pop("talk_entity", None)
             if (
                 new_camera != model.camera_entity
                 or speaker_entity != str(settings.get("speaker_entity") or "")
+                or talk_entity != str(settings.get("talk_entity") or "")
+                or str(assistant.get("pipeline") or "")
+                != str(settings.get("pipeline") or "")
             ) and not user_input.get("dialog_audio_check"):
                 assistant.pop("audio_check_passed", None)
             if user_input.get("dialog_audio_check") and not user_input.get("delete"):

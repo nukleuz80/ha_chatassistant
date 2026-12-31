@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+import logging
 import time
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+from ... import camera_talk
+from ...privacy import redact_sensitive_text
 from .base import (
     AudioCapabilities,
     AudioListener,
     AudioSpeaker,
-    CameraAudioError,
     CameraUnavailableError,
     DoorAudio,
+    MediaPlayerUnavailableError,
     MissingAudioTrackError,
 )
 from .eufy import LIVESTREAM_START_S, open_audio as open_eufy_audio
@@ -33,6 +37,15 @@ from .stream import (
 
 MAX_CHECK_DELAY_S = 5.0
 MAX_STRETCH_FACTOR = 2.0
+_LOGGER = logging.getLogger(__name__)
+
+
+def is_eufy_settings(settings: Mapping[str, object]) -> bool:
+    """Return whether settings configure a Eufy WS doorbell."""
+    return settings.get("adapter") == "eufy" or (
+        bool(str(settings.get("url") or "").strip())
+        and bool(str(settings.get("serial") or "").strip())
+    )
 
 
 @dataclass(frozen=True)
@@ -92,8 +105,7 @@ def capabilities_for(
     For non-Eufy cameras, ``can_hear`` is a fast structural guess (an audio
     track is only verified when the stream is probed in setup).
     """
-    adapter = settings.get("adapter")
-    if adapter == "eufy" or ("url" in settings and "serial" in settings):
+    if is_eufy_settings(settings):
         return AudioCapabilities(can_hear=True, can_speak=True, half_duplex=True)
 
     camera_entity = str(settings.get("camera_entity") or "")
@@ -131,8 +143,7 @@ async def open_door_audio(
     start_s: float = LIVESTREAM_START_S,
 ) -> AsyncIterator[DoorAudio]:
     """Open the configured DoorAudio transport for a door."""
-    adapter = settings.get("adapter")
-    if adapter == "eufy" or ("url" in settings and "serial" in settings):
+    if is_eufy_settings(settings):
         async with open_eufy_audio(hass, dict(settings), start_s) as eufy:
             yield eufy
         return
@@ -141,7 +152,6 @@ async def open_door_audio(
     if not camera_entity:
         raise CameraUnavailableError("camera entity missing")
 
-    speaker_entity = str(settings.get("speaker_entity") or "")
     echo_raw = settings.get("echo_tail_s", DEFAULT_ECHO_TAIL_S)
     delay_raw = settings.get("stream_delay_s", DEFAULT_STREAM_DELAY_S)
     echo_tail_s = (
@@ -153,25 +163,7 @@ async def open_door_audio(
         else DEFAULT_STREAM_DELAY_S
     )
 
-    speaker: AudioSpeaker
-    ensure_active: Callable[[], None] | None = None
-    if speaker_entity.startswith("media_player."):
-        speaker = MediaPlayerAudioSpeaker(hass, speaker_entity)
-    else:
-        talk_entity = str(settings.get("talk_entity") or "")
-        spec: dict[str, str] = {"camera_entity": camera_entity}
-        if talk_entity:
-            spec["talk_entity"] = talk_entity
-        reolink_speaker = find_speaker(hass, spec)
-        if reolink_speaker is None:
-            raise CameraUnavailableError("camera speaker unavailable")
-
-        def _ensure_loaded() -> None:
-            if reolink_speaker.entry.state is not ConfigEntryState.LOADED:
-                raise CameraUnavailableError("camera speaker unavailable")
-
-        ensure_active = _ensure_loaded
-        speaker = ReolinkAudioSpeaker(hass, reolink_speaker)
+    speaker, ensure_active = _build_speaker(hass, settings)
 
     async with open_stream_listener(
         hass,
@@ -210,7 +202,6 @@ def _build_speaker(
     reolink_speaker = find_speaker(hass, spec)
     if reolink_speaker is None:
         raise CameraUnavailableError("camera speaker unavailable")
-    from homeassistant.config_entries import ConfigEntryState
 
     def _ensure_loaded() -> None:
         if reolink_speaker.entry.state is not ConfigEntryState.LOADED:
@@ -226,8 +217,7 @@ async def check_door_audio(
     pipeline: str,
 ) -> AudioCheckResult:
     """Verify audio track, speaker, latency, and stretching for autonomous mode."""
-    adapter = settings.get("adapter")
-    if adapter == "eufy" or ("url" in settings and "serial" in settings):
+    if is_eufy_settings(settings):
         return AudioCheckResult(ok=True)
     capabilities = capabilities_for(hass, settings)
     if not capabilities.can_hear:
@@ -242,8 +232,6 @@ async def check_door_audio(
         else "This is a short audio test."
     )
     try:
-        from ... import camera_talk
-
         audio = await camera_talk.synthesize(hass, test_text, pipeline)
         speaker, ensure_active = _build_speaker(hass, settings)
         async with open_stream_listener(
@@ -254,7 +242,13 @@ async def check_door_audio(
             return await _probe_listener(listener, speaker, audio)
     except MissingAudioTrackError:
         return AudioCheckResult(ok=False, error_key="dialog_no_audio_track")
-    except (CameraAudioError, TimeoutError, ValueError):
+    except MediaPlayerUnavailableError:
+        return AudioCheckResult(ok=False, error_key="dialog_no_speaker")
+    except Exception as err:  # noqa: BLE001 - shield TTS, ffmpeg, and camera errors
+        _LOGGER.debug(
+            "Door audio check failed (%s)",
+            redact_sensitive_text(type(err).__name__),
+        )
         return AudioCheckResult(ok=False, error_key="dialog_audio_check_failed")
 
 
@@ -264,8 +258,6 @@ async def _probe_listener(
     audio: bytes,
 ) -> AudioCheckResult:
     """Play one test clip on the running stream and validate delay/stretching."""
-    import asyncio
-
     ambient_rms = await listener.sample_ambient_rms()
     listener.consume_ring_overflowed()
     t_started: float | None = None
@@ -324,12 +316,10 @@ async def _probe_listener(
     if listener.consume_ring_overflowed():
         return AudioCheckResult(ok=False, error_key="dialog_stretch_too_high")
 
-    if too_loud or t_stream_first is None or t_stream_last is None:
-        return AudioCheckResult(
-            ok=True,
-            stream_delay_s=DEFAULT_STREAM_DELAY_S,
-            echo_tail_s=DEFAULT_ECHO_TAIL_S,
-        )
+    if too_loud:
+        return AudioCheckResult(ok=False, error_key="dialog_too_loud")
+    if t_stream_first is None or t_stream_last is None:
+        return AudioCheckResult(ok=False, error_key="dialog_not_heard")
 
     stream_delay_s = max(0.0, t_stream_first - t_started)
     if stream_delay_s > MAX_CHECK_DELAY_S:

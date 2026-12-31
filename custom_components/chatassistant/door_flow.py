@@ -401,19 +401,15 @@ def valid_assistant(
     hass: HomeAssistant | None = None,
 ) -> bool:
     """Apply the same prerequisites in the options flow and card."""
+    from .door.audio.registry import capabilities_for, is_eufy_settings
+
     if settings.get("pipeline") not in pipelines:
         return False
-    if (
-        settings.get("url")
-        or settings.get("serial")
-        or not settings.get("camera_entity")
-    ):
-        return bool(valid_url(settings) and settings.get("serial"))
+    if is_eufy_settings(settings) or not settings.get("camera_entity"):
+        return bool(valid_url(settings) and str(settings.get("serial") or "").strip())
     if not settings.get("audio_check_passed"):
         return False
     if hass is not None:
-        from .door.audio.registry import capabilities_for
-
         caps = capabilities_for(hass, settings)
         return caps.can_hear and caps.can_speak
     return True

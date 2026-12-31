@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from custom_components.chatassistant.door.audio import registry
 from custom_components.chatassistant.door.audio.base import (
     AudioCapabilities,
+    CameraUnavailableError,
     MissingAudioTrackError,
 )
 from custom_components.chatassistant.door_flow import valid_assistant
@@ -18,18 +19,23 @@ from homeassistant.core import HomeAssistant
 
 
 def test_valid_assistant_eufy_and_camera() -> None:
-    """Eufy requires WS URL + serial; cameras require a passed audio check."""
+    """Eufy requires WS URL + serial; cameras with empty url/serial require audio check."""
     pipelines = ["p1"]
     assert valid_assistant(
         {"url": "ws://example.invalid", "serial": "abc", "pipeline": "p1"},
         pipelines,
     )
+    assert not registry.is_eufy_settings(
+        {"url": "", "serial": "", "camera_entity": "camera.front"}
+    )
     assert not valid_assistant(
-        {"camera_entity": "camera.front", "pipeline": "p1"},
+        {"url": "", "serial": "", "camera_entity": "camera.front", "pipeline": "p1"},
         pipelines,
     )
     assert valid_assistant(
         {
+            "url": "",
+            "serial": "",
             "camera_entity": "camera.front",
             "pipeline": "p1",
             "audio_check_passed": True,
@@ -46,17 +52,19 @@ def test_valid_assistant_eufy_and_camera() -> None:
     )
 
 
-async def test_check_door_audio_refuses_missing_track_and_speaker(
+async def test_check_door_audio_refuses_missing_track_speaker_and_errors(
     hass: HomeAssistant,
 ) -> None:
-    """Setup check refuses autonomous mode when audio track or speaker is missing."""
+    """Setup check refuses missing track/speaker and shields unexpected errors."""
     with patch.object(
         registry,
         "capabilities_for",
         return_value=AudioCapabilities(can_hear=False, can_speak=True),
     ):
         res = await registry.check_door_audio(
-            hass, {"camera_entity": "camera.front"}, pipeline="p1"
+            hass,
+            {"url": "", "serial": "", "camera_entity": "camera.front"},
+            pipeline="p1",
         )
         assert not res.ok
         assert res.error_key == "dialog_no_audio_track"
@@ -67,10 +75,142 @@ async def test_check_door_audio_refuses_missing_track_and_speaker(
         return_value=AudioCapabilities(can_hear=True, can_speak=False),
     ):
         res = await registry.check_door_audio(
-            hass, {"camera_entity": "camera.front"}, pipeline="p1"
+            hass,
+            {"url": "", "serial": "", "camera_entity": "camera.front"},
+            pipeline="p1",
         )
         assert not res.ok
         assert res.error_key == "dialog_no_speaker"
+
+    with (
+        patch.object(
+            registry,
+            "capabilities_for",
+            return_value=AudioCapabilities(can_hear=True, can_speak=True),
+        ),
+        patch.object(
+            registry.camera_talk,
+            "synthesize",
+            AsyncMock(side_effect=RuntimeError("tts boom")),
+        ),
+    ):
+        res = await registry.check_door_audio(
+            hass,
+            {"url": "", "serial": "", "camera_entity": "camera.front"},
+            pipeline="p1",
+        )
+        assert not res.ok
+        assert res.error_key == "dialog_audio_check_failed"
+
+
+async def test_probe_listener_refuses_unheard_sentence(hass: HomeAssistant) -> None:
+    """_probe_listener refuses when the test sentence was not heard or too loud."""
+    probe_fn: Any = registry._probe_listener
+    fake_listener = SimpleNamespace(
+        sample_ambient_rms=AsyncMock(return_value=0.0001),
+        consume_ring_overflowed=MagicMock(return_value=False),
+        set_playing=MagicMock(),
+        camera_threshold=MagicMock(return_value=0.0015),
+        next_chunk=AsyncMock(side_effect=TimeoutError),
+    )
+    fake_speaker = SimpleNamespace(
+        play=AsyncMock(side_effect=lambda _a, started: started()),
+        last_ended_at=0.0,
+        last_expected_duration_s=1.0,
+    )
+    res = await probe_fn(fake_listener, fake_speaker, b"wav")
+    assert not res.ok
+    assert res.error_key == "dialog_not_heard"
+
+    loud_listener = SimpleNamespace(
+        sample_ambient_rms=AsyncMock(return_value=0.5),
+        consume_ring_overflowed=MagicMock(return_value=False),
+        set_playing=MagicMock(),
+        camera_threshold=MagicMock(return_value=0.01),
+        next_chunk=AsyncMock(side_effect=TimeoutError),
+    )
+    res_loud = await probe_fn(loud_listener, fake_speaker, b"wav")
+    assert not res_loud.ok
+    assert res_loud.error_key == "dialog_too_loud"
+
+
+async def test_camera_open_door_audio_uses_saved_delays_not_eufy(
+    hass: HomeAssistant,
+) -> None:
+    """Empty url/serial opens StreamAudioListener with stored delays, never Eufy."""
+    opened_delays: list[tuple[float, float]] = []
+
+    @asynccontextmanager
+    async def fake_listener(
+        _hass: HomeAssistant,
+        _cam: str,
+        *,
+        echo_tail_s: float = 0.4,
+        stream_delay_s: float = 0.5,
+        **_kw: object,
+    ) -> AsyncIterator[Any]:
+        opened_delays.append((stream_delay_s, echo_tail_s))
+        yield MagicMock()
+
+    with (
+        patch.object(registry, "_build_speaker", return_value=(MagicMock(), None)),
+        patch.object(registry, "open_stream_listener", side_effect=fake_listener),
+    ):
+        async with registry.open_door_audio(
+            hass,
+            {
+                "url": "",
+                "serial": "",
+                "camera_entity": "camera.front",
+                "stream_delay_s": 1.85,
+                "echo_tail_s": 0.45,
+            },
+        ) as pair:
+            assert isinstance(pair, registry.DoorAudioPair)
+    assert opened_delays == [(1.85, 0.45)]
+
+
+async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
+    hass: HomeAssistant,
+) -> None:
+    """If camera audio fails during an autonomous visit, ringing still fires."""
+    from custom_components.chatassistant import door_dialog, doorbell
+
+    events: list[dict[str, Any]] = []
+    hass.bus.async_listen(
+        doorbell.EVENT_DOORBELL, lambda ev: events.append(dict(ev.data))
+    )
+    profile = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "cam1",
+            "enabled": True,
+            "name": "Front",
+            "trigger": {"entity_id": "binary_sensor.ring", "kind": "state"},
+            "live": {"camera_entity": "camera.front"},
+            "assistant": {
+                "mode": "autonomous",
+                "url": "",
+                "serial": "",
+                "pipeline": "p1",
+                "audio_check_passed": True,
+            },
+        }
+    )
+    manager = doorbell.DoorbellManager(hass)
+    manager._profiles = [profile]
+    manager._deliver = MagicMock(return_value=1)
+
+    with patch.object(
+        door_dialog,
+        "open_audio",
+        side_effect=CameraUnavailableError("mic lost"),
+    ):
+        manager._ring(profile, {"event_id": "ev1"}, test=False)
+        await hass.async_block_till_done()
+
+    assert len(events) == 1
+    assert events[0]["action"] == "ring"
+    assert events[0]["camera_entity"] == "camera.front"
 
 
 async def test_check_door_audio_refuses_high_delay_and_stretch(

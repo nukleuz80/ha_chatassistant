@@ -179,29 +179,10 @@ __all__ = [
         vol.Required("station_id"): str,
         vol.Required("action"): vol.In(
             [
-                "start",
-                "resume",
-                "stop",
-                "ready",
-                "list",
-                "noise",
-                "watch",
-                "offer",
-                "answer",
-                "leave",
-                "weights",
-                "feedback",
-                "missed",
-                "examples",
-                "alarms",
-                "review",
-                "music_command",
-                "music_state",
-                "battery",
-                "talk",
-                "talk_end",
-                "room",
-                "lamp",
+                "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
+                "answer", "leave", "weights", "feedback", "missed", "examples", "alarms", "review",
+                "music_command", "music_state", "battery", "talk", "talk_end",
+                "room", "lamp",
             ]
         ),
         vol.Optional("source"): str,
@@ -886,9 +867,7 @@ async def ws_door_visit(
                 # may join, and it can never transmit microphone audio.
                 if action == "watch":
                     if key[1] != visit.live_station or visit.owner is not None:
-                        connection.send_error(
-                            msg["id"], "invalid_visit", "Invalid visit"
-                        )
+                        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
                         return
                     visit.owner = key
                     visit.speaker = visit.peer
@@ -923,9 +902,7 @@ async def ws_door_visit(
             elif visit.peer is not None:
                 if action == "relay":
                     valid = visit.relay(key, msg.get("pcm", ""))
-                elif (
-                    action == "switch" and key == visit.peer and not visit.live_station
-                ):
+                elif action == "switch" and key == visit.peer and not visit.live_station:
                     visit.speaker = (
                         visit.peer if visit.speaker == visit.owner else visit.owner
                     )

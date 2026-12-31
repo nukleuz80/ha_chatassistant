@@ -16,7 +16,13 @@ Du brauchst eine Klingel, die über `eufy-security-ws` sprechen und Ton übertra
 2. Wähle unter **Wer antwortet beim Klingeln?** den Eintrag **Die Klingel antwortet selbst**. Ab Werk ist **Aus** gewählt. Die **Klassische KI (Station)** nutzt eine eigene Station an der Tür und hat [eigene Einstellungen](Einstellungen#besuchsarten).
 3. Prüfe den Sprachassistenten. Kann nur einer zuhören und sprechen, steht sein Name über dem Formular. Andernfalls wählst du einen aus. Eine gespeicherte Auswahl bleibt erhalten, auch wenn sie gerade offline ist.
 4. Wähle, wer nach jeder Antwort benachrichtigt wird. Lass das Feld leer, wenn du keine Meldungen möchtest. Handys können Antworten und Nachrichten erhalten. Lautsprecher nennen nur die Besuchsart und melden sich nur bei Anwesenheit. Die Ruhezeiten gelten für alle Ziele.
-5. Öffne **Erweitert**. Trage für die erste Verbindung die **Eufy-WS-URL** mit `ws://` oder `wss://` ohne Zugangsdaten und die Seriennummer der Klingel ein. Prüfe für Gegensprechen und Kurzantworten, ob das Herstellerprofil Eufy gewählt ist. Lass den Gesprächsablauf auf **Standard** und den Freigabesensor für Paketablage leer, bis du den Ablageort geprüft hast. Speichere das Profil. ChatAssistant lädt neu und kann laufende Gespräche beenden.
+5. Öffne **Erweitert**. Für Eufy-Klingeln trage die **Eufy-WS-URL** (`ws://` oder `wss://` ohne Zugangsdaten) und die Seriennummer ein. Für andere Kameras wähle bei Bedarf einen optionalen **`media_player`** als Lautsprecher und aktiviere **Kamera-Ton und Echo jetzt prüfen** (spricht einen kurzen Testsatz laut an der Tür ab und speichert die gemessene Verzögerung). Ohne bestandene Prüfung lässt sich der autonome Betrieb für Kameras nicht einschalten. Lass den Gesprächsablauf auf **Standard** und den Freigabesensor für Paketablage leer, bis du den Ablageort geprüft hast. Speichere das Profil. ChatAssistant lädt neu und kann laufende Gespräche beenden.
+
+| Kameratyp | Hören | Sprechen | Anmerkung |
+| --- | --- | --- | --- |
+| Eufy | Eufy-Livestream | Eufy-Talkback | WS-URL + Seriennummer nötig |
+| Reolink-Kamera | HA-Kamerastream (Audio) | Reolink Baichuan | Tonprüfung im Setup nötig |
+| Kamera + `media_player` | HA-Kamerastream (Audio) | `media_player.play_media` | Nutzt `announce`, falls unterstützt |
 
 Unter **Erweitert** kannst du Kamera, Klingelknopf, Zeitlimit, Melderegeln und weitere Optionen ändern. Wenn du direkt auf Eufy-Klingeln hörst, ersetzt dieses Signal im autonomen Betrieb den Klingelknopf.
 
