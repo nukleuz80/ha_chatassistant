@@ -165,7 +165,8 @@ def pcm_frame(chunk: bytes) -> bytes:
 class Vad:
     """Track the last active frame and normalize only after speech ends."""
 
-    def __init__(self) -> None:
+    def __init__(self, threshold: float = 0.01) -> None:
+        self.threshold = threshold
         self.end = self.monotonic_end = self.peak = 0.0
         self.quiet = 0
         self.audio = bytearray()
@@ -175,7 +176,7 @@ class Vad:
         samples = array("f", chunk)
         if sys.byteorder != "little":
             samples.byteswap()
-        if sum(x * x for x in samples) >= len(samples) * 0.01**2:
+        if sum(x * x for x in samples) >= len(samples) * self.threshold**2:
             self.peak = max(self.peak, max(map(abs, samples)))
             self.monotonic_end = time.monotonic()
             self.end = time.time()

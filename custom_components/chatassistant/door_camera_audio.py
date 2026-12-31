@@ -33,6 +33,7 @@ PCM_CHUNK_BYTES = 4096
 MAX_CONFIGURED_DELAY_S = 10.0
 MAX_BUFFER_CHUNKS = 250
 VAD_THRESHOLD = 0.01
+MIN_CAMERA_THRESHOLD = 0.0015
 AMBIENT_SAMPLE_S = 0.25
 NOISE_FACTOR = 3.0
 MAX_AMBIENT_RMS = 0.2
@@ -54,12 +55,17 @@ class MissingAudioTrackError(CameraAudioError):
 
 @dataclass(frozen=True)
 class CameraAudioMetrics:
-    """Numeric latency measurements from a developer probe; no audio is saved."""
+    """Numeric latency and level measurements from a probe; no audio is saved."""
 
     stream_start_s: float
     stream_delay_s: float | None
     echo_tail_s: float | None
     time_to_first_audio_s: float
+    ambient_rms: float = 0.0
+    speaking_peak_rms: float = 0.0
+    post_speak_peak_rms: float = 0.0
+    threshold_rms: float = MIN_CAMERA_THRESHOLD
+    speaking_chunks: int = 0
 
 
 def _validate_delay(value: float, name: str) -> float:
@@ -185,6 +191,7 @@ class CameraDoorAudio:
         self._last_play_end = 0.0
         self._last_time_to_first_audio_s = 0.0
         self._stream_start_s = 0.0
+        self._ambient_rms = 0.0
         self._closed = False
         self._active_proc: asyncio.subprocess.Process | None = None
         self._ring: deque[tuple[int, float, bytes]] = deque(maxlen=MAX_BUFFER_CHUNKS)
@@ -263,6 +270,7 @@ class CameraDoorAudio:
                                 self._stream_start_s = max(
                                     0.0, time.monotonic() - open_at
                                 )
+                                self._ambient_rms = _chunk_rms(chunk)
                                 self._ready.set()
                             else:
                                 try:
@@ -349,6 +357,9 @@ class CameraDoorAudio:
                         return chunk_at, chunk
                 await self._cond.wait()
 
+    def _camera_threshold(self, ambient_rms: float) -> float:
+        return max(MIN_CAMERA_THRESHOLD, ambient_rms * NOISE_FACTOR)
+
     async def listen(self, seconds: int) -> tuple[bytes, float]:
         """Read from the running stream after the echo window and return PCM16."""
         if seconds <= 0:
@@ -359,7 +370,7 @@ class CameraDoorAudio:
             if self._last_play_end > 0.0
             else 0.0
         )
-        vad = Vad()
+        vad = Vad(threshold=self._camera_threshold(self._ambient_rms))
         max_bytes = seconds * RATE * PCM_SAMPLE_BYTES
         pending: bytes | None = None
 
@@ -405,6 +416,8 @@ class CameraDoorAudio:
                     ambient_rms = max(ambient_rms, _chunk_rms(chunk))
         except TimeoutError:
             pass
+        if ambient_rms > 0.0:
+            self._ambient_rms = ambient_rms
         return ambient_rms
 
     async def measure(self, audio: bytes) -> CameraAudioMetrics:
@@ -421,39 +434,43 @@ class CameraDoorAudio:
         if t_started is None:
             raise CameraAudioError("playback did not start")
         t_play_end = self._last_play_end
+        threshold = self._camera_threshold(ambient_rms)
+        too_loud = ambient_rms >= MAX_AMBIENT_RMS
 
-        if ambient_rms >= MAX_AMBIENT_RMS:
-            return CameraAudioMetrics(
-                stream_start_s=self._stream_start_s,
-                stream_delay_s=None,
-                echo_tail_s=None,
-                time_to_first_audio_s=self._last_time_to_first_audio_s,
-            )
-
-        threshold = max(VAD_THRESHOLD, ambient_rms * NOISE_FACTOR)
+        speaking_chunks = 0
+        speaking_peak_rms = 0.0
+        post_speak_peak_rms = 0.0
         t_stream_first: float | None = None
         t_stream_last: float | None = None
         quiet_chunks = 0
-        probe_window_s = max(1.5, self._stream_delay_s + self._echo_tail_s + 0.8)
+        probe_window_s = max(1.5, self._stream_delay_s + self._echo_tail_s + 1.0)
         try:
             async with asyncio.timeout(probe_window_s):
                 while True:
                     chunk_at, chunk = await self._next_chunk()
                     if chunk_at < t_started:
                         continue
-                    if _chunk_rms(chunk) >= threshold:
+                    rms = _chunk_rms(chunk)
+                    if chunk_at <= t_play_end:
+                        speaking_chunks += 1
+                        speaking_peak_rms = max(speaking_peak_rms, rms)
+                    elif chunk_at <= t_play_end + 1.0:
+                        post_speak_peak_rms = max(post_speak_peak_rms, rms)
+                    if not too_loud and rms >= threshold:
                         if t_stream_first is None:
                             t_stream_first = chunk_at
                         t_stream_last = chunk_at
                         quiet_chunks = 0
                     elif t_stream_first is not None:
                         quiet_chunks += 1
-                        if quiet_chunks >= 8 and time.monotonic() >= t_play_end + 0.1:
+                        if quiet_chunks >= 8 and time.monotonic() >= t_play_end + 1.0:
                             break
+                    elif time.monotonic() >= t_play_end + 1.0 and too_loud:
+                        break
         except TimeoutError:
             pass
 
-        if t_stream_first is None or t_stream_last is None:
+        if too_loud or t_stream_first is None or t_stream_last is None:
             stream_delay_s: float | None = None
             echo_tail_s: float | None = None
         else:
@@ -465,6 +482,11 @@ class CameraDoorAudio:
             stream_delay_s=stream_delay_s,
             echo_tail_s=echo_tail_s,
             time_to_first_audio_s=self._last_time_to_first_audio_s,
+            ambient_rms=ambient_rms,
+            speaking_peak_rms=speaking_peak_rms,
+            post_speak_peak_rms=post_speak_peak_rms,
+            threshold_rms=threshold,
+            speaking_chunks=speaking_chunks,
         )
 
 
