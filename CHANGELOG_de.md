@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.46] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- 🧪 **Jede eingerichtete Kamera als Türklingel:** Schalte unter **Konfigurieren → Hausfunk & Karte → Kameras** bei der Kamera **Als Türklingel verwenden** ein. Danach wählst du Klingelknopf, Türöffner, Stationen und Handys. Kamera und Klingel teilen sich einen Reiter. Ab Werk aus.
+- **Mehr Klingelknöpfe und Türöffner:** Auch Schalter und Schalter-Helfer können klingeln. Als Türöffner gehen jetzt zusätzlich Schalter, Tasten und Helfer-Tasten. Ein Schalter geht nach 1 bis 10 Sekunden von selbst wieder aus. Stelle den Impuls möglichst direkt im Gerät ein, denn nach einem Absturz kann Home Assistant den Schalter nicht mehr ausschalten.
+- 🧪 **Anrufe zum Mitlesen:** Für Menschen mit Hörverlust zeigt die Karte große Untertitel und ein Lichtsignal beim Klingeln. Getippte Antworten werden vorgelesen. Du schaltest es unter **Einstellungen → Anrufe & Ton** je Konto und Browser ein. Andere Teilnehmer werden vorher um Zustimmung gebeten. Cloud-Sprachdienste erhalten Ton oder Text.
+
+### 🔧 Verbessert
+- **Kameraton messen:** Die Messung zeigt jetzt auch die Lautstärke des Kameramikrofons und erkennt leise Mikrofone besser.
+
+---
+
 ## [1.1.0-rc.45] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
