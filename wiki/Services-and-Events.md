@@ -55,6 +55,7 @@ data:
 | `priority` | No | `[]` | Priority for simultaneous hits, e.g. `[baby, cat]` |
 | `targets` | No | `[]` | Connected local stations for video, audio and ringing |
 | `dark` | No | `false` | Dim the display except for status and controls |
+| `listener_warning` | No | `true` | Report when the live view on the last parent device breaks off |
 | `sensitivity` | No | 60 | 1–100, volume alert sensitivity if YAMNet fails |
 | `cry_prefilter` | No | `auto` | 1–100, higher values pass quieter sounds to YAMNet |
 | `cry_sensitivity` | No | `medium` | Cry detection with `low` (0.30), `medium` (0.20) or `high` (0.15) |
@@ -132,20 +133,22 @@ actions:
 
 ### `chatassistant.babyphone_retrain`
 
-Administrators only, no fields. Home Assistant retrains the shared cry detector locally after every 40 new windows or on demand. It needs at least two reports. The latest report and every fifth earlier report are reserved for validation. Training starts from and stays anchored to the bundled weights. If validation loss increases, the camera keeps the previous weights and displays a notice.
+Administrators only, no fields. Home Assistant trains crying and dogs separately and locally, after every 40 new windows or on demand. Dogs need three confirmed alerts and three false alarms, and learn a small correction to the dog classes of YAMNet. For crying: It needs at least two reports. The latest report and every fifth earlier report are reserved for validation. Training starts from and stays anchored to the bundled weights. If validation loss increases, the camera keeps the previous weights and displays a notice.
 
 ```yaml
 action: chatassistant.babyphone_retrain
 ```
 
-The first rating counts. A YAMNet alert can be rated until the next alert or the end of the session. The camera sends only rated feature vectors (1,024 numbers per window) over the authenticated WebSocket. Home Assistant stores them locally in `.storage`, dropping the oldest beyond 2,000 examples. No audio is saved. Features never go to AI services or third parties. Diagnostics include only counts by label, the last training time and validation result (`accepted`, `rejected` or `insufficient`). If NumPy is missing, diagnostics report `unavailable` and detection continues with the previous weights.
+The first rating counts. Open alerts can be rated until the same device starts again. For each alert, the camera sends feature vectors (1,024 numbers per window) over the authenticated WebSocket. Home Assistant keeps them in memory, stores only rated ones locally in `.storage` and drops the oldest beyond 2,000 examples per sound. No audio is saved. Features never go to AI services or third parties. Diagnostics include only counts by label, the last training time and validation result (`accepted`, `rejected` or `insufficient`). If NumPy is missing, diagnostics report `unavailable` and detection continues with the previous weights.
 
 ### `chatassistant.babyphone_reset`
 
-Administrators only, no fields. Deletes examples, validation results and personal weights for all rooms. Cameras resume using the bundled weights. The same action is available under **Reset learning** in the baby monitor menu.
+Administrators only. Deletes examples, validation results and personal weights for all rooms. `sound: baby` or `sound: dog` limits this to crying or dogs, without it both are deleted. Cameras resume using the bundled weights. The same action is available in the fine-tuning of the baby monitor.
 
 ```yaml
 action: chatassistant.babyphone_reset
+data:
+  sound: dog
 ```
 
 ---
@@ -226,6 +229,34 @@ data:
   modules: [telegram, whatsapp]
   max_chats: 5
 ```
+
+### `chatassistant.send_messenger_message`
+
+Sends text, a camera picture or both to approved chats. Automations and scripts may send without a user context. If a user context is present, the user must be an administrator.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `messenger` | yes | `whatsapp`, `telegram`, `signal`, `matrix`, `discord` or `playstation` |
+| `contact` | yes | 1–20 approved chats. Pick from the list or enter a saved name or chat ID. IDs take precedence. Enter names with the same punctuation and emoji. Letter case is ignored. For a name that looks like a chat ID, use the picker. |
+| `message` | unless sending a picture | Up to 4,096 characters, including the rendered result of any template |
+| `camera_entity` | no | Current JPEG or PNG snapshot up to 5 MiB, subject to the messenger’s own limit |
+
+- **Approve recipients first** under [Contacts for automations](Settings#-contacts-for-automations-action_contacts). Sending is off by default. All signed-in users can see approved names and IDs. The editor saves each choice as `messenger:chat_id`. It must match the selected messenger. Manually entered recipients need the same approval.
+- **Before sending**, the action checks all recipients and obtains the picture once. Ambiguous names, an unavailable messenger, missing text and picture, or an invalid snapshot stop the whole batch. Matrix requires a joined room confirmed to be unencrypted.
+- The action skips **duplicate recipients** and continues after individual failures. Errors identify failed, partially sent or unconfirmed deliveries by their position in the input list, starting at 1. Check delivery before resending. The action never retries an uncertain send.
+- The **rate limit** allows 20 delivery attempts per rolling minute across all calls. Each Discord text part counts separately. Discord captions are limited to 2,000 characters. PlayStation accepts pictures up to 1 MiB and sends the text separately.
+- The **internal service call event** contains only the messenger as input. The action keeps the message, recipient and camera out of background service error logs. Automation definitions and traces may still contain private data. Python callers should pass a fresh data dictionary for each call because validation removes the private fields in place.
+
+```yaml
+action: chatassistant.send_messenger_message
+data:
+  messenger: telegram
+  contact: Family group
+  message: "The washing machine is done."
+response_variable: sent
+```
+
+The optional response lists `messenger`, `chat_id` and `message_id` per chat under `messages`. The ID refers to the last part with an ID and is empty if the messenger returned none. Open cards display each part with an ID immediately. See [Automations and Examples](Automations-and-Examples#8-washing-machine-done-as-a-messenger-message).
 
 ### `chatassistant.send_broadcast_message`
 
@@ -367,6 +398,26 @@ Speaks a test phrase outside through the Eufy doorbell, without ringing or sendi
 action: chatassistant.door_talkback_test
 data:
   text: "This is a test."
+```
+
+---
+
+### `chatassistant.door_camera_audio_test`
+
+Measures speaker startup (`time_to_first_audio_s`), camera stream delay (`stream_delay_s`), acoustic echo tail (`echo_tail_s`), and stream startup time (`stream_start_s`) on a configured Reolink camera without saving recordings. Administrators only. Requires a response variable.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `camera_entity` | Yes | Camera entity configured in ChatAssistant |
+| `text` | No | 1 to 300 characters; defaults to a short sentence in the home language |
+| `repeat` | No | Number of measurements (1 to 5, default 3) |
+
+```yaml
+action: chatassistant.door_camera_audio_test
+data:
+  camera_entity: camera.example_door
+  repeat: 3
+response_variable: result
 ```
 
 ---

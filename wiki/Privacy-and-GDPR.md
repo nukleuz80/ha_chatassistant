@@ -16,11 +16,12 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | Subtitles “Automatic” / “Browser” | Microphone audio may reach a browser speech service. The provider depends on your browser. | off (“Home Assistant only”) |
 | Speech-to-text / read aloud via Home Assistant Cloud | Audio or text to Nabu Casa (Whisper and Piper stay local) | depends on engine selection and available fallbacks |
 | Push to phone | Caller and device name via the configured notification service | off |
+| Push for messenger messages | Name, message text and messenger via Apple or Google. View-once content only as “New message” | off |
 | Announcements and read aloud on Echo | Announcement text with names to Amazon | off |
 | Messenger modules | Your messages to the respective service (as in the app) | off |
 | Share location in a messenger | Coordinates and, for a zone, its name go to the messenger chat. Opening a location card passes coordinates to OpenStreetMap. | Only when used |
 | [Local link previews](Messenger-Modules#local-link-previews) | Home Assistant contacts the public site directly while you type and when a message comes into view. Images also go through Home Assistant. Home network addresses are skipped. | on |
-| Classic AI door assistant | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
+| Classic AI (station) | With local processing, speech and replies stay in the home. Approved Telegram chats receive the transcript and optionally a photo. Push and Echo can share the visit type. | off |
 | Autonomous door assistant | Speech and replies go to the selected Assist pipeline, which means outside your home with cloud services. Mobile push contains what the visitor said, the form of address for known faces and, after explicit consent, a message they left. | off |
 | QR doorbell | Your Home Assistant address is in the QR code. After acceptance visitors can see the IP address of the station, with your own TURN server only that server's address. Mobile push contains the text of messages left. | off |
 | Phone doorman | What unknown callers say after the tone goes to the selected Assist pipeline, which means outside your home with cloud services. Mobile push contains the summary. | off |

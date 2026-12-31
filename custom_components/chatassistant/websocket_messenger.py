@@ -35,6 +35,7 @@ from .const import (
     CONF_LINK_PREVIEW,
     DOMAIN,
     MESSENGER_UPLOAD_MAX_BYTES,
+    SIGNAL_ARCHIVED_CHATS,
     SIGNAL_MESSENGER_EVENT,
 )
 from .error_text import async_error_text
@@ -43,6 +44,7 @@ from .messenger import MessengerHub
 from .messenger.base import (
     DISAPPEARING_TIMER_SECONDS,
     MEDIA_KINDS,
+    QR_EXPIRED,
     REACTION_EMOJIS,
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
@@ -59,6 +61,7 @@ from .messenger.base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollUnsupportedError,
     PollVoteNotAllowedError,
@@ -67,12 +70,15 @@ from .messenger.base import (
     classify_message_kind,
     contact_card,
     deletion_id,
+    error_summary,
     group_event_dict,
+    is_emoji,
     media_kind_for_mime,
     messenger_action_error,
     resolve_ha_zone,
 )
 from .messenger.child_unread import is_child_text
+from .messenger.playstation import PlayStationModule
 from .messenger.telegram_user import TelegramUserModule
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
@@ -189,6 +195,13 @@ def _messenger_errors(
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
+        except MessengerSendUnconfirmedError as err:
+            ha_err = HomeAssistantError(
+                translation_domain=DOMAIN, translation_key=err.translation_key
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
+            )
         except MessengerError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
         except TimeoutError:
@@ -297,8 +310,20 @@ async def _child_command(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Keep the limited text API separate from all administrator code paths."""
-    module, contacts = _child_access(hass, connection)
     command = msg["type"].rsplit("/", 1)[1]
+    try:
+        module, contacts = _child_access(hass, connection)
+    except Unauthorized:
+        # Every card asks these two: without contacts there is simply nothing,
+        # and Home Assistant would log each refusal as an error.
+        if command == "modules":
+            connection.send_result(msg["id"], [])
+            return
+        if command == "subscribe_unread":
+            connection.subscriptions[msg["id"]] = lambda: None
+            connection.send_result(msg["id"])
+            return
+        raise
     if msg.get("module", "telegram") != "telegram":
         raise Unauthorized
     if command == "modules":
@@ -428,7 +453,7 @@ def ws_modules(
     hub = runtime_data.messenger_hub
     connection.send_result(
         msg["id"],
-        [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
+        [hub.describe(module) for module in hub.modules.values()],
     )
 
 
@@ -478,9 +503,10 @@ async def ws_chats(
         except Exception as err:  # noqa: BLE001 - one module must not hide the others
             _LOGGER.warning("Chat list of %s failed: %s", module.key, err)
             errors[module.key] = type(err).__name__
-    pinned = [c for c in chats if c.get("pinned")]
+    invites = [c for c in chats if c.get("invite")]
+    pinned = [c for c in chats if c.get("pinned") and not c.get("invite")]
     rest = sorted(
-        (c for c in chats if not c.get("pinned")),
+        (c for c in chats if not c.get("pinned") and not c.get("invite")),
         key=lambda c: c.get("last_ts") or "",
         reverse=True,
     )
@@ -490,8 +516,22 @@ async def ws_chats(
         await hub.read_markers.async_load()
         hub.read_markers.apply(chats)
     uid = connection.user.id if connection.user is not None else None
+    store = runtime_data.archived_chats if runtime_data is not None else None
+    if store is None:
+        # Unloaded meanwhile: an empty archive would bring archived chats back
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    archived = store.list_for(uid) if uid is not None else []
+    listed = {(str(c["module"]), str(c["id"])) for c in chats}
+    loaded = {module.key for module in modules} - errors.keys()
+    # An old chat may be missing in the newest ones but stays in the user's archive
+    rest.extend(
+        {**chat, "unread": 0, "last_text": "", "last_ts": None}
+        for chat in archived
+        if chat["module"] in loaded and (chat["module"], chat["id"]) not in listed
+    )
     enriched: list[dict[str, Any]] = []
-    for chat in pinned + rest:
+    for chat in invites + pinned + rest:
         item = dict(chat)
         ca_muted = bool(
             manager
@@ -500,18 +540,27 @@ async def ws_chats(
             )
         )
         item["ca_muted"] = ca_muted
+        item["ref"] = hub.chat_reference(str(item["module"]), str(item["id"]))
         item["muted"] = bool(item.get("muted")) or ca_muted
         hub.enrich_chat_activity(item)
         if (last_id := item.get("last_message_id")) is not None and hub.is_deleted(
             item["module"], str(item["id"]), last_id
         ):
             item.update(last_text="", last_deleted=True)
+        elif (
+            hub.once_texts is not None and hub.once_texts.protected(
+                item["module"], str(item["id"]), last_id, item.get("last_text")
+            )
+        ):
+            item["last_text"] = home_text(hass, "once_text_label")
         enriched.append(item)
     connection.send_result(
         msg["id"],
         {
             "chats": enriched,
             "errors": errors,
+            # Separate from the rows: also valid for chats that are not listed now
+            "archived": [{"module": c["module"], "id": c["id"]} for c in archived],
             "capabilities": {
                 module.key: sorted(getattr(module, "capabilities", ()))
                 for module in modules
@@ -526,6 +575,7 @@ async def ws_chats(
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
         vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("poll_open_chat"): bool,
         vol.Optional("archive_context_id"): vol.All(str, vol.Length(min=1, max=512)),
         vol.Optional("before"): vol.Any(
             vol.All(int, vol.Range(min=1)), vol.All(str, vol.Length(max=200))
@@ -544,6 +594,12 @@ async def ws_messages(
     limit = msg["limit"]
     chat_id = msg["chat_id"]
     mod_name = msg["module"]
+    if msg.get("poll_open_chat"):
+        active = hub.modules.get(mod_name)
+        if isinstance(active, PlayStationModule):
+            await active.async_poll_open_chat(chat_id)
+        connection.send_result(msg["id"], {"messages": []})
+        return
     target = msg.get("archive_context_id")
     if target or (isinstance(before, str) and before.startswith("arch:")):
         if target:
@@ -639,6 +695,36 @@ async def ws_send(
         sent = hub.visible_message({
             "module": module.key, "chat_id": msg["chat_id"], **sent,
         })
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send_once_text",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=500)),
+        vol.Required("minutes"): int,
+        vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_send_once_text(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a text that is deleted for everyone after a few minutes."""
+    hub = _hub(hass)
+    module, chat_id = msg["module"], msg["chat_id"]
+    if hub.once_texts is None:
+        raise messenger_action_error("messenger_delete_unavailable")
+    sent = await hub.once_texts.async_send(
+        module, chat_id, msg["text"], msg["minutes"], msg.get("reply_to")
+    )
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module, "message": sent})
+        sent = hub.visible_message({"module": module, "chat_id": chat_id, **sent})
     connection.send_result(msg["id"], {"message": sent})
 
 
@@ -868,7 +954,10 @@ async def ws_react(
 ) -> None:
     """Set or remove a reaction on the connected messenger account."""
     module = _reaction_module(hass, msg)
-    if not msg["remove"] and msg["emoji"] not in REACTION_EMOJIS:
+    allowed = msg["emoji"] in REACTION_EMOJIS or (
+        "any_reaction" in module.capabilities and is_emoji(msg["emoji"])
+    )
+    if not msg["remove"] and not allowed:
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="messenger_reaction_unsupported"
         )
@@ -1091,6 +1180,14 @@ async def ws_link_preview(
     connection.send_result(msg["id"], result)
 
 
+def _check_forwardable(hub: MessengerHub, module: str, chat_id: str, mid: str) -> None:
+    """Check both forwarding modes, including requests from older cards."""
+    if hub.is_deleted(module, chat_id, mid) or (
+        hub.once_texts is not None and hub.once_texts.protected(module, chat_id, mid)
+    ):
+        raise MessageForwardNotAllowed
+
+
 async def _send_forward_copy(
     hub: MessengerHub,
     source: MessengerModule,
@@ -1101,7 +1198,11 @@ async def _send_forward_copy(
 ) -> dict[str, Any]:
     """Fetch the original and send its text or attachment through the usual adapter."""
     original = await source.async_get_forward_source(chat_id, message_id)
-    if original.deleted or hub.is_deleted(source.key, chat_id, message_id):
+    if original.deleted or hub.is_deleted(source.key, chat_id, message_id) or (
+        hub.once_texts is not None and hub.once_texts.protected(
+            source.key, chat_id, message_id, original.text
+        )
+    ):
         raise MessageForwardNotAllowed
     if not original.media:
         if not original.text.strip():
@@ -1172,8 +1273,7 @@ async def ws_forward(
             translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
         )
     try:
-        if hub.is_deleted(source.key, chat_id, message_id):
-            raise MessageForwardNotAllowed
+        _check_forwardable(hub, source.key, chat_id, message_id)
         if native:
             sent = await asyncio.wait_for(
                 source.async_forward_message(chat_id, message_id, target_chat_id), 30
@@ -1295,8 +1395,7 @@ async def ws_forward_many(
     results: list[dict[str, Any]] = []
     for mid in message_ids:
         try:
-            if hub.is_deleted(source.key, chat_id, mid):
-                raise MessageForwardNotAllowed
+            _check_forwardable(hub, source.key, chat_id, mid)
             if native:
                 sent = await asyncio.wait_for(
                     source.async_forward_message(chat_id, mid, target_chat_id), 30
@@ -2291,6 +2390,39 @@ async def ws_qr(
 
 @ws_decorators.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/restart_pairing",
+        vol.Required("module"): str,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_messenger_errors
+async def ws_restart_pairing(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start pairing again after the QR code ran out (never automatically)."""
+    module = _hub(hass).get(msg["module"])
+    if module.error != QR_EXPIRED:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_pairing_not_expired",
+        )
+    try:
+        await asyncio.wait_for(module.async_restart_pairing(), 20)
+    except MessengerError as err:
+        # The gateway's answer may hold addresses: log only its kind
+        _LOGGER.warning(
+            "Restarting the %s pairing failed: %s", msg["module"], error_summary(err)
+        )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_pairing_restart_failed",
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/contacts",
         vol.Required("module"): str,
     }
@@ -2352,10 +2484,51 @@ def ws_subscribe(
     def forward(event: dict[str, Any]) -> None:
         connection.send_message(event_message(msg["id"], event))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
-        hass, SIGNAL_MESSENGER_EVENT, forward
-    )
+    @callback
+    def forward_archived(user_id: str, event: dict[str, Any]) -> None:
+        if user_id == connection.user.id:
+            forward(event)
+
+    remove = [
+        async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, forward),
+        async_dispatcher_connect(hass, SIGNAL_ARCHIVED_CHATS, forward_archived),
+    ]
+
+    @callback
+    def unsubscribe() -> None:
+        for unsub in remove:
+            unsub()
+
+    connection.subscriptions[msg["id"]] = unsubscribe
     connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archived_chats/set",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=50)),
+        vol.Required("chat_id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=512)),
+        vol.Required("archived"): bool,
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Optional("kind", default="user"): vol.All(str, vol.Length(max=20)),
+    }
+)
+@ws_decorators.require_admin
+@callback
+def ws_archived_chats_set(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Move a chat into or out of this user's archive, only in ChatAssistant."""
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is None or runtime_data.archived_chats is None:
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    store, uid = runtime_data.archived_chats, connection.user.id
+    if msg["archived"]:
+        store.archive(uid, msg["module"], msg["chat_id"], msg["name"], msg["kind"])
+    else:
+        store.unarchive(uid, msg["module"], msg["chat_id"])
+    connection.send_result(msg["id"], {"archived": msg["archived"]})
 
 
 @ws_decorators.websocket_command(
@@ -2660,6 +2833,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_send_once_text,
         ws_send_location,
         ws_send_contact,
         ws_send_sticker,
@@ -2667,6 +2841,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_star,
         ws_unstar,
         ws_starred_list,
+        ws_archived_chats_set,
         ws_link_preview,
         ws_react,
         ws_edit,
@@ -2698,6 +2873,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_media,
         ws_mark_read,
         ws_qr,
+        ws_restart_pairing,
         ws_new_chat,
         ws_contacts,
         ws_subscribe,

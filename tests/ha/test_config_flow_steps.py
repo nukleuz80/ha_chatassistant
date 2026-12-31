@@ -70,7 +70,7 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     simple_steps: list[tuple[str, dict[str, Any], str, Any]] = [
         ("announce", {c.CONF_ANNOUNCE_ECHOS: []}, c.CONF_ANNOUNCE_ECHOS, []),
         ("read_aloud", {c.CONF_READ_SENDER: False}, c.CONF_READ_SENDER, False),
-        ("push", {c.CONF_PUSH_TARGETS: []}, c.CONF_PUSH_TARGETS, []),
+        ("push", {c.CONF_PUSH_TARGETS: []}, c.CONF_MESSENGER_PUSH_TARGETS, []),
         ("ai", {c.CONF_AI_SUMMARY_ENABLED: False}, c.CONF_AI_SUMMARY_ENABLED, False),
         (
             "weekly_review",
@@ -141,7 +141,9 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
             res = await hass.config_entries.options.async_configure(
                 flow["flow_id"], {"next_step_id": menu_or_form}
             )
-        assert res["step_id"] == menu_or_form
+        assert res["step_id"] == (
+            "doorbell_camera" if menu_or_form == "doorbell" else menu_or_form
+        )
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(
@@ -283,18 +285,21 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
     groups = {
         "house": [
             "card", "reachability", "screen_share", "babyphone", "family_alerts",
-            "cameras",
+            "shared_entities", "cameras",
         ],
         "notifications": ["push", "announce", "read_aloud"],
-        "doors": ["doorbell", "door_assistant", "door_dialog"],
+        "doors": ["doorbell", "door_dialog", "door_assistant"],
         "messengers": [
             "telegram",
             "whatsapp",
             "signal",
             "matrix",
             "discord",
+            "facebook",
+            "playstation",
             "child_messenger",
             "xplora_access",
+            "action_contacts",
         ],
         "intelligence": ["transcription", "ai", "weekly_review"],
         "data_privacy": ["user_access", "privacy", "statistics"],
@@ -309,6 +314,8 @@ async def test_options_menu_round_trip(hass: HomeAssistant) -> None:
         "global_reachability": False,
         "shared_secret": "fixture",
         "doorbell_profiles": [{"id": "test", "enabled": False}],
+        # Saved chats stay offered while no messenger runs
+        "action_contacts": [{"module": "whatsapp", "id": "c1", "name": "Example"}],
     }
     entry = MockConfigEntry(domain=DOMAIN, options=original)
     entry.add_to_hass(hass)
@@ -441,8 +448,8 @@ async def test_back_from_doorbell_camera(hass: HomeAssistant) -> None:
     flow = await api.async_init(entry.entry_id)
     flow_id = flow["flow_id"]
     await api.async_configure(flow_id, {"next_step_id": "doors"})
-    await api.async_configure(flow_id, {"next_step_id": "doorbell"})
-    form = await api.async_configure(flow_id, {"profile_action": "add"})
+    hass.states.async_set("camera.second", "idle")
+    form = await api.async_configure(flow_id, {"next_step_id": "doorbell"})
     assert form["step_id"] == "doorbell_camera"
     result = await api.async_configure(
         flow_id, {c.CONF_DOORBELL_CAMERA_ENTITY: "camera.test", "back": True}
