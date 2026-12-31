@@ -503,6 +503,8 @@ async def _door_status(
         first = next((old for key, old in _FIRST_MISSING.items() if key in missing), "")
         result.append(
             {
+                # Stable, unlike the name, so the card never matches by name
+                "id": profile.id,
                 "name": profile.name,
                 "mode": mode,
                 "missing": first,

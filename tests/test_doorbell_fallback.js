@@ -252,6 +252,8 @@ test("confirmed unlock still runs after the pop-up was closed (v2.75.7)", async 
   assert.equal(JSON.stringify(calls), JSON.stringify([["script", "turn_on", { entity_id: "script.tuer" }]]));
 });
 
+const visitStatus = source.slice(source.indexOf("function caVisitStatus("), source.indexOf("function caVisitNames("));
+
 test("one click corrects the live visit type without speaking or unlocking", async () => {
   class Element {
     constructor() { this.children = []; }
@@ -261,7 +263,7 @@ test("one click corrects the live visit type without speaking or unlocking", asy
   }
   const names = source.slice(source.indexOf("function caVisitNames("), source.indexOf("function caChatMid("));
   const watch = source.slice(source.indexOf("  async _watchVisit("), source.indexOf("  _renderDoorbell() {"));
-  const dock = vm.runInNewContext(names + "\n({" + watch + "})", {
+  const dock = vm.runInNewContext(visitStatus + names + "\n({" + watch + "})", {
     caT: text => text, clearTimeout,
     document: { createElement: () => new Element() },
     window: { addEventListener() {}, removeEventListener() {} },
@@ -278,9 +280,12 @@ test("one click corrects the live visit type without speaking or unlocking", asy
   dock._rt = { state: { _hass: hass, _stationId: "test" } };
   dock._doorbell = { event_id: "visit" };
   const host = new Element();
+  const status = {};
+  host.parentElement = { querySelector: () => status };
   await dock._watchVisit(host);
   const state = { phase: "listen", owner: false, lines: ["hello", "reply"], choices: ["unknown", "parcel"], quick: [] };
   await publish({ ...state, kind: "unknown" });
+  assert.equal(status.textContent, "Assistent hört zu");
   const group = host.children.find(item => item.role === "group");
   assert.deepEqual(group.children.map(btn => btn.textContent), ["Paket"]);
   group.children[0].onclick();
@@ -313,7 +318,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
       createBuffer(_, length) { return { duration: length / 16000, getChannelData: () => new Float32Array(length) }; }
       createBufferSource() { return { connect() {}, start() { played.push(this.buffer); } }; }
     }
-    const dock = vm.runInNewContext("({" + watch + "})", {
+    const dock = vm.runInNewContext(visitStatus + "\n({" + watch + "})", {
       AudioContext, clearTimeout, atob, caT: text => text, caPlaybackSession: () => {},
       caBytesToBase64: bytes => Buffer.from(bytes).toString("base64"),
       document: { createElement: () => new Element() },
@@ -332,6 +337,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
     dock._rt = { state: { _hass: hass, _stationId: "test" } };
     dock._doorbell = { event_id: "visit" };
     const host = new Element();
+    host.parentElement = { querySelector: () => ({}) };
     await dock._watchVisit(host);
     await publish({ phase: "ready", lines: [] });
     assert.equal(calls.length, 0);

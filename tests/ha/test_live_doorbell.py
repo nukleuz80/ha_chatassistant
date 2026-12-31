@@ -155,33 +155,27 @@ async def test_doorbell_options_and_frontend_contract(
         flow["flow_id"], {"next_step_id": "doors"}
     )
     assert "doorbell" in flow["menu_options"]
-    flow = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"next_step_id": "doorbell"}
-    )
-    assert flow["step_id"] == "doorbell"
     hass.states.async_set(CAMERA, "idle")
     flow = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"profile_action": "add"}
-    )
-    assert flow["step_id"] == "doorbell_camera"
-    flow = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {CONF_DOORBELL_CAMERA_ENTITY: CAMERA}
+        flow["flow_id"], {"next_step_id": "doorbell"}
     )
     assert flow["step_id"] == "doorbell_edit"
     result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
-            "enabled": True,
-            "name": "Haustür Eltern",
-            "adapter": "eufy",
             "trigger_entity": RING,
-            "trigger_kind": "binary_sensor",
-            "trigger_state": "on",
-            "camera_entity": CAMERA,
-            "image_entity": IMAGE,
-            "stream": "turklingel_eltern",
-            "unlock_script": UNLOCK,
-            "timeout_s": 45,
+            "advanced": {
+                "enabled": True,
+                "name": "Haustür Eltern",
+                "adapter": "eufy",
+                "trigger_kind": "binary_sensor",
+                "trigger_state": "on",
+                "camera_entity": CAMERA,
+                "image_entity": IMAGE,
+                "stream": "turklingel_eltern",
+                "unlock_script": UNLOCK,
+                "timeout_s": 45,
+            },
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -1575,7 +1569,9 @@ async def test_offline_selections_can_be_saved_and_removed(
         flow = await api.async_configure(flow["flow_id"], {"profile_action": "door"})
         assert flow["step_id"] == "doorbell_edit"
         fields = {
-            str(key): (key, value) for key, value in flow["data_schema"].schema.items()
+            str(key): (key, value)
+            for key, value in flow["data_schema"]
+            .schema["advanced"].schema.schema.items()
         }
         selector = fields["target_stations"][1]
         data = {
@@ -1594,14 +1590,14 @@ async def test_offline_selections_can_be_saved_and_removed(
         {"value": "st_phone", "label": "Phone (Sam)"},
         {"value": "st_gone", "label": "st_gone"},
     ]
-    await api.async_configure(flow["flow_id"], form["data"])
+    await api.async_configure(flow["flow_id"], {"advanced": form["data"]})
     await hass.async_block_till_done()
     assert saved() == ["st_phone", "st_gone"]
 
     for choice in (["st_phone"], []):
         flow, form = await edit()
         await api.async_configure(
-            flow["flow_id"], {**form["data"], "target_stations": choice}
+            flow["flow_id"], {"advanced": {**form["data"], "target_stations": choice}}
         )
         await hass.async_block_till_done()
         assert saved() == choice

@@ -198,19 +198,19 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
     db_base = {
         "enabled": True,
         "adapter": "generic",
-        "trigger_entity": "binary_sensor.door",
         "trigger_kind": "binary_sensor",
         "camera_entity": "camera.front",
         "timeout_s": 30,
     }
     with patch("custom_components.chatassistant.config_flow.discovery_candidates", return_value=[]):
-        db = await _open_step(hass, entry.entry_id, "doorbell")
-        pick = await hass.config_entries.options.async_configure(db["flow_id"], {"profile_action": "add"})
-        form = await hass.config_entries.options.async_configure(
-            pick["flow_id"], {c.CONF_DOORBELL_CAMERA_ENTITY: "camera.front"}
-        )
+        form = await _open_step(hass, entry.entry_id, "doorbell")
+        assert form["step_id"] == "doorbell_edit"
         saved_db = await hass.config_entries.options.async_configure(
-            form["flow_id"], {**db_base, "name": "Haustuer", "timeout_s": 45}
+            form["flow_id"],
+            {
+                "trigger_entity": "binary_sensor.door",
+                "advanced": {**db_base, "name": "Haustuer", "timeout_s": 45},
+            },
         )
         assert saved_db["type"] is FlowResultType.CREATE_ENTRY
         pid = entry.options[c.CONF_DOORBELL_PROFILES][0]["id"]
@@ -218,7 +218,8 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
     db2 = await _open_step(hass, entry.entry_id, "doorbell")
     edit_db = await hass.config_entries.options.async_configure(db2["flow_id"], {"profile_action": pid})
     del_db = await hass.config_entries.options.async_configure(
-        edit_db["flow_id"], {**db_base, "enabled": False, "name": "Haustuer", "timeout_s": 45, "delete": True}
+        edit_db["flow_id"],
+        {"advanced": {**db_base, "enabled": False, "delete": True}},
     )
     assert del_db["type"] is FlowResultType.CREATE_ENTRY and entry.options[c.CONF_DOORBELL_PROFILES] == []
 

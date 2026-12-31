@@ -159,6 +159,60 @@ def prompt(step: Flow, english: dict[str, str] | None, retry: bool = False) -> s
     return english["end" if step["expect"] == "end" else "retry"]
 
 
+MAX_NEXT_PROMPTS = 3
+
+
+def next_prompts(
+    flow: Flow,
+    step: Flow | None,
+    texts: dict[str, str],
+    english: dict[str, str] | None,
+    mailbox: bool,
+    presence: bool,
+) -> list[str]:
+    """Rank direct answers and configured rules ahead of fallback paths."""
+    steps = {item["id"]: item for item in flow["steps"]}
+    language = english or texts
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def add(key: str) -> None:
+        if key in seen or len(candidates) >= MAX_NEXT_PROMPTS:
+            return
+        seen.add(key)
+        target = steps[key]
+        if target["expect"] == "presence":
+            # Only a prediction. The dialog rechecks presence before speaking.
+            add(target["yes" if presence else "no"])
+            return
+        if target.get("requires_delivery"):
+            add(target["blocked"])
+        if target["expect"] == "message" and not mailbox:
+            candidates.append(language["goodbye"])
+        else:
+            candidates.append(prompt(target, english))
+
+    if step is None or "expect" not in step:
+        # Stream setup or the question immediately after consent.
+        add(flow["start"])
+    elif step["expect"] in ("message", "record"):
+        if step["expect"] == "message":
+            candidates.append(language["record"])
+        candidates.append(language["goodbye"])
+    else:
+        for edge in ("next", "yes", "no"):
+            if edge in step:
+                add(step[edge])
+        for rule in step.get("rules", []):
+            add(rule["next"])
+        if step.get("retry"):
+            candidates.append(prompt(step, english, True))
+        for edge in ("ambiguous", "timeout"):
+            if edge in step:
+                add(step[edge])
+    return list(dict.fromkeys(candidates))[:MAX_NEXT_PROMPTS]
+
+
 def _misheard(phrase: str, key: str) -> bool:
     """Accept the garbled name alone or next to a word for a parcel."""
     name = MISHEARD.get(key, "")

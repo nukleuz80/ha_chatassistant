@@ -671,6 +671,8 @@ def door_lines(text: str) -> list[str]:
 
 
 VISIT_TYPES = ("unknown", "appointment", "parcel", "shopping", "private")
+# Results of an autonomous visit, weakest first
+OUTCOMES = ("unanswered", "visitor", "message", "parcel")
 
 
 def _terms(value: str) -> list[str]:
@@ -1241,6 +1243,12 @@ class DoorVisit:
         self.words: dict[str, str] = {}
         self.quick: list[str] = []
         self.knowledge: list[str] = []
+        # Autonomous visits only: what the door does right now, how it ended
+        # and, with the visitor's consent, the last sentence they said
+        self.activity = ""
+        self.outcome = ""
+        self.transcript_consent = False
+        self.visitor_sentence = ""
         self.deadline = self.hass.loop.call_later(profile.timeout_s, self.stop)
 
     @callback
@@ -1251,8 +1259,32 @@ class DoorVisit:
                     send({"automatic": True})
                     break
 
+    def show(self, activity: str) -> None:
+        """Report play, listen or busy to the watching stations on each change."""
+        if activity != self.activity and self.manager.visit is self:
+            self.activity = activity
+            self.publish()
+
+    def note(self, outcome: str) -> None:
+        """Keep the strongest result: parcel, message, visitor, unanswered."""
+        if self.outcome and OUTCOMES.index(outcome) > OUTCOMES.index(self.outcome):
+            self.outcome = outcome
+
+    def heard(self, sentence: str) -> None:
+        """Only a consenting visitor's sentence reaches the stations, never a log."""
+        if (
+            self.outcome
+            and self.transcript_consent
+            and sentence
+            and self.manager.visit is self
+        ):
+            self.visitor_sentence = sentence
+            self.publish()
+
     def takeover(self, key: object) -> None:
         """End AI processing before opening a private half-duplex link."""
+        self.note("visitor")
+        self.activity = ""
         if self.task:
             self.task.cancel()
             self.task = None
@@ -1296,6 +1328,12 @@ class DoorVisit:
                     self.chat and (self.chat.failed or not self.chat.bound())
                 ),
             }
+            if self.outcome:
+                data["activity"] = self.activity
+                data["outcome"] = self.outcome
+                data["transcript_consent"] = self.transcript_consent
+                if self.transcript_consent and self.visitor_sentence:
+                    data["visitor_sentence"] = self.visitor_sentence
             if self.live_station:
                 data["event_id"] = self.event_id
             if audio and key == self.owner:
@@ -1308,6 +1346,10 @@ class DoorVisit:
             return
         self.manager.visit = None
         self.manager.dialog = None
+        if phase == "accepted":
+            self.note("visitor")
+        self.activity = ""
+        self.visitor_sentence = ""
         self.auto.cancel()
         self.deadline.cancel()
         if self.task and self.task is not asyncio.current_task():
@@ -2033,6 +2075,7 @@ class DoorbellManager:
             visit.auto.cancel()
             visit.deadline.cancel()
             visit.phase = "autonomous"
+            visit.outcome = "unanswered"
             payload["door_assistant"] = True
             self.dialog = Dialog(visit)
             visit.task = self.hass.async_create_background_task(
