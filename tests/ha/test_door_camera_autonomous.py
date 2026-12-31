@@ -196,9 +196,9 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
             },
         }
     )
-    manager = doorbell.DoorbellManager(hass)
+    deliver = MagicMock(return_value=1)
+    manager = doorbell.DoorbellManager(hass, deliver)
     manager._profiles = [profile]
-    manager._deliver = MagicMock(return_value=1)
 
     with patch.object(
         door_dialog,
@@ -208,9 +208,11 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
         manager._ring(profile, {"event_id": "ev1"}, test=False)
         await hass.async_block_till_done()
 
+    deliver.assert_called_once()
     assert len(events) == 1
     assert events[0]["action"] == "ring"
     assert events[0]["camera_entity"] == "camera.front"
+    assert manager.dialog is None
 
 
 async def test_check_door_audio_refuses_high_delay_and_stretch(

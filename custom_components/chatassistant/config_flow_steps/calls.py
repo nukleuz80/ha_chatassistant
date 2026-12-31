@@ -1544,7 +1544,9 @@ class CallsOptionsMixin(_OptionsBase):
                 vol.Optional("dialog_serial", default=settings.get("serial", "")): str,
                 vol.Optional(
                     "dialog_speaker_entity",
-                    default=settings.get("speaker_entity", ""),
+                    description={
+                        "suggested_value": settings.get("speaker_entity") or None
+                    },
                 ): EntitySelector(EntitySelectorConfig(domain="media_player")),
                 vol.Optional("dialog_audio_check", default=False): bool,
                 vol.Required(
