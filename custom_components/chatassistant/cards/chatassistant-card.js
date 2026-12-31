@@ -2896,6 +2896,11 @@ class SignalingClient {
 // ==========================================
 // 2b. RoomSignalingClient (Anonymous P2P Broker via WSS)
 // ==========================================
+// The other side of a room is not trusted: only the two known values get in.
+function caCallMode(value) {
+  return value === 'audio' ? 'audio' : 'video';
+}
+
 class RoomSignalingClient {
   static CHUNK = 12000;
 
@@ -3050,7 +3055,7 @@ class RoomSignalingClient {
         event_type: 'incoming_call',
         caller_id: 'room_partner',
         caller_name: (msg.payload && msg.payload.caller_name) || caT('Kumpel (Raum: {0})', this._roomId),
-        call_mode: (msg.payload && msg.payload.call_mode) || 'video',
+        call_mode: caCallMode(msg.payload && msg.payload.call_mode),
         sdp: msg.payload && msg.payload.sdp,
         is_room: true,
       });
@@ -3058,7 +3063,7 @@ class RoomSignalingClient {
       this._onEvent({
         event_type: 'call_answered',
         callee_id: 'room_partner',
-        accepted_mode: (msg.payload && msg.payload.accepted_mode) || 'video',
+        accepted_mode: caCallMode(msg.payload && msg.payload.accepted_mode),
         sdp: msg.payload && msg.payload.sdp,
         is_room: true,
       });
@@ -27334,11 +27339,11 @@ class ChatAssistantCard extends HTMLElement {
                     <div class="hist-main">
                       ${hasSnap ? `
                         <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="${caT('Klicken für Großansicht')}">
-                          ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="${caT('Schnappschuss')}" />` : ''}
+                          ${snapSrc ? `<img src="${this._escape(snapSrc)}" class="history-thumb" alt="${caT('Schnappschuss')}" />` : ''}
                           <div class="thumb-badge"><ha-icon class="ca-i" icon="mdi:magnify"></ha-icon></div>
                         </div>
                       ` : `
-                        <div class="history-icon-circle ${h.mode}">
+                        <div class="history-icon-circle ${h.mode === 'video' ? 'video' : 'audio'}">
                           <ha-icon icon="${h.conference ? 'mdi:account-group' : h.doorSign ? 'mdi:qrcode' : (h.phone ? 'mdi:phone-classic' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'))}"></ha-icon>
                         </div>
                       `}
@@ -27352,7 +27357,7 @@ class ChatAssistantCard extends HTMLElement {
                       </div>
                     </div>
                     <div class="hist-meta">
-                      <span class="history-badge ${h.status}">
+                      <span class="history-badge ${this._escape(h.status)}">
                         ${statusLabel}
                       </span>
                       ${h.transcriptFile ? `
@@ -28822,16 +28827,16 @@ class ChatAssistantCard extends HTMLElement {
               </div>
 
               <div style="width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: flex; justify-content: center; align-items: center; max-height: 380px; border: 1px solid rgba(255, 255, 255, 0.1);">
-                <img src="${this._snapshotSrc(this._activeSnapshotModal)}" style="max-width: 100%; max-height: 380px; object-fit: contain;" alt="${caT('Schnappschuss')}" />
+                <img src="${this._escape(this._snapshotSrc(this._activeSnapshotModal))}" style="max-width: 100%; max-height: 380px; object-fit: contain;" alt="${caT('Schnappschuss')}" />
               </div>
 
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-                <span class="history-badge ${this._activeSnapshotModal.status}">
+                <span class="history-badge ${this._escape(this._activeSnapshotModal.status)}">
                   ${this._activeSnapshotModal.status === 'missed' ? caT('Verpasst') : this._activeSnapshotModal.status === 'no_answer' ? caT('Nicht erreicht') : (this._activeSnapshotModal.status === 'rejected' ? caT('Abgelehnt') : (this._activeSnapshotModal.status === 'quick_reply' ? caT('Schnellantwort') : caT('Angenommen')))}
                   ${this._activeSnapshotModal.duration > 0 ? ` (${caDuration(this._activeSnapshotModal.duration)})` : ''}
                 </span>
                 <div style="display: flex; gap: 8px;">
-                  <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
+                  <a href="${this._escape(this._snapshotSrc(this._activeSnapshotModal))}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
                     ${caT('⬇️ Speichern')}
                   </a>
                   <button id="btnDeleteSnapshotModal" class="chip-btn" style="color: var(--ca-amber-text); padding: 6px 12px;">

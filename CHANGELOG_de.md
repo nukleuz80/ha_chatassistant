@@ -14,6 +14,9 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 - **Weinalarm durch Stumm und Fokus:** Jedes Konto legt selbst fest, ob erkanntes Weinen das stumme Handy übertönt. Auf dem iPhone ist auch die Lautstärke wählbar.
 - **Babyphone-Meldungen nennen den Raum,** als Push und als Ansage auf Echo oder Xplora-Uhr. Sind Benachrichtigungen anonymisiert, bleibt der Name weg.
 
+### 🔒 Sicherheit
+- **Anrufverlauf:** Angaben eines Raumpartners zur Anrufart werden jetzt geprüft und im Verlauf nur noch als Text behandelt. Bitte aktualisieren, wenn du Räume mit anderen nutzt.
+
 ### 🔧 Verbessert
 - **Durch die Kamera sprechen:** Getippte Sätze werden etwas langsamer gesprochen. Ein größerer Tonvorrat überbrückt kurze WLAN-Aussetzer.
 - **Babyphone:** Die Einstellungen unter der Live-Ansicht stehen jetzt in einer einheitlichen Liste.

@@ -14,6 +14,9 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Crying alert through silent mode and Focus:** Each account decides whether detected crying breaks through a silenced phone. On the iPhone you can also choose the volume.
 - **Baby monitor messages name the room,** as a push and as an announcement on Echo or the Xplora watch. The name is left out if notifications are anonymized.
 
+### 🔒 Security
+- **Call history:** What a room partner sends as call type is now checked, and the history treats it as text only. Please update if you use rooms with others.
+
 ### 🔧 Improved
 - **Speak through the camera:** Typed sentences are spoken a little slower. A larger audio buffer bridges short Wi-Fi gaps.
 - **Baby monitor:** The settings below the live view are now one consistent list.
