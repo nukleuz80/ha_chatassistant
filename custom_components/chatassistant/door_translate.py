@@ -11,7 +11,6 @@ from .door.translate import (
     QUIET_LIMIT,
     VISIT_S,
     Interpreter,
-    Transcriber,
     languages,
     offer,
 )
@@ -25,7 +24,6 @@ __all__ = [
     "QUIET_LIMIT",
     "VISIT_S",
     "Interpreter",
-    "Transcriber",
     "languages",
     "offer",
 ]

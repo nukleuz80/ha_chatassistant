@@ -139,8 +139,8 @@ def door() -> Iterator[Door]:
         stt_language="de-DE",
     )
     with (
-        patch(ROOT + "door.dialog.get_pipeline", return_value=pipeline),
-        patch(ROOT + "door.dialog.get_speaker", return_value=fake),
+        patch(ROOT + "door_dialog.get_pipeline", return_value=pipeline),
+        patch(ROOT + "door_dialog.get_speaker", return_value=fake),
         patch(ROOT + "door_audio.open_audio", fake.open),
         patch(ROOT + "door.translate.Transcriber", Recognizer),
         patch(ROOT + "translation._async_generate_data", fake.generate),
@@ -325,7 +325,7 @@ async def test_offer_depends_on_services(
     door.voices = ["de-DE"]
     assert await offer() is None
     door.voices = ["pl"]
-    with patch(ROOT + "door.dialog.get_pipeline", side_effect=KeyError):
+    with patch(ROOT + "door_dialog.get_pipeline", side_effect=KeyError):
         assert await offer() is None
 
 

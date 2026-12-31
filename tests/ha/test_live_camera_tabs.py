@@ -514,8 +514,8 @@ async def test_eufy_talkback(
 
     root = "custom_components.chatassistant."
     with (
-        patch(root + "door.dialog.get_pipeline", return_value=pipeline) as resolve,
-        patch(root + "door.dialog.get_speaker", return_value=speaker),
+        patch(root + "door_dialog.get_pipeline", return_value=pipeline) as resolve,
+        patch(root + "door_dialog.get_speaker", return_value=speaker),
         patch(root + "door_audio.open_audio", opened),
     ):
         camera = (await _cameras(admin))[0]

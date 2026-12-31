@@ -174,7 +174,7 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
     hass: HomeAssistant,
 ) -> None:
     """If camera audio fails during an autonomous visit, ringing still fires."""
-    from custom_components.chatassistant import door_dialog, doorbell
+    from custom_components.chatassistant import doorbell
 
     events: list[dict[str, Any]] = []
     hass.bus.async_listen(
@@ -201,7 +201,7 @@ async def test_autonomous_visit_failure_falls_back_to_normal_ringing(
     manager._profiles = [profile]
 
     with patch.object(
-        door_dialog,
+        _dialog,
         "open_audio",
         side_effect=CameraUnavailableError("mic lost"),
     ):

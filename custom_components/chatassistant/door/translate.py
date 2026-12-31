@@ -17,14 +17,13 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
-from .. import door_audio
+from .. import door_audio, door_dialog
 from ..doorbell import ADAPTER_EUFY, DoorbellManager, DoorbellProfile, DoorVisit
 from ..privacy import redact_sensitive_text
 from ..runtime_data import get_runtime_data
 from ..speech import voice_options
 from ..transcription import EngineChoice, Transcriber, TranscriptionError, pick_language
 from ..translation import NAMES, TranslationError, Translator, normalize_language
-from . import dialog as door_dialog
 from .phrases import AGAIN, CHOICES, NOTICE, PHRASES
 
 if TYPE_CHECKING:

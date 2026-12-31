@@ -791,8 +791,8 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
 
     try:
         with (
-            patch.object(_dialog, "get_pipeline", return_value=PIPELINE),
-            patch.object(_dialog, "get_speaker", return_value=speaker),
+            patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
+            patch.object(door_dialog, "get_speaker", return_value=speaker),
             patch.object(door_audio, "open_audio") as opened,
         ):
             opened.return_value.__aenter__.return_value = device
@@ -1724,7 +1724,7 @@ async def test_language_change(hass: HomeAssistant) -> None:
     with (
         patch.object(_dialog, "get_speaker", return_value=speaker),
         patch.object(
-            door_dialog,
+            _dialog,
             "vocabulary",
             return_value={"signature": "Signature?", "help": "Wait."},
         ),

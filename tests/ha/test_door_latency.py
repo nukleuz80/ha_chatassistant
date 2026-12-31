@@ -285,7 +285,7 @@ async def simulate(
             SimpleNamespace(time=time.time, monotonic=clock.monotonic),
         ),
         patch.object(
-            door_dialog,
+            _dialog,
             "time",
             SimpleNamespace(time=time.time, monotonic=clock.monotonic),
         ),
