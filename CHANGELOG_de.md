@@ -10,7 +10,7 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
 
 ### ✨ Neu
-- **Durch die Kamera sprechen:** Im Kamera-Reiter startet **Sprechen** das Mikrofon, erneutes Antippen beendet es. Alternativ schreibst du einen Satz, den die Kamera vorliest. Das geht mit Reolink-Kameras mit Lautsprecher, die in Home Assistant über die Integration **Reolink** eingebunden sind. Kommt das Bild aus einer anderen Integration, wählst du die Reolink-Kamera unter **Sprechen über** aus.
+- **Durch die Kamera sprechen:** Im Kamera-Reiter startet **Sprechen** das Mikrofon, erneutes Antippen beendet es. Alternativ schreibst du einen Satz, den die Kamera vorliest. Das geht mit Reolink-Kameras mit Lautsprecher, die in Home Assistant über die Integration **Reolink** eingebunden sind. Kommt das Bild aus einer anderen Integration, wählst du die Reolink-Kamera unter **Sprechen über** aus. Die Stimme für getippte Sätze ist wählbar.
 
 ---
 

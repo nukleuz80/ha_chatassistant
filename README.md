@@ -64,7 +64,7 @@ Detection can miss crying or confuse it with other sounds. Do not rely on it as 
 
 ## Speak through a Reolink camera
 
-Set up a camera with a speaker in Home Assistant’s Reolink integration. In the ChatAssistant options, open **Intercom & card → Cameras**. Leave **Speak through** blank if the Reolink camera already provides the picture. If the picture comes from another integration such as Frigate, select the matching Reolink camera under **Speak through**. You need permission to control both cameras.
+Set up a camera with a speaker in Home Assistant’s Reolink integration. In the ChatAssistant options, open **Intercom & card → Cameras**. Leave **Speak through** blank if the Reolink camera already provides the picture. If the picture comes from another integration such as Frigate, select the matching Reolink camera under **Speak through**. **Voice for typed sentences** sets whose speech output reads them. You need permission to control both cameras.
 
 In the camera tab, tap **Speak**, allow microphone access and tap **Stop** when you finish. Turn on **Half-duplex** to mute the camera sound while you speak. Only one person can use a camera speaker at a time. Pausing the view ends the transmission.
 

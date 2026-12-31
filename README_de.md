@@ -64,7 +64,7 @@ Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlas
 
 ## Über eine Reolink-Kamera sprechen
 
-Für eine Reolink-Kamera mit Lautsprecher brauchst du die Reolink-Integration von Home Assistant. Öffne in den ChatAssistant-Optionen **Hausfunk & Karte → Kameras**. Ist die Reolink-Kamera schon als Bildquelle gewählt, lass **Sprechen über** leer. Kommt das Bild zum Beispiel von Frigate, wähle dort die passende Reolink-Kamera. Du brauchst Steuerrechte für beide Kameras.
+Für eine Reolink-Kamera mit Lautsprecher brauchst du die Reolink-Integration von Home Assistant. Öffne in den ChatAssistant-Optionen **Hausfunk & Karte → Kameras**. Ist die Reolink-Kamera schon als Bildquelle gewählt, lass **Sprechen über** leer. Kommt das Bild zum Beispiel von Frigate, wähle dort die passende Reolink-Kamera. Unter **Stimme für getippte Sätze** legst du fest, wessen Sprachausgabe vorliest. Du brauchst Steuerrechte für beide Kameras.
 
 Tippe im Kamera-Reiter auf **Sprechen**, erlaube den Mikrofonzugriff und beende die Übertragung mit **Stoppen**. Mit **Halb-Duplex** bleibt der Kameraton beim Sprechen stumm. Pro Kameralautsprecher kann immer nur eine Person sprechen. Wenn du die Ansicht pausierst, endet die Übertragung.
 

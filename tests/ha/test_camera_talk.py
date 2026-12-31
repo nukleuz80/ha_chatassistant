@@ -328,6 +328,9 @@ async def test_speech_output(hass: HomeAssistant) -> None:
     ):
         assert await camera_talk.synthesize(hass, "Hallo", "") == b"x"
         get.assert_called_once_with(hass, None)
+        for chosen, used in (("quiet", "quiet"), ("preferred", None)):
+            await camera_talk.synthesize(hass, "Hallo", chosen)
+            get.assert_called_with(hass, used)
         engine.async_get_tts_audio.assert_awaited_with("Hallo", "de", {"voice": "a"})
         engine.async_get_tts_audio.return_value = (None, None)
         with pytest.raises(ValueError, match="no speech"):
@@ -351,6 +354,23 @@ async def test_text_without_speech_output(
     assert wire.commands == []
     again = await card.cmd("chatassistant/camera_talk", **base)
     assert again["success"], again
+
+
+async def test_camera_uses_its_own_voice(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """The voice of the camera tab wins over the one of the door assistant."""
+    card, _ = await _talk_card(hass, hass_ws_client, FakeWire())
+    manager = hass.data["chatassistant"]["session_manager"]
+    manager.doorbells.pipeline = "door"
+    base = {"station_id": card.station_id, "camera_id": "demo"}
+    for voice, used in (("", "door"), ("quiet", "quiet")):
+        manager.cameras[0]["talk_pipeline"] = voice
+        with patch.object(camera_talk, "synthesize", side_effect=ValueError) as tts:
+            started = await card.cmd("chatassistant/camera_talk", **base, text="Hallo")
+            assert started["success"], started
+            await hass.async_block_till_done()
+        tts.assert_called_once_with(hass, "Hallo", used)
 
 
 async def test_same_speaker_and_reolink_reload(

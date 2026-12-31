@@ -328,7 +328,9 @@ class CameraTalk:
 
 async def synthesize(hass: HomeAssistant, text: str, pipeline_id: str) -> bytes:
     """Speak a sentence with the door pipeline, else Home Assistant's default."""
-    pipeline = door_dialog.get_pipeline(hass, pipeline_id or None)
+    pipeline = door_dialog.get_pipeline(
+        hass, None if pipeline_id in ("", "preferred") else pipeline_id
+    )
     if not pipeline.tts_engine or not pipeline.tts_language:
         raise ValueError("no speech output")
     engine = door_dialog.get_speaker(hass, pipeline.tts_engine)

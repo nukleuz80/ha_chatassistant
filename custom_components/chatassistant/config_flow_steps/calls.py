@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, valid_entity_id
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
+    AssistPipelineSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -477,6 +478,7 @@ class CallsOptionsMixin(_OptionsBase):
             if not valid_entity_id(entity_id) or not entity_id.startswith("camera."):
                 errors["camera_entity"] = "camera_entity_invalid"
             talk_entity = user_input.get("talk_entity") or ""
+            talk_pipeline = user_input.get("talk_pipeline") or ""
             if not errors:
                 camera = {
                     "id": self._camera_id or f"camera_{uuid.uuid4().hex}",
@@ -484,6 +486,7 @@ class CallsOptionsMixin(_OptionsBase):
                     "name": user_input.get("name", "").strip()[:120],
                     "stream": stream,
                     **({"talk_entity": talk_entity} if talk_entity else {}),
+                    **({"talk_pipeline": talk_pipeline} if talk_pipeline else {}),
                 }
                 if selected:
                     cameras[cameras.index(selected)] = camera
@@ -514,6 +517,10 @@ class CallsOptionsMixin(_OptionsBase):
             ): EntitySelector(
                 EntitySelectorConfig(domain="camera", integration="reolink")
             ),
+            vol.Optional(
+                "talk_pipeline",
+                description={"suggested_value": suggested.get("talk_pipeline")},
+            ): AssistPipelineSelector(),
         }
         if selected:
             fields[vol.Optional("delete", default=False)] = bool

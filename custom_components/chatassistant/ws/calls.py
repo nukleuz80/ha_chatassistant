@@ -646,8 +646,9 @@ async def ws_camera_talk(
     manager = _get_manager(hass)
     camera = next((c for c in manager.cameras if c["id"] == msg["camera_id"]), None)
     speaker = camera and _camera_speaker(hass, connection, camera)
-    if not speaker:
+    if not camera or not speaker:
         raise Unauthorized
+    voice = camera.get("talk_pipeline") or manager.doorbells.pipeline
     # Different stream entities can share one physical speaker.
     key = (speaker.entry.entry_id, speaker.channel)
     if key in manager.camera_talks:
@@ -665,9 +666,7 @@ async def ws_camera_talk(
         try:
             audio = None
             if text := msg.get("text"):
-                audio = await camera_talk.synthesize(
-                    hass, text, manager.doorbells.pipeline
-                )
+                audio = await camera_talk.synthesize(hass, text, voice)
         except Exception as err:  # noqa: BLE001 - contain provider errors
             _LOGGER.warning("Camera speech unavailable (%s)", type(err).__name__)
             send({"phase": "failed"})

@@ -10,7 +10,7 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
 
 ### ✨ New
-- **Speak through the camera:** In the camera tab, **Speak** starts the microphone and another tap ends it. Or you type a sentence and the camera reads it out. This works with Reolink cameras with a speaker that are set up in Home Assistant with the **Reolink** integration. If the picture comes from another integration, choose the Reolink camera under **Speak through**.
+- **Speak through the camera:** In the camera tab, **Speak** starts the microphone and another tap ends it. Or you type a sentence and the camera reads it out. This works with Reolink cameras with a speaker that are set up in Home Assistant with the **Reolink** integration. If the picture comes from another integration, choose the Reolink camera under **Speak through**. You can choose the voice for typed sentences.
 
 ---
 
