@@ -47,9 +47,9 @@
     "babyphone_unheard_paused": "{device} hört beim Babyphone nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
     "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
     "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
-    "babyphone_hot": "Im Kinderzimmer ist es zu warm ({value}).",
-    "babyphone_cold": "Im Kinderzimmer ist es zu kalt ({value}).",
-    "babyphone_dry": "Die Luft im Kinderzimmer ist zu trocken ({value}).",
+    "babyphone_hot": "Im Raum ist es zu warm ({value}).",
+    "babyphone_cold": "Im Raum ist es zu kalt ({value}).",
+    "babyphone_dry": "Die Luft im Raum ist zu trocken ({value}).",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",
@@ -333,7 +333,7 @@
     "note_message": "Nachricht",
     "note_from_call": "Aus dem Gespräch: „{quote}“",
     "scheduled_unclear": "Unklar, ob eine geplante {module}-Nachricht angekommen ist. Bitte erst im Chat nachsehen, bevor du sie aus den geplanten Nachrichten noch einmal sendest.",
-    "scheduled_failed": "Die geplante Nachricht an **{name}** ({module}) konnte nicht gesendet werden: {error}",
+    "scheduled_failed": "Eine geplante {module}-Nachricht konnte nicht gesendet werden. Den Grund zeigen die geplanten Nachrichten im Chat.",
     "once_text_label": "Einmal-Text",
     "once_text_failed": "Ein Einmal-Text in {module} ließ sich nicht löschen. Bitte lösche ihn dort selbst.",
     "dashboard_overview": "Übersicht",
@@ -446,14 +446,7 @@
     "dialog_face": "Kamera erkennt",
     "dialog_and": "und",
     "dialog_welcome": "Hallo {name}, ich sage Bescheid.",
-    "dialog_welcome_away": "Hallo {name}.",
-    "door_option_select_voice": "Sprachassistent wählen",
-    "door_option_phone": "Handy",
-    "door_option_speaker": "Lautsprecher",
-    "door_option_echo": "Echo",
-    "door_option_voice": "Sprachassistent für die Klingel ·",
-    "door_option_no_voice": "Damit die Klingel antworten kann, richte in Home Assistant einen Sprachassistenten mit Spracherkennung und Sprachausgabe ein.",
-    "door_option_no_alerts": "Für Mitteilungen verbinde ein Handy oder einen Lautsprecher mit Home Assistant."
+    "dialog_welcome_away": "Hallo {name}."
   },
   "config": {
     "step": {
@@ -547,7 +540,7 @@
       },
       "reauth_signal": {
         "title": "Signal neu anmelden",
-        "description": "Die hinterlegte Signal-Nummer gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Prüfe sonst die Adresse oder verknüpfe das Gerät per QR-Code in der ChatAssistant-Karte.",
+        "description": "Das hinterlegte Signal-Konto gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Prüfe die Adresse und wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Oder wähle „Erneut mit Handy koppeln“: Die ChatAssistant-Karte zeigt dann einen neuen QR-Code, und das Konto, das das Handy koppelt, wird verwendet.",
         "data": {
           "signal_url": "Adresse der Signal-App",
           "signal_number": "Telefonnummer (+49…)",
@@ -607,7 +600,7 @@
       "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App und stimmt die Adresse?",
       "signal_wrong_mode": "Die Signal-App muss im Modus json-rpc laufen.",
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie und stimmt die Adresse?",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert.",
       "phone_secret_short": "Das Secret muss mindestens 16 Zeichen lang sein.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht.",
@@ -815,14 +808,14 @@
       },
       "xplora_access": {
         "title": "Xplora-Freigaben",
-        "description": "Wähle die Xplora-Uhr und das Konto, deren Chat du freigeben möchtest.",
+        "description": "Wähle die Xplora-Uhr und das Konto, die du freigeben oder anrufen möchtest.",
         "data": {
           "watch": "Uhr und Xplora-Konto",
           "back": "↩ Zurück"
         }
       },
       "xplora_users": {
-        "title": "Benutzer für {watch}",
+        "title": "Benutzer und Telefonnummer für {watch}",
         "description": "Ausgewählte Benutzer sehen den Chat dieser Uhr. Der Xplora-Nachrichtensensor muss aktiv sein. Die Entitätsrechte von Home Assistant gelten weiterhin.",
         "data": {
           "users": "Home-Assistant-Benutzer",
@@ -1304,7 +1297,7 @@
               "tg_logout": "Abmelden und Sitzung löschen"
             },
             "data_description": {
-              "tg_logout": "Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“."
+              "tg_logout": "Beendet diese Sitzung bei Telegram, löscht sie lokal und schaltet das Modul aus."
             }
           }
         }
@@ -1337,7 +1330,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "waha_url": "Lokale App: http://local-waha:3000",
+          "waha_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der WAHA-App (bei einer lokalen App local-waha; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "waha_subscribe_presence": "Ab Werk aus. WAHA fragt die Präsenz der zuletzt angezeigten Chats bei WhatsApp an. Dabei kann dein Konto als online angezeigt werden."
         }
       },
@@ -1352,7 +1345,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "signal_url": "Lokale App: http://local-signal:8080",
+          "signal_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der Signal-App (bei einer lokalen App local-signal; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "signal_number": "Für die Registrierung nötig; beim Koppeln leer lassen. Hat die App nur ein Konto, trägt ChatAssistant es hier ein."
         }
       },
@@ -1398,12 +1391,12 @@
           "matrix_user": "Matrix-ID oder Benutzername",
           "matrix_password": "Passwort (nur zum Anmelden)",
           "matrix_token": "Zugangstoken (statt Passwort)",
-          "mx_logout": "Abmelden (dieses Gerät aus dem Konto entfernen)",
+          "mx_logout": "Matrix in ChatAssistant abmelden",
           "back": "↩ Zurück"
         },
         "data_description": {
           "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
-          "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten.",
+          "matrix_password": "Bei gleichem Konto und Homeserver leer lassen, um die Anmeldung zu behalten.",
           "mx_logout": "Nur Sitzungen, die ChatAssistant per Passwort erstellt hat, werden auch beim Server abgemeldet. Importierte und ältere Tokens werden nur lokal gelöscht."
         }
       },
@@ -1531,7 +1524,7 @@
           "snapshot_retention_days": "Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).",
           "transcript_retention_days": "Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).",
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
-          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.",
+          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen. Bei Babyphone-Meldungen per Push, Echo und Xplora entfallen die Gerätenamen.",
           "messenger_send_read_receipts": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.",
           "messenger_send_typing": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet sehen Chatpartner, wenn du in der Karte eine Nachricht tippst. Der Entwurf bleibt lokal.",
           "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
@@ -1574,28 +1567,26 @@
       },
       "phone": {
         "title": "Festnetz",
-        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Wähle deinen Eintrag „FRITZ!Box Tools“ oder ✏️ für einen eigenen FRITZ!Box-Zugang (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
+        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Trage unten Adresse und Zugang ein (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
         "data": {
           "phone_enabled": "Festnetz verwenden",
           "phone_host": "Adresse der App",
           "phone_secret": "Geheimnis (wie in der App)",
-          "phonebook_host": "FRITZ!Box-Adresse (nur ✏️)",
-          "phonebook_user": "FRITZ!Box-Benutzer (nur ✏️)",
-          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)",
+          "phonebook_host": "FRITZ!Box-Adresse (Telefonbuch)",
+          "phonebook_user": "FRITZ!Box-Benutzer",
+          "phonebook_password": "FRITZ!Box-Kennwort",
           "carddav_url": "CardDAV-URL (ohne FRITZ!Box)",
           "carddav_user": "CardDAV-Benutzer / E-Mail",
           "carddav_password": "CardDAV-Passwort / App-Passwort",
-          "back": "↩ Zurück",
-          "phonebook_entry": "Telefonbuch aus"
+          "back": "↩ Zurück"
         },
         "data_description": {
           "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten). Der optionale Assist-Zugang (*44, Echo ohne Pipeline namens *44) braucht 127.0.0.1 und ein direkt an der Telefon-App angemeldetes SIP-Telefon. Über die FRITZ!Box bleibt er gesperrt, da interne und externe Rufe gleich aussehen können.",
           "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
-          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
+          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box. Leer = kein FRITZ!Box-Telefonbuch. Alle 6 Stunden gelesen und gemerkt.",
           "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
           "carddav_url": "z. B. contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
-          "carddav_password": "Leer lassen, um das gespeicherte zu behalten.",
-          "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet."
+          "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
         },
         "sections": {
           "advanced": {
@@ -1783,7 +1774,7 @@
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie, stimmt die Adresse?",
       "signal_wrong_mode": "Das Signal-Gateway muss im json-rpc-Modus laufen.",
       "signal_number_required": "Für die Registrierung wird eine Telefonnummer benötigt.",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert – „Neue Nummer registrieren“ oder „Mit Handy koppeln“ wählen.",
       "signal_captcha": "Captcha fehlt oder ist abgelaufen – bitte neu lösen und den signalcaptcha://-Link einfügen.",
       "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
@@ -2010,7 +2001,7 @@
       "options": {
         "off": "Aus",
         "assisted": "Klassische KI (Station)",
-        "autonomous": "Die Klingel antwortet selbst"
+        "autonomous": "Autonom (Klingel)"
       }
     },
     "dialog_flow": {
@@ -2259,7 +2250,7 @@
       "message": "Das HTTPS-Zertifikat der Gegenstelle konnte nicht geprüft werden."
     },
     "unreachable": {
-      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+      "message": "Keine Antwort von der Gegenstelle. Prüfe die Verbindung und versuche es erneut."
     },
     "invite_refused": {
       "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."
@@ -2732,12 +2723,12 @@
       }
     },
     "babyphone_retrain": {
-      "name": "Weinerkennung nachtrainieren",
-      "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
+      "name": "Geräuscherkennung nachtrainieren",
+      "description": "Trainiert und prüft die Erkennung von Weinen und Hunden mit lokalen Bewertungen. Nur für Administratoren."
     },
     "babyphone_reset": {
       "name": "Gelerntes zurücksetzen",
-      "description": "Löscht alle Babyphone-Beispiele und persönlichen Gewichte. Nur für Administratoren.",
+      "description": "Löscht Babyphone-Beispiele und persönliche Gewichte. Nur für Administratoren.",
       "fields": {
         "sound": {
           "name": "Geräusch",
@@ -2795,15 +2786,15 @@
         },
         "phones": {
           "name": "Push-Dienste (mobile_app_… ohne notify.)",
-          "description": "Optionale externe Nachricht ohne Bild und Ton."
+          "description": "Optionale externe Nachricht ohne Bild und Ton. Ohne Anonymisierung steht der Sendername im Titel."
         },
         "echo": {
           "name": "Echo-Durchsagen",
-          "description": "Optionale Ansage über Alexa Media Player."
+          "description": "Optionale Ansage über Alexa Media Player. Ohne Anonymisierung nennt Echo zuerst den Sender."
         },
         "watch": {
           "name": "Xplora-Nachrichtensensor",
-          "description": "Optionale Textmeldung über Xplora."
+          "description": "Optionale Textmeldung über Xplora. Ohne Anonymisierung steht der Sendername vor dem Text."
         }
       }
     },

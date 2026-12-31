@@ -606,20 +606,24 @@ async def test_ring_message_options(hass: HomeAssistant) -> None:
     page = await _open_step(hass, entry.entry_id, "doorbell")
     submit = hass.config_entries.options.async_configure
     edit = await submit(page["flow_id"], {"profile_action": "front"})
-    defaults = edit["data_schema"]({})
+    defaults = edit["data_schema"]({})["advanced"]
     assert not defaults["ring_picture"] and not defaults["ring_targets"]
     assert defaults["ring_cooldown"] == 60
     assert "{doorbell}" in defaults["ring_text"] and "{time}" in defaults["ring_text"]
-    invalid = await submit(edit["flow_id"], {"ring_text": "{visitor.name}"})
+    invalid = await submit(
+        edit["flow_id"], {"advanced": {"ring_text": "{visitor.name}"}}
+    )
     assert invalid["errors"]["ring_text"] == "ring_placeholder"
     result = await submit(
         edit["flow_id"],
         {
-            "ring_text": "{doorbell} {time} {person} {visitor}",
-            "ring_targets": ["mock:signal:demo"],
-            "ring_picture": True,
-            "ring_start": "8:00",
-            "ring_end": "18:00",
+            "advanced": {
+                "ring_text": "{doorbell} {time} {person} {visitor}",
+                "ring_targets": ["mock:signal:demo"],
+                "ring_picture": True,
+                "ring_start": "8:00",
+                "ring_end": "18:00",
+            }
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
@@ -647,14 +651,17 @@ async def test_ring_link_option(hass: HomeAssistant) -> None:
         return await submit(page["flow_id"], {"profile_action": "front"})
 
     page = await edit()
-    assert page["data_schema"]({})["ring_link"] is False
-    await submit(page["flow_id"], {"unlock_script": "lock.demo", "ring_link": True})
+    assert page["data_schema"]({})["advanced"]["ring_link"] is False
+    await submit(
+        page["flow_id"],
+        {"advanced": {"unlock_script": "lock.demo", "ring_link": True}},
+    )
     assert entry.options["doorbell_profiles"][0]["ring_message"]["link"]
     page = await edit()
-    assert page["data_schema"]({})["ring_link"] is True
-    await submit(page["flow_id"], {"ring_link": True})
+    assert page["data_schema"]({})["advanced"]["ring_link"] is True
+    await submit(page["flow_id"], {"advanced": {"ring_link": True}})
     assert not entry.options["doorbell_profiles"][0]["ring_message"]["link"]
-    assert "ring_link" not in (await edit())["data_schema"]({})
+    assert "ring_link" not in (await edit())["data_schema"]({})["advanced"]
 
 
 async def test_ring_contacts_require_admin(hass, hass_read_only_user):

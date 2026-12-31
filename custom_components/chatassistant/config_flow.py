@@ -1652,7 +1652,7 @@ class ChatAssistantOptionsFlow(
                 if p.stt_engine and p.tts_engine and p.stt_language and p.tts_language
             }
         if user_input is not None:
-            user_input.update(user_input.pop("advanced"))
+            user_input.update(user_input.pop("advanced", {}))
             if user_input["dialog_mode"] == "autonomous" and user_input["enabled"]:
                 # Bind to the choice shown, even if discovery changed meanwhile.
                 selected = self._door_voice or user_input.get("dialog_pipeline")

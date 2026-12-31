@@ -571,9 +571,12 @@ async def test_option_needs_a_complete_eufy_profile(hass: HomeAssistant) -> None
 
     page = await form()
     data = page["data_schema"]({})
-    assert data["dialog_translate"] is False
-    data["camera_entity"] = DOORBELL
-    page = await configure(page["flow_id"], {**data, "dialog_translate": True})
+    assert data["advanced"]["dialog_translate"] is False
+    data["advanced"]["camera_entity"] = DOORBELL
+    page = await configure(
+        page["flow_id"],
+        {**data, "advanced": {**data["advanced"], "dialog_translate": True}},
+    )
     assert page["errors"] == {"dialog_translate": "dialog_translate_invalid"}
     page = await configure(page["flow_id"], data)
     assert page["type"] == "create_entry", page
