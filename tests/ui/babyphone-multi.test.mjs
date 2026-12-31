@@ -34,6 +34,7 @@ beforeEach(async () => {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.evaluate(() => localStorage.clear()); // rooms of the last test
   const code = source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.match(/^function caDuration\([^]*?^}/m)[0]
     + source.slice(source.indexOf('function caEnTexts() {'));
   const icons = Object.fromEntries([...new Set(source.match(/mdi:[a-z0-9-]+/g))].map((icon) => [icon,
     mdi['mdi' + icon.slice(4).replace(/(^|-)(.)/g, (_, dash, letter) => letter.toUpperCase())]]));
@@ -50,7 +51,7 @@ beforeEach(async () => {
     const { setTimeout: later } = window;
     window.setTimeout = (fn, ms, ...args) => later(fn, ms === 20000 && window.fast ? 2000 : ms === 10000 && window.fast ? 1000 : ms, ...args);
     const script = document.createElement('script');
-    script.textContent = `(() => { ${text}\n caLangCode = 'de'; window.Monitor = CaBabyphone; })()`;
+    script.textContent = `(() => { ${text}\n caSetLang({ language: 'de' }); window.english = () => caSetLang({ language: 'en' }); window.Monitor = CaBabyphone; })()`;
     document.head.append(script);
     const context = new AudioContext();
     window.rings = 0;
@@ -76,9 +77,10 @@ beforeEach(async () => {
       mum.send = async (action, data = {}) => {
         window.sent.push([action, data.source]);
         const sender = window.senders[data.source];
-        if (action === 'list') return Object.fromEntries(Object.keys(names).map((key) => [key, 't' + key]));
+        if (action === 'list') return data.view === 'late' ? {} : Object.fromEntries(Object.keys(names).map((key) => [key, 't' + key]));
         if (action === 'answer') { await sender.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }); return true; }
         if (action !== 'watch' && action !== 'resume') return true;
+        if (!('video' in data)) return true; // Preferences do not start a new stream.
         if (sender.gone) return 'offline';
         later(async () => {
           sender.pc?.close();
@@ -91,7 +93,7 @@ beforeEach(async () => {
           if (pc.iceGatheringState !== 'complete') await new Promise((resolve) => { pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && resolve(); });
           void mum.event({ action: 'offer', peer: data.source, token: data.token, sdp: pc.localDescription.sdp, talk: data.talk });
         }, 0);
-        return { phones: [{ service: 'mobile_app_test', name: 'Handy' }] };
+        return { critical: null, push_actions: false, phones: [{ service: 'mobile_app_test', name: 'Handy' }] };
       };
       return mum;
     };
@@ -270,5 +272,53 @@ test('Nach dem Neuladen sind alle Räume wieder da', async () => {
   });
   await page.waitForFunction(() => ['a', 'b'].every((key) => window.mum.views.get(key)?.connected));
   assert.deepEqual(await page.evaluate(() => window.sent.filter(([action]) => action === 'resume')), [['resume', 'a'], ['resume', 'b']]);
+  await hears('a', 'b');
+});
+
+test('Watch all starts audio only and keeps reviews and phone choices with their room', async () => {
+  await look(320);
+  const label = await page.evaluate(async () => {
+    window.english();
+    const mum = window.create();
+    await mum.menu({ sources: { a: 'ta', b: 'tb' } });
+    const button = [...document.body.children].find(el => el.shadowRoot?.querySelector('[data-watch-all]'))
+      .shadowRoot.querySelector('[data-watch-all]');
+    button.focus();
+    return button.textContent.trim();
+  });
+  assert.equal(label, 'Watch and listen to all');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.mum.views.size === 2 && [...window.mum.views.values()].every(s => s.connected));
+  const result = await page.evaluate(async () => {
+    const mum = window.mum;
+    const views = [...mum.views.values()];
+    for (const s of views) s.panel.querySelector('[data-row-open]').click();
+    const fields = selector => views.map(s => s.panel.querySelector(selector));
+    const values = selector => fields(selector).map(field => field.value);
+    const phones = '[data-push] select', modes = '[data-critical-mode]';
+    const before = values(phones);
+    const [phone] = fields(phones);
+    phone.value = 'mobile_app_test';
+    await phone.onchange();
+    const [, mode] = fields(modes);
+    mode.value = 'off';
+    await mode.onchange();
+    const alarm = { id: 'one', profile: 'baby', started: Date.now() / 1000, seconds: 5 };
+    await mum.event({ action: 'alarms', source: 'b', token: 'tb', alarms: [alarm] });
+    const reviews = fields('[data-reviews]').map(el => el.textContent);
+    fields('[data-reviews]')[1].querySelector('button').click();
+    const review = mum.reviewing.dialog.querySelector('[data-review]').textContent;
+    mum.reviewing.dialog.close();
+    return {
+      video: views.map(s => s.picture.checked), before, phones: values(phones), modes: values(modes),
+      actions: fields('[data-push-actions]').map(el => el.checked),
+      reviews, correctRoom: review.includes('Wohnzimmer'), title: mum.shared.panel.querySelector('.doorbell-title').textContent,
+    };
+  });
+  assert.deepEqual(result, {
+    video: [false, false], before: ['', ''], phones: ['mobile_app_test', ''], modes: ['off', 'off'],
+    actions: [false, false], reviews: ['', 'Rate 1 alarm'], correctRoom: true, title: 'Baby monitors',
+  });
+  assert.equal((await layout()).wide, 0);
   await hears('a', 'b');
 });

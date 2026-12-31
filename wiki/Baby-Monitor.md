@@ -69,22 +69,21 @@ Press and hold **Hold to talk** on the parent device and speak. Your voice comes
 
 ### Several rooms at once
 
-If several baby monitors or noise monitors are running, you can watch and listen to up to four of them in one window, for example the nursery and the living room.
+On the parent device, you can open up to four baby monitors or noise monitors you have access to in one window. Each room starts with audio only. Tap its camera icon to turn on video.
 
-- **All at once.** On the parent device, tap **Baby monitor** and then **Watch and listen to all**. If more than four are running, choose them one by one.
-- **Add one later.** Tap **Add room** in the live view. The button appears when another baby monitor is running that this device may watch. If an alert comes from a room you have not opened, tap **Add to view** in the alert. The other rooms carry on.
-- **One row per room** shows its name, connection and sound level, with buttons for sound and picture. Tap the name to unfold the room: talking, music, night light, room climate and push as usual.
-- **Sound.** You hear all rooms at the same time and can mute each one. Alerts and outage warnings of a muted room still reach you.
-- **Talking** goes to one room at a time. While you hold the button, all rooms are muted on your device.
-- **Alert.** The room moves to the top and shows what it reported and when, until you tap it.
-- **Outage.** Each room has its own warning, which you silence separately. The others carry on.
-- **Stopping.** **Close room** ends one room, **End all** the whole view. If you close only one, the others stay connected.
+- **Open rooms.** If two to four monitors are available, tap **Baby monitor → Watch and listen to all**. If there are more, choose one first, then tap **Add room** in the live view.
+- **Add another room.** Tap the start page tile, a push notification or **Add to view** in an alert to open the corresponding room. A room you were invited to while offline can also join when you reconnect. If four rooms are already open, close one first.
+- **Controls.** Each row shows the name, connection and, if available, sound level. Tap the name to show the controls for that room. You can also rate alarms and select a phone for notifications there. Your phone selection is off by default and applies to that sender. Urgency applies to your whole account.
+- **Sound and talking.** Tap the speaker icon to mute one room. When you talk, only the selected room hears you. All rooms go quiet on your device while you hold the button. Release it to restore each room’s previous sound setting.
+- **Alerts.** The room moves to the top. The reason and time stay in the row until you tap the name. Muted rooms still report alerts and outages.
+- **Outages.** Each room warns you after 20 seconds without a connection. **Silence warning** applies only to that outage. If several rooms lose their connection at about the same time, you hear one tone and see each warning separately.
+- **Close rooms.** Expand a room and tap **Close room**. The others stay connected. **End all** closes the entire view on this device. The monitors keep running.
 
-After a reload, the device reconnects to all open rooms. A device is either a baby monitor or a parent device, not both at once.
+After a reload, the parent device tries to reconnect to all open rooms with audio only. Each device can have only one role at a time, either sender or parent device.
 
 ### Running baby monitors on the start page
 
-While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to watch and listen. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.
+While a baby monitor you may watch is running, the start page shows a **Baby monitor running** tile with the name of the device at the top. Tap it to open the live view with audio. The list of stations shows it too. If the sender loses its connection, the tile says **Connection lost**.
 
 You can watch it on every device signed in with one of the receiver accounts, even if you did not select that device at the start. This way you also find it on a new phone. Alarms still go to the selected devices only. Other accounts see nothing, and a device you disconnect at the sender stays out for this session.
 

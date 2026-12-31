@@ -13298,6 +13298,7 @@ class CaBabyphone {
     if (this.destroyed || globalThis.document?.hidden || this.resumeToken ||
         (tabs && !tabs.leader) || this.session) return;
     const link = this.link();
+    let full = false;
     if (link) {
       let sources;
       try {
@@ -13310,16 +13311,20 @@ class CaBabyphone {
       url.searchParams.delete('ca_babyphone');
       history.replaceState(history.state, '', url);
       const [item] = Object.entries(sources);
-      if (!item) return;
-      const [source, token] = item;
-      this.closeAlerts(token);
-      const open = this.views.get(source);
-      if (open && open.token !== token) this.closeView(open);
-      if (this.views.size >= CA_BABY_ROOMS && !this.views.has(source)) this.full();
-      else this.rememberViewer({ source, token });
+      // A stale link must not prevent restoring the other rooms. Count saved
+      // rooms too, before any of their connections have been created.
+      if (item) {
+        const [source, token] = item;
+        this.closeAlerts(token);
+        const open = this.views.get(source);
+        if (open && open.token !== token) this.closeView(open);
+        const rooms = new Set([...this.views.keys(), ...this.viewers.map(v => v.source)]);
+        full = !rooms.has(source) && rooms.size >= CA_BABY_ROOMS;
+        if (!full) this.rememberViewer({ source, token });
+      }
     }
-    const { checkLate, invited } = this;
-    this.checkLate = this.invited = false;
+    const { checkLate } = this;
+    this.checkLate = false;
     const open = [...this.views.values()];
     // Each room on its own: one that is gone does not hold up the others.
     await Promise.all([
@@ -13337,11 +13342,13 @@ class CaBabyphone {
       }),
       ...this.viewers.filter(v => !this.views.has(v.source)).map(v => this.watch(v.source, v.token, true)),
     ]);
-    if (!checkLate || this.session || this.destroyed ||
-        (!invited && (this.views.size || this.viewers.length))) return;
+    if (this.session || this.destroyed) return;
+    if (full) return this.full();
+    if (!checkLate || this.views.size >= CA_BABY_ROOMS) return;
     try {
       // Only grants made while this station was offline, never a closed viewer.
       const sources = await this.send('list', { view: 'late' });
+      if (!sources || typeof sources !== 'object' || Array.isArray(sources)) return;
       await Promise.all(Object.entries(sources).map(item => this.joinLate(...item)));
     } catch { /* Retry after the next station registration. */ }
   }
@@ -13480,7 +13487,7 @@ class CaBabyphone {
         this.viewers.some(v => v.source === source) || this.resumeToken ||
         this.link() || (tabs && !tabs.leader)) return;
     if (globalThis.document?.hidden) {
-      this.checkLate = this.invited = true;
+      this.checkLate = true;
       return;
     }
     return this.watch(source, token);
@@ -13602,7 +13609,10 @@ class CaBabyphone {
     try {
       await this.send('leave', failed ? { ...viewer, failed } : viewer);
     } catch {
-      if (!failed && this.views.get(viewer.source)?.token !== viewer.token) this.left.set(viewer.token, viewer); // said again after the reconnect
+      // Retry each deliberate close separately unless that room has reopened.
+      if (!failed && this.views.get(viewer.source)?.token !== viewer.token) {
+        this.left.set(viewer.token, viewer);
+      }
     }
   }
 
@@ -13890,7 +13900,13 @@ class CaBabyphone {
       .baby-row progress::-webkit-progress-bar {background:var(--ca-surface-1)}
       .baby-row progress::-webkit-progress-value {background:var(--ca-green)}
       .baby-row progress::-moz-progress-bar {background:var(--ca-green)}
-      @media (max-width:360px) {.baby-row progress {display:none} [data-multi] {padding:0 8px}}
+      @media (max-width:360px) {
+        .ca-baby:has([data-multi]) .doorbell-head {gap:6px;padding:12px 8px}
+        .ca-baby:has([data-multi]) .doorbell-clock {max-width:38%}
+        [data-multi] {padding:0 8px}
+        .baby-row {flex-wrap:wrap}
+        .baby-row progress {order:1;width:100%;height:4px}
+      }
       .ca-baby :is(.baby-row button,[data-add]):focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
       .baby-add {margin:12px 12px 0}
       .baby-pick {display:grid;gap:8px;padding:0 12px 12px}
@@ -15435,7 +15451,13 @@ class CaBabyphone {
       const on = mode.value === 'on', choice = mode.value ? on : null;
       const data = on ? { critical: true, critical_volume: Number(level.value) / 100 } : { critical: choice };
       return save(data, () => {
-        s.critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+        // Urgency belongs to the account. Phone and image choices belong to one room.
+        const critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+        for (const view of this.views.values()) {
+          if (view.critical === undefined) continue;
+          view.critical = critical;
+          if (view !== s) this.showCritical(view);
+        }
       });
     };
     d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
@@ -15466,6 +15488,7 @@ class CaBabyphone {
       shared.panel.querySelector('[data-rooms]').append(s.panel);
       shared.panel.querySelector('[data-note]').hidden = true;
     }
+    s.panel.ariaLabel = this.name(s.source);
     return s.panel;
   }
 
@@ -15581,8 +15604,8 @@ class CaBabyphone {
         // Every room keeps its own deadline. Only the sound is shared: right after
         // another room it would just overlap.
         const now = performance.now();
-        if (this.rung && this.rung.s !== s && now - this.rung.at < 5000) return;
-        this.rung = { s, at: now };
+        if (this.rung && this.rung.source !== s.source && now - this.rung.at < 5000) return;
+        this.rung = { source: s.source, at: now };
         this.card._audioSynth?.playRingChime('classic', true);
       };
       s.warningTimer = setTimeout(warn, 20000);
@@ -15939,7 +15962,7 @@ class CaBabyphone {
       })),
       button(caT('Nicht mehr anzeigen'), () => {
         safeSetStorage(key, 'off');
-        s.pushHint.hidden = true;
+        for (const view of this.views.values()) view.pushHint.hidden = true;
       }));
   }
 
@@ -16310,6 +16333,7 @@ class CaBabyphone {
     } else {
       const { shared } = this;
       this.shared = null;
+      this.rung = null;
       this.release();
       shared.lock?.release();
       shared.panel.close();

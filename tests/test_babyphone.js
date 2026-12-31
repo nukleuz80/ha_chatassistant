@@ -2433,7 +2433,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
     ['resume', true], ['answer', undefined], ['ready', undefined], ['ready', undefined],
     ['resume', true], ['answer', undefined], ['ready', undefined],
     ['resume', true], ['answer', undefined], ['resume', true], ['resume', true],
-    ['resume', true], ['resume', false], ['leave', undefined],
+    ['resume', true], ['resume', false], ['list', undefined], ['leave', undefined],
   ]);
   assert.match(JSON.stringify(logs), /relay/);
   assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
@@ -2847,14 +2847,15 @@ test('standby, page cache, app restart and WS registration resume only the remem
   reopened.card._hass.connection = new EventTarget();
   await reopened.reconnect();
   assert.equal(reopened.connection, reopened.card._hass.connection);
-  assert.deepEqual(commands, [resume, resume]);
+  const late = { action: 'list', view: 'late' };
+  assert.deepEqual(commands, [resume, late, resume, late]);
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.deepEqual(commands, [resume, resume, resume]);
+  assert.deepEqual(commands, [resume, late, resume, late, resume]);
   await reopened.event({ action: 'stop', token: 'live' });
   assert.equal(values.size, 0);
   assert.equal(reopened.only, null);
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(commands.length, 3);
+  assert.equal(commands.length, 5);
 });
 
 test('a stop lost with the connection survives reload and tab handoff and is sent once after registration', async () => {
@@ -4752,7 +4753,7 @@ function roomsFixture({ sources = { a: 'ta', b: 'tb', c: 'tc', d: 'td', e: 'te' 
     };
     monitor.send = async (action, data) => {
       commands.push([action, data?.source ?? data?.view ?? data?.link]);
-      if (action === 'list') return { ...sources };
+      if (action === 'list') return data?.view === 'late' ? {} : { ...sources };
       if (action === 'talk') return true;
       return sources[data.source] === data.token ? { phones: [] } : false;
     };
@@ -5116,5 +5117,72 @@ test('coming back to the app keeps a running connection and only renews a lost o
   pc.connectionState = 'disconnected';
   back();
   assert.deepEqual(commands.map(c => c.action), ['resume']);
+  monitor.destroy();
+});
+
+test('closing rooms offline retries each leave once, except for a room reopened meanwhile', async () => {
+  const { create, commands, settle } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b', 'c']) await monitor.watch(id, 't' + id);
+  const send = monitor.send;
+  monitor.send = async () => { throw Error('offline'); };
+  monitor.close();
+  await settle();
+  monitor.send = send;
+  await monitor.watch('b', 'tb');
+  await monitor.reconnect();
+  await monitor.reconnect();
+  assert.deepEqual(commands.filter(([action]) => action === 'leave'), [['leave', 'a'], ['leave', 'c']]);
+  assert.deepEqual([...monitor.views.keys()], ['b']);
+  monitor.destroy();
+});
+
+test('expired and fifth-room push links preserve every room across a cold start', async () => {
+  for (const linked of [{}, { e: 'te' }]) {
+    const { create, commands, window, storage, panels } = roomsFixture();
+    const first = create();
+    const ids = ['a', 'b', 'c', 'd'];
+    for (const id of ids) await first.watch(id, 't' + id);
+    first.destroy();
+    window.location.searchParams.set('ca_babyphone', 'b'.repeat(32));
+    const monitor = create();
+    const send = monitor.send;
+    monitor.send = (action, data) => data?.link ? linked : send(action, data);
+    await monitor.reconnect();
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], ids);
+    assert.deepEqual(JSON.parse(storage.get(monitor.viewerKey)).map(v => v.source), ids);
+    assert.deepEqual(commands.filter(([op]) => op === 'resume').map(([, id]) => id), ids);
+    if (linked.e) assert.match(panels.at(-1).html, /Mehr als vier Räume/);
+    monitor.destroy();
+  }
+});
+
+test('registration adds only late grants and keeps live video and a healing peer intact', async () => {
+  const { create, connect, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+  }
+  const a = monitor.views.get('a'), b = monitor.views.get('b');
+  const first = monitor.peers.get('a'), second = monitor.peers.get('b');
+  a.picture.checked = true;
+  first.connectionState = 'connected';
+  second.connectionState = 'disconnected';
+  second.onconnectionstatechange();
+  const deadline = b.warningTimer;
+  const send = monitor.send;
+  monitor.send = (action, data) => data?.view === 'late' ? { c: 'tc' } : send(action, data);
+  commands.length = 0;
+  await monitor.reconnect();
+  assert.deepEqual(commands, [['watch', 'c']]);
+  assert.equal(monitor.peers.get('a'), first);
+  assert.equal(a.picture.checked, true);
+  assert.equal(monitor.peers.get('b'), second);
+  assert.equal(b.warningTimer, deadline);
+  second.connectionState = 'connected';
+  second.onconnectionstatechange();
+  assert.ok(b.connected && !b.warnPending);
   monitor.destroy();
 });
