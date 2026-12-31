@@ -572,9 +572,9 @@ class CallsOptionsMixin(_OptionsBase):
         selected = next((c for c in cameras if c["id"] == self._camera_id), None)
         if self._camera_id is not None and selected is None:
             return await self.async_step_cameras()
-        profiles = self._camera_profiles()
         link = selected and selected.get("doorbell_id")
-        linked = next((p for p in profiles if link and p.get("id") == link), None)
+        profiles = self._camera_profiles() if link else []
+        linked = next((p for p in profiles if p.get("id") == link), None)
         enabled = bool(linked and linked.get("enabled", True))
         errors: dict[str, str] = {}
         if user_input is not None:
