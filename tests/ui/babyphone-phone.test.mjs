@@ -60,10 +60,11 @@ test('Handy für den Alarm wählen, ohne Motiv, Nachtlicht und Lautstärke zu st
       window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }] };
       mum.send = async (action, data) => { window.sent.push({ action, ...data }); return action === 'list' ? {} : window.answer; };
       await mum.watch('cam', token);
-      window.panel = mum.session.panel;
+      window.panel = mum.views.get('cam').panel;
       await tell(mum, { action: 'room', room });
       await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
-    }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
+    }, source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.slice(source.indexOf('function caEnTexts() {')));
 
     const read = () => page.evaluate(() => {
       const [phone] = window.panel.querySelectorAll('[data-push] select'), [motif] = window.panel.querySelectorAll('[data-motif]');
@@ -109,11 +110,11 @@ test('Handy für den Alarm wählen, ohne Motiv, Nachtlicht und Lautstärke zu st
       };
     });
     const reopen = () => page.evaluate(async () => {
-      const { token } = window.mum.session;
+      const { token } = window.mum.views.get('cam');
       window.mum.close(false);
       window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei' }] };
       await window.mum.watch('cam', token);
-      window.panel = window.mum.session.panel;
+      window.panel = window.mum.views.get('cam').panel;
     });
     const tap = (text) => page.evaluate(async (label) => {
       window.sent = [];

@@ -19,6 +19,7 @@ before(async () => {
     script.textContent = `(() => { ${text}\n window.Monitor = CaBabyphone; })()`;
     document.head.append(script);
   }, source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.slice(source.indexOf('function caEnTexts() {'))
     + source.match(/^function caDuration\([^]*?^}/m)[0]);
 });
 

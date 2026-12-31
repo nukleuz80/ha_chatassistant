@@ -82,7 +82,7 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
       window.answer = { phones: [{ service: 'mobile_app_one', name: 'Handy eins' }, { service: 'mobile_app_two', name: 'Handy zwei', selected: true }], push_actions: false, critical: { on: true, volume: 0.6 } };
       mum.send = async (action, data) => { window.sent.push({ action, ...data }); return action === 'list' ? {} : window.answer; };
       await mum.watch('cam', token);
-      window.panel = mum.session.panel;
+      window.panel = mum.views.get('cam').panel;
       await tell(mum, { action: 'room', room });
       await tell(mum, { action: 'music_state', state: { sound: 'songs', sources: ['songs', 'library'], playing: true, title: 'Lied', skip: true, volume: 50, volume_min: 10, volume_max: 80, minutes: 15, remaining: 100, error: '', scene: 'moon' } });
     }, source.slice(0, source.indexOf('class ChatAssistantCard extends')) + source.slice(source.indexOf('function caEnTexts() {')), language);
@@ -176,7 +176,7 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
     // An older Home Assistant part neither knows the choice nor names it.
     const reconnect = (answer) => page.evaluate(async (value) => {
       window.answer = value;
-      await window.mum.connectViewer(window.mum.session);
+      await window.mum.connectViewer(window.mum.views.get('cam'));
     }, answer);
     const phones = [{ service: 'mobile_app_two', name: 'Handy zwei', selected: true }];
     await reconnect({ phones });

@@ -7494,7 +7494,7 @@ class CaStationTabs {
   }
 
   async _yieldTo({ sender, ringId, expires }) {
-    if (this.rt.engine?._babyphone?.session) return;
+    if (this.rt.engine?._babyphone?.busy) return;
     const st = this.rt.state;
     const ring = this.ring;
     if (!Number.isFinite(expires) || expires <= Date.now() || (ringId
@@ -12949,10 +12949,10 @@ function caBabyZoomHtml() {
 }
 
 class CaBabyZoom {
-  constructor(dialog, resume) {
+  constructor(root, resume, dialog) {
     this.dialog = dialog;
     this.resume = resume;
-    this.frame = dialog.querySelector('.doorbell-media');
+    this.frame = root.querySelector('.doorbell-media');
     this.video = this.frame.querySelector('video');
     this.scale = 1;
     this.x = this.y = 0;
@@ -13181,41 +13181,39 @@ class CaBabyZoom {
 // How long a listener waits for an interrupted connection before a new one.
 const CA_BABY_HEAL_MS = 8000;
 
+// More rooms at once than this would only overload a phone.
+const CA_BABY_ROOMS = 4;
+
 class CaBabyphone {
   constructor(card) {
     this.card = card;
+    // This device is either a sender (session) or watches rooms (views by source).
+    this.session = null;
+    this.views = new Map();
+    this.viewers = [];
+    this.left = new Map();
+    this.media = '';
     this.peers = new Map();
     this.names = new Map();
     this.alerts = new Map();
     this.live = new Map(); // running baby monitors this device may watch
     this.reviews = new Map(); // alarms to rate, per baby monitor
     this.disconnect = () => {
-      const s = this.session;
-      if (!s) return;
-      if (s.source) {
-        this.resetViewer(s);
-        this.viewerStatus(s, caT('Verbinde wieder …'));
-      } else {
-        this.close(false, true);
-        if (this.resumeToken) this.pauseSender();
-      }
+      for (const s of this.views.values()) this.suspendView(s);
+      if (!this.session) return;
+      this.close(false, true);
+      if (this.resumeToken) this.pauseSender();
     };
-    this.hide = () => this.close(!!this.session?.source, true);
+    this.hide = () => this.close(this.views.size > 0, true);
     this.visible = () => {
-      const s = this.session;
       if (globalThis.document?.hidden) {
-        if (s?.source) this.stopTalk(s);
+        for (const s of this.views.values()) this.stopTalk(s);
         return;
       }
-      if (s) this.wake(s);
-      if (s && !s.source) return;
-      // Back in the app: a connection that still runs stays as it is.
-      const alive = s?.connected && !this.link() &&
-        this.peers.get(s.source)?.connectionState === 'connected';
-      if (!alive) void this.resumeViewer();
-      else if (s.media.paused) void this.play(s);
+      this.wake();
+      if (!this.session) void this.resumeViewer();
     };
-    this.show = event => { if (event.persisted && !this.session) this.visible(); };
+    this.show = event => { if (event.persisted && !this.busy) this.visible(); };
     this.navigate = () => { if (this.link()) this.visible(); };
     globalThis.document?.addEventListener?.('visibilitychange', this.visible);
     window.addEventListener('pageshow', this.show);
@@ -13235,9 +13233,17 @@ class CaBabyphone {
     this.stopKey = this.storageKey + '_stop_' + card._hass?.user?.id;
     this.tabId = globalThis.crypto?.randomUUID?.() ?? String(Math.random());
     try {
+      // Also read the array used by earlier multi-room builds.
       const saved = JSON.parse(localStorage.getItem(this.viewerKey));
-      if (typeof saved?.source === 'string' && saved.source && saved.source !== card._stationId &&
-          typeof saved.token === 'string' && saved.token) this.viewer = saved;
+      const others = Array.isArray(saved?.others) ? saved.others : [];
+      const rooms = Array.isArray(saved) ? saved : [saved, ...others];
+      for (const viewer of rooms) {
+        if (typeof viewer?.source === 'string' && viewer.source && viewer.source !== card._stationId &&
+            typeof viewer.token === 'string' && viewer.token &&
+            this.viewers.length < CA_BABY_ROOMS && !this.viewers.some(v => v.source === viewer.source)) {
+          this.viewers.push({ source: viewer.source, token: viewer.token });
+        }
+      }
     } catch { /* unavailable or invalid storage */ }
   }
 
@@ -13248,16 +13254,38 @@ class CaBabyphone {
     window.removeEventListener('location-changed', this.navigate);
     clearTimeout(this.stopRetry);
     clearTimeout(this.resumeRetry);
-    this.close(!!this.session?.source, true);
+    this.close(this.views.size > 0, true);
     this.paused?.close();
     this.paused = null;
     for (const alert of this.alerts.values()) alert.dialog.close();
   }
 
-  rememberViewer(viewer) {
-    this.viewer = viewer;
+  /** Sending or watching. Both need this page to stay as it is. */
+  get busy() {
+    return !!this.session || this.views.size > 0;
+  }
+
+  alive(s) {
+    return this.session === s || this.views.get(s.source) === s;
+  }
+
+  rememberViewer({ source, token }) {
+    const others = this.viewers.filter(v => v.source !== source);
+    this.saveViewers([...others, { source, token }].slice(-CA_BABY_ROOMS));
+  }
+
+  forgetViewer(token) {
+    if (this.viewers.some(v => v.token === token)) {
+      this.saveViewers(this.viewers.filter(v => v.token !== token));
+    }
+  }
+
+  saveViewers(viewers) {
+    this.viewers = viewers;
     try {
-      if (viewer) localStorage.setItem(this.viewerKey, JSON.stringify(viewer));
+      // Keep the first room readable by cards that can only restore one.
+      const [first, ...others] = viewers;
+      if (first) localStorage.setItem(this.viewerKey, JSON.stringify(others.length ? { ...first, others } : first));
       else localStorage.removeItem(this.viewerKey);
     } catch { /* memory only */ }
   }
@@ -13268,46 +13296,78 @@ class CaBabyphone {
     return /^[0-9a-f]{32}$/.test(link) ? link : null;
   }
 
+  clearLink() {
+    this.linkRequest = null;
+    if (!this.link()) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ca_babyphone');
+    history.replaceState(history.state, '', url);
+  }
+
+  async openLink(link, restoring) {
+    const closed = this.linkRequest?.link === link ? this.linkRequest.closed : new Set();
+    const request = this.linkRequest = { link, closed };
+    const before = new Map(this.views);
+    let sources;
+    try {
+      sources = await this.send('list', { link });
+    } catch {
+      return; // Keep the link for the next registration. Saved rooms resume independently.
+    }
+    const [item] = Object.entries(sources || {});
+    // A saved room may have expired. Give its resume a chance to free the slot.
+    if (item && !this.views.has(item[0]) && this.views.size >= CA_BABY_ROOMS) await restoring;
+    if (this.destroyed || this.linkRequest !== request || this.link() !== link ||
+        this.session || globalThis.document?.hidden || this.shared?.panel.open === false) return;
+    this.clearLink();
+    if (!item) return;
+    const [source, token] = item;
+    if (closed.has(source)) return;
+    this.closeAlerts(token);
+    const open = this.views.get(source);
+    if (open) {
+      // A room opened meanwhile takes precedence over an older answer.
+      if (open.token === token || open !== before.get(source)) return;
+      this.closeView(open);
+    }
+    if (this.views.size >= CA_BABY_ROOMS) return this.full();
+    this.rememberViewer({ source, token });
+    return this.watch(source, token, true);
+  }
+
   async resumeViewer() {
     const tabs = this.card._rt?.tabs;
     if (this.destroyed || globalThis.document?.hidden || this.resumeToken ||
-        (tabs && !tabs.leader) || (this.session && !this.session.source)) return;
+        (tabs && !tabs.leader) || this.session) return;
     const link = this.link();
-    if (link) {
-      const current = this.session;
-      let sources;
-      try {
-        sources = await this.send('list', { link });
-      } catch {
-        return; // Station registration will retry the link.
-      }
-      if (this.destroyed || this.link() !== link || this.session !== current || globalThis.document?.hidden) return;
-      const url = new URL(window.location.href);
-      url.searchParams.delete('ca_babyphone');
-      history.replaceState(history.state, '', url);
-      const [item] = Object.entries(sources);
-      if (!item) return;
-      const [source, token] = item;
-      if (this.session && this.session.token !== token) this.close();
-      for (const alert of this.alerts.values()) alert.dialog.close();
-      this.rememberViewer({ source, token });
-    }
-    const checkLate = this.checkLate;
+    const { checkLate } = this;
     this.checkLate = false;
-    const s = this.session;
-    if (s?.source) {
-      s.delay = 1000;
-      s.picture.checked = false;
-      await this.connectViewer(s);
-    } else if (this.viewer) {
-      await this.watch(this.viewer.source, this.viewer.token, true);
-    }
-    if (!checkLate || this.session || this.viewer || this.destroyed) return;
+    const open = [...this.views.values()];
+    // Each room on its own: one that is gone does not hold up the others.
+    const restoring = Promise.all([
+      ...open.map(s => {
+        // Opening another room or returning to the app must not interrupt a live stream.
+        const pc = this.peers.get(s.source);
+        if (s.connected && pc?.connectionState === 'connected') {
+          if (s.media.paused) return this.play(s);
+          return;
+        }
+        if (pc?.healing) return;
+        if (link && s.attempt) return s.attempt.ready;
+        s.delay = 1000;
+        s.picture.checked = false;
+        return this.connectViewer(s);
+      }),
+      ...this.viewers.filter(v => !this.views.has(v.source)).map(v => this.watch(v.source, v.token, true)),
+    ]);
+    if (link) await Promise.all([restoring, this.openLink(link, restoring)]);
+    else await restoring;
+    if (this.session || this.destroyed || !checkLate || this.views.size >= CA_BABY_ROOMS) return;
     try {
       // Only grants made while this station was offline, never a closed viewer.
       const sources = await this.send('list', { view: 'late' });
-      const [item] = Object.entries(sources);
-      if (item) return this.joinLate(...item);
+      if (!sources || typeof sources !== 'object' || Array.isArray(sources)) return;
+      await Promise.all(Object.entries(sources).map(item => this.joinLate(...item)));
     } catch { /* Retry after the next station registration. */ }
   }
 
@@ -13320,6 +13380,7 @@ class CaBabyphone {
     // Something changed while the answer was on its way.
     if (run !== this.liveRun) return this.refreshLive();
     this.live = new Map(Object.entries(sources || {}).map(([id, token]) => [id, { token }]));
+    this.refresh();
     this.card._rt?.broadcastUi?.('_updateView');
   }
 
@@ -13353,7 +13414,11 @@ class CaBabyphone {
   }
 
   reviewButton() {
-    const s = this.session;
+    if (this.session) this.updateReviewButton(this.session);
+    for (const view of this.views.values()) this.updateReviewButton(view);
+  }
+
+  updateReviewButton(s) {
     const box = s?.panel?.querySelector('[data-reviews]');
     if (box) {
       const source = s.source || this.card._stationId;
@@ -13423,6 +13488,7 @@ class CaBabyphone {
     else if (action === 'stop') this.live.delete(source);
     else return;
     this.liveRun = (this.liveRun || 0) + 1;
+    this.refresh();
     this.card._rt?.broadcastUi?.('_updateView');
   }
 
@@ -13435,7 +13501,8 @@ class CaBabyphone {
 
   joinLate(source, token) {
     const tabs = this.card._rt?.tabs;
-    if (this.destroyed || this.session || this.viewer || this.resumeToken ||
+    if (this.destroyed || this.session || this.views.has(source) || this.views.size >= CA_BABY_ROOMS ||
+        this.viewers.some(v => v.source === source) || this.resumeToken ||
         this.link() || (tabs && !tabs.leader)) return;
     if (globalThis.document?.hidden) {
       this.checkLate = true;
@@ -13528,27 +13595,28 @@ class CaBabyphone {
   async reconnect() {
     clearTimeout(this.resumeRetry);
     if (this.destroyed) return;
+    if (this.views.size) this.listen();
     const stop = this.loadStop();
     if (stop) await this.sendStop(stop);
-    if (this.left) await this.leave(this.left);
+    await Promise.all([...this.left.values()].map(viewer => this.leave(viewer)));
     if (!this.resumeToken) {
       this.checkLate = !this.link();
       return this.resumeViewer();
     }
-    if (this.session) return;
+    if (this.busy) return;
     const token = this.resumeToken;
     const paused = this.paused;
     this.paused = null;
     paused?.close();
     try {
-      if (!await this.send('resume', { token }) && this.resumeToken === token && !this.session) {
+      if (!await this.send('resume', { token }) && this.resumeToken === token && !this.busy) {
         this.remember(null);
         this.error();
         this.checkLate = !this.link();
         return this.resumeViewer();
       }
     } catch {
-      if (this.resumeToken !== token || this.session || this.destroyed) return;
+      if (this.resumeToken !== token || this.busy || this.destroyed) return;
       this.resumeRetry = setTimeout(() => this.reconnect(), 5000);
       this.pauseSender();
     }
@@ -13556,11 +13624,14 @@ class CaBabyphone {
 
   // Home Assistant warns about a viewer that is lost, not about one that was closed.
   async leave(viewer, failed = false) {
-    this.left = null;
+    this.left.delete(viewer.token);
     try {
       await this.send('leave', failed ? { ...viewer, failed } : viewer);
     } catch {
-      if (!failed) this.left = viewer; // said again after the reconnect
+      // Retry each deliberate close separately unless that room has reopened.
+      if (!failed && this.views.get(viewer.source)?.token !== viewer.token) {
+        this.left.set(viewer.token, viewer);
+      }
     }
   }
 
@@ -13620,7 +13691,7 @@ class CaBabyphone {
       .baby-menu button {font:inherit;cursor:pointer;min-width:44px;min-height:44px}
       .baby-menu [data-close],.baby-menu [data-reset] {border:0;background:none;color:var(--secondary-text-color)}
       .baby-menu [data-close] {font-size:1.25rem}
-      .baby-menu :is([data-watch],[data-dream-post]) {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
+      .baby-menu :is([data-watch],[data-watch-all],[data-dream-post]) {display:flex;align-items:center;text-align:start;gap:8px;width:100%;
         border:0;border-bottom:1px solid var(--divider-color);background:none;color:var(--ca-primary-text)}
       .baby-body label:has([role=switch]) {cursor:pointer}
       .baby-body [role=switch] {appearance:none;flex:none;width:38px;height:22px;border-radius:var(--ca-r-full);
@@ -13823,6 +13894,41 @@ class CaBabyphone {
       .baby-sender .ca-camera-actions .ca-camera-tiles button.baby-stop {background:var(--ca-red);color:var(--ca-on-accent);border-color:transparent}
       .ca-baby.baby-sender .sender-actions .ca-camera-tiles {
         grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:8px 4px}
+      .ca-baby:has([data-multi]) {width:min(900px,100%)}
+      .ca-baby :not([data-multi]) > .baby-view .multi-only {display:none}
+      [data-multi] {display:grid;gap:12px;padding:0 12px;align-items:start;
+        grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+      [data-multi] > .baby-view {min-width:0;overflow:hidden;border:1px solid var(--divider-color);border-radius:var(--ca-r-md)}
+      [data-multi] > .baby-view[data-alarm] {border-color:var(--ca-amber);box-shadow:0 0 0 2px var(--ca-amber)}
+      [data-multi] > .baby-view .doorbell-media {max-height:40dvh}
+      [data-multi] > .baby-view:not([data-open]) > .baby-detail > :not(.baby-room:has([data-issue]:not(:empty))) {display:none}
+      .baby-row {display:flex;align-items:center;gap:4px;padding:4px}
+      .baby-row button {font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-width:44px;min-height:48px;
+        padding:0;border-radius:var(--ca-r-sm);--mdc-icon-size:22px}
+      .baby-row button:disabled {opacity:.5;cursor:default}
+      .baby-row button[aria-pressed=true] {color:var(--ca-primary-text);
+        background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+      .baby-row [data-row-open] {display:flex;flex:1;align-items:center;gap:8px;min-width:0;padding:0 4px;text-align:start}
+      .baby-row [data-row-open] ha-icon {flex:none;color:var(--secondary-text-color)}
+      .baby-row [data-row-open] > span {min-width:0;overflow-wrap:anywhere;font-weight:500}
+      .baby-row small {display:block;font-weight:400;font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
+      .baby-row [data-row-alarm] {color:inherit;font-weight:600}
+      [data-open] > .baby-row [data-row-open] ha-icon {transform:rotate(180deg)}
+      .baby-row progress {appearance:none;flex:none;width:48px;height:8px;border:0;border-radius:var(--ca-r-full);
+        overflow:hidden;background:var(--ca-surface-1);color:var(--ca-green)}
+      .baby-row progress::-webkit-progress-bar {background:var(--ca-surface-1)}
+      .baby-row progress::-webkit-progress-value {background:var(--ca-green)}
+      .baby-row progress::-moz-progress-bar {background:var(--ca-green)}
+      @media (max-width:360px) {
+        .ca-baby:has([data-multi]) .doorbell-head {gap:6px;padding:12px 8px}
+        .ca-baby:has([data-multi]) .doorbell-clock {max-width:38%}
+        [data-multi] {padding:0 8px}
+        .baby-row {flex-wrap:wrap}
+        .baby-row progress {order:1;width:100%;height:4px}
+      }
+      .ca-baby :is(.baby-row button,[data-add]):focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
+      .baby-add {margin:12px 12px 0}
+      .baby-pick {display:grid;gap:8px;padding:0 12px 12px}
       .dark {background:black;color:#ddd;--card-background-color:#292929;
         --primary-text-color:#ddd;--ca-primary-text:#ddd;color-scheme:dark}
       .dark::backdrop {background:black}
@@ -13841,7 +13947,7 @@ class CaBabyphone {
     ${menu || sender ? '' : `<div class="doorbell-actions">
       <button type="button" class="doorbell-btn close" data-close>
         <ha-icon icon="${stop ? 'mdi:stop' : 'mdi:close'}" aria-hidden="true"></ha-icon>
-        ${stop ? caT('Stoppen') : caT('Schließen')}
+        <span data-close-text>${stop ? caT('Stoppen') : caT('Schließen')}</span>
       </button>
     </div>`}`;
     root.appendChild(d);
@@ -13886,7 +13992,7 @@ class CaBabyphone {
   }
 
   async quickStart() {
-    if (this.session || this.starting) return;
+    if (this.busy || this.starting) return;
     this.starting = true;
     let context;
     try {
@@ -13894,7 +14000,7 @@ class CaBabyphone {
       context = new AudioContext();
       void context.resume().catch(() => { /* start offers manual activation */ });
       const [menu, blocked] = await Promise.all([this.loadMenu(), this.blocked()]);
-      if (!menu || this.session || this.destroyed) return;
+      if (!menu || this.busy || this.destroyed) return;
       const start = caBabyStart(this.card);
       // Home Assistant only returns receivers that still exist under the same account.
       const known = start && start.targets.every(id => menu.targets?.includes(id)) &&
@@ -13914,9 +14020,9 @@ class CaBabyphone {
   }
 
   async menu(loaded, note = '') {
-    if (this.session) return;
+    if (this.busy) return;
     const menu = loaded ?? await this.loadMenu();
-    if (this.session || this.destroyed || !menu) return;
+    if (this.busy || this.destroyed || !menu) return;
     const last = caBabyStart(this.card);
     const { sources = {}, targets = [], profiles = {} } = menu;
     const { detect, classes = [] } = last
@@ -13961,10 +14067,14 @@ class CaBabyphone {
     const entitySelect = (name, list, current) => `<select name="${name}"><option value="">–</option>${
       list.map(([id, title]) => option(caEscape(id), caEscape(title), caEscape(current))).join('')}</select>`;
     const degree = this.card._hass.config?.unit_system?.temperature || '°C';
+    const rooms = Object.keys(sources).length;
     const d = this.panel(`<div class="baby-body">
       ${Object.keys(sources).map(id => `<button type="button" data-watch="${caEscape(id)}">
         <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon>
         ${caT('Ansehen und hören')} · ${caEscape(this.name(id))}</button>`).join('')}
+      ${rooms > 1 && rooms <= CA_BABY_ROOMS ? `<button type="button" data-watch-all>
+        <ha-icon icon="mdi:view-grid-outline" aria-hidden="true"></ha-icon>
+        ${caT('Alle ansehen und hören')}</button>` : ''}
       <button type="button" data-dream-post ${this.card._hass.user?.is_admin ? '' : 'hidden'}>
         <ha-icon icon="mdi:creation" aria-hidden="true"></ha-icon>
         <span>${caT('Traumglas-Post')}<small data-dream-waiting hidden></small></span></button>
@@ -14171,6 +14281,11 @@ class CaBabyphone {
       d.close();
       this.watch(b.dataset.watch, sources[b.dataset.watch]);
     };
+    const all = d.querySelector('[data-watch-all]');
+    if (all) all.onclick = () => {
+      d.close();
+      for (const [source, token] of Object.entries(sources)) void this.watch(source, token);
+    };
     d.querySelector('form').onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target);
@@ -14275,7 +14390,7 @@ class CaBabyphone {
     window.addEventListener('pagehide', this.hide);
     session.panel = this.panel(html, () => {
       if (this.session === session) this.close();
-    }, session.source ? { title: this.name(session.source) } : { sender: true, title: this.card._stationName });
+    }, { sender: true, title: this.card._stationName });
     return session.panel;
   }
 
@@ -14658,9 +14773,9 @@ class CaBabyphone {
   }
 
   async start(options, context) {
-    if (this.session) {
+    if (this.busy) {
       void context?.close();
-      if (options.token && options.token !== this.session.token) {
+      if (options.token && options.token !== this.session?.token) {
         await this.send('stop', { token: options.token, failed: true }).catch(() => this.error());
       }
       return;
@@ -15128,12 +15243,13 @@ class CaBabyphone {
     s.power.querySelector('small').textContent = caT('Akku') + ' · ' + battery.level + ' %';
   }
 
-  wake(s) {
-    if (!globalThis.navigator?.wakeLock || s.awake === false || this.session !== s || s.requestingLock ||
+  wake(s = this.session ?? this.shared) {
+    const current = () => s === this.session || s === this.shared;
+    if (!s || !globalThis.navigator?.wakeLock || s.awake === false || !current() || s.requestingLock ||
         (s.lock && !s.lock.released) || globalThis.document?.hidden) return;
     s.requestingLock = true;
     navigator.wakeLock.request('screen').then(lock => {
-      if (this.session === s && s.awake !== false) s.lock = lock;
+      if (current() && s.awake !== false) s.lock = lock;
       else lock.release();
     }).catch(() => { /* screen wake lock is optional */ })
       .finally(() => { s.requestingLock = false; });
@@ -15180,12 +15296,34 @@ class CaBabyphone {
       this.report(s, evidence, detector, Math.min(16000, delay * 2)), delay);
   }
 
-  watch(source, token, remembered = false) {
-    if (this.session) return;
+  async watch(source, token, remembered = false) {
+    if (this.destroyed || this.session) return;
+    const open = this.views.get(source);
+    if (open?.token === token) return;
+    if (open) {
+      // A menu or alert can outlive a sender session. Verify before dropping audio.
+      let sources;
+      try { sources = await this.send('list'); } catch { return; }
+      if (this.destroyed || this.views.get(source) !== open || sources?.[source] !== token) return;
+      this.closeView(open, false);
+    }
+    if (this.views.size >= CA_BABY_ROOMS) return this.full();
     const s = { source, token, remembered, delay: 1000, muted: false };
-    const d = this.open(s, `
+    const name = caEscape(this.name(source));
+    const d = this.addView(s, `
+      <div class="baby-row multi-only">
+        <button type="button" data-row-open aria-expanded="false">
+          <ha-icon icon="mdi:chevron-down" aria-hidden="true"></ha-icon>
+          <span>${name}<small data-row-status></small><small data-row-alarm role="status"></small></span>
+        </button>
+        <progress max="100" value="0" data-row-level aria-label="${name}: ${caT('Pegel')}" hidden></progress>
+        <button type="button" data-row-sound aria-pressed="false" aria-label="${name}: ${caT('Ton')}" title="${caT('Ton')}" disabled>
+          <ha-icon icon="mdi:volume-off" aria-hidden="true"></ha-icon></button>
+        <button type="button" data-row-picture aria-pressed="false" aria-label="${name}: ${caT('Bild einschalten')}" title="${caT('Bild einschalten')}">
+          <ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon></button>
+      </div>
       <div data-outage hidden>
-        <div role="alert">${caT('Babyphone getrennt! Bitte sofort nachsehen.')}</div>
+        <div role="alert"><span class="multi-only">${name}: </span>${caT('Babyphone getrennt! Bitte sofort nachsehen.')}</div>
         <button type="button" class="doorbell-btn" data-ack>${caT('Warnton quittieren')}</button>
       </div>
       <p class="baby-body" data-paused role="alert" hidden>${caT('Geräuscherkennung pausiert')}</p>
@@ -15199,6 +15337,7 @@ class CaBabyphone {
         ${caCameraStatusHtml()}
         ${caBabyZoomHtml()}
       </div>
+      <div class="baby-detail">
       <div class="baby-body baby-talk" hidden data-talk-box>
         <button type="button" class="doorbell-btn" data-talk>
           <ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon><span>${caT('Zum Sprechen gedrückt halten')}</span></button>
@@ -15234,11 +15373,13 @@ class CaBabyphone {
           <p>${caT('Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.')}</p>
           <div data-push-choices></div>
         </div>
+        <button type="button" class="ring-reply multi-only" data-leave>${caT('Raum schließen')}</button>
+      </div>
       </div>`);
     s.remote = new CaBabyRemote(d, data => this.send('music_command', { source, token, ...data }));
     this.bindFilter(s, d);
     s.room = new CaBabyRoom(d, data => this.send('lamp', { source, token, ...data }));
-    s.zoom = new CaBabyZoom(d, () => { if (this.session === s) void this.play(s); });
+    s.zoom = new CaBabyZoom(d, () => { if (this.alive(s)) void this.play(s); }, this.shared.panel);
     this.bindTalk(s, d);
     s.warning = d.querySelector('[data-outage]');
     s.paused = d.querySelector('[data-paused]');
@@ -15247,34 +15388,53 @@ class CaBabyphone {
     s.ack.onclick = () => {
       s.ack.hidden = true;
       clearTimeout(s.warningTimer);
-      if (s.ended) this.close(false);
+      if (s.ended) this.closeView(s, false);
     };
-    s.status = d.querySelector('.doorbell-clock');
+    s.status = d.querySelector('[data-row-status]');
+    s.alarm = d.querySelector('[data-row-alarm]');
+    s.rowLevel = d.querySelector('[data-row-level]');
+    s.rowSound = d.querySelector('[data-row-sound]');
+    s.rowSound.onclick = () => s.sound.onclick();
+    s.rowPicture = d.querySelector('[data-row-picture]');
+    s.rowPicture.onclick = () => {
+      s.picture.checked = !s.picture.checked;
+      return this.connectViewer(s);
+    };
+    d.querySelector('[data-row-open]').onclick = event => {
+      const opened = d.toggleAttribute('data-open');
+      event.currentTarget.setAttribute('aria-expanded', String(opened));
+      this.clearAlarm(s);
+    };
+    d.querySelector('[data-leave]').onclick = () => this.closeView(s);
     s.frame = d.querySelector('.doorbell-media');
     s.overlay = d.querySelector('.doorbell-status-text');
     s.picture = d.querySelector('[data-picture]');
     s.picture.onchange = () => this.connectViewer(s);
     const awake = d.querySelector('[data-awake]');
     d.querySelector('[data-awake-row]').hidden = !globalThis.navigator?.wakeLock;
-    s.awake = awake.checked = this.keepAwake;
+    s.awake = awake;
+    awake.checked = this.keepAwake;
     awake.onchange = () => {
-      s.awake = this.keepAwake = awake.checked;
+      const { shared } = this;
+      // One screen for all rooms.
+      shared.awake = this.keepAwake = awake.checked;
+      for (const view of this.views.values()) view.awake.checked = awake.checked;
       try { localStorage.setItem(this.awakeKey, awake.checked ? '1' : '0'); } catch { /* memory only */ }
-      if (awake.checked) return this.wake(s);
-      s.lock?.release();
-      s.lock = null;
+      if (awake.checked) return this.wake(shared);
+      shared.lock?.release();
+      shared.lock = null;
     };
-    this.wake(s);
+    this.wake();
     s.play = d.querySelector('.doorbell-play');
     s.media = d.querySelector('audio');
-    this.reviewButton();
+    this.updateReviewButton(s);
     s.play.onclick = () => this.play(s);
     s.sound = d.querySelector('[data-sound]');
     s.sound.onclick = () => {
       s.muted = s.playing && !s.muted;
-      s.media.muted = s.muted || !!s.voice;
+      this.applyMute();
       if (!s.muted) return this.play(s);
-      caPlaybackSession(false);
+      this.releasePlayback();
       this.playbackState(s, true);
     };
     s.pushHint = d.querySelector('[data-push-hint]');
@@ -15287,7 +15447,7 @@ class CaBabyphone {
         if (!await this.send('watch', { source, token, ...data })) throw Error();
         apply();
       } catch {
-        if (this.session === s) this.error();
+        if (this.alive(s)) this.error();
       } finally {
         phone.disabled = actions.disabled = mode.disabled = level.disabled = false;
         phone.value = s.phone;
@@ -15315,11 +15475,129 @@ class CaBabyphone {
       const on = mode.value === 'on', choice = mode.value ? on : null;
       const data = on ? { critical: true, critical_volume: Number(level.value) / 100 } : { critical: choice };
       return save(data, () => {
-        s.critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+        // Urgency belongs to the account. Phone and image choices belong to one room.
+        const critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+        for (const view of this.views.values()) {
+          if (view.critical === undefined) continue;
+          view.critical = critical;
+          if (view !== s) this.showCritical(view);
+        }
       });
     };
     d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
     return this.connectViewer(s);
+  }
+
+  /** One window for every room this device watches. Alone, a room looks as it always did. */
+  addView(s, html) {
+    let { shared } = this;
+    this.views.set(s.source, s);
+    this.listen();
+    if (!shared) {
+      window.addEventListener('pagehide', this.hide);
+      shared = this.shared = { awake: this.keepAwake };
+      shared.panel = this.panel(`<div data-rooms><section class="baby-view">${html}</section></div>
+        <p class="baby-body" data-note role="status" hidden></p>
+        <button type="button" class="doorbell-btn baby-add" data-add hidden>
+          <ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>${caT('Raum hinzufügen')}</button>`, () => {
+        if (this.shared === shared) this.close();
+      }, { title: this.name(s.source) });
+      shared.panel.querySelector('[data-add]').onclick = () => this.addRoom();
+      s.panel = shared.panel.querySelector('.baby-view');
+    } else {
+      s.panel = document.createElement('section');
+      s.panel.className = 'baby-view';
+      s.panel.innerHTML = html;
+      // Never move a section later: that would stop its sound. Only its order changes.
+      shared.panel.querySelector('[data-rooms]').append(s.panel);
+      shared.panel.querySelector('[data-note]').hidden = true;
+    }
+    s.panel.ariaLabel = this.name(s.source);
+    return s.panel;
+  }
+
+  /** Title, count and layout of the shared window. */
+  refresh() {
+    const { shared } = this;
+    if (!shared || !this.views.size) return;
+    const { panel } = shared;
+    const views = [...this.views.values()];
+    const [first] = views;
+    const multi = views.length > 1;
+    const write = (key, text) => {
+      const element = panel.querySelector(key);
+      if (element.textContent !== text) element.textContent = text;
+    };
+    if (multi) panel.querySelector('[data-rooms]').dataset.multi = '';
+    else delete panel.querySelector('[data-rooms]').dataset.multi;
+    const title = multi ? caT('Babyphones') : this.name(first.source);
+    write('.doorbell-title', title);
+    panel.ariaLabel = caT('Babyphone und Geräuschwächter (experimentell)') + ' · ' + title;
+    write('.doorbell-clock', multi
+      ? caT('{0} von {1} verbunden', views.filter(s => s.connected).length, views.length) : first.status.textContent);
+    write('[data-close-text]', multi ? caT('Alle beenden') : caT('Schließen'));
+    panel.querySelector('[data-add]').hidden = views.length >= CA_BABY_ROOMS || !this.otherRooms().length;
+  }
+
+  /** Running monitors this device may watch and does not show yet. */
+  otherRooms() {
+    return [...this.live].filter(([source, { token, offline }]) => !offline && this.views.get(source)?.token !== token)
+      .map(([source, { token }]) => [source, token]);
+  }
+
+  addRoom() {
+    const { shared } = this;
+    if (!shared || shared.picker?.open) return;
+    const rooms = this.otherRooms();
+    if (!rooms.length) return;
+    if (rooms.length === 1) return this.watch(...rooms[0]);
+    const d = shared.picker = this.panel(`<div class="baby-pick">${rooms.map(([source], i) =>
+      `<button type="button" class="doorbell-btn" data-pick="${i}">${caEscape(this.name(source))}</button>`).join('')}</div>`,
+    () => { if (shared.picker === d) shared.picker = null; }, { title: caT('Raum hinzufügen') });
+    for (const button of d.querySelectorAll('[data-pick]')) button.onclick = () => {
+      if (!d.open || this.shared !== shared) return;
+      d.close();
+      const [source, token] = rooms[button.dataset.pick];
+      const current = this.live.get(source);
+      if (current?.token === token && !current.offline) void this.watch(source, token);
+    };
+  }
+
+  full() {
+    this.panel(`<p class="baby-body" role="alert">${caT('Mehr als vier Räume gleichzeitig gehen nicht. Schließe zuerst einen Raum.')}</p>`);
+  }
+
+  closeAlerts(token) {
+    for (const alert of this.alerts.values()) {
+      if (alert.token === token) alert.dialog.close();
+    }
+  }
+
+  /** The room comes to the top and keeps the reason until someone opens it. */
+  showAlarm(s, reason) {
+    this.alarms = (this.alarms ?? 0) + 1;
+    s.panel.style.order = -this.alarms;
+    s.panel.dataset.alarm = '';
+    s.alarm.textContent = reason + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  clearAlarm(s) {
+    delete s.panel.dataset.alarm;
+    s.alarm.textContent = '';
+  }
+
+  /** Ended by the sending device or Home Assistant. Another open room would hide that. */
+  endView(s) {
+    this.closeView(s, false);
+    if (!this.shared) return;
+    const note = this.shared.panel.querySelector('[data-note]');
+    note.textContent = caT('{0} wurde beendet.', this.name(s.source));
+    note.hidden = false;
+  }
+
+  suspendView(s) {
+    this.resetViewer(s);
+    this.viewerStatus(s, caT('Verbinde wieder …'));
   }
 
   showCritical(s) {
@@ -15348,10 +15626,15 @@ class CaBabyphone {
       s.warnPending = true;
       s.ack.hidden = false;
       const warn = () => {
-        if (this.session !== s || s.connected || s.ack.hidden) return;
+        if (!this.alive(s) || s.connected || s.ack.hidden) return;
         s.warning.hidden = false;
         s.warning.scrollIntoView?.({ block: 'nearest' });
         s.warningTimer = setTimeout(warn, 10000);
+        // Every room keeps its own deadline. Only the sound is shared: right after
+        // another room it would just overlap.
+        const now = performance.now();
+        if (this.rung && this.rung.source !== s.source && now - this.rung.at < 5000) return;
+        this.rung = { source: s.source, at: now };
         this.card._audioSynth?.playRingChime('classic', true);
       };
       s.warningTimer = setTimeout(warn, 20000);
@@ -15359,30 +15642,54 @@ class CaBabyphone {
     s.status.textContent = text;
     s.frame.dataset.phase = live ? 'live' : 'poster';
     s.overlay.textContent = live ? caT('Live') : text;
+    this.refresh();
   }
 
   playbackState(s, playing) {
     s.playing = playing;
     const active = playing && !s.muted;
-    if (active && !s.announced) {
-      s.announced = true;
-      caShowBabyMedia(this.name(s.source), () => {
-        if (this.session === s && !s.muted) void this.play(s);
-      });
-    }
+    if (active) s.announced = true;
+    this.showMedia();
     s.sound.disabled = !s.media.srcObject;
     s.sound.setAttribute('aria-pressed', String(active));
     s.sound.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:volume-high' : 'mdi:volume-off');
     s.sound.nextElementSibling.textContent = active ? caT('Ton aus') : caT('Ton an');
     s.play.hidden = playing || !s.media.srcObject;
     s.overlay.hidden = !s.play.hidden;
+    s.rowSound.disabled = s.sound.disabled;
+    s.rowSound.setAttribute('aria-pressed', String(active));
+    s.rowSound.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:volume-high' : 'mdi:volume-off');
+  }
+
+  /** The lock screen names the rooms that can be heard. Its keys start all of them. */
+  showMedia() {
+    const known = [...this.views.values()].filter(s => s.announced);
+    const heard = known.filter(s => !s.muted);
+    const names = (heard.length ? heard : known).map(s => this.name(s.source)).join(', ');
+    if (names === this.media) return;
+    this.media = names;
+    caShowBabyMedia(names || null, () => {
+      for (const s of this.views.values()) if (!s.muted) void this.play(s);
+    });
+  }
+
+  /** Talking to one room silences all of them here, whatever their own setting. */
+  applyMute() {
+    const views = [...this.views.values()];
+    const talking = views.some(s => s.voice);
+    for (const s of views) s.media.muted = s.muted || talking;
+  }
+
+  releasePlayback() {
+    if (![...this.views.values()].some(s => !s.muted)) caPlaybackSession(false);
   }
 
   async play(s) {
     const media = s.media;
     const stream = media.srcObject;
     if (!stream) return;
-    if (!s.muted) caPlaybackSession(true);
+    // The microphone needs the audio session for itself while someone talks.
+    if (!s.muted && ![...this.views.values()].some(view => view.voice)) caPlaybackSession(true);
     try {
       await media.play();
       if (media.srcObject === stream) this.playbackState(s, true);
@@ -15440,10 +15747,11 @@ class CaBabyphone {
   }
 
   async startTalk(s) {
-    if (this.session !== s || s.voice || !s.connected || !s.voiceSender) return;
+    if (!this.alive(s) || !s.connected || !s.voiceSender ||
+        [...this.views.values()].some(view => view.voice)) return;
     const voice = s.voice = { sender: s.voiceSender };
     // Without this, the nursery sends the own voice back with a delay.
-    s.media.muted = true;
+    this.applyMute();
     this.talkState(s, 'wait');
     try {
       const turn = await this.send('talk', { source: s.source, token: s.token, volume: s.voiceLevel });
@@ -15456,7 +15764,7 @@ class CaBabyphone {
       if (s.voice !== voice) {
         // Released while the browser was still asking.
         track.stop();
-        if (this.session === s && s.connected && !s.voice) void this.play(s);
+        this.playRooms();
         return;
       }
       voice.track = track;
@@ -15479,9 +15787,17 @@ class CaBabyphone {
       voice.sender.replaceTrack(null).catch(() => { /* the connection is gone */ });
     }
     s.media.muted = s.muted;
+    this.applyMute();
     this.talkState(s, 'off', text);
     if (notify) this.send('talk_end', { source: s.source, token: s.token }).catch(() => { /* Home Assistant ends the turn */ });
-    if (this.session === s && s.connected) void this.play(s);
+    this.playRooms();
+  }
+
+  /** A phone may have paused every room for the microphone. */
+  playRooms() {
+    const views = [...this.views.values()];
+    if (views.some(s => s.voice)) return;
+    for (const s of views) if (s.connected) void this.play(s);
   }
 
   // Levels come from the connection itself, without another audio context.
@@ -15501,6 +15817,9 @@ class CaBabyphone {
       if (level == null && !s.voice) return; // this browser does not report it
       s.hearing.hidden = false;
       s.hearing.querySelector('progress').value = caSoundLevel(level);
+      if (room == null) return;
+      s.rowLevel.hidden = false;
+      s.rowLevel.value = caSoundLevel(room);
     }, 250);
   }
 
@@ -15567,6 +15886,7 @@ class CaBabyphone {
     s.voiceSender = null;
     clearInterval(s.levelTimer);
     if (s.talkBox) s.talkBox.hidden = s.hearing.hidden = true;
+    s.rowLevel.hidden = true;
     clearTimeout(s.retry);
     clearTimeout(s.timeout);
     clearTimeout(s.noImage);
@@ -15584,24 +15904,31 @@ class CaBabyphone {
   }
 
   async connectViewer(s) {
-    if (this.session !== s || s.ended) return;
+    if (!this.alive(s) || s.ended) return;
     this.resetViewer(s);
     if (globalThis.document?.hidden) { // visibilitychange resumes immediately.
       if (s.remembered) void this.leave({ token: s.token, source: s.source }, true);
       return;
     }
-    this.left = null;
+    this.left.delete(s.token);
     this.listen();
     const attempt = s.attempt = {};
     const video = !!s.picture.checked;
     s.frame.hidden = !video;
     s.media = s.panel.querySelector(video ? 'video' : 'audio');
-    s.media.muted = s.muted;
+    s.rowPicture.setAttribute('aria-pressed', String(video));
+    this.applyMute();
     s.media.onplaying = () => this.playbackState(s, true);
     s.media.onpause = () => this.playbackState(s, false);
     this.viewerStatus(s, s.offline ? caT('Sender getrennt')
       : s.remembered ? caT('Verbinde wieder …') : caT('Verbinde …'));
     s.timeout = setTimeout(() => this.retry(s), 20000);
+    // A push link arriving during recovery can wait for this same slot.
+    attempt.ready = this.requestViewer(s, attempt, video);
+    return attempt.ready;
+  }
+
+  async requestViewer(s, attempt, video) {
     let result;
     try {
       const action = s.remembered ? 'resume' : 'watch';
@@ -15622,7 +15949,7 @@ class CaBabyphone {
       return;
     }
     if (s.attempt !== attempt) return;
-    if (!result) return this.close(false);
+    if (!result) return this.endView(s);
     if (result === 'offline') {
       s.offline = true;
       return this.retry(s);
@@ -15670,7 +15997,7 @@ class CaBabyphone {
       })),
       button(caT('Nicht mehr anzeigen'), () => {
         safeSetStorage(key, 'off');
-        s.pushHint.hidden = true;
+        for (const view of this.views.values()) view.pushHint.hidden = true;
       }));
   }
 
@@ -15746,6 +16073,7 @@ class CaBabyphone {
       s.delay = 1000;
       clearTimeout(s.timeout);
       s.status.textContent = caT('Verbunden');
+      this.refresh();
       if (s.talkBox) s.talkBox.hidden = !s.voiceSender;
       if (pc.getStats) this.watchLevel(s, pc);
       this.checkVideo(s, pc);
@@ -15812,10 +16140,8 @@ class CaBabyphone {
     if (e.action === 'start') return this.start(e);
     if (e.action === 'invite') return this.joinLate(e.source, e.token);
     if (e.action === 'stop') {
-      if (this.viewer?.token === e.token) this.rememberViewer(null);
-      for (const alert of this.alerts.values()) {
-        if (alert.token === e.token) alert.dialog.close();
-      }
+      this.forgetViewer(e.token);
+      this.closeAlerts(e.token);
     }
     if (e.action === 'alert') {
       const key = e.token + '/' + (e.profile ?? 'baby');
@@ -15825,10 +16151,16 @@ class CaBabyphone {
         ? caT(caSoundNames[e.profile]) + ' · ' + (e.trigger === 'frigate' ? 'Frigate' : 'YAMNet')
         : e.trigger === 'frigate' ? caT('Baby') + ' · ' + caT('Audioalarm (Frigate)')
         : e.trigger === 'yamnet' ? caT('Weinen erkannt (YAMNet)') : caT('Geräusch erkannt (Lautstärke)');
+      const view = this.views.get(e.source);
+      const open = view?.token === e.token;
+      if (open) this.showAlarm(view, reason);
       const d = this.panel(`<p class="baby-body" role="alert">${reason}</p>
         ${e.alert_id ? this.ratings() : ''}
-        ${this.session || e.live === false ? '' : `<div class="baby-body">
-          <button class="doorbell-btn" data-watch><ha-icon icon="mdi:video"></ha-icon>${caT('Ansehen und hören')}</button>
+        ${this.session || open || e.live === false ? '' : !view && this.views.size >= CA_BABY_ROOMS
+          ? `<p class="baby-body">${caT('Mehr als vier Räume gleichzeitig gehen nicht. Schließe zuerst einen Raum.')}</p>`
+          : `<div class="baby-body">
+          <button class="doorbell-btn" data-watch><ha-icon icon="mdi:video"></ha-icon>${
+            this.views.size ? caT('Dazunehmen') : caT('Ansehen und hören')}</button>
         </div>`}`, () => {
         if (this.alerts.get(key)?.dialog === d) this.alerts.delete(key);
       }, { title: this.name(e.source) });
@@ -15836,14 +16168,14 @@ class CaBabyphone {
       if (e.alert_id) this.bindRatings(d, e, () => d.close());
       const watch = d.querySelector('[data-watch]');
       if (watch) watch.onclick = () => {
-        for (const alert of this.alerts.values()) alert.dialog.close();
+        this.closeAlerts(e.token);
         this.watch(e.source, e.token);
       };
       return;
     }
-    const session = this.session;
-    if (!session || e.token !== session.token) return;
-    if (e.action === 'suspend') return this.disconnect();
+    const session = this.session ?? [...this.views.values()].find(s => s.token === e.token);
+    if (!session || session.token !== e.token) return;
+    if (e.action === 'suspend') return session.source ? this.suspendView(session) : this.disconnect();
     if (e.action === 'stop') {
       if (e.failed && session.source) {
         this.resetViewer(session);
@@ -15851,6 +16183,7 @@ class CaBabyphone {
         this.viewerStatus(session, caT('Sender getrennt'));
         return;
       }
+      if (session.source) return this.endView(session);
       this.close(false);
       if (e.failed) this.error();
       return;
@@ -15987,7 +16320,7 @@ class CaBabyphone {
         if (!await this.send('offer', { peer, token: e.token, sdp, ...(e.talk ? { talk: true } : {}) })) throw Error();
       }
     } catch {
-      if (this.session !== session || this.peers.get(peer) !== pc) return;
+      if (!this.alive(session) || this.peers.get(peer) !== pc) return;
       if (session.source) this.retry(session);
       else this.drop(peer);
     }
@@ -16020,19 +16353,56 @@ class CaBabyphone {
     pc?.close();
   }
 
+  /** Leave one room. The others keep their connection, sound and warnings. */
+  closeView(s, notify = true, preserve = false) {
+    if (this.views.get(s.source) !== s) return;
+    this.views.delete(s.source);
+    if (notify && !preserve) {
+      // A late push must never undo a deliberate close.
+      if (this.views.size) this.linkRequest?.closed.add(s.source);
+      else this.clearLink();
+    }
+    if (!preserve) this.forgetViewer(s.token);
+    this.clearWarning(s);
+    this.resetViewer(s);
+    s.zoom.close();
+    this.releasePlayback();
+    if (this.views.size) {
+      s.panel.remove();
+      this.refresh();
+    } else {
+      const { shared } = this;
+      this.shared = null;
+      this.rung = null;
+      this.release();
+      shared.lock?.release();
+      shared.picker?.close();
+      shared.panel.close();
+    }
+    if (notify) void this.leave({ token: s.token, source: s.source }, preserve);
+  }
+
+  release() {
+    this.connection.removeEventListener('disconnected', this.disconnect);
+    this.connection = null;
+    window.removeEventListener('pagehide', this.hide);
+  }
+
+  /** Ends sending, or every room this device watches. */
   close(notify = true, preserve = false, failed = false) {
+    if (this.views.size) {
+      for (const s of [...this.views.values()]) this.closeView(s, notify, preserve);
+      return;
+    }
     const s = this.session;
-    if (!preserve && !s?.source) {
+    if (!preserve) {
       this.remember(null);
       this.paused?.close();
       this.paused = null;
     }
     if (!s) return;
     this.session = null;
-    if (s.source && !preserve) this.rememberViewer(null);
-    this.connection.removeEventListener('disconnected', this.disconnect);
-    this.connection = null;
-    window.removeEventListener('pagehide', this.hide);
+    this.release();
     clearInterval(s.timer);
     clearInterval(s.batteryTimer);
     clearInterval(s.watch);
@@ -16042,13 +16412,6 @@ class CaBabyphone {
     clearTimeout(s.silence);
     clearTimeout(s.talkTimer);
     s.reports?.forEach(attempt => clearTimeout(attempt.timer));
-    if (s.source) {
-      this.clearWarning(s);
-      this.resetViewer(s);
-      s.zoom?.close();
-      caPlaybackSession(false);
-      if (s.announced) caShowBabyMedia(null);
-    }
     for (const peer of this.peers.keys()) this.drop(peer);
     s.filter?.close();
     s.stream?.getTracks().forEach(t => t.stop());
@@ -16062,9 +16425,7 @@ class CaBabyphone {
     }
     s.lock?.release();
     s.panel.close();
-    if (!notify) return;
-    if (!s.source) void this.stopSender(s.token, failed);
-    else void this.leave({ token: s.token, source: s.source }, preserve);
+    if (notify) void this.stopSender(s.token, failed);
   }
 }
 
@@ -27234,7 +27595,7 @@ class ChatAssistantCard extends HTMLElement {
           set: (on) => safeSetStorage(CA_CAMERA_SAVER_KEY, on ? '1' : '0'),
         },
         battery: caBabyStart(this) ? () => caBattery(this._hass, caBabyBatterySensor(this)) : undefined,
-        inCall: () => Boolean(this._webrtc?._localStream || this._webrtc?._peers.size || this._babyphoneController().session),
+        inCall: () => Boolean(this._webrtc?._localStream || this._webrtc?._peers.size || this._babyphoneController().busy),
         ask: async (kind) => {
           try {
             (await caCapture({ [kind]: true })).getTracks().forEach((track) => track.stop());
@@ -38549,6 +38910,16 @@ function caEnTexts() {
     'Kein Videobild empfangen': 'No video received',
     'Dringender Push bei Weinen und Ausfall für alle Babyphones': 'Urgent push for crying and outages on all baby monitors',
     'Sender getrennt': 'Sender disconnected',
+    'Babyphones': 'Baby monitors',
+    '{0} von {1} verbunden': '{0} of {1} connected',
+    'Alle beenden': 'End all',
+    'Raum hinzufügen': 'Add room',
+    'Raum schließen': 'Close room',
+    'Alle ansehen und hören': 'Watch and listen to all',
+    'Dazunehmen': 'Add to view',
+    'Mehr als vier Räume gleichzeitig gehen nicht. Schließe zuerst einen Raum.': 'No more than four rooms at once. Close a room first.',
+    '{0} wurde beendet.': '{0} has ended.',
+    'Pegel': 'Level',
     'Babyphone getrennt! Bitte sofort nachsehen.': 'Baby monitor disconnected! Please check immediately.',
     'Warnton quittieren': 'Silence warning',
     'Akku des Babyphones fast leer. Bitte das Ladegerät prüfen.': 'Baby monitor battery almost empty. Please check the charger.',

@@ -30,7 +30,8 @@ before(async () => {
     const script = document.createElement('script');
     script.textContent = `(() => { ${text}\n window.Filter = CaListeningFilter; window.Monitor = CaBabyphone; })()`;
     document.head.append(script);
-  }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
+  }, source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.slice(source.indexOf('function caEnTexts() {')));
 });
 
 after(async () => { await browser?.close(); server?.close(); });
@@ -123,7 +124,7 @@ test('the live view shows the switch only when the sender can filter', async () 
     const row = root.firstChild;
     const box = row.firstChild;
     const session = { token: 'live', source: 'cam', remote: { show() {} }, filterRow: row };
-    Object.assign(monitor, { session, trackLive() {}, error: () => sent.push('error'), send: async (action, data) => { sent.push(data); return ok; } });
+    Object.assign(monitor, { views: new Map([['cam', session]]), trackLive() {}, error: () => sent.push('error'), send: async (action, data) => { sent.push(data); return ok; } });
     monitor.bindFilter(session, root);
     const state = (filter) => monitor.event({ action: 'music_state', token: 'live', source: 'cam', state: { filter } });
     await state(undefined);

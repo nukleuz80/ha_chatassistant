@@ -16,6 +16,8 @@ function load(globals = {}) {
   const ctx = { clearInterval, clearTimeout, setTimeout, setInterval() {}, performance, CA_VERSION: "test", window: new EventTarget(), crypto: globalThis.crypto, ...globals };
   // Zoom and photo need a real browser, see tests/ui/babyphone-zoom.test.mjs
   vm.runInNewContext(code + '\nCaBabyZoom = class { close() {} };\nObject.assign(this, { caBabyStart, caBabyReceivers, caAppBatteries, caBattery, CaSoundProfiles, CaNoiseDetector, CaBabyphone, CaCryDetector, CaCryMonitor, CaCryBuffer, CaSleepMusic, CaSleepSpeaker, CaBabyScreensaver, CA_NIGHT_SCENES });', ctx);
+  // Most tests watch a single room.
+  Object.defineProperty(ctx.CaBabyphone.prototype, 'only', { get() { return [...this.views.values()][0] ?? null; } });
   return ctx;
 }
 
@@ -2170,7 +2172,15 @@ test('simultaneous viewer alerts preserve baby feedback and close with their ses
 
 function viewerFields() {
   const icon = { setAttribute(key, value) { this[key] = value; } };
-  return {
+  const button = () => ({ setAttribute(key, value) { this[key] = value; }, querySelector: () => icon });
+  const fields = {
+    '.baby-view': {
+      dataset: {}, style: {}, querySelector: key => fields[key] ??= {}, remove() { this.removed = true; },
+      toggleAttribute(key) { return this[key] = !this[key]; },
+    },
+    '[data-rooms]': { dataset: {}, append() {} },
+    '[data-row-sound]': button(),
+    '[data-row-picture]': button(),
     '[data-push] select': { replaceChildren() {}, add() {} },
     '[data-push-choices]': { replaceChildren() {} },
     '[data-remote]': { querySelector: () => ({}) },
@@ -2181,6 +2191,7 @@ function viewerFields() {
       querySelector: () => icon, nextElementSibling: {},
     },
   };
+  return fields;
 }
 
 test('viewer uses the doorbell panel, escaped title, media overlay and grouped controls', async () => {
@@ -2213,7 +2224,7 @@ test('viewer uses the doorbell panel, escaped title, media overlay and grouped c
   assert.equal(fields['[data-missed]'].hidden, false);
   fields['[data-close]'].onclick();
   assert.ok(host.removed);
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
 });
 
 test('only the latest detector state is retried after a signaling failure', async () => {
@@ -2242,7 +2253,7 @@ test('a paused detector is visible on join and changes without reconnecting the 
   const monitor = viewerFixture().create();
   monitor.send = async () => ({ phones: [], paused: true });
   await monitor.watch('cam', 'live', true);
-  const s = monitor.session;
+  const s = monitor.only;
   const stream = s.media.srcObject = {};
   const pc = { iceConnectionState: 'connected', close() {} };
   monitor.peers.set('cam', pc);
@@ -2298,7 +2309,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   monitor.panel = () => ({ querySelector: key => elements[key] ??= {}, close() {} });
   monitor.send = async (action, data) => { commands.push([action, data.video]); return true; };
   await monitor.watch('cam', 'live');
-  const { media: audio, status, play, picture, frame, overlay, sound } = monitor.session;
+  const { media: audio, status, play, picture, frame, overlay, sound } = monitor.only;
   assert.ok(frame.hidden);
   assert.ok(sound.disabled);
   const calls = [];
@@ -2330,7 +2341,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
   assert.equal(sound['aria-pressed'], 'false');
   assert.ok(first.closed);
   assert.equal(audio.srcObject, null);
-  const video = monitor.session.media;
+  const video = monitor.only.media;
   assert.equal(video, elements.video);
   video.play = async () => {};
   await monitor.event(offer);
@@ -2422,7 +2433,7 @@ test('viewer starts with audio, recovers blocked playback and checks video only 
     ['resume', true], ['answer', undefined], ['ready', undefined], ['ready', undefined],
     ['resume', true], ['answer', undefined], ['ready', undefined],
     ['resume', true], ['answer', undefined], ['resume', true], ['resume', true],
-    ['resume', true], ['resume', false], ['leave', undefined],
+    ['resume', true], ['resume', false], ['list', undefined], ['leave', undefined],
   ]);
   assert.match(JSON.stringify(logs), /relay/);
   assert.doesNotMatch(JSON.stringify(logs), /private|cam|live-token/);
@@ -2668,7 +2679,7 @@ test('sound toggle preserves mute across media changes and releases only playbac
     const { create } = viewerFixture(audioSession);
     const monitor = create();
     await monitor.watch('cam', 'live');
-    const s = monitor.session;
+    const s = monitor.only;
     const { sound, picture } = s;
     const icon = sound.querySelector('ha-icon');
     const playing = type === 'auto' ? 'playback' : type;
@@ -2724,7 +2735,7 @@ test('a late viewer joins with audio first and never reopens a manually closed s
   monitor.close();
   invited = false;
   await monitor.reconnect();
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
   assert.deepEqual(commands.at(-1), { action: 'list', view: 'late' });
   await monitor.event({ action: 'invite', source: 'cam', token: 'new' });
   assert.deepEqual(commands.at(-1), { action: 'watch', source: 'cam', token: 'new', video: false, probe: true });
@@ -2747,7 +2758,7 @@ test('an expired viewer token cannot hide a new invitation on registration', asy
     { action: 'list', view: 'late' },
     { action: 'watch', source: 'cam', token: 'new', video: false, probe: true },
   ]);
-  assert.equal(monitor.session.token, 'new');
+  assert.equal(monitor.only.token, 'new');
   monitor.destroy();
 });
 
@@ -2756,7 +2767,7 @@ test('a viewer joins again when a sender returns after Home Assistant gave up', 
   const monitor = create();
   await monitor.watch('cam', 'live');
   await monitor.event({ action: 'stop', source: 'cam', token: 'live', failed: true });
-  assert.equal(monitor.session.status.textContent, 'Sender getrennt');
+  assert.equal(monitor.only.status.textContent, 'Sender getrennt');
   assert.equal(values.size, 0);
   commands.length = 0;
   await monitor.event({ action: 'online', source: 'cam', token: 'other' });
@@ -2764,7 +2775,7 @@ test('a viewer joins again when a sender returns after Home Assistant gave up', 
   await monitor.event({ action: 'online', source: 'cam', token: 'live' });
   assert.deepEqual(commands, [{ action: 'resume', source: 'cam', token: 'live', video: false, probe: true }]);
   assert.equal(values.size, 1);
-  assert.ok(!monitor.session.ended);
+  assert.ok(!monitor.only.ended);
   monitor.destroy();
 });
 
@@ -2816,9 +2827,9 @@ test('standby, page cache, app restart and WS registration resume only the remem
   document.hidden = false;
   document.dispatchEvent(new Event('visibilitychange'));
   assert.deepEqual(commands[1], resume);
-  assert.equal(monitor.session.status.textContent, 'Verbinde wieder …');
+  assert.equal(monitor.only.status.textContent, 'Verbinde wieder …');
   window.dispatchEvent(new Event('pagehide'));
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
   assert.equal(values.size, 1);
   window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   assert.deepEqual(commands.at(-1), resume);
@@ -2836,14 +2847,15 @@ test('standby, page cache, app restart and WS registration resume only the remem
   reopened.card._hass.connection = new EventTarget();
   await reopened.reconnect();
   assert.equal(reopened.connection, reopened.card._hass.connection);
-  assert.deepEqual(commands, [resume, resume]);
+  const late = { action: 'list', view: 'late' };
+  assert.deepEqual(commands, [resume, late, resume, late]);
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.deepEqual(commands, [resume, resume, resume]);
+  assert.deepEqual(commands, [resume, late, resume, late, resume]);
   await reopened.event({ action: 'stop', token: 'live' });
   assert.equal(values.size, 0);
-  assert.equal(reopened.session, null);
+  assert.equal(reopened.only, null);
   document.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(commands.length, 3);
+  assert.equal(commands.length, 5);
 });
 
 test('a stop lost with the connection survives reload and tab handoff and is sent once after registration', async () => {
@@ -2964,20 +2976,20 @@ test('a sleeping sender or network error keeps the token, revocation and manual 
   await monitor.watch('cam', 'live');
   monitor.send = async () => 'offline';
   await monitor.reconnect();
-  assert.equal(monitor.session.status.textContent, 'Sender getrennt');
+  assert.equal(monitor.only.status.textContent, 'Sender getrennt');
   monitor.send = async () => { throw Error(); };
   await monitor.reconnect();
   assert.equal(values.size, 1);
   monitor.send = async () => false;
   await monitor.reconnect();
   assert.equal(values.size, 0);
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
   monitor.send = async () => true;
   await monitor.watch('cam', 'live');
   monitor.close();
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(values.size, 0);
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
 });
 
 test('only a closed view says goodbye, a lost one is reported as lost', async () => {
@@ -2993,10 +3005,10 @@ test('only a closed view says goodbye, a lost one is reported as lost', async ()
   await new Promise(resolve => setImmediate(resolve));
   // The connection breaks in the background: Home Assistant still counts it as connected.
   document.hidden = true;
-  await monitor.connectViewer(monitor.session);
+  await monitor.connectViewer(monitor.only);
   assert.deepEqual(leaves(), [lost]);
   document.hidden = false;
-  await monitor.connectViewer(monitor.session);
+  await monitor.connectViewer(monitor.only);
   // Closed by hand while offline: said once more after the reconnect, not after a new visit.
   const send = monitor.send;
   monitor.send = async () => { throw Error('offline'); };
@@ -3022,7 +3034,7 @@ test('only a connected live view reports that it listens', async () => {
   const { create, commands } = viewerFixture();
   const monitor = create();
   await monitor.watch('cam', 'live');
-  const s = monitor.session;
+  const s = monitor.only;
   const pc = { iceConnectionState: 'checking', close() {} };
   monitor.peers.set('cam', pc);
   monitor.observePeer(s, 'cam', pc);
@@ -3064,7 +3076,7 @@ test('a phone without a choice is told what it misses and can choose with one ta
     if (answer) monitor.send = async () => answer;
     await monitor.watch('cam', 'live');
     monitor.send = send;
-    return monitor.session.pushHint;
+    return monitor.only.pushHint;
   };
   let buttons;
   const panel = monitor.panel;
@@ -3097,7 +3109,7 @@ test('push is opt-in and its link opens the authorized monitor after explicit cl
   const { create, commands, window } = viewerFixture();
   const monitor = create();
   await monitor.watch('cam', 'live');
-  const select = monitor.session.panel.querySelector('[data-push] select');
+  const select = monitor.only.panel.querySelector('[data-push] select');
   assert.equal(select.value, '');
   select.value = 'mobile_app_test';
   await select.onchange();
@@ -3119,7 +3131,7 @@ test('push is opt-in and its link opens the authorized monitor after explicit cl
   window.location.searchParams.set('ca_babyphone', link);
   monitor.send = async () => ({});
   await monitor.reconnect();
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
 });
 
 const deviceRows = {
@@ -3562,7 +3574,7 @@ test('manual stop of a loop also ends by wall clock when the audio clock stands'
 test('outage warning waits 20 s across retries, repeats until acknowledged and rearms on recovery', async () => {
   const timers = new Map(), rings = [];
   const { CaBabyphone } = load({
-    caT: String,
+    caT: String, caEscape: String,
     setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
     clearTimeout(id) { timers.delete(id); },
   });
@@ -3577,7 +3589,7 @@ test('outage warning waits 20 s across retries, repeats until acknowledged and r
   };
   monitor.send = async () => 'offline';
   await monitor.watch('cam', 'test');
-  const s = monitor.session;
+  const s = monitor.only;
   const first = s.warningTimer;
   assert.equal(timers.get(first), 20000);
   monitor.retry(s);
@@ -3612,7 +3624,7 @@ test('outage warning waits 20 s across retries, repeats until acknowledged and r
   fire(20000);
   assert.equal(rings.length, 3);
   s.ack.onclick();
-  assert.equal(monitor.session, null);
+  assert.equal(monitor.only, null);
   assert.equal(timers.size, 0);
 });
 
@@ -3703,7 +3715,7 @@ test('the parent device stays awake, remembers the choice and releases the lock 
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
   assert.equal(locks.length, 2);
-  const box = monitor.session.panel.querySelector('[data-awake]');
+  const box = monitor.only.panel.querySelector('[data-awake]');
   assert.equal(box.checked, true);
   box.checked = false;
   box.onchange();
@@ -3716,10 +3728,10 @@ test('the parent device stays awake, remembers the choice and releases the lock 
   const next = create();
   await next.watch('cam', 'live');
   await settle();
-  assert.equal(next.session.panel.querySelector('[data-awake]').checked, false);
+  assert.equal(next.only.panel.querySelector('[data-awake]').checked, false);
   assert.equal(locks.length, 2);
   // Switched off while the browser is still answering: nothing stays on.
-  const again = next.session.panel.querySelector('[data-awake]');
+  const again = next.only.panel.querySelector('[data-awake]');
   again.checked = true;
   again.onchange();
   again.checked = false;
@@ -3739,7 +3751,7 @@ test('the lock screen shows the monitor and a headset key cannot silence it', as
   monitor.card._stations = [{ station_id: 'cam', name: 'Kinderzimmer' }];
   await monitor.watch('cam', 'live');
   assert.equal(mediaSession.metadata, null);
-  const s = monitor.session;
+  const s = monitor.only;
   let plays = 0;
   s.media.srcObject = {};
   s.media.play = async () => { plays++; };
@@ -3774,7 +3786,7 @@ test('entry reload pauses the sender and requests capture again unless Stop was 
     monitor.open({ token: 'live' }, '');
     monitor.remember('live');
     await monitor.event({ action: 'suspend', token: 'live' });
-    assert.equal(monitor.session, null);
+    assert.equal(monitor.only, null);
   };
   await pause();
   await monitor.event({ action: 'restore' });
@@ -4035,8 +4047,9 @@ test('the viewer shows the battery notice on join, updates it quietly and clears
   const power = { hidden: true, querySelector: key => key === 'small' ? level : alert };
   const panel = monitor.panel;
   monitor.panel = (...args) => {
-    const d = panel(...args), find = d.querySelector;
-    return { ...d, querySelector: key => key === '[data-power]' ? power : find(key) };
+    const d = panel(...args), view = d.querySelector('.baby-view'), find = view.querySelector;
+    view.querySelector = key => key === '[data-power]' ? power : find(key);
+    return d;
   };
   monitor.send = async () => ({ phones: [], battery: { level: 64, low: false } });
   await monitor.watch('cam', 'live', true);
@@ -4052,7 +4065,7 @@ test('the viewer shows the battery notice on join, updates it quietly and clears
   await event(null);
   assert.ok(power.hidden);
   await event({ level: 18, low: true });
-  monitor.retry(monitor.session);
+  monitor.retry(monitor.only);
   assert.ok(power.hidden);
   monitor.close();
 });
@@ -4265,7 +4278,7 @@ function talkSetup({ capture, replies = {}, localStorage } = {}) {
     },
   });
   const monitor = new CaBabyphone({ _initialIceServers: [], _hass: { connection: new EventTarget() }, _stations: [] });
-  const elements = { ...viewerFields(), '[data-talk]': button };
+  const elements = Object.assign(viewerFields(), { '[data-talk]': button });
   for (const key of ['[data-talk-box]', '[data-talk-status]']) elements[key] = {};
   elements['[data-hearing]'] = { querySelector: () => ({ setAttribute() {} }) };
   monitor.panel = () => ({ querySelector: key => elements[key] ??= {}, close() {} });
@@ -4276,7 +4289,7 @@ function talkSetup({ capture, replies = {}, localStorage } = {}) {
   };
   const connect = async (extra = {}) => {
     await monitor.watch('cam', 'live');
-    Object.assign(monitor.session.media, { srcObject: {}, play: async () => { log.push('play'); } });
+    Object.assign(monitor.only.media, { srcObject: {}, play: async () => { log.push('play'); } });
     await monitor.event({ action: 'offer', peer: 'cam', token: 'live', sdp: 'offer', ...extra });
     const pc = monitor.peers.get('cam');
     pc.iceConnectionState = 'connected';
@@ -4311,9 +4324,9 @@ test('an older Home Assistant part without the field still gets a viewer', async
     return {};
   } } });
   await monitor.watch('cam', 'live');
-  await monitor.connectViewer(monitor.session);
+  await monitor.connectViewer(monitor.only);
   assert.deepEqual(requests, [true, false]);
-  assert.equal(monitor.session.remembered, true);
+  assert.equal(monitor.only.remembered, true);
 });
 
 test('the sender offers a way back only to a viewer that asks for it', async () => {
@@ -4339,14 +4352,14 @@ test('the sender offers a way back only to a viewer that asks for it', async () 
 test('hold to talk mutes the nursery, opens the microphone after the turn and frees it on release', async () => {
   const { monitor, button, connect, press, settle, log } = talkSetup();
   await connect({ talk: true });
-  const { media } = monitor.session;
+  const { media } = monitor.only;
   await press();
   assert.deepEqual(log, ['talk', 'send']);
   assert.equal(media.muted, true);
   assert.equal(button.dataset.state, 'on');
-  await monitor.session.sound.onclick(); // cannot undo the mute while talking
+  await monitor.only.sound.onclick(); // cannot undo the mute while talking
   assert.equal(media.muted, true);
-  monitor.session.muted = false;
+  monitor.only.muted = false;
   log.length = 0;
   button.onpointerup();
   button.onlostpointercapture();
@@ -4417,7 +4430,7 @@ test('every way out frees the microphone, even while the browser is still asking
       replies: { talk: way === 'busy' ? 'busy' : true },
     });
     await connect({ talk: true });
-    const s = monitor.session;
+    const s = monitor.only;
     await press();
     if (way === 'release') button.onpointerup();
     if (way === 'close') monitor.close();
@@ -4711,6 +4724,370 @@ test('a remembered device keeps its name while it sleeps', () => {
   assert.equal(monitor.name('tablet'), 'Tablet');
 });
 
+// Several rooms at once. Every room has its own fields, timers run by hand.
+function roomsFixture({ sources = { a: 'ta', b: 'tb', c: 'tc', d: 'td', e: 'te' }, storage = new Map() } = {}) {
+  const timers = new Map(), rings = [], commands = [], panels = [], handlers = {};
+  const audioSession = { type: 'auto' }, mediaSession = { metadata: null, setActionHandler: (key, run) => { handlers[key] = run; } };
+  let now = 100000;
+  const document = new EventTarget(), window = new EventTarget();
+  window.location = new URL('https://example.invalid/card');
+  const mics = [];
+  const ctx = load({
+    window, document, URL, URLSearchParams, caEscape: String, caRingtonePref: String, console: { info() {} }, performance: { now: () => now },
+    caT: (text, ...args) => args.reduce((out, arg, i) => out.replace(`{${i}}`, arg), text),
+    history: { replaceState(_state, _title, url) { window.location = url; } },
+    localStorage: { setItem: (k, v) => storage.set(k, v), getItem: k => storage.get(k) ?? null, removeItem: k => storage.delete(k) },
+    setTimeout(fn, ms) { const id = {}; timers.set(id, { fn, ms }); return id; }, clearTimeout: id => { timers.delete(id); },
+    MediaMetadata: class { constructor(data) { Object.assign(this, data); } },
+    navigator: { audioSession, mediaSession, mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{ stop() { mics.push('off'); } }] }) } },
+    RTCPeerConnection: class {
+      constructor() {
+        this.iceGatheringState = 'complete';
+        this.audio = { receiver: { track: { kind: 'audio' } }, sender: { replaceTrack: async () => {} } };
+      }
+      getTransceivers() { return [this.audio]; }
+      async getStats() { return new Map(); }
+      setRemoteDescription() {}
+      createAnswer() { return { sdp: 'answer' }; }
+      setLocalDescription(desc) { this.localDescription = desc; }
+      close() { this.closed = true; }
+    },
+  });
+  document.createElement = () => viewerFields()['.baby-view'];
+  const create = () => {
+    const monitor = new ctx.CaBabyphone({
+      _stationId: 'parent', _initialIceServers: [], _hass: { connection: new EventTarget(), user: { id: 'u' } },
+      _stations: Object.keys(sources).map(id => ({ station_id: id, name: 'Room ' + id })),
+      _audioSynth: { playRingChime: (...args) => rings.push(args[0]) },
+    });
+    monitor.panel = (html, onClose, options = {}) => {
+      const fields = viewerFields();
+      fields['.baby-view'].querySelector('[data-hearing]').querySelector = () => ({ setAttribute() {} });
+      const d = { html, options, open: true, querySelector: key => fields[key] ??= {}, querySelectorAll: () => [], close() { if (this.open) { this.open = false; onClose(); } } };
+      panels.push(d);
+      return d;
+    };
+    monitor.send = async (action, data) => {
+      commands.push([action, data?.source ?? data?.view ?? data?.link]);
+      if (action === 'list') return data?.view === 'late' ? {} : { ...sources };
+      if (action === 'talk') return true;
+      return sources[data.source] === data.token ? { phones: [] } : false;
+    };
+    return monitor;
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const connect = async (monitor, source) => {
+    const s = monitor.views.get(source);
+    s.hearing ??= {};
+    s.hearing.querySelector = () => ({ setAttribute() {} });
+    s.talkButton.querySelector = () => ({});
+    s.talkButton.dataset ??= {};
+    s.plays = 0;
+    Object.assign(s.media, { srcObject: {}, play: async () => { s.plays++; } });
+    await monitor.event({ action: 'offer', peer: source, token: s.token, sdp: 'offer', talk: true });
+    const pc = monitor.peers.get(source);
+    pc.iceConnectionState = 'connected';
+    pc.oniceconnectionstatechange();
+    await monitor.play(s);
+    return s;
+  };
+  const fire = (s, ms) => {
+    const timer = timers.get(s.warningTimer);
+    assert.equal(timer?.ms, ms);
+    timers.delete(s.warningTimer);
+    timer.fn();
+  };
+  const head = monitor => ['.doorbell-title', '.doorbell-clock', '[data-close-text]']
+    .map(key => monitor.shared.panel.querySelector(key).textContent);
+  return { create, connect, fire, head, settle, timers, rings, commands, panels, storage, sources, audioSession, mediaSession, handlers, document, window, mics, pass: ms => { now += ms; } };
+}
+
+test('two rooms share one window, count their connections and look like one again afterwards', async () => {
+  const { create, connect, head, panels, commands } = roomsFixture();
+  const monitor = create();
+  await monitor.watch('a', 'ta');
+  await connect(monitor, 'a');
+  assert.deepEqual(head(monitor), ['Room a', 'Verbunden', 'Schließen']);
+  const rooms = monitor.shared.panel.querySelector('[data-rooms]');
+  assert.ok(!('multi' in rooms.dataset));
+  await monitor.watch('b', 'tb');
+  assert.equal(panels.length, 1);
+  assert.ok('multi' in rooms.dataset);
+  assert.deepEqual(head(monitor), ['Babyphones', '1 von 2 verbunden', 'Alle beenden']);
+  const b = await connect(monitor, 'b');
+  assert.equal(head(monitor)[1], '2 von 2 verbunden');
+  b.panel.querySelector('[data-leave]').onclick();
+  assert.ok(b.panel.removed);
+  assert.deepEqual(commands.filter(([action]) => action === 'leave'), [['leave', 'b']]);
+  assert.deepEqual(head(monitor), ['Room a', 'Verbunden', 'Schließen']);
+  assert.ok(!('multi' in rooms.dataset));
+  assert.ok(monitor.views.get('a').connected && !monitor.peers.get('a').closed);
+  monitor.shared.panel.close();
+  assert.equal(monitor.busy, false);
+  assert.deepEqual(commands.at(-1), ['leave', 'a']);
+});
+
+test('an outage warns for its room alone, whatever happens to the others', async () => {
+  const { create, connect, fire, head, rings } = roomsFixture();
+  for (const other of ['mute', 'mute itself', 'close', 'stop', 'talk', 'recover', 'acknowledge']) {
+    rings.length = 0;
+    const monitor = create();
+    for (const [source, token] of [['a', 'ta'], ['b', 'tb'], ['c', 'tc']]) {
+      await monitor.watch(source, token);
+      await connect(monitor, source);
+    }
+    const [a, b, c] = ['a', 'b', 'c'].map(key => monitor.views.get(key));
+    if (other === 'mute itself') a.sound.onclick();
+    await monitor.event({ action: 'offline', source: 'a', token: 'ta' });
+    if (other === 'acknowledge' || other === 'recover') await monitor.event({ action: 'offline', source: 'b', token: 'tb' });
+    const deadline = a.warningTimer;
+    if (other === 'mute') { b.sound.onclick(); c.sound.onclick(); }
+    if (other === 'close') { monitor.closeView(b); monitor.closeView(c); }
+    if (other === 'stop') for (const token of ['tb', 'tc']) await monitor.event({ action: 'stop', token });
+    if (other === 'talk') { await monitor.startTalk(b); monitor.stopTalk(b); }
+    if (other === 'recover') { b.connected = true; monitor.clearWarning(b); }
+    if (other === 'acknowledge') { fire(b, 20000); b.ack.onclick(); rings.length = 0; monitor.rung = null; }
+    assert.equal(a.warningTimer, deadline, other);
+    fire(a, 20000);
+    assert.equal(a.warning.hidden, false, other);
+    assert.deepEqual(rings, ['classic'], other);
+    fire(a, 10000);
+    assert.equal(rings.length, 2, other);
+    if (monitor.views.has('c')) assert.ok(c.connected && c.warning.hidden !== false, other);
+    assert.match(head(monitor)[1], monitor.views.size > 1 ? /^[0-2] von 3 verbunden$/ : /Sender getrennt|Verbinde/, other);
+    a.ack.onclick();
+    assert.ok(a.ack.hidden, other);
+    monitor.close();
+  }
+});
+
+test('two outages keep both warnings but do not sound on top of each other', async () => {
+  const { create, connect, fire, rings, pass } = roomsFixture();
+  const monitor = create();
+  for (const source of ['a', 'b']) {
+    await monitor.watch(source, 't' + source);
+    await connect(monitor, source);
+  }
+  const [a, b] = monitor.views.values();
+  monitor.disconnect();
+  fire(a, 20000);
+  pass(100);
+  fire(b, 20000);
+  assert.ok(!a.warning.hidden && !b.warning.hidden);
+  assert.equal(rings.length, 1);
+  a.ack.onclick();
+  pass(9900);
+  fire(b, 10000);
+  assert.equal(rings.length, 2); // b goes on alone
+  assert.equal(b.warning.hidden, false);
+  // A room whose sender gave up stays until its warning is acknowledged.
+  await monitor.event({ action: 'stop', source: 'b', token: 'tb', failed: true });
+  await monitor.event({ action: 'stop', source: 'a', token: 'ta' });
+  assert.deepEqual([...monitor.views.keys()], ['b']);
+  assert.equal(monitor.shared.panel.querySelector('[data-note]').textContent, 'Room a wurde beendet.');
+  pass(10000);
+  fire(b, 10000);
+  assert.equal(rings.length, 3);
+  b.ack.onclick();
+  assert.equal(monitor.busy, false);
+});
+
+test('an alarm from another room offers to join and never disconnects', async () => {
+  const { create, connect, panels } = roomsFixture();
+  const monitor = create();
+  for (const source of ['a', 'b']) {
+    await monitor.watch(source, 't' + source);
+    await connect(monitor, source);
+  }
+  const peers = [...monitor.peers.values()];
+  const alarm = source => monitor.event({ action: 'alert', source, token: 't' + source, trigger: 'yamnet', live: true });
+  await alarm('b');
+  assert.doesNotMatch(panels.at(-1).html, /data-watch/);
+  const b = monitor.views.get('b');
+  assert.ok('alarm' in b.panel.dataset && b.panel.style.order < 0);
+  assert.match(b.alarm.textContent, /^Weinen erkannt \(YAMNet\) · /);
+  await alarm('c');
+  assert.match(panels.at(-1).html, /data-watch[^]*Dazunehmen/);
+  panels.at(-1).querySelector('[data-watch]').onclick();
+  assert.deepEqual([...monitor.views.keys()], ['a', 'b', 'c']);
+  assert.deepEqual([...monitor.peers.values()].slice(0, 2), peers);
+  assert.ok(peers.every(pc => !pc.closed));
+  assert.equal(monitor.alerts.size, 1); // the alarm of b is still there to read
+  await monitor.watch('d', 'td');
+  await alarm('e');
+  assert.doesNotMatch(panels.at(-1).html, /data-watch/);
+  assert.match(panels.at(-1).html, /Mehr als vier Räume/);
+  await monitor.watch('e', 'te');
+  assert.equal(monitor.views.size, 4);
+  assert.match(panels.at(-1).html, /Mehr als vier Räume/);
+  b.panel.querySelector('[data-row-open]').onclick({ currentTarget: { setAttribute() {} } });
+  assert.ok(!('alarm' in b.panel.dataset));
+  monitor.destroy();
+});
+
+test('talking silences every room and brings back what each one had before', async () => {
+  const { create, connect, audioSession, mics } = roomsFixture();
+  const monitor = create();
+  for (const source of ['a', 'b', 'c']) {
+    await monitor.watch(source, 't' + source);
+    await connect(monitor, source);
+  }
+  const [a, b, c] = monitor.views.values();
+  const muted = () => [a, b, c].map(s => !!s.media.muted);
+  b.sound.onclick();
+  assert.deepEqual(muted(), [false, true, false]);
+  assert.equal(audioSession.type, 'playback'); // others are still heard
+  await monitor.startTalk(a);
+  assert.deepEqual(muted(), [true, true, true]);
+  assert.equal(audioSession.type, 'auto');
+  await monitor.startTalk(c); // one at a time
+  assert.equal(c.voice, undefined);
+  await monitor.play(c); // a room that reconnects does not take the microphone away
+  assert.equal(audioSession.type, 'auto');
+  const plays = c.plays;
+  monitor.stopTalk(a);
+  assert.deepEqual(muted(), [false, true, false]);
+  assert.ok(c.plays > plays);
+  assert.equal(audioSession.type, 'playback');
+  assert.deepEqual(mics, ['off']);
+  // The room being talked to goes away: the others are heard again.
+  await monitor.startTalk(a);
+  assert.deepEqual(muted(), [true, true, true]);
+  monitor.closeView(a);
+  assert.deepEqual([b, c].map(s => s.media.muted), [true, false]);
+  assert.deepEqual(mics, ['off', 'off']);
+  c.sound.onclick();
+  assert.equal(audioSession.type, 'auto');
+  monitor.close();
+});
+
+test('the lock screen names the rooms that can be heard and its key starts them all', async () => {
+  const { create, connect, mediaSession, handlers, settle } = roomsFixture();
+  const monitor = create();
+  for (const source of ['a', 'b']) {
+    await monitor.watch(source, 't' + source);
+    await connect(monitor, source);
+  }
+  const [a, b] = monitor.views.values();
+  assert.equal(mediaSession.metadata.title, 'Room a, Room b');
+  a.plays = b.plays = 0;
+  handlers.pause();
+  await settle();
+  assert.deepEqual([a.plays, b.plays], [1, 1]);
+  a.sound.onclick();
+  assert.equal(mediaSession.metadata.title, 'Room b');
+  handlers.play();
+  await settle();
+  assert.deepEqual([a.plays, b.plays], [1, 2]);
+  monitor.closeView(b);
+  assert.equal(mediaSession.metadata.title, 'Room a');
+  monitor.close();
+  assert.equal(mediaSession.metadata, null);
+  assert.equal(handlers.pause, null);
+});
+
+test('all rooms come back after a reload, a missing one does not hold up the rest', async () => {
+  const fixture = roomsFixture();
+  const { create, storage, commands, sources, window } = fixture;
+  const [key] = [create().viewerKey];
+  const first = create();
+  await first.watch('a', 'ta');
+  assert.deepEqual(JSON.parse(storage.get(key)), { source: 'a', token: 'ta' }); // still readable by older versions
+  await first.watch('b', 'tb');
+  await first.watch('c', 'tc');
+  const saved = ['a', 'b', 'c'].map(source => ({ source, token: 't' + source }));
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: saved.slice(1) });
+  window.dispatchEvent(new Event('pagehide'));
+  assert.equal(first.busy, false);
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: saved.slice(1) });
+  first.destroy();
+  delete sources.b;
+  commands.length = 0;
+  const next = create();
+  await next.reconnect();
+  assert.deepEqual(commands.filter(([action]) => action === 'resume').map(([, source]) => source), ['a', 'b', 'c']);
+  assert.deepEqual([...next.views.keys()], ['a', 'c']);
+  assert.deepEqual(JSON.parse(storage.get(key)), { ...saved[0], others: [saved[2]] });
+  next.close();
+  assert.equal(storage.has(key), false);
+  next.destroy();
+  // Old format, broken entries and more rooms than allowed
+  for (const [value, expected] of [
+    [saved[0], ['a']], [saved, ['a', 'b', 'c']], [{ ...saved[0], others: 1 }, ['a']],
+    [[saved[0], null, { source: 'parent', token: 'x' }, { source: 'b' }, saved[0], saved[2]], ['a', 'c']],
+    ['abcde'.split('').map(source => ({ source, token: 't' })), ['a', 'b', 'c', 'd']], [null, []], [7, []],
+  ]) {
+    storage.set(key, JSON.stringify(value));
+    const monitor = create();
+    assert.deepEqual([...monitor.viewers.map(v => v.source)], expected);
+    monitor.destroy();
+  }
+});
+
+test('a push link and a late invitation add a room, a repeated one changes nothing', async () => {
+  const { create, connect, window, settle, commands, document } = roomsFixture();
+  const monitor = create();
+  await monitor.watch('a', 'ta');
+  const a = await connect(monitor, 'a');
+  const send = monitor.send;
+  monitor.send = async (action, data) => data?.link ? { b: 'tb' } : data?.view === 'late' ? { d: 'td' } : send(action, data);
+  window.location.searchParams.set('ca_babyphone', 'a'.repeat(32));
+  window.dispatchEvent(new Event('location-changed'));
+  await settle();
+  assert.deepEqual([...monitor.views.keys()], ['a', 'b']);
+  assert.equal(monitor.views.get('a'), a);
+  await monitor.event({ action: 'invite', source: 'c', token: 'tc' });
+  await monitor.event({ action: 'invite', source: 'c', token: 'tc' });
+  assert.deepEqual([...monitor.views.keys()], ['a', 'b', 'c']);
+  assert.equal(commands.filter(([action, source]) => action === 'watch' && source === 'c').length, 1);
+  // Invited while the screen was off: joins as soon as it is back.
+  document.hidden = true;
+  await monitor.event({ action: 'invite', source: 'd', token: 'td' });
+  assert.equal(monitor.views.size, 3);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  await settle();
+  assert.deepEqual([...monitor.views.keys()], ['a', 'b', 'c', 'd']);
+  monitor.destroy();
+});
+
+test('a room can be added while another one is watched', async () => {
+  const { create, sources, panels, connect } = roomsFixture({ sources: { a: 'ta' } });
+  const monitor = create();
+  await monitor.watch('a', 'ta');
+  await connect(monitor, 'a');
+  const add = monitor.shared.panel.querySelector('[data-add]');
+  const tell = (action, source) => monitor.event({ action, source, token: 't' + source });
+  await monitor.refreshLive();
+  assert.ok(add.hidden);
+  Object.assign(sources, { b: 'tb', c: 'tc', d: 'td' });
+  await tell('online', 'b');
+  assert.equal(add.hidden, false);
+  await tell('offline', 'b');
+  assert.ok(add.hidden);
+  await tell('online', 'b');
+  await add.onclick();
+  assert.deepEqual([...monitor.views.keys()], ['a', 'b']);
+  assert.ok(add.hidden);
+  await tell('online', 'c');
+  await tell('online', 'd');
+  await add.onclick();
+  assert.equal(monitor.views.size, 2);
+  assert.match(panels.at(-1).html, /data-pick="0">c<[^]*data-pick="1">d</);
+  await monitor.watch('c', 'tc');
+  await monitor.watchLive('d'); // the tile on the start page
+  assert.equal(monitor.views.size, 4);
+  assert.ok(add.hidden);
+  // While watching, this device starts neither its own monitor nor the menu.
+  const count = panels.length;
+  await monitor.menu();
+  await monitor.start({});
+  assert.equal(panels.length, count);
+  assert.equal(monitor.session, null);
+  monitor.destroy();
+});
+
 test('a short gap never makes the sender hang up on its listener', () => {
   const { CaBabyphone } = load({ console: { info() {} } });
   const monitor = new CaBabyphone({ _hass: {}, _stations: [] });
@@ -4732,7 +5109,7 @@ test('coming back to the app keeps a running connection and only renews a lost o
   const { commands, create, document } = viewerFixture();
   const monitor = create();
   await monitor.watch('cam', 'live');
-  const s = monitor.session;
+  const s = monitor.only;
   let played = 0;
   monitor.play = async () => { played++; };
   const back = () => {
@@ -4758,4 +5135,220 @@ test('coming back to the app keeps a running connection and only renews a lost o
   back();
   assert.deepEqual(commands.map(c => c.action), ['resume']);
   monitor.destroy();
+});
+
+test('closing rooms offline retries each leave once, except for a room reopened meanwhile', async () => {
+  const { create, commands, settle } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b', 'c']) await monitor.watch(id, 't' + id);
+  const send = monitor.send;
+  monitor.send = async () => { throw Error('offline'); };
+  monitor.close();
+  await settle();
+  monitor.send = send;
+  await monitor.watch('b', 'tb');
+  await monitor.reconnect();
+  await monitor.reconnect();
+  assert.deepEqual(commands.filter(([action]) => action === 'leave'), [['leave', 'a'], ['leave', 'c']]);
+  assert.deepEqual([...monitor.views.keys()], ['b']);
+  monitor.destroy();
+});
+
+test('expired and fifth-room push links preserve every room across a cold start', async () => {
+  for (const linked of [{}, { e: 'te' }]) {
+    const { create, commands, window, storage, panels } = roomsFixture();
+    const first = create();
+    const ids = ['a', 'b', 'c', 'd'];
+    for (const id of ids) await first.watch(id, 't' + id);
+    first.destroy();
+    window.location.searchParams.set('ca_babyphone', 'b'.repeat(32));
+    const monitor = create();
+    const send = monitor.send;
+    monitor.send = (action, data) => data?.link ? linked : send(action, data);
+    await monitor.reconnect();
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], ids);
+    const saved = JSON.parse(storage.get(monitor.viewerKey));
+    assert.deepEqual([saved, ...saved.others].map(v => v.source), ids);
+    assert.deepEqual(commands.filter(([op]) => op === 'resume').map(([, id]) => id), ids);
+    if (linked.e) assert.match(panels.at(-1).html, /Mehr als vier Räume/);
+    monitor.destroy();
+  }
+});
+
+test('registration adds only late grants and keeps live video and a healing peer intact', async () => {
+  const { create, connect, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+  }
+  const a = monitor.views.get('a'), b = monitor.views.get('b');
+  const first = monitor.peers.get('a'), second = monitor.peers.get('b');
+  a.picture.checked = true;
+  first.connectionState = 'connected';
+  second.connectionState = 'disconnected';
+  second.onconnectionstatechange();
+  const deadline = b.warningTimer;
+  const send = monitor.send;
+  monitor.send = (action, data) => data?.view === 'late' ? { c: 'tc' } : send(action, data);
+  commands.length = 0;
+  await monitor.reconnect();
+  assert.deepEqual(commands, [['watch', 'c']]);
+  assert.equal(monitor.peers.get('a'), first);
+  assert.equal(a.picture.checked, true);
+  assert.equal(monitor.peers.get('b'), second);
+  assert.equal(b.warningTimer, deadline);
+  second.connectionState = 'connected';
+  second.onconnectionstatechange();
+  assert.ok(b.connected && !b.warnPending);
+  monitor.destroy();
+});
+
+test('ending all rooms cancels an outstanding push link even across registration', async () => {
+  const { create, connect, window, storage, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+    monitor.peers.get(id).connectionState = 'connected';
+  }
+  window.location.searchParams.set('ca_babyphone', 'a'.repeat(32));
+  const send = monitor.send;
+  let reply;
+  monitor.send = (action, data) => data?.link ? new Promise(resolve => { reply = resolve; }) : send(action, data);
+  const pending = monitor.resumeViewer();
+  commands.length = 0;
+  monitor.shared.panel.close();
+  reply({ b: 'tb' });
+  await pending;
+  monitor.send = send;
+  await monitor.reconnect();
+  assert.equal(window.location.search, '');
+  assert.equal(monitor.views.size, 0);
+  assert.equal(storage.has(monitor.viewerKey), false);
+  assert.deepEqual(commands, [['leave', 'a'], ['leave', 'b'], ['list', 'late']]);
+  monitor.destroy();
+});
+
+test('a failed push lookup leaves saved rooms running with their own deadlines and retries the link', async () => {
+  const { create, window, storage, commands, timers } = roomsFixture();
+  const monitor = create();
+  const saved = ['a', 'b'].map(source => ({ source, token: 't' + source }));
+  storage.set(monitor.viewerKey, JSON.stringify(saved));
+  monitor.destroy();
+  window.location.searchParams.set('ca_babyphone', 'b'.repeat(32));
+  const next = create();
+  const send = next.send;
+  next.send = async (action, data) => {
+    if (data?.link) throw Error('offline');
+    return send(action, data);
+  };
+  await next.reconnect();
+  assert.deepEqual(commands, [['resume', 'a'], ['resume', 'b']]);
+  for (const s of next.views.values()) assert.equal(timers.get(s.warningTimer)?.ms, 20000);
+  assert.ok(next.link());
+  next.send = (action, data) => data?.link ? { c: 'tc' } : send(action, data);
+  await next.reconnect();
+  assert.deepEqual([...next.views.keys()], ['a', 'b', 'c']);
+  assert.equal(next.link(), null);
+  next.destroy();
+});
+
+for (const during of [false, true]) {
+  test(`a push link opened ${during ? 'during' : 'before'} recovery takes an expired room’s place`, async () => {
+    const { create, window, storage, commands, panels, settle } = roomsFixture();
+    const first = create();
+    for (const id of ['a', 'b', 'c', 'd']) await first.watch(id, 't' + id);
+    first.destroy();
+    panels.length = 0;
+    const link = () => window.location.searchParams.set('ca_babyphone', 'c'.repeat(32));
+    if (!during) link();
+    const monitor = create();
+    const send = monitor.send;
+    let expire;
+    monitor.send = (action, data) => {
+      if (data?.link) return { e: 'te' };
+      if (action === 'resume' && data.source === 'b') return new Promise(resolve => { expire = resolve; });
+      return send(action, data);
+    };
+    const pending = monitor.reconnect();
+    await settle();
+    assert.deepEqual([...monitor.views.keys()], ['a', 'b', 'c', 'd']);
+    if (during) link();
+    const opening = during ? monitor.resumeViewer() : pending;
+    await settle();
+    expire(false);
+    await Promise.all([pending, opening]);
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], ['a', 'c', 'd', 'e']);
+    const saved = JSON.parse(storage.get(monitor.viewerKey));
+    assert.deepEqual([saved, ...saved.others].map(v => v.source), ['a', 'c', 'd', 'e']);
+    assert.equal(commands.filter(([op, id]) => op === 'resume' && id === 'e').length, 1);
+    assert.equal(panels.length, 1);
+    monitor.destroy();
+  });
+}
+
+test('healthy rooms follow a replacement HA connection without restarting their peers', async () => {
+  const { create, connect, timers, commands } = roomsFixture();
+  const monitor = create();
+  for (const id of ['a', 'b']) {
+    await monitor.watch(id, 't' + id);
+    await connect(monitor, id);
+    monitor.peers.get(id).connectionState = 'connected';
+  }
+  const old = monitor.card._hass.connection;
+  const current = monitor.card._hass.connection = new EventTarget();
+  commands.length = 0;
+  await monitor.reconnect();
+  assert.deepEqual(commands, [['list', 'late']]);
+  old.dispatchEvent(new Event('disconnected'));
+  assert.ok([...monitor.views.values()].every(s => s.connected));
+  current.dispatchEvent(new Event('disconnected'));
+  assert.equal(monitor.views.size, 2);
+  for (const s of monitor.views.values()) {
+    assert.equal(s.connected, false);
+    assert.equal(timers.get(s.warningTimer)?.ms, 20000);
+  }
+  monitor.destroy();
+});
+
+test('only a current sender token can replace a connected room', async () => {
+  const { create, connect, sources, commands } = roomsFixture();
+  const monitor = create();
+  await monitor.watch('b', 'tb');
+  const b = await connect(monitor, 'b');
+  const peer = monitor.peers.get('b');
+  commands.length = 0;
+  await monitor.watch('b', 'old');
+  assert.equal(monitor.views.get('b'), b);
+  assert.ok(b.connected && !peer.closed);
+  assert.ok(!commands.some(([op]) => op === 'watch'));
+  sources.b = 'new';
+  await monitor.watch('b', 'new');
+  assert.equal(monitor.views.get('b').token, 'new');
+  assert.ok(peer.closed);
+  monitor.destroy();
+});
+
+test('closing one room during a push lookup cancels only a link for that room', async () => {
+  for (const id of ['b', 'c']) {
+    const { create, window, commands } = roomsFixture();
+    const monitor = create();
+    await monitor.watch('a', 'ta');
+    await monitor.watch('b', 'tb');
+    window.location.searchParams.set('ca_babyphone', 'a'.repeat(32));
+    const send = monitor.send;
+    let reply;
+    monitor.send = (action, data) => data?.link ? new Promise(resolve => { reply = resolve; }) : send(action, data);
+    const pending = monitor.resumeViewer();
+    monitor.closeView(monitor.views.get('b'));
+    reply({ [id]: 't' + id });
+    await pending;
+    assert.equal(window.location.search, '');
+    assert.deepEqual([...monitor.views.keys()], id === 'b' ? ['a'] : ['a', 'c']);
+    assert.ok(!commands.some(([op, source]) => op === 'resume' && source === 'b'));
+    monitor.destroy();
+  }
 });

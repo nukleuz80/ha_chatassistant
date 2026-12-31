@@ -2233,6 +2233,58 @@ async def test_alert_isolation_and_urgency(
     assert len(calls) == 7 and calls[-1].data["data"] == {}
 
 
+async def test_one_viewer_watches_two_monitors(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Pause, outage and end of one room never touch the other."""
+    entry = await _setup(hass)
+    monitors = entry.runtime_data.session_manager.babyphones
+    viewer = await _card(hass_ws_client, "viewer", "Viewer")
+    cams = {key: await _card(hass_ws_client, key, key) for key in ("cam_a", "cam_b")}
+    for source, cam in cams.items():
+        assert await command(cam, "start", token=source * 2, targets=["viewer"])
+        assert await command(cam, "ready", token=source * 2)
+    rooms = {"cam_a": "cam_acam_a", "cam_b": "cam_bcam_b"}
+    assert await command(viewer, "list") == rooms
+    for source, token in rooms.items():
+        assert await command(viewer, "watch", source=source, token=token, video=False)
+    sessions = {key: monitors.sessions[key] for key in rooms}
+
+    def sleeping() -> list[bool]:
+        return [s.viewers["viewer"].sleeping for s in sessions.values()]
+
+    assert sleeping() == [False, False]
+    assert await command(cams["cam_a"], "ready", token=rooms["cam_a"], paused=True)
+    await viewer.drain()
+    paused = [e for e in viewer.of("babyphone") if e["action"] == "detection"]
+    assert {(e["source"], e["paused"]) for e in paused} == {("cam_a", True)}
+
+    monitors.disconnect("cam_a")
+    await viewer.drain()
+    gone = [e["source"] for e in viewer.of("babyphone") if e["action"] == "offline"]
+    assert gone == ["cam_a"]
+    assert sleeping() == [True, False]
+    args = {"token": rooms["cam_a"], "video": False}
+    assert await command(viewer, "resume", source="cam_a", **args) == "offline"
+    assert await command(viewer, "list") == {"cam_b": rooms["cam_b"]}
+    args = {"token": rooms["cam_b"], "video": False}
+    assert isinstance(await command(viewer, "resume", source="cam_b", **args), dict)
+
+    # Closing the working room leaves the one in trouble alone.
+    outage = sessions["cam_a"].outage
+    assert outage and not outage.cancelled()
+    assert await command(viewer, "leave", source="cam_b", token=rooms["cam_b"])
+    assert sleeping() == [True, True]
+    assert sessions["cam_a"].outage is outage and not outage.cancelled()
+    assert sessions["cam_b"].ready and not sessions["cam_b"].paused
+    args = {"token": rooms["cam_a"], "video": False}
+    assert await command(viewer, "resume", source="cam_a", **args) == "offline"
+    assert await command(cams["cam_a"], "resume", token=rooms["cam_a"])
+    assert await command(cams["cam_a"], "ready", token=rooms["cam_a"])
+    assert isinstance(await command(viewer, "resume", source="cam_a", **args), dict)
+    assert sleeping() == [False, True]
+
+
 async def test_messages_name_the_room(
     hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
 ) -> None:

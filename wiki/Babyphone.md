@@ -67,9 +67,25 @@ Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. De
 - **Der Balken** zeigt am Elterngerät, wie laut es im Kinderzimmer ist, und beim Sprechen, wie laut du bist.
 - **Kein Knopf zu sehen?** Dann ist die Quelle die Babyphone-App, dein Browser gibt kein Mikrofon frei (dafür braucht es HTTPS), oder auf einem der Geräte läuft noch eine ältere Karte. Lade sie auf beiden neu.
 
+### Mehrere Räume gleichzeitig
+
+Am Elterngerät kannst du bis zu vier freigegebene Babyphones oder Geräuschwächter in einem Fenster öffnen. Jeder Raum startet nur mit Ton. Das Bild schaltest du für jeden Raum einzeln über das Kamerasymbol ein.
+
+- **Räume öffnen.** Sind zwei bis vier Sender verfügbar, tippe auf **Babyphone → Alle ansehen und hören**. Bei mehr Sendern wählst du zuerst einen und dann in der Live-Ansicht **Raum hinzufügen**.
+- **Weitere Räume.** Auch die Kachel auf der Startseite, ein Tipp auf eine Push-Meldung oder **Dazunehmen** im Alarm öffnen den passenden Raum. Eine Einladung, die dein Gerät offline erhalten hat, kann beim Wiederverbinden dazukommen. Sind schon vier Räume offen, schließe zuerst einen.
+- **Bedienung.** Jede Zeile zeigt den Namen, die Verbindung und, falls verfügbar, den Tonpegel. Tippe auf den Namen, um die Bedienelemente für diesen Raum zu sehen. Dort kannst du auch Alarme bewerten und ein Handy für Meldungen auswählen. Deine persönliche Handywahl ist ab Werk aus und gilt je Sender. Die Dringlichkeit gilt für dein ganzes Konto.
+- **Ton und Sprechen.** Mit dem Lautsprechersymbol schaltest du einen Raum stumm. Beim Sprechen hört dich nur der gewählte Raum. Solange du drückst, sind alle Räume auf deinem Gerät stumm. Danach gilt wieder die bisherige Einstellung für jeden Raum.
+- **Alarm.** Der Raum rückt nach oben. Grund und Uhrzeit bleiben in der Zeile sichtbar, bis du auf den Namen tippst. Auch stumme Räume melden Alarme und Ausfälle.
+- **Ausfall.** Jeder Raum warnt nach 20 Sekunden ohne Verbindung. Mit **Warnton quittieren** bestätigst du nur diesen Ausfall. Fallen mehrere Räume fast gleichzeitig aus, hörst du einen gemeinsamen Warnton und siehst jede Warnung einzeln.
+- **Schließen.** Klappe den Raum auf und tippe auf **Raum schließen**. Die übrigen Räume bleiben verbunden. **Alle beenden** schließt die ganze Ansicht auf diesem Gerät. Die Sender laufen weiter.
+
+Nach dem Neuladen versucht das Elterngerät, alle offenen Räume wieder mit Ton zu verbinden. Ein Gerät kann nur eine Rolle übernehmen, entweder als Sender oder als Elterngerät.
+
+Wechselst du zurück zu einer älteren Karte ohne Mehrraumansicht, kann sie nur den ersten gespeicherten Raum wieder öffnen. Prüfe nach dem Wechsel, welchen Raum du hörst.
+
 ### Laufende Babyphones auf der Startseite
 
-Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet Bild und Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
+Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet die Live-Ansicht mit Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
 
 Ansehen darfst du es auf allen Geräten, die mit einem der Empfänger-Konten angemeldet sind, auch wenn du das Gerät beim Start nicht angehakt hast. So findest du es auch auf einem neuen Handy. Alarme kommen weiter nur auf die angehakten Geräte. Andere Konten sehen nichts, und ein Gerät, das du am Sender trennst, bleibt in dieser Sitzung draußen.
 
