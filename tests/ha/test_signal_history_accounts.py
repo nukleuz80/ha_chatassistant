@@ -61,6 +61,9 @@ async def _bind(
 
     Returns the instance that serves the account.
     """
+    if mod._number and mod._number not in accounts:
+        # The module keeps its account: only a choice switches to another one
+        mod._number = next(filter(signal_cli.valid_phone, accounts))
     mod._client.account_identities = AsyncMock(return_value=accounts)
     account = await mod._find_account()
     assert account is not None
@@ -356,6 +359,7 @@ async def test_receive_loop_ends_for_another_account(
     mod = await _connect(hass, {NUM_A: ACI_A})
     mod.status = signal_cli.STATUS_CONNECTED
     mod._client.account_identities = AsyncMock(return_value={NUM_B: ACI_B})
+    mod._number = NUM_B  # chosen by the user
     sleep = AsyncMock()
     with patch.object(signal_cli.asyncio, "sleep", sleep):
         await mod._run()
@@ -750,7 +754,7 @@ async def test_swap_never_takes_an_aci_only_account(
 async def test_phone_account_is_bound_after_a_swap(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    """Without a stored number the first phone account wins, also in a swap."""
+    """A chosen phone account is bound by a swap, next to one without a number."""
     mod = await _connect(hass, {NUM_A: ACI_A})
     swapped = await _bind(mod, {ACI_B: ACI_B, NUM_B: None})
     assert swapped is not mod and swapped.account_ids == ("", NUM_B)
