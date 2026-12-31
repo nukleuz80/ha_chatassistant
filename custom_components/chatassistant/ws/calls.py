@@ -571,9 +571,7 @@ async def ws_cameras(
     visible = {p.id for p in profiles}
     active = {p.id for p in manager.doorbells.profiles if p.enabled}
     links = {
-        c["camera_entity"]: c
-        for c in manager.cameras
-        if c.get("doorbell_id") in active
+        c["camera_entity"]: c for c in manager.cameras if c.get("doorbell_id") in active
     }
     # Keep unrelated legacy profiles intact. When several profiles use one
     # camera, the explicitly selected one owns its tab wherever it is visible.

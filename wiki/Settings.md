@@ -342,7 +342,7 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Profile enabled** (`enabled`) | On for new profiles | Enables the profile. An active profile requires a camera and a valid ring signal. |
 | **Doorbell name** (`name`) | Selected camera name, falling back to the entity ID | Names the profile in the card and in notifications. |
 | **Provider profile** (`adapter`) | Detected provider, otherwise `generic` | Selects the generic Home Assistant integration or Eufy-specific stream preparation. |
-| **Ring entity** (`trigger_entity`) | Detected entity or empty | Selects the event entity, binary sensor or button that signals a ring. Stays empty if only the button in the card rings. |
+| **Doorbell button** (`trigger_entity`) | Detected entity or empty | Choose an event entity, binary sensor, button, switch or toggle helper. Stays empty if only the button in the card rings. |
 | **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a change from off to on (`switch`, `input_boolean`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
 | **Ring button in the card** (`card_button`) | Off | Shows the **Ring** button in the camera tab. Every signed-in user who may see the camera can ring. This camera view then has no door opener. |
 | **Ring state** (`trigger_state`) | `on` | Sets the binary sensor state that triggers the doorbell. |
@@ -411,7 +411,7 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 
 ### Use camera as doorbell (`camera_doorbell`)
 
-Use **Link existing profile** (`link_profile`) to select a matching profile. The remaining fields match the doorbell profile. The selected entity determines the ring type. To change the camera of a linked profile, use **Door assistant**. Removing the tab deletes only a profile created here.
+Use **Link existing profile** (`link_profile`) to select a matching profile. The remaining fields match the doorbell profile. The selected entity determines the ring type. When you select a new event entity, ChatAssistant filters for a recognised ring event if available. Check the event type in the profile if the entity also reports motion. To change the camera of a linked profile, use **Door assistant**. Removing the tab deletes only a profile created here.
 
 ## 9. 📝 Transcription (captions & voice messages) (`transcription`)
 

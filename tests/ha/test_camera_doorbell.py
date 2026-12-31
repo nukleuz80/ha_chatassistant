@@ -114,17 +114,12 @@ async def test_link_existing(hass: HomeAssistant) -> None:
     assert entry.options["doorbell_profiles"] == [raw]
     assert "doorbell_created" not in entry.options["cameras"][0]
     fid = (await _open_step(hass, entry.entry_id, "doorbell"))["flow_id"]
-    await submit(fid, {"profile_action": "door"})
-    await submit(
-        fid,
-        {
-            "unlock_script": SWITCH,
-            "pulse_s": 8,
-            "camera_entity": CAMERA,
-            "trigger_entity": "event.demo",
-            "trigger_kind": "event",
-        },
-    )
+    editor = await submit(fid, {"profile_action": "door"})
+    advanced = editor["data_schema"]({})["advanced"]
+    assert advanced["unlock_script"] == "script.demo"
+    advanced.update(unlock_script=SWITCH, pulse_s=8)
+    saved = await submit(fid, {"advanced": advanced})
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
     fid = (await camera_form(hass, entry, True))["flow_id"]
     page = await submit(fid, {})
     assert page["data_schema"]({})["pulse_s"] == 8
@@ -166,7 +161,7 @@ async def test_link_selection_and_admin(hass: HomeAssistant) -> None:
     assert entry.options["doorbell_profiles"][1]["trigger"] == CARD_ONLY
     fid = (await _open_step(hass, entry.entry_id, "doorbell"))["flow_id"]
     await submit(fid, {"profile_action": "other"})
-    await submit(fid, {"delete": True})
+    await submit(fid, {"advanced": {"delete": True}})
     assert "doorbell_id" not in entry.options["cameras"][0]
 
 
@@ -480,7 +475,8 @@ async def test_preparation_cannot_use_the_opener(hass: HomeAssistant) -> None:
     submit = hass.config_entries.options.async_configure
     await submit(fid, {"profile_action": "door"})
     result = await submit(
-        fid, {"prepare_script": "script.demo", "unlock_script": "script.demo"}
+        fid,
+        {"advanced": {"prepare_script": "script.demo", "unlock_script": "script.demo"}},
     )
     assert result["errors"] == {"unlock_script": "opener_prepare"}
 
@@ -537,3 +533,40 @@ async def test_multiple_matches_share_one_tab(hass, hass_ws_client):
     assert set(inventory) == {"first", "yard"}
     assert inventory["yard"]["kind"] == "camera"
     assert not inventory["first"]["has_unlock"]
+
+
+async def test_camera_detects_ring_event(hass: HomeAssistant) -> None:
+    """The camera form recognises a ring among motion events."""
+    entry = _add_entry(hass)
+    hass.states.async_set("event.demo", "old", {"event_types": ["motion", "ring"]})
+    submit = hass.config_entries.options.async_configure
+    fid = (await camera_form(hass, entry))["flow_id"]
+    await submit(fid, {"camera_entity": CAMERA, "use_doorbell": True})
+    await submit(fid, {"trigger_entity": "event.demo"})
+    (profile,) = entry.options["doorbell_profiles"]
+    assert profile["trigger"]["kind"] == "event"
+    assert profile["trigger"]["event_type"] == "ring"
+
+
+async def test_link_conflict(hass: HomeAssistant) -> None:
+    """Check both editors before saving a second link to the same camera."""
+    entry = _add_entry(hass)
+    submit = hass.config_entries.options.async_configure
+    fid = (await camera_form(hass, entry))["flow_id"]
+    await submit(fid, {"camera_entity": CAMERA, "use_doorbell": True})
+    options = {
+        "cameras": [{"id": "yard", "camera_entity": CAMERA, "doorbell_id": "door"}],
+        "doorbell_profiles": [
+            _profile(),
+            _profile(id="other", live={"camera_entity": "camera.other"}),
+        ],
+    }
+    hass.config_entries.async_update_entry(entry, options=options)
+    assert (await submit(fid, {"trigger_entity": BUTTON}))["step_id"] == "cameras"
+    assert entry.options == options
+    hass.config_entries.options.async_abort(fid)
+    fid = (await _open_step(hass, entry.entry_id, "doorbell"))["flow_id"]
+    await submit(fid, {"profile_action": "other"})
+    result = await submit(fid, {"advanced": {"camera_entity": CAMERA}})
+    assert result["errors"] == {"camera_entity": "camera_already_linked"}
+    assert entry.options == options

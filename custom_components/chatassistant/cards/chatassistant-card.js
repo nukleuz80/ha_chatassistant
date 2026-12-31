@@ -8570,7 +8570,7 @@ function caBindCameraSpeech(view, talk, hass, stationId, root) {
     view.player._syncSound();
   };
   const start = text => {
-    if (view.live || !view.player) return;
+    if (view.live || view.translating || !view.player) return;
     if (!text) label.textContent = caT('Abbrechen');
     else if (talk) talk.disabled = true;
     send.disabled = true;
@@ -9631,7 +9631,7 @@ class ChatAssistantDock extends HTMLElement {
     title.innerHTML = `${caT('Übersetzen')} <small>${caT('Experimentell')}</small>`;
     const pane = document.createElement('div');
     host.replaceChildren(title, button, pane);
-    const others = () => [...host.parentElement.querySelectorAll('#cameraTalk, #cameraQuick button')];
+    const others = () => [...host.parentElement.querySelectorAll('#cameraTalk, #cameraQuick button, #cameraSay button')];
     const mute = active => {
       if (!view.player) return;
       view.player.speaking = active;
@@ -9684,23 +9684,23 @@ class ChatAssistantDock extends HTMLElement {
     const camera = this._rt.cameras?.find(item => item.id === profileId);
     if (!host.isConnected || !camera) return;
     const { _hass: hass, _stationId: stationId } = this._rt.state;
+    const talkback = hass?.user?.is_admin && camera.talkback;
+    if (!camera.speech_camera_id && !talkback) return;
     const view = { camera, root: host, player: this._doorbellVideoSession };
-    if (camera.speech_camera_id) {
-      this._ringAudio = view;
-      const talk = host.querySelector('#cameraTalk');
-      if (talk) talk.hidden = false;
-      host.querySelector('#cameraTranslate').insertAdjacentHTML('beforebegin', caCameraSayHtml());
-      caBindCameraSpeech(view, talk, hass, stationId, this.shadowRoot);
-      return;
-    }
-    if (!hass?.user?.is_admin || !camera.talkback) return;
     this._ringAudio = view;
-    view.player._eufy = !!camera.listen;
-    view.player._syncSound();
     const talk = host.querySelector('#cameraTalk');
     if (talk) talk.hidden = !camera.can_talk;
-    this._bindTalkback(view, talk, host.querySelector('#cameraQuick'));
-    this._bindTranslate(view, host.querySelector('#cameraTranslate'));
+    if (talkback) {
+      view.player._eufy = !!camera.listen;
+      view.player._syncSound();
+      this._bindTalkback(view, talk, host.querySelector('#cameraQuick'));
+      this._bindTranslate(view, host.querySelector('#cameraTranslate'));
+    }
+    if (camera.speech_camera_id) {
+      // Use the linked microphone while keeping the profile's quick replies.
+      host.querySelector('#cameraTranslate').insertAdjacentHTML('beforebegin', caCameraSayHtml());
+      caBindCameraSpeech(view, talk, hass, stationId, this.shadowRoot);
+    }
   }
 
   async _watchVisit(host, live = null) {
@@ -25434,8 +25434,10 @@ class ChatAssistantCard extends HTMLElement {
     }
     const talk = root.querySelector('#cameraTalk');
     const quick = root.querySelector('#cameraQuick');
+    if (camera.kind === 'doorbell' && (quick || (talk && !camera.speech_camera_id))) {
+      this._rt.dock._bindTalkback(view, talk, quick);
+    }
     if (camera.kind !== 'doorbell' || camera.speech_camera_id) this._bindCameraSpeech(view, talk);
-    else if (talk || quick) this._rt.dock._bindTalkback(view, talk, quick);
     if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);

@@ -342,7 +342,7 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Profil aktiv** (`enabled`) | An für neue Profile | Aktiviert das Profil. Ein aktives Profil benötigt eine Kamera und ein gültiges Klingelsignal. |
 | **Name der Türklingel** (`name`) | Name der gewählten Kamera, ersatzweise Entitäts-ID | Benennt das Profil in der Karte und in Meldungen. |
 | **Herstellerprofil** (`adapter`) | Erkannter Hersteller, sonst `generic` | Wählt die allgemeine Home-Assistant-Anbindung oder die herstellerspezifische Vorbereitung für Eufy. |
-| **Klingel-Entität** (`trigger_entity`) | Erkannte Entität oder leer | Wählt die Event-Entität, den Binärsensor oder die Taste, die das Klingeln meldet. Bleibt leer, wenn nur der Knopf in der Karte klingelt. |
+| **Klingelknopf** (`trigger_entity`) | Erkannte Entität oder leer | Wähle eine Event-Entität, einen Binärsensor, eine Taste, einen Schalter oder einen Schalter-Helfer. Bleibt leer, wenn nur der Knopf in der Karte klingelt. |
 | **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, was klingelt: ein Ereignis (`event`), ein Zustand (`binary_sensor`), ein Wechsel von Aus auf Ein (`switch`, `input_boolean`), ein Tastendruck (`button`, `input_button`) oder nur der Knopf in der Karte (`card`). |
 | **Klingelknopf in der Karte** (`card_button`) | Aus | Zeigt im Kamera-Reiter den Knopf **Klingeln**. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In dieser Kameraansicht gibt es dann keinen Türöffner. |
 | **Klingel-Zustand** (`trigger_state`) | `on` | Legt den auslösenden Zustand eines Binärsensors fest. |
@@ -411,7 +411,7 @@ Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **✏️ 
 
 ### Kamera als Türklingel verwenden (`camera_doorbell`)
 
-Unter **Vorhandenes Profil verknüpfen** (`link_profile`) wählst du ein passendes Profil. Die weiteren Felder entsprechen dem Klingelprofil. Der Klingeltyp ergibt sich aus der Entität. Ändere die Kamera eines verknüpften Profils unter **Türassistent**. Beim Entfernen des Reiters wird nur ein hier neu angelegtes Profil gelöscht.
+Unter **Vorhandenes Profil verknüpfen** (`link_profile`) wählst du ein passendes Profil. Die weiteren Felder entsprechen dem Klingelprofil. Der Klingeltyp ergibt sich aus der Entität. Erkennt ChatAssistant bei einer neu gewählten Event-Entität ein Klingelereignis, setzt es den passenden Filter. Prüfe den Ereignistyp im Profil, wenn dieselbe Entität auch Bewegung meldet. Ändere die Kamera eines verknüpften Profils unter **Türassistent**. Beim Entfernen des Reiters wird nur ein hier neu angelegtes Profil gelöscht.
 
 ## 9. 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`)
 

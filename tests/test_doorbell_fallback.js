@@ -703,6 +703,21 @@ test("linked ring popup uses the original camera for live and typed speech", asy
   assert.deepEqual(calls.map(c => [c.cameraId, c.stationId, c.text]), [
     ["yard", "desk", undefined], ["yard", "desk", "Hello"],
   ]);
+  // An existing profile can also offer provider-specific quick replies.
+  dock._rt.state._hass.user.is_admin = true;
+  camera.talkback = true;
+  camera.quick = ["Demo"];
+  const buttons = [];
+  const select = host.querySelector;
+  host.querySelector = key => key === "#cameraQuick"
+    ? { append: btn => buttons.push(btn) } : select(key);
+  context.document = { createElement: () => ({}) };
+  dock._bindTalkback = context.Dock.prototype._bindTalkback;
+  dock._bindTranslate = () => {};
+  await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
+  assert.deepEqual(buttons.map(btn => btn.textContent), camera.quick);
+  talk.onclick();
+  assert.equal(calls[2].cameraId, "yard");
 });
 
 test("a linked card ring keeps the opener in the popup and pauses the other player", () => {
@@ -714,5 +729,12 @@ test("a linked card ring keeps the opener in the popup and pauses the other play
   };
   card._pauseCameraView = () => { card._cameraView.player = null; };
   assert.equal(context.Card.prototype._showCameraRing.call(card, { profile_id: "bell" }), false);
+  assert.equal(card._cameraView.player, null);
+  card._cameraView.camera.card_button = false;
+  card._cameraView.player = {};
+  card._hass.user.is_admin = true;
+  assert.equal(context.Card.prototype._showCameraRing.call(card, {
+    profile_id: "bell", door_assistant: true,
+  }), false);
   assert.equal(card._cameraView.player, null);
 });

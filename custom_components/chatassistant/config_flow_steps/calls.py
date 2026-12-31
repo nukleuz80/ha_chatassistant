@@ -74,7 +74,9 @@ from ..doorbell import (
     DoorbellProfile,
     door_bots,
     door_telegram,
+    event_types,
     migrate_legacy_doorbell,
+    ring_event_type,
 )
 from ..messenger_action import chosen_contacts
 from ..tablet_wake import CONF_TABLET_WAKE, browser_mod_loaded, browser_options
@@ -677,6 +679,15 @@ class CallsOptionsMixin(_OptionsBase):
             return self.async_abort(reason="action_contacts_admin_only")
         camera = self._camera_draft
         entity = str(camera["camera_entity"])
+        cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
+        # Another editor may have linked the same camera since page one.
+        if any(
+            c.get("doorbell_id")
+            and c["camera_entity"] == entity
+            and c["id"] != self._camera_id
+            for c in cameras
+        ):
+            return await self.async_step_cameras()
         profiles = self._camera_profiles()
         matches = {
             p["id"]: p
@@ -752,13 +763,15 @@ class CallsOptionsMixin(_OptionsBase):
                         "kind": trigger.partition(".")[0] or TRIGGER_CARD,
                         "card_button": model.card_button,
                     }
+                    if trigger.startswith("event."):
+                        kinds = event_types(self.hass.states.get(trigger))
+                        updated["trigger"]["event_type"] = ring_event_type(kinds)
                 camera["doorbell_id"] = model.id
                 if existing:
                     profiles[profiles.index(existing)] = updated
                 else:
                     profiles.append(updated)
                     camera["doorbell_created"] = True
-                cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
                 if self._camera_id:
                     for index, saved in enumerate(cameras):
                         if saved["id"] == self._camera_id:
@@ -1379,6 +1392,16 @@ class CallsOptionsMixin(_OptionsBase):
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
                 errors["base"] = "doorbell_incomplete"
+            if (
+                not user_input.get("delete")
+                and candidate.camera_entity != model.camera_entity
+                and any(
+                    c.get("doorbell_id") not in (None, candidate.id)
+                    and c["camera_entity"] == candidate.camera_entity
+                    for c in current.get(CONF_CAMERAS, [])
+                )
+            ):
+                errors["camera_entity"] = "camera_already_linked"
             if not errors:
                 if bool(user_input.get("delete")):
                     profiles = [
