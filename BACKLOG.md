@@ -822,3 +822,9 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Friends** | Allow home network addresses one by one, check both directions (30 Dec, #778) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
 | **P3 – Baby monitor** | The nursery device shows "Paused" while a parent talks (30 Dec, #793) | – | Card | ✅ Done `v1.1.0-rc.41` |
 | **P2 – Camera** | Speak through Reolink cameras, live or as a typed sentence; test on the camera open (31 Dec, #799) | – | Integration, card | ✅ Done `v1.1.0-rc.42` |
+| **P2 – Baby monitor** | Crying alert with buttons and camera picture, urgency per account (31 Dec, #696) | – | Integration, card | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Baby monitor** | Messages name the room, first part of watching several rooms (31 Dec, #705) | – | Integration | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Camera** | Typed sentences slower, larger audio buffer; listening test on the camera open (31 Dec, #801) | – | Integration | ✅ Done `v1.1.0-rc.43` |
+| **P3 – Baby monitor** | Settings below the live view as one consistent list (31 Dec, #802) | – | Card | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Doorbell** | Ring button and door opener in the camera tab, then the autonomous mode through Reolink (31 Dec, #803) | – | Integration, card | 🔵 In progress |
+| **P3 – Baby monitor** | Idea: announce the crying alert on HomePod, Google Nest and other speakers too; Echo sound detection as an extra detector (31 Dec) | – | Integration | 📋 Planned |

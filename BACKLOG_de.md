@@ -860,3 +860,9 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Freunde** | Heimnetz-Adressen einzeln erlauben, beide Richtungen prüfen (30.12., #778) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P3 – Babyphone** | Kindergerät zeigt „Pausiert“, solange ein Elternteil spricht (30.12., #793) | – | Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Kamera** | Durch Reolink-Kameras sprechen, live oder als getippter Satz; Test an der Kamera offen (31.12., #799) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.42` |
+| **P2 – Babyphone** | Weinalarm mit Tasten und Kamerabild, Dringlichkeit je Konto (31.12., #696) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Babyphone** | Meldungen nennen den Raum, erster Teil der Überwachung mehrerer Räume (31.12., #705) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Kamera** | Getippte Sätze langsamer, größerer Tonvorrat; Hörtest an der Kamera offen (31.12., #801) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
+| **P3 – Babyphone** | Einstellungen unter der Live-Ansicht als einheitliche Liste (31.12., #802) | – | Karte | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Türklingel** | Klingelknopf und Türsummer im Kamera-Reiter, danach autonomer Modus über Reolink (31.12., #803) | – | Integration, Karte | 🔵 In Arbeit |
+| **P3 – Babyphone** | Idee: Weinalarm auch auf HomePod, Google Nest und anderen Lautsprechern ansagen; Echo-Geräuscherkennung als Zusatzmelder (31.12.) | – | Integration | 📋 Geplant |
