@@ -3898,13 +3898,9 @@ class Babyphones:
             # async_call publishes the raw payload on call_service even when
             # blocking. Validate and await the registered job without that event.
             handler = hass.services.async_services_for_domain(domain).get(service)
-            if handler is None:
+            # An action that only answers questions cannot deliver an alert.
+            if handler is None or handler.supports_response is SupportsResponse.ONLY:
                 raise ServiceNotFound(domain, service)
-            if handler.supports_response is SupportsResponse.ONLY:
-                raise ServiceValidationError(
-                    translation_domain="homeassistant",
-                    translation_key="service_lacks_response_request",
-                )
             validated = handler.schema(payload) if handler.schema else payload
             call = ServiceCall(hass, domain, service, validated)
             if (task := hass.async_run_hass_job(handler.job, call)) is not None:
