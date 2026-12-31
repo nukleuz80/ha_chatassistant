@@ -216,6 +216,10 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         """Return the snapshot file."""
         if not re.match(SNAPSHOT_FILENAME_RE, filename):
             return web.Response(status=404)
+        door = filename.startswith("door_")
+        user = request.get("hass_user")
+        if door and (user is None or not user.is_admin):
+            return web.Response(status=403)
         if not _may_use(self.hass, request, CAMERAS, CALLS, HISTORY):
             return web.Response(status=403)
         path = Path(self.hass.config.path(*SNAPSHOT_DIR, filename))
@@ -225,8 +229,10 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         return web.FileResponse(
             path,
             headers={
-                "Cache-Control": "private, max-age=3600",
-                "Content-Type": "image/jpeg",
+                "Cache-Control": "no-store" if door else "private, max-age=3600",
+                "Content-Type": (
+                    "image/png" if filename.endswith(".png") else "image/jpeg"
+                ),
                 "X-Content-Type-Options": "nosniff",
             },
         )
@@ -291,6 +297,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         from .error_text import async_error_text
         from .messenger.base import (
             MessengerError,
+            MessengerSendUnconfirmedError,
             OutgoingMedia,
             media_kind_for_mime,
             messenger_action_error,
@@ -420,6 +427,14 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         except HomeAssistantError as err:
             return reject(
                 await async_error_text(self.hass, err), status_code=400
+            )
+        except MessengerSendUnconfirmedError as err:
+            # Maybe sent after all: the text says so instead of the gateway's
+            return reject(
+                await async_error_text(
+                    self.hass, messenger_action_error(err.translation_key)
+                ),
+                status_code=400,
             )
         except MessengerError as err:
             return reject(redact_sensitive_text(str(err)), status_code=400)

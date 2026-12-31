@@ -21,6 +21,7 @@ from aiohttp.test_utils import TestServer
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.chatassistant.archived_chats import ArchivedChats
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -490,7 +491,7 @@ async def test_signal_message_edit(hass: HomeAssistant) -> None:
         with pytest.raises(MessageEditNotAllowed):
             await module.async_edit_message(chat_id, str(now_ms), "Text")
         gateway.assert_not_awaited()
-        gateway.return_value = {"timestamp": now_ms + 1000}
+        gateway.return_value = [{"timestamp": str(now_ms + 1000)}]
         await module.async_edit_message(chat_id, str(sent_ms), "Erste Fassung")
         assert gateway.await_args.kwargs["json_body"]["edit_timestamp"] == sent_ms
         assert original["edit_count"] == 1
@@ -558,7 +559,7 @@ async def test_signal_edits_reply_when_quoted_source_is_missing(
             module._client,
             "request",
             AsyncMock(
-                return_value={"timestamp": stamp + 1000},
+                return_value=[{"timestamp": str(stamp + 1000)}],
             ),
         ) as gateway,
         patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
@@ -1664,6 +1665,7 @@ async def test_waha_typing_and_presence(hass: HomeAssistant) -> None:
     module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
     module.status = STATUS_CONNECTED
     chat = "contact@lid"
+    module._listed.add(chat)
     payload = {
         "id": chat,
         "presences": [{"participant": chat, "lastKnownPresence": "online"}],
@@ -2131,7 +2133,7 @@ def _signal_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.App
     async def send(request: web.Request) -> web.Response:
         body = await request.json()
         log.append(("send", body))
-        return web.json_response({"timestamp": str(NOW * 1000 + 30)})
+        return web.json_response([{"timestamp": str(NOW * 1000 + 30)}], status=201)
 
     async def receive(request: web.Request) -> web.WebSocketResponse:
         sock = web.WebSocketResponse()
@@ -2520,7 +2522,7 @@ async def test_messenger_forward_copy(
     with (
         patch.object(
             signal._client, "request",
-            AsyncMock(return_value={"timestamp": NOW * 1000 + 1}),
+            AsyncMock(return_value=[{"timestamp": str(NOW * 1000 + 1)}]),
         ) as sent,
         patch.object(matrix._client, "request", AsyncMock(return_value=event)),
         patch.object(
@@ -2546,7 +2548,9 @@ async def test_messenger_forward_copy(
             ]
         else:
             download.assert_not_awaited()
-        sent.assert_awaited_once_with("POST", "/v2/send", json_body=body, timeout=120)
+        sent.assert_awaited_once_with(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
         [copy] = await signal.async_get_messages(target_chat, 1, None)
         assert not copy.get("forwarded")
     await signal.async_stop()
@@ -3403,7 +3407,7 @@ async def test_copy_many_reports_missing_and_formats_media_placeholder(
 
 
 async def test_chats_websocket_keeps_working_module_when_others_fail(
-    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    hass: HomeAssistant, telegram_websocket: tuple[MessengerHub, Mock, Any],
 ) -> None:
     hub, telegram, client = telegram_websocket
     telegram.async_list_chats.return_value = [{"module": "telegram", "id": "200"}]
@@ -3413,8 +3417,13 @@ async def test_chats_websocket_keeps_working_module_when_others_fail(
     broken.async_list_chats.side_effect = OSError("test failure")
     hub.modules.update(whatsapp=timed_out, signal=broken)
 
-    await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
-    result = (await client.receive_json())["result"]
+    runtime = SimpleNamespace(session_manager=None, archived_chats=ArchivedChats(hass))
+    with patch(
+        "custom_components.chatassistant.websocket_messenger.get_runtime_data",
+        return_value=runtime,
+    ):
+        await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
+        result = (await client.receive_json())["result"]
     assert [chat["id"] for chat in result["chats"]] == ["200"]
     assert result["errors"] == {"whatsapp": "TimeoutError", "signal": "OSError"}
 

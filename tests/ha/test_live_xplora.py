@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from itertools import count
-import sys
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -833,47 +832,50 @@ async def test_xplora_per_watch_sharing(
             assert "battery_time" not in battery
         else:
             assert battery["battery_time"] == measurement
-    fake_errors = SimpleNamespace(
-        AuthError=type("AuthError", (Exception,), {}),
-        ConnectionError=type("ConnectionError", (Exception,), {}),
-        RateLimitError=type("RateLimitError", (Exception,), {}),
-    )
-    monkeypatch.setitem(
-        sys.modules, "custom_components.xplora_watch.pyxplora_api.exception_classes", fake_errors
-    )
-    points = [
-        {"lat": 12.0, "lng": 22.0, "tm": 1_767_225_600_000, "addr": "private label"},
-        {"lat": 91.0, "lng": 22.0, "tm": 1_767_225_600_001},
-    ]
-    fetch_day = AsyncMock(return_value=points)
-    hass.data["xplora_watch"] = {
-        xplora.entry_id: SimpleNamespace(
-            async_fetch_history_day=fetch_day, cached_history_days=lambda _: ["2026-01-01"]
-        )
-    }
     unauthorized = await command("movement", entity_id=private.entity_id)
     assert unauthorized["error"]["code"] == "unauthorized"
-    fetch_day.assert_not_awaited()
     overview = (await command("movement", entity_id=shared.entity_id, read_only=True))["result"]
     today = datetime.now(ZoneInfo(hass.config.time_zone)).date().isoformat()
-    fetch_day.assert_awaited_once_with("shared", today)
     assert overview["day"] == today
-    assert overview["points"] == [{"lat": 12, "lng": 22, "tm": 1_767_225_600_000}]
+    # The card fetches the points with Xplora's own websocket command.
+    assert overview["history"] == {"entry_id": xplora.entry_id, "wuid": "shared"}
+    assert overview["points"] == []
     assert overview["fix"]["lat"] == 13
+    unknown_day = await command("movement", entity_id=shared.entity_id, day="2026-01-01")
+    assert unknown_day["error"]["code"] == "not_found"
+    history_id = registry.async_get_entity_id(
+        "sensor", "xplora_watch", "shared_watch_location_history_shared_account"
+    )
+    hass.states.async_set(
+        history_id, "1", {"history_days": ["2026-01-01"], "timezone": "Asia/Tokyo"}
+    )
     archived = (await command("movement", entity_id=shared.entity_id, day="2026-01-01"))["result"]
+    assert archived["timezone"] == "Asia/Tokyo"
     assert archived["day"] == "2026-01-01"
     assert archived["fix"] is None
 
-    registry.async_get_or_create(
-        "sensor", "xplora_watch", "shared_watch_silents_shared_account",
-        config_entry=xplora, device_id=shared.device_id,
-        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    silent_id, alarm_id = (
+        registry.async_get_or_create(
+            "sensor", "xplora_watch", f"shared_watch_{role}_shared_account",
+            config_entry=xplora, device_id=shared.device_id,
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+        ).entity_id
+        for role in ("silents", "alarms")
     )
-    registry.async_get_or_create(
-        "sensor", "xplora_watch", "shared_watch_alarms_shared_account",
-        config_entry=xplora, device_id=shared.device_id,
-        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
-    )
+    off = await command("school_times", entity_id=shared.entity_id)
+    assert off["error"]["code"] == "xplora_schedules_disabled"
+    admin_ws = await hass_ws_client()
+    for number, (role, entity_id) in enumerate(
+        (("silents", silent_id), ("alarms", alarm_id)), 1
+    ):
+        await admin_ws.send_json({
+            "id": number, "type": "chatassistant/xplora/enable",
+            "entity_id": shared.entity_id, "schedules": role,
+        })
+        assert (await admin_ws.receive_json())["success"]
+        assert not registry.async_get(entity_id).disabled
+    empty = await command("school_times", entity_id=shared.entity_id)
+    assert empty["error"]["code"] == "not_found", "no state published yet"
     alarms = [{
         "id": "test-alarm", "name": "Pack sports bag", "start": "07:00",
         "weekRepeat": "0010000", "status": "ENABLE",
@@ -882,22 +884,19 @@ async def test_xplora_per_watch_sharing(
         "id": "test-schedule", "start": "08:00", "end": "13:00",
         "weekRepeat": "0111110", "status": "DISABLE",
     }]
-    async def recover(callback):
-        return await callback()
+    lists = {"silent": schedules, "alarm": alarms}
 
-    coordinator = hass.data["xplora_watch"][xplora.entry_id]
-    coordinator.controller = SimpleNamespace(
-        getSilentTime=AsyncMock(return_value=schedules),
-        getWatchAlarm=AsyncMock(return_value=alarms),
-        getWatchUserPhoneNumbers=lambda uid, ignoreError: "0049 (30) 555-0101",
-    )
-    coordinator.is_confirmed_contact = lambda _: False
-    coordinator._with_recovery = recover
-    coordinator.data = {"shared": {"silent": schedules, "alarm": alarms}}
+    def publish(kind: str, rows: list[dict[str, Any]]) -> None:
+        lists[kind] = rows
+        entity_id = silent_id if kind == "silent" else alarm_id
+        hass.states.async_set(entity_id, str(len(rows)), {kind: rows})
+
+    publish("silent", schedules)
+    publish("alarm", alarms)
 
     async def change_schedule(call: ServiceCall) -> None:
         calls.append(call)
-        coordinator.data["shared"]["silent"] = [{**schedules[0], "status": "ENABLE"}]
+        publish("silent", [{**schedules[0], "status": "ENABLE"}])
 
     hass.services.async_register("xplora_watch", "set_silent_enabled", change_schedule)
     forbidden = await command("school_times", entity_id=private.entity_id)
@@ -925,17 +924,17 @@ async def test_xplora_per_watch_sharing(
     assert calls.pop().data == {"entity_id": [shared.entity_id], "silent_id": "test-schedule", "enabled": True}
     async def edit_schedule(call: ServiceCall) -> None:
         calls.append(call)
-        coordinator.data["shared"]["silent"] = [{
-            **coordinator.data["shared"]["silent"][0],
+        publish("silent", [{
+            **lists["silent"][0],
             "start": call.data["start"], "end": call.data["end"], "weekRepeat": "0100001",
-        }]
+        }])
 
     async def edit_alarm(call: ServiceCall) -> None:
         calls.append(call)
-        coordinator.data["shared"]["alarm"] = [{
+        publish("alarm", [{
             **alarms[0], "name": call.data["name"],
             "start": call.data["start"], "weekRepeat": "0100001",
-        }]
+        }])
 
     hass.services.async_register("xplora_watch", "update_silent", edit_schedule)
     hass.services.async_register("xplora_watch", "update_alarm", edit_alarm)
@@ -970,18 +969,17 @@ async def test_xplora_per_watch_sharing(
             **{key: value for key, value in edit.items() if key != "weekdays"},
         }]
         assert calls.pop().data == {"entity_id": [shared.entity_id], id_key: row_id, **edit}
-    coordinator.controller.getSilentTime.return_value = []
-    coordinator.data["shared"]["silent"] = []
+    publish("silent", [])
     empty_school = (await command("school_times", entity_id=shared.entity_id))["result"]
     assert empty_school["schedules"] == []
     assert empty_school["can_create"] is False
 
     async def create_school_time(call: ServiceCall) -> None:
         calls.append(call)
-        coordinator.data["shared"]["silent"] = [{
+        publish("silent", [{
             "id": "new-schedule", "start": call.data["start"], "end": call.data["end"],
             "weekRepeat": "0100001", "status": "ENABLE",
-        }]
+        }])
 
     hass.services.async_register("xplora_watch", "create_silent", create_school_time)
     empty_school = (await command("school_times", entity_id=shared.entity_id))["result"]
@@ -1004,18 +1002,17 @@ async def test_xplora_per_watch_sharing(
         "week": "0100001", "enabled": True,
     }]
 
-    coordinator.controller.getWatchAlarm.return_value = []
-    coordinator.data["shared"]["alarm"] = []
+    publish("alarm", [])
     empty = (await command("reminders", entity_id=shared.entity_id))["result"]
     assert empty["schedules"] == []
     assert empty["can_create"] is False
 
     async def create_alarm(call: ServiceCall) -> None:
         calls.append(call)
-        coordinator.data["shared"]["alarm"] = [{
+        publish("alarm", [{
             "id": "new-alarm", "name": call.data["name"],
             "start": call.data["start"], "weekRepeat": "0100001", "status": "ENABLE",
-        }]
+        }])
 
     hass.services.async_register("xplora_watch", "create_alarm", create_alarm)
     empty = (await command("reminders", entity_id=shared.entity_id))["result"]
@@ -1038,11 +1035,26 @@ async def test_xplora_per_watch_sharing(
     }]
 
     # An existing matching row alone cannot confirm a successful creation.
-    coordinator.controller.getWatchAlarm.return_value = coordinator.data["shared"]["alarm"]
     unconfirmed = await command("reminders", entity_id=shared.entity_id, create=alarm_edit)
     assert unconfirmed["error"]["code"] == "xplora_schedules_failed"
     assert calls.pop().data == {"entity_id": [shared.entity_id], **alarm_edit}
 
+    missing = await command("call_target", entity_id=shared.entity_id)
+    assert missing["error"]["code"] == "not_found"
+    configure = hass.config_entries.options.async_configure
+    form = await hass.config_entries.options.async_init(assistant.entry_id)
+    for step in ("messengers", "xplora_access"):
+        form = await configure(form["flow_id"], {"next_step_id": step})
+    form = await configure(form["flow_id"], {"watch": shared.id})
+    users = form["data_schema"]({})["users"]
+    form = await configure(form["flow_id"], {"users": users, "phone": "call me"})
+    assert form["errors"] == {"phone": "xplora_phone_invalid"}
+    saved = await configure(
+        form["flow_id"], {"users": users, "phone": "0049 (30) 555-0101"}
+    )
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
+    assert assistant.options["xplora_phones"] == {shared.id: "+49305550101"}
+    await hass.async_block_till_done()
     dial = await command("call_target", entity_id=shared.entity_id)
     assert dial["result"] == {"number": "+49305550101"}
     rejected = await command("call_target", entity_id=private.entity_id)
@@ -1649,12 +1661,12 @@ async def test_arrival_check(
         assert "62 %" in notify.await_args.args[0]
         notes = (await command("messages"))["messages"]
         assert not any(row.get("call") for row in notes)
-        controller = SimpleNamespace(
-            getWatchUserPhoneNumbers=lambda uid, ignoreError: "5550100"
+        watch_id = er.async_get(hass).async_get(sensor).id
+        hass.config_entries.async_update_entry(
+            assistant,
+            options={**assistant.options, "xplora_phones": {watch_id: "5550100"}},
         )
-        hass.data["xplora_watch"] = {
-            xplora.entry_id: SimpleNamespace(controller=controller)
-        }
+        await hass.async_block_till_done()
         notes = (await command("messages"))["messages"]
         assert sum(bool(row.get("call")) for row in notes) == 1
         await message("Bin da!")

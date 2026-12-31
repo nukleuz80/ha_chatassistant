@@ -1,7 +1,9 @@
 """Privacy helpers: URL masking, log redaction and at-rest URL encryption."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import hmac
 import ipaddress
 import re
 from typing import Any
@@ -13,9 +15,11 @@ import idna
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.util.hass_dict import HassKey
 
 PRIVACY_KEY_STORE = "chatassistant.privacy_key"
 PRIVACY_KEY_VERSION = 1
+_KEY_LOCK: HassKey[asyncio.Lock] = HassKey(f"{PRIVACY_KEY_STORE}_lock")
 ENC_PREFIX = "enc:v1:"
 
 _TAILNET = ipaddress.ip_network("100.64.0.0/10")
@@ -172,9 +176,15 @@ class UrlCipher:
             hass, PRIVACY_KEY_VERSION, PRIVACY_KEY_STORE, private=True
         )
         self._fernet: Fernet | None = None
+        self._key = b""
 
     async def async_load(self) -> None:
         """Load or generate the local encryption key."""
+        # Without a key, a second instance has to wait for the first one's
+        async with self._hass.data.setdefault(_KEY_LOCK, asyncio.Lock()):
+            await self._async_load()
+
+    async def _async_load(self) -> None:
         if self._fernet is not None:
             return
         data = await self._store.async_load()
@@ -182,17 +192,29 @@ class UrlCipher:
         if isinstance(raw_key, str) and raw_key:
             try:
                 self._fernet = Fernet(raw_key.encode("ascii"))
+                self._key = raw_key.encode("ascii")
                 return
             except (ValueError, TypeError):
                 pass
         key = Fernet.generate_key()
         self._fernet = Fernet(key)
-        await self._store.async_save({"key": key.decode("ascii")})
+        data = {"key": key.decode("ascii")}
+        await self._store.async_save(data)
+        # The store only logs a failed write. Marks of a key that is gone after a
+        # restart would look like other values, so there are none without it.
+        if await self._store.async_load() == data:
+            self._key = key
 
     @property
     def ready(self) -> bool:
         """True once the encryption key has been loaded."""
         return self._fernet is not None
+
+    def fingerprint(self, value: str) -> str:
+        """Return a short mark to compare values that nobody can turn back."""
+        if not value or not self._key:
+            return ""
+        return hmac.new(self._key, value.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     def encrypt(self, url: str) -> str:
         """Encrypt a plaintext URL for storage, or keep empty strings empty."""

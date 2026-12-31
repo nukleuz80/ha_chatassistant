@@ -29,7 +29,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
-from .. import door_audio, door_dialog
+from .. import door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
@@ -43,11 +43,23 @@ from ..const import (
     STATUS_CONNECTED,
 )
 from ..door_flow import vocabulary
-from ..doorbell import ADAPTER_EUFY, EVENT_DOORBELL, DoorbellProfile, DoorVisit
+from ..doorbell import (
+    ADAPTER_EUFY,
+    EVENT_DOORBELL,
+    DoorbellManager,
+    DoorbellProfile,
+    DoorVisit,
+)
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
-from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..snapshots import (
+    delete_snapshot,
+    door_snapshot_url,
+    save_snapshot,
+    snapshot_path,
+    snapshot_url,
+)
 from ..texts import home_text
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
@@ -242,6 +254,7 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "my_label": registered.label,
+            "in_call": bool(registered.current_peer_id or registered.conference_id),
             "manual_name": manager.quiet.manual_name(station_id),
             "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url()
@@ -437,6 +450,20 @@ class _EufyVisit(DoorVisit):
             self.stop()
 
 
+def _take_over(
+    doors: DoorbellManager, profile: DoorbellProfile
+) -> tuple[bool, asyncio.Task[None] | None]:
+    """End the assistant at this door. Its task still has to release the device."""
+    active = doors.visit
+    if active is None:
+        return True, None
+    if active.profile is not profile or active.phase not in ("autonomous", "ready"):
+        return False, None
+    previous = active.task
+    active.stop("accepted")
+    return True, previous
+
+
 async def _prepare_talkback(
     manager: SessionManager,
     connection: ActiveConnection,
@@ -461,13 +488,10 @@ async def _prepare_talkback(
         reply = replies[index]
 
     doors = manager.doorbells
-    previous = None
-    if active := doors.visit:
-        if active.profile is not profile or active.phase not in ("autonomous", "ready"):
-            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
-            return
-        previous = active.task
-        active.stop("accepted")
+    free, previous = _take_over(doors, profile)
+    if not free:
+        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+        return
 
     visit = doors.visit = _EufyVisit(doors, profile, uuid.uuid4().hex)
     visit.auto.cancel()
@@ -538,6 +562,11 @@ async def ws_cameras(
                     "talkback": True,
                     "listen": True,
                     "quick": await _replies(hass, profile),
+                    **(
+                        {"translate": translate}
+                        if (translate := door_translate.offer(hass, profile))
+                        else {}
+                    ),
                 }
                 if connection.user.is_admin and _talkback(profile)
                 else {"can_talk": True}
@@ -643,6 +672,91 @@ async def ws_camera_prepare(
     connection.send_result(msg["id"], {"prepared": prepared})
 
 
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_translate",
+        vol.Required("station_id"): str,
+        vol.Required("action"): vol.In(
+            ("start", "phrase", "text", "audio", "language", "listen")
+        ),
+        vol.Optional("profile_id"): str,
+        vol.Optional("event_id"): str,
+        vol.Optional("value", default=""): vol.All(
+            str, vol.Length(max=door_translate.MAX_PCM * 4 // 3 + 4)
+        ),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_door_translate(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Interpret at the door. Ending the subscription ends the conversation."""
+    manager = _get_manager(hass)
+    doors = manager.doorbells
+    action, value = msg["action"], msg["value"]
+    if action == "start":
+        profile = next(
+            (
+                p
+                for p in _camera_profiles(manager, connection, msg["station_id"])
+                if p.id == msg.get("profile_id")
+            ),
+            None,
+        )
+        if profile is None or value not in {
+            item["code"] for item in door_translate.languages(hass, profile)
+        }:
+            connection.send_error(msg["id"], "unavailable", "Translation unavailable")
+            return
+        free, previous = _take_over(doors, profile)
+        if not free:
+            connection.send_error(msg["id"], "busy", "Somebody already talks here")
+            return
+        visit = door_translate.Interpreter(doors, profile, uuid.uuid4().hex, value)
+        doors.visit = visit
+        visit.watchers[(connection, msg["station_id"])] = (
+            lambda data: connection.send_message(event_message(msg["id"], data))
+        )
+        connection.subscriptions[msg["id"]] = visit.stop
+        connection.send_result(msg["id"])
+        visit.publish()
+        visit.task = hass.async_create_background_task(
+            visit.converse(previous), "Door translation", eager_start=False
+        )
+        doors.dialog_tasks.add(visit.task)
+        visit.task.add_done_callback(doors.dialog_tasks.discard)
+        return
+    active = doors.visit
+    accepted = False
+    if (
+        isinstance(active, door_translate.Interpreter)
+        and active.event_id == msg.get("event_id")
+        and (connection, msg["station_id"]) in active.watchers
+    ):
+        content: str | bytes = value.strip()
+        if action == "audio":
+            try:
+                content = base64.b64decode(value, validate=True)
+            except ValueError:
+                content = b""
+            accepted = 0 < len(content) <= door_translate.MAX_PCM and (
+                len(content) % 2 == 0
+            )
+        elif action == "text":
+            accepted = 0 < len(content) <= door_translate.MAX_TEXT
+        else:
+            accepted = True
+        accepted = accepted and active.order(action, content)
+    if accepted:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "rejected", "Not possible right now")
+
+
 @_camera_profile_command("chatassistant/camera_unlock")
 @ws_decorators.async_response
 @_require_station("station_id")
@@ -700,7 +814,9 @@ async def ws_camera_ring(
     connection.send_result(msg["id"])
 
 
-def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+def _camera_history(
+    hass: HomeAssistant, profile_id: str, admin: bool = False
+) -> list[dict[str, Any]]:
     """Read the most recent logbook events for the profile from Recorder."""
     # Recorder is optional and its SQL dependencies are loaded on demand.
     from sqlalchemy import JSON, cast, select, type_coerce
@@ -718,25 +834,43 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             if session.get_bind().dialect.name == "postgresql"
             else type_coerce(EventData.shared_data, JSON)
         )
+        # Limit the number of rings, not the number of delivery results.
+        # Equal timestamps are ordered by event ID, just like the final rows.
         query = (
-            select(Events.time_fired_ts, EventData.shared_data)
+            select(Events.time_fired_ts, Events.event_id, EventData.shared_data)
             .join(EventData, Events.data_id == EventData.data_id)
             .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(("ring", "test_ring", "push")),
+                data["action"].as_string().in_(
+                    ("ring", "test_ring", "push", "messenger")
+                ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
-            .limit(10)
+        )
+        rings = session.execute(
+            query.where(data["action"].as_string().in_(("ring", "test_ring"))).limit(10)
+        ).all()
+        if not rings:
+            return []
+        oldest, first_id, _ = rings[-1]
+        query = query.where(
+            (Events.time_fired_ts > oldest)
+            | ((Events.time_fired_ts == oldest) & (Events.event_id >= first_id))
         )
         events = []
-        for timestamp, raw in session.execute(query):
+        for timestamp, _, raw in session.execute(query):
             event = json.loads(raw)
             row = {"timestamp": timestamp, "action": event["action"]}
             if isinstance(event.get("ring_id"), str):
                 row["ring_id"] = event["ring_id"]
-            if event["action"] == "push":
+            if event["action"] == "messenger":
+                row["results"] = [
+                    result if result in ("sent", "duplicate") else "failed"
+                    for result in event.get("results", [])
+                ]
+            elif event["action"] == "push":
                 result = event.get("result")
                 row["result"] = (
                     result if result in ("sent", "failed", "missing") else None
@@ -745,6 +879,10 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
+                if admin and "ring_id" in row and (
+                    url := door_snapshot_url(hass, row["ring_id"])
+                ):
+                    row["snapshot"] = url
             events.append(row)
         return events
 
@@ -757,14 +895,14 @@ async def ws_camera_history(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Read ring, test ring and push outcomes without notification details."""
+    """Read ring, push and chat outcomes without notification details."""
     if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
         return
     recorder = hass.data.get(DATA_INSTANCE)
     events = []
     if recorder and await recorder.async_db_ready:
         events = await recorder.async_add_executor_job(
-            _camera_history, hass, profile.id
+            _camera_history, hass, profile.id, connection.user.is_admin
         )
     connection.send_result(msg["id"], {"events": events})
 

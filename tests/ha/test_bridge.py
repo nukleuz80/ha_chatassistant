@@ -16,9 +16,11 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     MessengerError,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
 )
 from custom_components.chatassistant.messenger.bridge import mirror_text
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
 from custom_components.chatassistant.runtime_data import get_runtime_data
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -244,6 +246,19 @@ async def test_disappearing_and_view_once_not_mirrored(hass: HomeAssistant) -> N
     assert mods["whatsapp"].texts == [] and mods["whatsapp"].media == []
 
 
+async def test_once_text_not_mirrored(hass: HomeAssistant) -> None:
+    """A copy in another messenger would never be deleted."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    mods["telegram"].capabilities = frozenset({"delete_for_all"})
+    await fb.hub.once_texts.async_send("telegram", "-100", "geheim", 5)
+    mid = fb.hub.once_texts._items[0]["message_id"]
+    _incoming(hass, "telegram", "-100", mid, "geheim", out=True)
+    _incoming(hass, "telegram", "-100", "78", "normal", out=True)
+    await _settle(hass)
+    assert [text for _, text in mods["whatsapp"].texts] == ["normal"]
+
+
 async def test_media_and_fallback_label(hass: HomeAssistant) -> None:
     hass.config.language = "de"
     fb, mods = await _setup(hass)
@@ -251,6 +266,24 @@ async def test_media_and_fallback_label(hass: HomeAssistant) -> None:
     _incoming(hass, "telegram", "-100", "5", "Schau", media="photo")
     await _settle(hass)
     assert mods["whatsapp"].media == [("fam@g.us", "photo", "Oma: Schau")]
+    assert mods["signal"].texts == [("oma", "Oma: Schau [Foto]")]
+
+
+async def test_unconfirmed_media_is_not_sent_again_as_text(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The media may have arrived, so no text copy follows it."""
+    hass.config.language = "de"
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+
+    async def unconfirmed(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise MessengerSendUnconfirmedError("Signal gateway sent no valid answer")
+
+    monkeypatch.setattr(mods["whatsapp"], "async_send_media", unconfirmed)
+    _incoming(hass, "telegram", "-100", "5", "Schau", media="photo")
+    await _settle(hass)
+    assert mods["whatsapp"].texts == []
     assert mods["signal"].texts == [("oma", "Oma: Schau [Foto]")]
 
 
@@ -600,3 +633,34 @@ def test_invalid_bridge_members() -> None:
             },
             None,
         )
+
+
+async def test_once_text_short_wa_quote(hass: HomeAssistant) -> None:
+    """A WAHA stanza ID alone identifies the protected quoted message."""
+    fb, mods = await _setup(hass)
+    await _bridge(fb)
+    wa = WahaWhatsAppModule(hass, fb.hub, "http://localhost", "", "test")
+    fb.hub.modules["whatsapp"] = wa
+    wa.status = STATUS_CONNECTED
+    wa._client.request = AsyncMock(
+        return_value={"id": "true_fam@g.us_ABC", "timestamp": 12345, "body": "secret"}
+    )
+    await fb.hub.once_texts.async_send("whatsapp", "fam@g.us", "secret", 5)
+    reply = wa._visible_reply({"replyTo": {"id": "ABC", "body": "secret"}}, "fam@g.us")
+    assert reply and reply["text"] == "secret"
+    fb.hub.emit(
+        {
+            "type": "message",
+            "module": "whatsapp",
+            "message": {
+                "id": "false_fam@g.us_DEF",
+                "chat_id": "fam@g.us",
+                "out": False,
+                "text": "ordinary reply",
+                "reply": reply,
+            },
+        }
+    )
+    await _settle(hass)
+    for target in ("telegram", "signal"):
+        assert [text for _, text in mods[target].texts] == ["ordinary reply"]

@@ -27,7 +27,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN, SIGNAL_MESSENGER_EVENT
-from .base import MessengerError, OutgoingMedia
+from .base import MessengerError, MessengerSendUnconfirmedError, OutgoingMedia
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -452,6 +452,11 @@ class FamilyBridge:
             or msg.get("ephemeral")
             or msg.get("view_once")
             or msg.get("group_event")
+            or msg.get("once_text")
+            or (
+                self.hub.once_texts is not None
+                and self.hub.once_texts.is_once_text(msg)
+            )
         ):
             return
         targets = self._bridges_for(module, chat_id)
@@ -637,6 +642,15 @@ class FamilyBridge:
             target = self.hub.get(member["module"])
             self._remember_echo(member["module"], member["chat_id"], caption, None)
             result = await target.async_send_media(member["chat_id"], media, caption)
+        except MessengerSendUnconfirmedError as err:
+            # The media may have arrived; a text copy could show it twice
+            _LOGGER.warning(
+                "Family group: %s did not confirm the %s: %s",
+                member["module"],
+                media.kind,
+                type(err).__name__,
+            )
+            return True
         except (
             MessengerError,
             HomeAssistantError,

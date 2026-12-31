@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant import brainstorm_bridge, config_flow, const as c
@@ -390,6 +391,8 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         assert (await hass.config_entries.options.async_configure(wa2["flow_id"], {c.CONF_MSG_WHATSAPP_ENABLED: True, c.CONF_WAHA_URL: "http://waha:3000", "wa_logout": True}))["type"] is FlowResultType.CREATE_ENTRY
 
     with (
+        # This flow uses an unloaded mock entry without an update listener.
+        patch.object(hass.config_entries, "async_schedule_reload") as schedule_reload,
         patch("custom_components.chatassistant.config_flow.async_load_matrix_session", AsyncMock(return_value={"access_token": "old"})),
         patch("custom_components.chatassistant.config_flow.async_remove_matrix_session", AsyncMock()) as mx_rm,
         patch("custom_components.chatassistant.config_flow.async_save_matrix_session", AsyncMock()) as mx_save,
@@ -405,6 +408,7 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         assert (await hass.config_entries.options.async_configure(m3["flow_id"], {c.CONF_MSG_MATRIX_ENABLED: True, c.CONF_MATRIX_HOMESERVER: "https://m.org", c.CONF_MATRIX_USER: "@a:m.org", "matrix_password": "pw"}))["type"] is FlowResultType.CREATE_ENTRY
         mx_rm.assert_awaited_once()
         mx_save.assert_awaited_once()
+        schedule_reload.assert_called_once_with(entry.entry_id)
 
     with patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(return_value=None)):
         dc0 = await _open_step(hass, entry.entry_id, "discord")
@@ -454,7 +458,9 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         assert v_bad["errors"] == {"code": "signal_invalid_code"}
         v_pin = await hass.config_entries.options.async_configure(v_bad["flow_id"], {"code": "123456", "profile_name": "HA", "pin": "12"})
         assert v_pin["errors"] == {"pin": "signal_pin_length"}
-        assert (await hass.config_entries.options.async_configure(v_pin["flow_id"], {"code": "123-456", "profile_name": "HA", "pin": ""}))["type"] is FlowResultType.CREATE_ENTRY
+        v_name = await hass.config_entries.options.async_configure(v_pin["flow_id"], {"code": "123-456", "profile_name": "HA", "pin": ""})
+        assert v_name["errors"] == {"profile_name": "signal_profile_failed"}
+        assert (await hass.config_entries.options.async_configure(v_name["flow_id"], {"profile_name": "", "pin": ""}))["type"] is FlowResultType.CREATE_ENTRY
 
     for ext_url, expected in (
         ("https://my.trycloudflare.com", c.REMOTE_PROVIDER_CLOUDFLARE),
@@ -473,3 +479,118 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
             {c.CONF_REMOTE_ENABLED: False, c.CONF_REMOTE_PROVIDER: expected, c.CONF_REMOTE_NAME: "Home", c.CONF_REMOTE_URL: ext_url, c.CONF_SHARED_SECRET: "", "own_addresses": {}, "room": {}, "cloudflare": {}, "turn": {}, "notify_bridges": {}},
         )
         assert done_rem["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("module", ["discord", "matrix"])
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("back", [True, False])
+async def test_messenger_token_reload_once(
+    hass: HomeAssistant, module: str, enabled: bool, back: bool
+) -> None:
+    options: dict[str, Any] = {f"messenger_{module}_enabled": enabled}
+    if module == "matrix":
+        options[c.CONF_MATRIX_HOMESERVER] = "example.org"
+        options[c.CONF_MATRIX_USER] = "@test:example.org"
+    entry = _add_entry(hass, **options)
+    entry.add_update_listener(config_flow_listener)
+    if module == "matrix":
+        await config_flow.async_save_matrix_session(
+            hass, {"homeserver": "https://example.org", "access_token": "old"}
+        )
+        load = config_flow.async_load_matrix_session
+    else:
+        await config_flow.async_save_discord_session(hass, {"token": "old"})
+        load = config_flow.async_load_discord_session
+    form = await _open_step(hass, entry.entry_id, module)
+    authenticate = "async_matrix_login" if module == "matrix" else "async_discord_check"
+    session = (
+        {
+            "access_token": "new",
+            "user_id": "@test:example.org",
+            "homeserver": "https://example.org",
+            "owns_session": False,
+        }
+        if module == "matrix"
+        else {"token": "new", "bot_id": "900000000000000001"}
+    )
+    with (
+        patch.object(config_flow, authenticate, return_value=session),
+        patch.object(hass.config_entries, "async_reload", return_value=True) as reload,
+    ):
+        result = await hass.config_entries.options.async_configure(
+            form["flow_id"],
+            {
+                **options,
+                f"messenger_{module}_enabled": True,
+                f"{module}_token": "new",
+                "back": back,
+            },
+        )
+        await hass.async_block_till_done()
+        reload.assert_awaited_once_with(entry.entry_id)
+        assert await load(hass) == session
+        assert f"{module}_token" not in entry.options
+        if back:
+            hass.config_entries.options.async_abort(result["flow_id"])
+
+
+async def config_flow_listener(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+@pytest.mark.parametrize("key", [c.CONF_MATRIX_HOMESERVER, c.CONF_MATRIX_USER])
+async def test_matrix_requires_new_login(hass: HomeAssistant, key: str) -> None:
+    options = {
+        c.CONF_MSG_MATRIX_ENABLED: True,
+        c.CONF_MATRIX_HOMESERVER: "example.org",
+        c.CONF_MATRIX_USER: "@test:example.org",
+    }
+    entry = _add_entry(hass, **options)
+    session = {"homeserver": "https://api.example.org", "access_token": "legacy"}
+    await config_flow.async_save_matrix_session(hass, session)
+    form = await _open_step(hass, entry.entry_id, "matrix")
+    for enabled in (False, True):
+        result = await hass.config_entries.options.async_configure(
+            form["flow_id"],
+            {**options, key: "changed", c.CONF_MSG_MATRIX_ENABLED: enabled},
+        )
+        assert result["errors"] == {"base": "matrix_identity_changed"}
+    assert entry.options == options
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {**options, c.CONF_MSG_MATRIX_ENABLED: False}
+    )
+    assert entry.options == {**options, c.CONF_MSG_MATRIX_ENABLED: False}
+    assert await config_flow.async_load_matrix_session(hass) == session
+
+
+@pytest.mark.parametrize("reauth", [True, False])
+async def test_matrix_discovery_error_in_forms(
+    hass: HomeAssistant, reauth: bool
+) -> None:
+    entry = _add_entry(hass)
+    if reauth:
+        api = hass.config_entries.flow
+        form = await api.async_init(
+            c.DOMAIN,
+            context={
+                "source": "reauth",
+                "entry_id": entry.entry_id,
+                "module": "matrix",
+            },
+            data={},
+        )
+    else:
+        api = hass.config_entries.options
+        form = await _open_step(hass, entry.entry_id, "matrix")
+    data: dict[str, Any] = {
+        c.CONF_MATRIX_HOMESERVER: "example.org",
+        "matrix_token": "fixture",
+    }
+    if not reauth:
+        data[c.CONF_MSG_MATRIX_ENABLED] = True
+    with patch.object(
+        config_flow, "async_matrix_login", side_effect=config_flow.MatrixDiscoveryError
+    ):
+        result = await api.async_configure(form["flow_id"], data)
+    assert result["errors"] == {"base": "matrix_discovery_failed"}
+    api.async_abort(form["flow_id"])

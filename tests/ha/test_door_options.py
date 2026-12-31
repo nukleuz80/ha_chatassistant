@@ -150,8 +150,7 @@ async def test_classic_migration(
     assert hass_storage["chatassistant.door"]["data"] == old
     hass.config_entries.options.async_abort(form["flow_id"])
     # A new group requires a fresh sender list even if both use the same bot.
-    bot = SimpleNamespace(bot=SimpleNamespace(username="demo", id=42))
-    available = {"demo/-77": bot}
+    available = {"demo/-77": "Demo bot"}
     with (
         patch(
             "custom_components.chatassistant.config_flow_steps.calls.door_bots",
@@ -367,3 +366,85 @@ async def test_profile_preserves_offline_options(hass: HomeAssistant) -> None:
     assert {**previous, "mode": "off"}.items() <= entry.options["doorbell_profiles"][0][
         "assistant"
     ].items()
+
+
+async def test_ring_message_options(hass: HomeAssistant) -> None:
+    from custom_components.chatassistant.texts import async_load_texts
+
+    await async_load_texts(hass)
+    entry = _add_entry(
+        hass,
+        doorbell_profiles=[{**PROFILE, "assistant": {}}],
+        action_contacts=[
+            {"module": "signal", "id": "demo", "name": "Demo", "account": "mock"}
+        ],
+    )
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    submit = hass.config_entries.options.async_configure
+    edit = await submit(page["flow_id"], {"profile_action": "front"})
+    defaults = edit["data_schema"]({})
+    assert not defaults["ring_picture"] and not defaults["ring_targets"]
+    assert defaults["ring_cooldown"] == 60
+    assert "{doorbell}" in defaults["ring_text"] and "{time}" in defaults["ring_text"]
+    invalid = await submit(edit["flow_id"], {"ring_text": "{visitor.name}"})
+    assert invalid["errors"]["ring_text"] == "ring_placeholder"
+    result = await submit(
+        edit["flow_id"],
+        {
+            "ring_text": "{doorbell} {time} {person} {visitor}",
+            "ring_targets": ["mock:signal:demo"],
+            "ring_picture": True,
+            "ring_start": "8:00",
+            "ring_end": "18:00",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    saved = entry.options["doorbell_profiles"][0]
+    assert saved["ring_picture"]
+    assert saved["ring_message"]["start"] == "08:00:00"
+    assert saved["ring_message"]["end"] == "18:00:00"
+    assert saved["ring_message"]["targets"] == ["mock:signal:demo"]
+
+
+async def test_ring_link_option(hass: HomeAssistant) -> None:
+    entry = _add_entry(
+        hass,
+        doorbell_profiles=[
+            {**PROFILE, "assistant": {}, "actions": {"unlock_lock": "lock.demo"}}
+        ],
+        action_contacts=[
+            {"module": "signal", "id": "demo", "name": "Demo", "account": "mock"}
+        ],
+    )
+    submit = hass.config_entries.options.async_configure
+
+    async def edit():
+        page = await _open_step(hass, entry.entry_id, "doorbell")
+        return await submit(page["flow_id"], {"profile_action": "front"})
+
+    page = await edit()
+    assert page["data_schema"]({})["ring_link"] is False
+    await submit(page["flow_id"], {"unlock_script": "lock.demo", "ring_link": True})
+    assert entry.options["doorbell_profiles"][0]["ring_message"]["link"]
+    page = await edit()
+    assert page["data_schema"]({})["ring_link"] is True
+    await submit(page["flow_id"], {"ring_link": True})
+    assert not entry.options["doorbell_profiles"][0]["ring_message"]["link"]
+    assert "ring_link" not in (await edit())["data_schema"]({})
+
+
+async def test_ring_contacts_require_admin(hass, hass_read_only_user):
+    """The doorbell editor also exposes the automation contact selection."""
+    from homeassistant.components.http.const import KEY_HASS_USER
+    from homeassistant.helpers.http import current_request
+
+    entry = _add_entry(hass, doorbell_profiles=[PROFILE])
+    page = await _open_step(hass, entry.entry_id, "doorbell")
+    token = current_request.set({KEY_HASS_USER: hass_read_only_user})
+    try:
+        result = await hass.config_entries.options.async_configure(
+            page["flow_id"], {"profile_action": "front"}
+        )
+        assert result["reason"] == "action_contacts_admin_only"
+    finally:
+        current_request.reset(token)

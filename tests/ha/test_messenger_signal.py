@@ -61,6 +61,10 @@ GROUP_B64 = base64.b64encode(b"family-group-01").decode()
 
 def _make_module() -> tuple[SignalModule, MagicMock]:
     hass = MagicMock()
+    # A confirmed send keeps its history entry in a task of its own
+    hass.async_create_task.side_effect = (
+        lambda coro, *_args, **_kwargs: asyncio.get_running_loop().create_task(coro)
+    )
     hub = MagicMock()
     hub.is_deleted.return_value = False
     mod = SignalModule(hass, hub, "http://127.0.0.1:8080", PHONE_ALICE)
@@ -271,7 +275,7 @@ async def test_malformed_envelopes_typing_expiry_and_mocked_send() -> None:
 
     # Mocked HTTP send_text
     mod.status = "connected"
-    mod._client.request = AsyncMock(return_value={"timestamp": 1700000000000})
+    mod._client.request = AsyncMock(return_value=[{"timestamp": "1700000000000"}])
     sent = await mod.async_send_text(chat_id, "Hello Signal")
     assert sent["id"] == "1700000000000"
     mod._client.request.assert_awaited_once()
@@ -735,7 +739,7 @@ async def test_signal_edit_preserves_reply(legacy_quote: bool) -> None:
     )
     if legacy_quote:
         mod._chats[chat_id]["messages"][-1].pop("edit_quote")
-    request.return_value = {"timestamp": stamp + 100}
+    request.return_value = [{"timestamp": str(stamp + 100)}]
 
     await mod.async_edit_message(chat_id, str(stamp), "Corrected reply")
 
@@ -1074,7 +1078,7 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     assert qf["quote_author"] == PHONE_ALICE
 
     # async_send_text with mentions, non-int timestamp, and fallback return when msg exists
-    mod._client.request = AsyncMock(return_value={"timestamp": "bad"})
+    mod._client.request = AsyncMock(return_value=[{"timestamp": "bad"}])
     sent = await mod.async_send_text(chat_id, "hi", mentions=[{"id": UUID_BOB, "offset": 0, "length": 2}])
     assert sent["text"] == "hi"
 
@@ -1096,7 +1100,7 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
 
     # async_send_media voice conversion
     with patch("custom_components.chatassistant.messenger.signal_cli.async_convert_voice", AsyncMock(return_value=None)):
-        mod._client.request = AsyncMock(return_value={"timestamp": now_ms + 5})
+        mod._client.request = AsyncMock(return_value=[{"timestamp": str(now_ms + 5)}])
         sent_aud = await mod.async_send_media(chat_id, OutgoingMedia(b"wav", "v.wav", "audio/wav", "voice"), "v")
         assert sent_aud["media"] == "audio"
 

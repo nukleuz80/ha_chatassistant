@@ -71,6 +71,7 @@ cards:
 * **Statistics:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, baby and sound monitor, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
 * **Phone:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
 * **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, 🧪 **Discord**), visible to administrators only (and hidable per card via `show_chats: false`). The exception is the [child messenger](Messenger-Modules#child-messenger).
+* **Shared inbox:** Prefer all chats in one place? Switch it on under *⚙️ Settings → Shared inbox*. One tab **Inbox** replaces the single messenger tabs, and the badge on the picture shows the messenger. Your reply always goes through the messenger of the chat. The choice applies to your user on all devices and appears with two or more active messengers.
 * **⚙️ Settings:** Divided into **Device**, **Calls & sound**, **Friends & remote**, **Privacy**, **Doorbell** (administrators only) and **Help & contact**. This includes the station name, Do Not Disturb, Quiet mode, Microphone & sound, [🧪 On all HA pages → Doorbell](Doorbell), test transcription, room code and *Your addresses*.
 
 * **Cameras:** A dedicated tab for each configured camera or doorbell. See [camera tabs](Doorbell#camera-tabs).

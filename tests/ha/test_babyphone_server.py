@@ -92,7 +92,7 @@ async def test_server(
     await app.drain()
     assert app.events[-1]["sdp"] == "answer"
     assert not await command(viewer, "weights", **invoke)
-    await monitors.learn(reset=True)
+    await monitors.learn(reset="all")
     await app.drain()
     assert app.events[-1] == {"action": "weights", "weights": None}
     assert await send(app, HIT)

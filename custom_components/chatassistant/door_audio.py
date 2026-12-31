@@ -26,6 +26,8 @@ from .transcription import _ffmpeg_binary
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 16000
+# Waking the camera for the livestream; talkback keeps its short window.
+LIVESTREAM_START_S = 15.0
 PIPE = asyncio.subprocess.PIPE
 
 
@@ -280,15 +282,43 @@ class Eufy:
         }.issubset(commands):
             raise ValueError
 
+    async def joined(self, deadline: float) -> bool:
+        """Whether another client's livestream came up before the deadline."""
+        try:
+            async with asyncio.timeout_at(deadline):
+                while True:
+                    state = await self.request("device.is_livestreaming")
+                    if state["livestreaming"] is True:
+                        return True
+                    await asyncio.sleep(0.5)
+        except TimeoutError:
+            return False
+
     @asynccontextmanager
-    async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
+    async def stream(
+        self, kind: str, shared: bool = False, start_s: float = 3
+    ) -> AsyncIterator[None]:
         # Both the result and the device event must confirm ownership.
         # A failed P2P start triggers an automatic stop in eufy-security-client.
         # Retry only before playback, leaving any shared livestream intact.
+        # Waking the camera takes longer than talkback, more so while another
+        # client's start is still preparing.
+        loop = asyncio.get_running_loop()
         for attempt in range(2):
+            deadline = loop.time() + start_s
             try:
-                async with asyncio.timeout(3):
+                async with asyncio.timeout_at(deadline):
                     await self.request(f"device.start_{kind}", f"{kind} started")
+                break
+            except (CommandRejected, TimeoutError):
+                # Another client may be starting the same livestream: join it
+                # once it runs, and leave stopping it to that client.
+                if kind != "livestream" or shared:
+                    raise
+                if not await self.joined(max(deadline, loop.time() + 2)):
+                    raise
+                _LOGGER.debug("Eufy joined a livestream started elsewhere")
+                shared = True
                 break
             except TalkbackStoppedBeforeStart:
                 if attempt:
@@ -612,7 +642,7 @@ async def watch_rings(
 
 @asynccontextmanager
 async def open_audio(
-    hass: HomeAssistant, settings: dict[str, Any]
+    hass: HomeAssistant, settings: dict[str, Any], start_s: float = LIVESTREAM_START_S
 ) -> AsyncIterator[Eufy]:
     async with connection(hass, settings) as audio:
         async with asyncio.timeout(3):
@@ -621,5 +651,5 @@ async def open_audio(
                 raise ValueError
         # start_livestream also subscribes this socket to an existing stream.
         _LOGGER.debug("Eufy livestream shared=%s", shared)
-        async with audio.stream("livestream", shared):
+        async with audio.stream("livestream", shared, start_s):
             yield audio

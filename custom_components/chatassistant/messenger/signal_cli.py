@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import UTC, datetime
 import hashlib
@@ -23,7 +24,7 @@ import aiohttp
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
+from homeassistant.helpers.storage import STORAGE_DIR, Store
 
 from ..const import (
     MESSENGER_MEDIA_MAX_BYTES,
@@ -48,6 +49,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     ReactionState,
     animation_kind,
@@ -79,6 +81,9 @@ def _without_numbers(err: object) -> str:
 KEY = "signal"
 DEVICE_NAME = "Home Assistant"
 PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+ACI_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
+)
 QR_CACHE_SECONDS = 90
 RECEIPT_BATCH = 30
 # Signal keeps no copy of what we send, so sent files are kept here to show
@@ -106,6 +111,11 @@ _MEDIA_LABELS = {
 def valid_phone(number: str) -> bool:
     """Return True for an E.164 phone number such as +4917012345678."""
     return bool(PHONE_RE.match(number))
+
+
+def valid_account(account: str) -> bool:
+    """Return True for a phone number or the ACI of an account without one."""
+    return valid_phone(account) or bool(ACI_RE.match(account))
 
 
 def _iso(ms: int) -> str | None:
@@ -175,10 +185,140 @@ def recipient_for(chat_id: str) -> str:
     raise MessengerError("Unknown chat")
 
 
+# Result types signal-cli reports for a recipient; anything else is replaced
+_SEND_FAILURES = frozenset(
+    {
+        "NETWORK_FAILURE",
+        "UNREGISTERED_FAILURE",
+        "IDENTITY_FAILURE",
+        "RATE_LIMIT_FAILURE",
+        "INVALID_PRE_KEY_FAILURE",
+    }
+)
+# Seconds a stop waits for a confirmed send to reach the history
+SETTLE_TIMEOUT = 10
+# Milliseconds since 1970; values outside cannot be a message id
+_STAMP_RANGE = range(1, 10**14)
+
+
+def _valid_stamp(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        stamp = value
+    elif (
+        isinstance(value, str)
+        and len(value) <= 16
+        and value.isascii()
+        and value.isdigit()
+    ):
+        stamp = int(value)
+    else:
+        return None
+    return stamp if stamp in _STAMP_RANGE else None
+
+
+# Last local stamp handed out when the gateway confirmed none
+_last_fallback = [0]
+
+
+def _fallback_stamp() -> int:
+    """Local time, but never twice: a stamp also names a sent file."""
+    _last_fallback[0] = max(int(time.time() * 1000), _last_fallback[0] + 1)
+    return _last_fallback[0]
+
+
+def sent_timestamp(result: Any, *, group: bool, required: bool = False) -> int:
+    """Read the gateway's answer to /v2/send and return the message timestamp.
+
+    The gateway answers with a list of results (one per recipient type);
+    older versions sent one object. Every successful answer carries the
+    timestamp; without one, a send falls back to the local time and an edit
+    (``required``) counts as unconfirmed. A one-to-one message that reached
+    no recipient raises, failed group members are only logged.
+    """
+    if result is not None and not isinstance(result, (list, dict)):
+        # A proxy page or similar: no proof that Signal took the message
+        raise MessengerSendUnconfirmedError("Signal gateway sent no valid answer")
+    entries = result if isinstance(result, list) else [result]
+    stamp: int | None = None
+    reasons: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if stamp is None:
+            stamp = _valid_stamp(entry.get("timestamp"))
+        if entry.get("error") and _valid_stamp(entry.get("timestamp")) is None:
+            # An error report instead of a send result
+            raise MessengerSendUnconfirmedError("Signal gateway reported an error")
+        errors = entry.get("errors")
+        failed = errors.get("recipients") if isinstance(errors, dict) else None
+        if isinstance(failed, list):
+            reasons += [
+                reason
+                if isinstance(reason := item.get("reason"), str)
+                and reason in _SEND_FAILURES
+                else "UNKNOWN"
+                for item in failed
+                if isinstance(item, dict)
+            ]
+    if reasons and not group:
+        raise MessengerSendUnconfirmedError(
+            f"Signal could not deliver the message ({reasons[0]})",
+            translation_key="messenger_send_not_delivered",
+        )
+    if reasons:
+        _LOGGER.warning(
+            "Signal could not deliver a group message to %d members (%s)",
+            len(reasons),
+            ", ".join(sorted(set(reasons))),
+        )
+    if stamp is None and required:
+        raise MessengerSendUnconfirmedError("Signal gateway confirmed no timestamp")
+    return stamp if stamp is not None else _fallback_stamp()
+
+
 def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> str:
     if not out and chat_id.startswith("g:"):
         return f"{stamp}-{(author or '')[:8]}"
     return str(stamp)
+
+
+# Only the names ChatAssistant writes: the history, the per-account files
+# of newer versions (random 16 hex digits) and their index
+_HISTORY_FILE_RE = re.compile(
+    rf"{re.escape(SIGNAL_HISTORY_STORE_KEY)}(?:\.[0-9a-f]{{16}}|_accounts)?"
+)
+
+
+async def async_remove_history(hass: HomeAssistant) -> None:
+    """Delete the Signal chat histories and their index (integration removed)."""
+    folder = Path(hass.config.path(STORAGE_DIR))
+
+    def remove() -> int:
+        removed = 0
+        for path in sorted(folder.glob(f"{SIGNAL_HISTORY_STORE_KEY}*")):
+            if not _HISTORY_FILE_RE.fullmatch(path.name):
+                # e.g. a backup the user made: not ours to delete
+                continue
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as err:
+                # One file that cannot go must not keep the others
+                _LOGGER.warning(
+                    "Could not delete the Signal chat history %s: %s", path.name, err
+                )
+            else:
+                removed += 1
+        return removed
+
+    try:
+        removed = await hass.async_add_executor_job(remove)
+    except OSError as err:
+        _LOGGER.warning("Could not delete the Signal chat history: %s", err)
+        return
+    if removed:
+        _LOGGER.debug("Deleted %s Signal chat history files", removed)
 
 
 class SignalClient:
@@ -199,8 +339,13 @@ class SignalClient:
         timeout: float = 20,
         raw: bool = False,
         missing_ok: bool = False,
+        send: bool = False,
     ) -> Any:
-        """Call the gateway and return JSON (or bytes and content type)."""
+        """Call the gateway and return JSON (or bytes and content type).
+
+        With ``send``, a connection lost after the request went out raises
+        MessengerSendUnconfirmedError: Signal may have taken the message.
+        """
         session = async_get_clientsession(self.hass)
         try:
             async with session.request(
@@ -212,6 +357,9 @@ class SignalClient:
             ) as resp:
                 if missing_ok and resp.status == 404:
                     return None
+                if send and resp.status in (502, 504):
+                    # A proxy lost or gave up on the gateway: it may still send
+                    raise MessengerSendUnconfirmedError("Signal gateway did not answer")
                 if resp.status >= 400:
                     text = await resp.text()
                     try:
@@ -232,9 +380,19 @@ class SignalClient:
                     return json.loads(text)
                 except ValueError:
                     return text
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError) as err:
+            raise MessengerError(f"Signal gateway not reachable: {err}") from err
         except aiohttp.ClientError as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    f"Signal gateway connection lost: {err}"
+                ) from err
             raise MessengerError(f"Signal gateway not reachable: {err}") from err
         except TimeoutError as err:
+            if send:
+                raise MessengerSendUnconfirmedError(
+                    "Signal gateway did not answer"
+                ) from err
             raise MessengerError("Signal gateway did not answer") from err
 
     @staticmethod
@@ -248,22 +406,29 @@ class SignalClient:
         return result if isinstance(result, dict) else {}
 
     async def accounts(self) -> list[str]:
-        """Return the registered or linked phone numbers."""
+        """Return the registered or linked accounts (number, else ACI)."""
         return list(await self.account_identities())
 
     async def account_identities(self) -> dict[str, str | None]:
-        """Return each phone number and the linked account identifier (ACI)."""
+        """Return each account (phone number, else ACI) and its ACI."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
+        if not isinstance(result, list):
+            # e.g. a login page of a proxy: no account list, decide nothing
+            raise MessengerError("Signal gateway sent no account list")
         accounts: dict[str, str | None] = {}
-        for item in result or []:
-            if isinstance(item, str):
+        for item in result:
+            if isinstance(item, str) and valid_phone(item):
                 # Older gateways returned only the phone number.
                 accounts[item] = None
             elif isinstance(item, dict):
                 number = item.get("number")
                 aci = item.get("aci")
+                aci = aci if isinstance(aci, str) and ACI_RE.match(aci) else None
                 if isinstance(number, str) and number:
-                    accounts[number] = aci if isinstance(aci, str) and aci else None
+                    accounts[number] = aci
+                elif aci is not None:
+                    # Gateway 0.102 lists accounts that only have an ACI
+                    accounts[aci] = aci
         return accounts
 
     async def register(self, number: str, captcha: str, use_voice: bool) -> None:
@@ -318,13 +483,26 @@ class SignalModule(MessengerModule):
          "typing", "voice_send"}
     )
 
-    def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
-        """Initialize the module."""
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        hub: MessengerHub,
+        url: str,
+        number: str,
+        link_known: Iterable[str] | None = None,
+    ) -> None:
+        """Initialize the module.
+
+        ``link_known`` is set while the user links a new phone: the accounts
+        listed there already existed and are never picked.
+        """
         super().__init__()
         self.hass = hass
         self._hub = hub
         self._client = SignalClient(hass, url)
         self._number = number
+        self._link_known = None if link_known is None else frozenset(link_known)
+        # Several accounts, or only one without a phone number: never guess
         self._choose_account = False
         self.account: str | None = None
         self._store: Store[dict[str, Any]] = Store(
@@ -343,6 +521,9 @@ class SignalModule(MessengerModule):
         self._edit_lock = asyncio.Lock()
         self._attachment_cleanup: set[str] = set()
         self._attachment_task: asyncio.Task[None] | None = None
+        # Sends the gateway confirmed whose history entry is still being written
+        self._settling: set[asyncio.Task[dict[str, Any]]] = set()
+        self._loaded = False
 
     async def _refresh_edit_capability(self) -> None:
         # Older gateways can silently drop edit_timestamp and send a new message.
@@ -377,6 +558,7 @@ class SignalModule(MessengerModule):
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
         self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
+        self._loaded = True
         self._prune_expired()
         for chat_id, chat in self._chats.items():
             for message in chat.get("messages", []):
@@ -409,6 +591,12 @@ class SignalModule(MessengerModule):
                 await self._attachment_task
             except asyncio.CancelledError:
                 pass
+        if self._settling:
+            # A send Signal already took gets its attachment and history entry
+            await asyncio.wait(set(self._settling), timeout=SETTLE_TIMEOUT)
+        if not self._loaded:
+            # Stopped while loading: saving now would wipe the stored history
+            return
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
@@ -418,7 +606,17 @@ class SignalModule(MessengerModule):
         }
 
     def _save(self) -> None:
+        if self._stopping:
+            # A reloaded module owns the history now
+            return
         self._store.async_delay_save(self._data, 5)
+
+    def _sent_stamp(self, result: Any, chat_id: str, *, required: bool = False) -> int:
+        """Check a send or edit answer before it changes any state."""
+        if self._stopping:
+            # Late answer after a reload: the new module must not be overwritten
+            raise MessengerSendUnconfirmedError("Signal was stopped")
+        return sent_timestamp(result, group=chat_id.startswith("g:"), required=required)
 
     def _set_status(self, status: str, error: str | None = None) -> None:
         if status == self.status and error == self.error:
@@ -430,8 +628,29 @@ class SignalModule(MessengerModule):
     async def _find_account(self) -> str | None:
         """Return the account to open, never another one than before."""
         accounts = await self._client.account_identities()
-        self._choose_account = not self._number and len(accounts) > 1
-        if self._choose_account:
+        self._choose_account = False
+        if self._link_known is not None and not self._number:
+            new = [
+                account for account, aci in accounts.items()
+                if account not in self._link_known and aci not in self._link_known
+            ]
+            if len(new) > 1:
+                # Nothing tells which of them the phone just linked
+                self._choose_account = True
+            if len(new) != 1:
+                return None
+            # The phone scanned the code: keep this account from now on,
+            # unless the link was ended or replaced meanwhile
+            if not self._hub.signal_linked(new[0], self._client.url, self._link_known):
+                return None
+            self._number = new[0]
+            self._link_known = None
+        if not self._number and (
+            len(accounts) > 1 or not all(map(valid_phone, accounts))
+        ):
+            # An account without a phone number may be someone else's: only a
+            # link or a choice stores it, even if it is the only one
+            self._choose_account = True
             return None
         number = self._number or next(iter(accounts), None)
         if number is None or number not in accounts:
@@ -444,6 +663,16 @@ class SignalModule(MessengerModule):
             self._by_number[number] = aci
         return number
 
+    def _note_account(self, number: str) -> None:
+        """Keep the ACI and the number, each in its own position."""
+        ids = (self._by_number.get(number, ""), number)
+        if ids == self.account_ids:
+            return
+        self.account_ids = ids
+        if self.status == STATUS_CONNECTED:
+            # The status itself may stay the same
+            self._hub.emit({"type": "status", **self.as_dict()})
+
     async def _run(self) -> None:
         backoff = 2
         session = async_get_clientsession(self.hass)
@@ -451,18 +680,19 @@ class SignalModule(MessengerModule):
             try:
                 account = await self._find_account()
                 if account is None:
-                    if self._number:
+                    if self._choose_account:
+                        self._set_status(STATUS_UNAUTHORIZED, "choose_account")
+                        await asyncio.sleep(30)
+                    elif self._number:
                         # A number was set but is not registered in the gateway
                         self._set_status(STATUS_UNAUTHORIZED, "not_registered")
-                        await asyncio.sleep(30)
-                    elif self._choose_account:
-                        self._set_status(STATUS_UNAUTHORIZED, "choose_account")
                         await asyncio.sleep(30)
                     else:
                         self._set_status(STATUS_PAIRING)
                         await asyncio.sleep(5)
                     continue
                 self.account = account
+                self._note_account(account)
                 self._qr = None
                 await self._refresh_edit_capability()
                 await self._refresh_directory()
@@ -612,6 +842,7 @@ class SignalModule(MessengerModule):
         contact: ContactCard | None = None,
         sticker: bool = False,
         view_once: bool = False,
+        media_lost: bool = False,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = _message_id(chat_id, ts, author, out=out)
@@ -659,6 +890,9 @@ class SignalModule(MessengerModule):
             message["edit_quote"] = quote
         if view_once:
             message["view_once"] = True
+        if media_lost:
+            # Sent with a file whose copy is missing: still no text message
+            message["media_lost"] = True
         if expires_in > 0:
             # Disappearing messages are removed here as well
             exp_at = time.time() + expires_in
@@ -736,7 +970,7 @@ class SignalModule(MessengerModule):
     def _editability(self, message: dict[str, Any]) -> tuple[bool, int | None]:
         if (
             "edit" not in self.capabilities or not message["out"]
-            or not message["text"] or message.get("att")
+            or not message["text"] or message.get("att") or message.get("media_lost")
             # Contact cards can't be edited, the card hides it already (v2.76.0-beta.7)
             or message.get("contact")
             or message.get("expires", float("inf")) <= time.time()
@@ -1293,29 +1527,56 @@ class SignalModule(MessengerModule):
             body["base64_attachments"] = [attachment[1]]
             if attachment[0].view_once:
                 body["view_once"] = True
-        result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
-        try:
-            timestamp = (result or {}).get("timestamp")
-            ts = int(timestamp) if timestamp is not None else int(time.time() * 1000)
-        except (TypeError, ValueError, AttributeError):
-            ts = int(time.time() * 1000)
+        result = await self._client.request(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
+        ts = self._sent_stamp(result, chat_id)
+        # Signal took the message: its history entry must survive a caller
+        # that is cancelled meanwhile, e.g. the family bridge on unload.
+        task = self.hass.async_create_task(
+            self._settle_sent(chat_id, ts, text, attachment, quote_info),
+            "chatassistant signal sent message",
+            eager_start=True,
+        )
+        self._settling.add(task)
+        task.add_done_callback(self._settling.discard)
+        return await asyncio.shield(task)
+
+    async def _settle_sent(
+        self,
+        chat_id: str,
+        ts: int,
+        text: str,
+        attachment: tuple[OutgoingMedia, str] | None,
+        quote_info: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Keep a confirmed send: its file and its history entry."""
         attachments: list[dict[str, Any]] = []
         once = attachment is not None and attachment[0].view_once
+        media_lost = False
         if attachment is not None:
             media = attachment[0]
         if attachment is not None and not once:
             # A view-once photo stays with the recipient, here only the note.
-            await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
-            if self._hub.is_deleted(KEY, chat_id, ts):
-                await self.hass.async_add_executor_job(self._remove_sent, str(ts))
-            attachments = [
-                {
-                    "id": f"local:{ts}",
-                    "contentType": media.mime,
-                    "filename": media.filename,
-                    "size": len(media.data),
-                }
-            ]
+            try:
+                name = await self.hass.async_add_executor_job(
+                    self._write_sent, ts, media.data
+                )
+                if self._hub.is_deleted(KEY, chat_id, ts):
+                    await self.hass.async_add_executor_job(self._remove_sent, name)
+            except OSError as err:
+                # Sent anyway: a local copy is missing, not the message
+                _LOGGER.warning("Could not keep the sent Signal file: %s", err)
+                media_lost = True
+            else:
+                attachments = [
+                    {
+                        "id": f"local:{name}",
+                        "contentType": media.mime,
+                        "filename": media.filename,
+                        "size": len(media.data),
+                    }
+                ]
         message = self._add_message(
             chat_id,
             "group" if chat_id.startswith("g:") else "user",
@@ -1328,6 +1589,7 @@ class SignalModule(MessengerModule):
             expires_in=self._chat_timer(chat_id) or 0,
             quote_info=quote_info,
             view_once=once,
+            media_lost=media_lost,
         )
         if message is None:
             return MessengerMessage(
@@ -1387,7 +1649,7 @@ class SignalModule(MessengerModule):
                     "message": text, "edit_timestamp": original["sort"], **quote_fields,
                 },
             )
-            stamp = int((result or {}).get("timestamp") or time.time() * 1000)
+            stamp = self._sent_stamp(result, chat_id, required=True)
             self._apply_edit(original, text, stamp)
 
     def _receive_admin_delete(self, chat_id: str, deletion: Any) -> bool:
@@ -1704,13 +1966,27 @@ class SignalModule(MessengerModule):
     def _media_dir(self) -> Path:
         return Path(self.hass.config.path(*SENT_MEDIA_DIR))
 
-    def _write_sent(self, ts: int, data: bytes) -> None:
+    def _write_sent(self, ts: int, data: bytes) -> str:
+        """Keep a sent file and return its name.
+
+        A stamp from the gateway and a local fallback stamp can be equal:
+        the second file then gets a longer name, which no stamp can have.
+        """
         folder = self._media_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / str(ts)).write_bytes(data)
+        for name in (str(ts), *(f"{ts}{index:02d}" for index in range(1, 100))):
+            try:
+                with (folder / name).open("xb") as file:
+                    file.write(data)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise OSError("No free name for the sent Signal file")
         files = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
         for old in files[:-SENT_MEDIA_KEEP]:
             old.unlink(missing_ok=True)
+        return name
 
     def _read_sent(self, ts: str) -> bytes | None:
         path = self._media_dir() / ts

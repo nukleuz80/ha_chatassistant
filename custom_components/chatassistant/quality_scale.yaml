@@ -10,12 +10,30 @@ rules:
       Die Admin-Dienste babyphone, babyphone_retrain und babyphone_reset
       sowie die optionalen Binärsensoren werden in
       tests/ha/test_babyphone.py geprüft.
+      send_messenger_message wird als Admin-Dienst mit SupportsResponse.OPTIONAL
+      registriert. test_service_event_and_background_failure_are_private prüft
+      den Ereignisbus und Fehler im Hintergrund, auch bei verweigertem Zugriff.
+      tests/ha/test_messenger_action.py prüft Rechte, Antwortdaten
+      und die serverseitige Kontaktfreigabe. Der Test prüft auch den Abbruch
+      laufender Sendungen beim Entladen und die leere Kontaktliste nach
+      fehlgeschlagenem Reload und Entfernen des Eintrags.
       Alle Dienste einschließlich door_flow_get/set/reset und door_decision werden in
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
   appropriate-polling:
     status: done
     comment: >-
+      Facebook prüft vor dem Matrix-Long-Poll die Bridge-Sitzung und wartet bei
+      fehlender Anmeldung 30 Sekunden. Transportfehler nutzen Matrix-Backoff.
+      test_malformed_sync prüft, dass die Abfrage nach fehlerhaften Raumdaten
+      mit dem letzten gültigen Sync-Token wiederholt wird.
+      Sender bündelt Melder für mindestens fünf Sekunden und Messwerte für
+      eine Minute. Eine vollständige Liste alle fünf Minuten gleicht Verluste
+      aus (test_sender_timing_and_identity). test_control_peer_upgrade prüft
+      die erneute Abfrage der Schaltfunktion nach fünf Minuten.
+      PlayStation (#764) fragt die Liste alle drei Minuten ab. Die Karte prüft
+      sichtbare Chats alle 20 Sekunden. messenger/playstation.py bündelt Anfragen
+      je Chat und beachtet Backoff und Retry-After bei 429 und Serverfehlern.
       Push-Integration (iot_class: local_push). Aktive Abfragen nutzen
       begründete Intervalle und Backoff: Freunde-Ping alle 5 Min (8s Timeout,
       Stopp bei unauthorized in friend_manager.py), Matrix-Long-Polling mit
@@ -30,13 +48,38 @@ rules:
   common-modules:
     status: done
     comment: >-
-      Alle Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
+      Die vier Spiegelplattformen verwenden Mirror in shared_entities.py für
+      Gerätezuordnung, Verfügbarkeit, Namenswechsel und Assist-Voreinstellungen.
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
       erben von ChatAssistantEntity in entity.py (gemeinsame DeviceInfo,
       _attr_has_entity_name = True und unique_id-Präfix mit entry_id;
       geprüft in tests/ha/test_common_entity.py).
   config-flow-test-coverage:
     status: done
     comment: >-
+      test_messenger_facebook.py prüft Opt-in, Supervisor-Kopplung, fehlende
+      App und Abmeldung ohne Cookies in den Optionen. test_disabled_during_repair
+      prüft, dass eine offene Reparatur nach dem Ausschalten keine Anmeldung
+      auslöst. test_reauth verlangt neue Sitzungswerte für dasselbe Konto.
+      test_door_options.py prüft für #774 die Adminrechte, die leere
+      Empfängerliste, die Platzhalterprüfung, die Standardpause und die
+      Bindung der Linkoption an einen eingerichteten Türöffner.
+      test_messenger_action.py prüft für action_contacts die Adminrechte
+      beim Öffnen und Speichern, Kontowechsel im selben Modul und nach
+      einem Reload sowie den Widerruf trotz einer HTML-Antwort von WAHA.
+      test_control_authorization prüft die gesonderte Auswahl für Schaltrechte.
+      test_control_mirrors und test_control_exposure_bound_to_domain prüfen
+      die lokale Freigabe pro Spiegeldomäne. test_control_stale_state_selection
+      prüft die Bindung an die Registry, test_control_offline_options den
+      Erhalt bestehender Schaltrechte bei einem Ausfall.
+      test_shared_entities.py prüft Adminrechte, gemeinsame Freunde, Auswahl,
+      Enddatum, eine veraltete Gegenstelle und den Widerruf per Optionsfluss.
+      test_no_shared_household prüft den Hinweis ohne wählbaren Haushalt und
+      die Auswahl direkt nach der Kontaktfreigabe (#783).
+      test_messenger_playstation.py prüft das ab Werk ausgeschaltete Modul,
+      Anmeldung, Behalten und Löschen der Sitzung sowie die Neuanmeldung.
+      Für #728 prüft test_config_flow_coverage.py den Matrix-Kontowechsel
+      und das einmalige Neuladen nach Tokenwechsel bei Matrix und Discord.
       test_setup_checks.py prüft für #661 ungültige Partner- und TURN-Adressen,
       lokale HTTP-Ziele und unveränderte bestehende Partneradressen.
       Für #530 prüft test_live_dashboard_setup.py das Beibehalten der Seite
@@ -62,6 +105,8 @@ rules:
       für Schritte und verschachtelte Schlüsselwortregeln.
       test_door_dialog.py prüft die autonome Konfiguration im Klingelprofil
       einschließlich der zweisprachigen Schnellantworten und der Vier-Zeilen-Grenze.
+      test_door_translate.py prüft den Schalter zum Übersetzen an der Tür, den
+      Wechsel beider Seiten, Rechte, Ausfälle und die Freigabe des Audiokanals.
   config-flow:
     status: done
     comment: >-
@@ -86,6 +131,8 @@ rules:
   docs-actions:
     status: done
     comment: >-
+      Dienste-und-Ereignisse und Services-and-Events erklären die Felder
+      von send_messenger_message, Rückgabe, Teilversand und Sendegrenze.
       Für search_transcripts beschreiben services.yaml und die Aktionstexte
       in Deutsch und Englisch Suchtext, Begrenzung, Sichtbarkeit und Rückgabe.
       Für announce_with_replies beschreiben services.yaml und die DE/EN-Texte
@@ -113,6 +160,8 @@ rules:
   docs-installation-instructions:
     status: done
     comment: >-
+      wiki/Messenger-Module.md und Messenger-Modules.md erklären die lokale
+      Messenger-Brücke, die Risiken und die Anmeldung für Facebook.
       README.md, README_de.md sowie wiki/Installation-and-Setup.md und
       wiki/Installation-und-Einrichtung.md enthalten Schritt-für-Schritt-Anleitungen
       für HACS/Marketplace, manuelle Installation, Apps und Docker.
@@ -131,17 +180,24 @@ rules:
   entity-event-setup:
     status: done
     comment: >-
-      Alle Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
+      Die Chat-Karte nutzt für Messwerte die vorhandenen HA-Zustände.
+      SharedEntities._mirror_changed aktualisiert die Zuordnung bei Änderung
+      der Entitäts-ID oder Deaktivierung. async_on_unload löst den Listener.
+      Spiegel erhalten Aktualisierungen gesammelt über SharedEntities.
+      Der Eintrag verwaltet die Listener für Quellen und Freundschaften.
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
       registrieren Dispatcher-Listener in async_added_to_hass über self.async_on_remove().
   entity-unique-id:
     status: done
     comment: >-
+      Spiegel kombinieren Eintrag, Freund und eine je Freund abgeleitete
+      Kennung. test_lifecycle prüft Umbenennen und erneute Freigabe.
       Alle Entitäten setzen eine deterministische _attr_unique_id auf Basis von
       entry.entry_id.
   has-entity-name:
     status: done
     comment: >-
-      Alle Entity-Klassen in sensor.py, binary_sensor.py, select.py und
+      Alle Entity-Klassen in sensor.py, binary_sensor.py, cover.py, select.py und
       switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
       test_live_quiet.py prüft eindeutige Stationsnamen, die Sichtbarkeit des
       Benutzernamens und stabile Entitäts-IDs nach dem Neuladen.
@@ -155,6 +211,8 @@ rules:
   test-before-configure:
     status: done
     comment: >-
+      PlayStation prüft vor dem Speichern die Anmeldung und die Konto-ID.
+      Der NPSSO-Wert gelangt weder in die Optionen noch in den privaten Store.
       config_flow.py prüft Host und Port und verlangt für neue externe
       Partneradressen HTTPS. test_phone_connections.py prüft die Zeitgrenze
       für die gesamte AMI-Anmeldung im Formular und im laufenden Betrieb.
@@ -162,6 +220,10 @@ rules:
       Schritte mit externen Endpunkten (phone/FRITZ!/CardDAV, telegram,
       whatsapp, matrix, discord, signal, remote/TURN) validieren Eingaben bzw.
       prüfen die Erreichbarkeit mit übersetzten Fehlerkeys.
+      config_flow.py begrenzt Heimnetzfreigaben auf einzelne HTTPS-Ursprünge.
+      friend_manager.py prüft jede DNS-Antwort und bindet den Verbindungsaufbau
+      an geprüfte IPs. test_friend_manager.py und test_live_friends.py belegen
+      Portbindung, Widerruf, gesperrte Ziele, Rückweg und Optionsvalidierung.
   test-before-setup:
     status: done
     comment: >-
@@ -185,6 +247,12 @@ rules:
       Benutzerkontext und Lesefehler im Index (search_index_failed).
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
       einen Versandfehler ohne private Inhalte.
+      tests/ha/test_messenger_action.py prüft übersetzte Fehler für unbekannte
+      und mehrdeutige Kontakte, ausgeschaltete oder getrennte Messenger, leere
+      Nachrichten, unbrauchbare Kamerabilder, die Sendegrenze und teilweise
+      fehlgeschlagene Sendungen. test_discord_unconfirmed_continues_batch prüft
+      Verbindungsabbrüche und unbrauchbare Antworten. Fehler verwenden Empfängerpositionen,
+      damit keine Chatnamen im Skriptprotokoll erscheinen.
       services.py unterscheidet ungültige Eingaben (ServiceValidationError)
       von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
       prüft die bisherigen zehn Aktionen, darunter Zustellfehler bei test_doorbell und
@@ -193,6 +261,29 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      OnceTexts.async_stop beendet Zeitgeber, Versand und Löschversuche vor
+      dem Entladen der Plattformen. test_once_text.py prüft den Abbruch
+      beim Versand und das Nachholen der Löschung nach erneutem Start.
+      FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
+      test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
+      test_stop_during_send prüft den Abbruch vor dem Upload, nach dem Upload
+      und vor einem erneuten Sendeversuch.
+      async_unload_entry bricht Messenger-Aktionen vor dem Entladen der Plattformen ab.
+      test_unload_stops_batch_before_platforms_finish prüft den zweiten Empfänger.
+      test_matrix_revoked_before_unload_starts und test_playstation_revoked_during_upload
+      prüfen den Widerruf während eines Uploads. test_telegram_revoke_during_lookup
+      prüft ihn bei der Empfängersuche für Text und Bild. test_setup_retry prüft den
+      geleerten Selektor auch für einen WebSocket ohne Adminrechte.
+      SharedEntities.stop sperrt Befehle vor dem Entladen der Plattformen und
+      beendet Versand, Fristen und Zustandsbeobachtung. test_control_unload_window
+      und test_control_failed_unload_stays_closed prüfen die Sperre auch bei
+      Verzögerung und Fehlern. Der Store wird vor dem Neuladen geschrieben.
+      test_restart_expiry prüft den Neuaufbau ohne alte Werte.
+      PlayStationModule.async_stop beendet die Hintergrundabfrage und sperrt
+      wartende Anfragen. test_messenger_playstation.py prüft den Abbau.
+      Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
+      einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
+      Direktchats nach dem Neuladen wieder erscheinen.
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -203,12 +294,18 @@ rules:
       gemeinsame Timer für geplante Nachrichten und Wiederholungen abgemeldet wird.
       Für M1 schreibt starred.py ausstehende Markierungen beim Entladen; laut
       test_starred_reload.py bleiben Markieren und Entfernen kurz vor einem
-      Neuladen erhalten.
+      Neuladen erhalten. archived_chats.py macht es für archivierte Chats
+      genauso (test_archived_chats.py).
+      dream_post.py schreibt Gläser und Einstellungen beim Entladen;
+      test_dream_post.py prüft, dass freigegebene Gläser samt Aufnahme ein
+      Neuladen überstehen.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
       Eintrag gebunden (__init__.py, test_babyphone.py). Zusätzliche
       Frigate-Listener und Profil-Timer enden mit der Sitzung (babyphone.py).
+      Auch die Wartezeiten der Elterngeräte enden mit der Sitzung und beim
+      Entladen (test_babyphone_listener.py).
       Für #539 prüfen test_outage_and_reload und test_server_reload_and_explicit_stop
       die Wiederaufnahme nach dem Laden, die erneute Rechteprüfung und den
       Abbau der Ausfalltimer auch bei getrennter Server-App.
@@ -221,6 +318,11 @@ rules:
       Ablehnung des Stream-Abrufs nach Sitzungsende.
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
+      test_parallel_rings_and_unload prüft für #774 den Abbruch laufender
+      Bildabfragen beim Entladen und die Trennung gleichzeitiger Klingeln.
+      test_unload_drains_snapshot_write_before_clear prüft, dass beim Entladen
+      ein laufender Schreibauftrag vor dem anschließenden Löschen endet.
+      test_cooldown_survives_reload prüft die Versandpause nach dem Neuladen.
       Für #545 prüft test_storage_failure_removes_listeners_before_retry
       auch, dass bei einem Speicherfehler vor dem Start der Plattformen
       der Push-Listener entfernt und die regelmäßige Erreichbarkeitsprüfung
@@ -234,6 +336,16 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Die Messenger-Wikiseiten beschreiben die drei Facebook-Sitzungswerte,
+      die lokale Speicherung und das Abmelden getrennt vom Ausschalten.
+      Einstellungen und Settings nennen für #774 alle acht Felder mit
+      Standardwerten. Türklingel und Doorbell erklären die Kontofreigabe,
+      die Bildaufbewahrung und die Bestätigung beim Öffnen. Beide
+      Datenschutzhinweise beschreiben die Datenweitergabe.
+      Einstellungen und Settings erläutern die anfangs leere Kontaktliste
+      für Automationen, Sichtbarkeit der Chat-IDs und Widerruf.
+      Einstellungen und Settings erklären die Auswahl je Haushalt und die
+      optionale Frist unter Entitäten teilen bzw. Share entities.
       Der Schritt ai erklärt die Wörterliste für Namen und Begriffe auf
       Deutsch und Englisch: Wirkung, Grenzen und was das Haus verlässt.
       test_vocabulary.py prüft Option und alle Auswertungen.
@@ -273,6 +385,8 @@ rules:
   entity-unavailable:
     status: done
     comment: >-
+      Spiegel sind vor der ersten Liste, bei nicht verfügbarem Ursprung und
+      nach 15 Minuten Funkstille unavailable (test_lifecycle, test_restart_expiry).
       binary_sensor.py meldet Freunde und Telefon vor der ersten Messung als
       unavailable. Gemessene Nichterreichbarkeit ergibt off, eine bei bestehender
       Verbindung unbekannte Telefonregistrierung unknown. Zustandswechsel und
@@ -284,6 +398,12 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      Facebook meldet Ausfall und Rückkehr über den AvailabilityLogger im Hub.
+      HTTP-Fehler der Brücke enthalten nur den Statuscode. test_missing_app
+      prüft den Verbindungsfehler ohne fremden Fehlertext im Log. Unpassende
+      Portale melden einmalig den Grund ohne Raum- oder Kontokennung.
+      SharedEntities protokolliert Funkstille und Rückkehr ohne Namen oder
+      Werte. Der Versand verwendet AvailabilityLogger für Zustellfehler.
       test_phone_connections.py und test_phonebook_boundaries.py prüfen
       wiederholte Anmelde- und Lesefehler sowie die Rückkehr je Quelle.
       Das Protokoll enthält dabei keine Fehlertexte der Gegenstelle.
@@ -294,19 +414,112 @@ rules:
   parallel-updates:
     status: exempt
     comment: >-
+      switch.py und cover.py setzen PARALLEL_UPDATES auf 1 für HA-Aktionen.
       Plattform-Entitäten lesen lokalen Push-Zustand (Dispatcher), keine
       parallelen Poll-Updates erforderlich.
   reauthentication-flow:
     status: done
     comment: >-
+      Facebook löst bei abgelaufener Sitzung die Reparatur über den Hub aus.
+      test_messenger_facebook.py prüft die Bindung an dasselbe Konto.
+      test_logout_during_repair prüft die Abmeldung während der Kopplung
+      und beider Anmeldeschritte. Verspätete Antworten stellen die Sitzung
+      nicht wieder her.
+      Bei abgelehnter PlayStation-Anmeldung stoppt die Abfrage. Der Hub
+      startet den Reparaturdialog einmal. test_reauth in test_messenger_playstation.py
+      prüft auch, dass ein Kontowechsel die Sitzung nicht überschreibt.
       messenger/__init__.py und telephony.py starten die Neuanmeldung über
       async_start_reauth. config_flow.py prüft die neuen Zugangsdaten und lädt
       den bestehenden Eintrag neu. tests/ha/test_s_a4_reauth_telegram.py,
       tests/ha/test_s_a5_reauth_matrix_discord.py und
       tests/ha/test_s_a6_reauth_waha_signal_fritz.py prüfen alle sechs Wege.
+      Für Signal prüft tests/ha/test_signal_linking.py zusätzlich die neue
+      Kopplung aus der Neuanmeldung, das Ende einer Kopplung durch eine
+      gewählte Nummer, die Rückfrage bei mehreren Konten ohne Nummer und dass
+      eine verspätete Kopplung keine gespeicherte Wahl überschreibt.
   test-coverage:
     status: done
     comment: >-
+      test_once_text.py prüft Adminrechte, abweichende und fehlende
+      Bestätigungen, Kontowechsel, WhatsApp-Aliasse, Matrix-Raumrechte,
+      Archivschutz, Vorschauen, Bearbeitungen, Weiterleitungen sowie
+      Schreib- und Löschfehler. test_bridge.py prüft den Ausschluss aus
+      der Familiengruppe auch bei WhatsApp-Zitaten mit kurzer ID.
+      Zusammen decken beide Dateien für PR #757 in once_text.py
+      260 von 268 ausführbaren Zeilen ab (97 %).
+      test_card_once_text.js und ui.test.mjs prüfen Menü, Zeilenumbruch,
+      ältere Backends, Einmal-Bild, Löschfrist und den Ausschluss aus der
+      Linkvorschau auf Desktop und Handy.
+      test_messenger_facebook.py prüft die Provisioning-API mit Testantworten,
+      Portalfilter, Kontotrennung, Verlauf, Live-Ereignisse und Bildversand.
+      test_invalid_portal_state und test_stale_invitation prüfen ungültige
+      Raumdaten und verfallene Einladungen. test_parallel_sync prüft beide
+      Konten mit derselben Raumkennung. test_late_history_after_revocation
+      prüft beide Verlaufsabfragen nach einem Kontowechsel. test_own_edits,
+      test_bot_redaction und test_read_marker_for_hidden_video prüfen
+      Änderungen, Löschungen und Lesebestätigungen bei ausgeblendeten Medien.
+      ui.test.mjs prüft Text und Foto über
+      den Facebook-Reiter auf dem Handy. addon/meta/test-offline.sh prüft
+      die Kopplung, die erlaubten Anfragen, den Widerruf des lokalen Tokens
+      im Gateway und in Synapse sowie den Neustart ohne Netzwerk.
+      test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
+      Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
+      test_snapshot_storage.py prüft getrennte Speichergrenzen und das
+      Löschen während der Bereinigung. test_ring_picture.py prüft außerdem
+      zwischengespeicherte Kamerabilder, Gruppenmitglieder, Heimkehr während
+      der Aufnahme, lokale Zeitfenster, Dashboardfehler und den Versand ohne
+      Bildpfad oder Öffnerkennung auf dem Dienstbus. test_ring_rechecks_each_recipient
+      prüft Kontowechsel, Widerruf, Entladen und Heimkehr zwischen zwei Chats.
+      test_live_camera_tabs.py prüft den Zugriff auf Bilder, Türrechte und
+      Ablauf sowie neun Push-Ergebnisse und ein Chat-Ergebnis pro Klingeln.
+      ui.test.mjs prüft Vorschau, Löschen, den Linkwechsel bei geöffneter
+      Kamera und den Abbruch vor dem Öffnen bei 360 px in beiden Farbschemata.
+      test_action_in_script_reaches_subscribed_card prüft für #771 den Weg
+      von der Kontaktfreigabe über ein HA-Skript mit Vorlage bis zum
+      WebSocket der Karte. test_parallel_slow_batch und
+      test_caller_cancellation_releases_unattempted_slots prüfen die
+      Sendegrenze bei Parallelbetrieb und Abbruch. test_wa_alias_learned_from_first_response
+      prüft beide Reihenfolgen bei einem anfangs unbekannten Alias. Die Tests
+      für Aktion, Optionen, Konten und WhatsApp erreichen mit Zweigabdeckung
+      99 % für messenger_action.py und 100 % für config_flow_steps/action_contacts.py.
+      Für #786 prüfen test_control_authorization, test_control_mirrors,
+      test_control_legacy_and_revocation und test_control_round_trip in
+      test_shared_entities.py die Befehle über HTTP, Freigaben, Geräteklassen,
+      Einmalwerte, Drosselung, Logbuch, Widerruf und ältere Gegenstellen.
+      test_control_offline_reload prüft, dass registrierte Quellen während
+      eines Ausfalls ihren Spiegel behalten. Die gezielten Tests decken 322
+      von 325 geänderten ausführbaren Python-Zeilen der Integration ab
+      (99,1 %, Coverage.py im Abgleich mit Git gegen 70399262).
+      ui.test.mjs prüft Kachel und Liste mit echten Zustandswechseln im
+      Browser-Mock, Tastatur, 44-px-Touchzielen, Fehlermeldungen und den
+      tatsächlich unterstützten Aktionen der Abdeckung.
+      Für #785 prüft test_chat_display in test_shared_entities.py die Sichtbarkeit,
+      Leserechte, zwei Geräte, getrennte Konten, Neuladen und veraltete Listen.
+      test_user_access.js und ui.test.mjs prüfen die Chat-Ansichten, Livewerte,
+      nicht verfügbare Sensoren und die Bedienung mit Touch und Tastatur.
+      Der gezielte HA-Lauf deckt 74 von 75 geänderten ausführbaren
+      Python-Zeilen ab (98,7 %, Coverage.py im Abgleich mit Git).
+      test_live_friends.py prüft für #783 Eigentum und Adminrechte sowie
+      unveränderte Zugriffsrechte auf Chats, Anruflisten und Gesprächsprotokolle.
+      Bei mehrdeutiger Zuordnung des Verbindungsschlüssels scheitert die Freigabe.
+      test_live_friend_sensors.py prüft die Entitäts-ID und Aktivierung,
+      test_friend_qr.js die Bestätigung und den Abbruch in der Karte.
+      test_shared_entities.py verbindet für #780 zwei HA-Testinstanzen über
+      die echte Empfangsansicht mit simuliertem HTTPS-Transport. Es prüft
+      öffentliche und erlaubte private Ziele sowie ungültige Listen und Fristen.
+      Der gezielte HA-Lauf deckt 622 von 636 geänderten ausführbaren
+      Python-Zeilen ab (97,8 %, Coverage.py im Abgleich mit Git).
+      test_messenger_playstation.py nutzt ausschließlich nachgebildete Antworten
+      für Chatverlauf, Bilder, neue Nachrichten, Tokenwechsel und Fehlerfälle
+      einschließlich unklarer Sendungen ohne Wiederholung.
+      test_messenger_push.py prüft die Push für Messenger-Nachrichten: Empfänger,
+      Stummschaltung, Gruppen, Antwort nur durch den Benutzer des Handys,
+      verlorene Antworten, Entladen und Protokolle ohne private Inhalte.
+      Für #728 prüft test_messenger_matrix.py die Servererkennung einschließlich
+      Rückfall auf die geprüfte Eingabe, die Herkunft von Sitzungen und die
+      Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
+      test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
+      test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -411,12 +624,21 @@ rules:
       Empfänger, Sensorwechsel, unlesbaren Speicher mit selbständigem
       Neulesen, Neuladen während Lesen und Senden sowie die Stationsbindung.
       Coverage.py erfasst dabei 99 % von babyphone.py und 100 % von nursery.py.
+      Für die Meldung ohne Zuhörer prüft test_babyphone_listener.py Wartezeit,
+      bestätigte Medienverbindung, zwei Elterngeräte, Kontobindung, Rechteentzug,
+      Wiederholung, Neustart, Entladen während des Sendens und die Server-App.
       Die Babyphone-Tests prüfen außerdem Profilauswahl, Zielgrenzen, Vorrang,
       Schwellen und Frigate bei getrennter Kamera sowie Rückmeldungen,
       Speichergrenze, Rechte, Prüfung und Zurücksetzen.
       Für H6 prüft test_live_reconnect.py, dass Klingel- und Wiederverbindungs-
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
+      test_dream_post.py deckt dream_post.py zu 99 %, dream_post_view.py und
+      ws/dream_post.py zu 100 % ab: aus bis zum Einschalten, ohne Freigabe im
+      Kinderzimmer weder sichtbar noch abrufbar, nachts nur durch Antippen,
+      Grenzen bei Format, Länge, Größe und Anzahl, Ablauf 30 Tage nach dem
+      Öffnen, Löschen entfernt die Aufnahme, Speicherfehler und Benutzer ohne
+      Babyphone-Bereich.
       Das Artefakt ha-coverage aus CI-Lauf 50477062142 (dbbd729) belegt
       97,36 % Zeilenabdeckung (23 115 von 23 742 ausführbaren Zeilen).
       Alle damaligen 89 Module liegen einzeln über 95 %. Für door_audio.py,
@@ -431,10 +653,14 @@ rules:
   devices:
     status: done
     comment: >-
+      Mirror verwendet ein eigenes Gerät je gemeinsamem Freund, sobald
+      dessen erste Freigabe eintrifft (test_two_homes).
       Entitäten nutzen DeviceInfo mit (DOMAIN, entry_id) für Hub/Telefon/Freunde.
   diagnostics:
     status: done
     comment: >-
+      Die Freigaben fehlen in der Positivliste der Diagnose. Die Spiegel
+      nutzen undurchsichtige IDs, damit die Registrierung keine Namen loggt.
       test_diagnostics.py prüft den Verbindungszustand der Telefon-App
       über die boolesche Property connected.
       diagnostics.py implementiert async_get_config_entry_diagnostics mit
@@ -454,16 +680,26 @@ rules:
   docs-data-update:
     status: done
     comment: >-
+      Freunde und Fernverbindungen sowie Friends and Remote Connections
+      beschreiben die Aktualisierungsintervalle und den Ausfall nach 15 Minuten.
       Wiki Entitäten und Speicher / Entities and Storage erklärt WebSocket-Push,
       Freundesprüfung, Xplora-Abrufe und verzögerte Speicherung.
   docs-examples:
     status: done
     comment: >-
+      Die Beispiele 8 und 9 in beiden Sprachen zeigen send_messenger_message
+      mit Textvorlage für die Waschmaschine und Kamerabild der Türklingel.
       Wiki Automationen und Beispiele / Automations and Examples, Nr. 1, 4 und 6
       mit Stations-ID, Voraussetzungen und YAML für Rundruf, Lautlos und Paketbox.
   docs-known-limitations:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md unterscheiden
+      Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
+      beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
+      erklären den unbefristeten Archivschutz bei endgültigem Löschfehler.
+      Messenger-Module.md und Messenger-Modules.md beschreiben den inoffiziellen
+      PlayStation-Zugang, Kontorisiken, Bildgrenzen und das Entfernen der Sitzung.
       FAQ (DE/EN), Abschnitt Unterstützte Geräte und bekannte Grenzen, nennt
       WebRTC, CGNAT, erforderliche Apps und die Grenzen von Matrix.
   docs-supported-devices:
@@ -490,17 +726,28 @@ rules:
   dynamic-devices:
     status: done
     comment: >-
+      Die Plattformen registrieren ihre Hinzufügefunktionen bei SharedEntities.
+      Eine neue Liste erzeugt sofort das passende Gerät und seine Spiegel.
       Freunde- und Station-Entitäten werden dynamisch über Dispatcher-Signale
       hinzugefügt.
   entity-category:
     status: done
     comment: >-
+      Geteilte Messwerte, Melder, Schalter und Abdeckungen sind Hauptfunktionen des
+      Freundesgeräts und tragen daher keine Diagnose- oder Konfigurationskategorie.
       Online-Stationen, Freunde- und Festnetzverbindung sowie das Ende des
       Nachtlicht-Timers sind DIAGNOSTIC,
       Ruhemodus und Hub-Präsenz CONFIG. Registry-Test in test_common_entity.py.
   entity-device-class:
     status: done
     comment: >-
+      SharedSwitch und SharedCover sind generische Bedienelemente ohne
+      übernommene Geräteklasse. controllable prüft vor jedem Befehl die Klasse
+      des Zustands sowie die ursprüngliche und die konfigurierte Registry-Klasse.
+      test_control_group_sources prüft Gruppenmerkmale. test_control_cover_features
+      prüft die unterstützten Aktionen von der Quelle bis zum Spiegel und im Chat.
+      Reading.valid prüft Geräteklasse, Einheit und Zustandsklasse anhand
+      der HA-Tabellen. Klassenlose Quellen bleiben klassenlos.
       RUNNING und SOUND für Babyphone und dauerhafte Geräuschprofile
       (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten,
@@ -510,6 +757,9 @@ rules:
   entity-disabled-by-default:
     status: done
     comment: >-
+      Bewusst ausgewählte Spiegel sind sofort aktiv, pro Freund auf 50
+      begrenzt und gedrosselt. Sprachassistenten bleiben zunächst ausgeschlossen.
+      test_disabled_device prüft die Deaktivierung durch den Empfänger.
       Alle sechs Geräusch-Profilsensoren sind standardmäßig aktiviert.
       Sie sind leichtgewichtig, arbeiten ohne Polling und bleiben ohne
       Sitzung verfügbar im Zustand off. Die Profilwahl ändert keine
@@ -522,10 +772,27 @@ rules:
   entity-translations:
     status: done
     comment: >-
+      shared_control und shared_reading übernehmen den geprüften Anzeigenamen. Für namenlose
+      Quellen gibt es shared_unnamed in beiden Sprachen.
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
   exception-translations:
     status: done
     comment: >-
+      messenger_once_text_* und once_text_failed in strings.json und
+      translations/{de,en}.json erklären die Versand- und Löschfehler
+      ohne Nachrichteninhalt. test_gateway_error_privacy prüft die Fehlertexte.
+      facebook_image, facebook_portal und facebook_missing in strings.json
+      und translations/{de,en}.json erklären die Fehler der Messenger-Brücke.
+      messenger_action_* meldet Empfängerpositionen und den Versandstatus
+      auf Deutsch und Englisch. test_contact_error_privacy prüft das
+      Skriptprotokoll auf private Kontaktdaten.
+      share_not_exposed und share_command_failed melden gesperrte bzw.
+      unbestätigte Befehle in beiden Sprachen ohne fremde Fehlertexte.
+      PlayStationError verwendet übersetzte Schlüssel ohne Servertext.
+      Unklare Sendungen nutzen messenger_send_unconfirmed.
+      Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
+      Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
+      einschließlich matrix_encryption_pending.
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json
@@ -536,6 +803,10 @@ rules:
   icon-translations:
     status: done
     comment: >-
+      icons.json ordnet send_messenger_message das Symbol
+      mdi:message-arrow-right-outline zu. test_icons.py prüft den Symbolsatz.
+      SharedSensor, SharedBinarySensor, SharedSwitch und SharedCover verwenden
+      feste sprachneutrale Symbole für Messwerte, Melder und Bedienelemente.
       custom_components/chatassistant/icons.json definiert Entity- und Service-Icons.
   reconfiguration-flow:
     status: exempt
@@ -554,17 +825,27 @@ rules:
       Tests in test_live_friend_sensors.py, test_live_phone.py und den oben
       unter reauthentication-flow genannten Tests.
   stale-devices:
-    status: exempt
+    status: done
     comment: >-
-      entity.py ordnet alle Entitäten dem einzigen festen Hub pro Eintrag zu.
-      Stationen und Freunde haben keine eigenen Geräte. test_live_friend_sensors.py
-      prüft, dass beim Entfernen eines Freundes dessen Entität verschwindet
-      und nur der unveränderte Hub in der Geräteregistrierung bleibt.
+      SharedEntities._cleanup in shared_entities.py entfernt verwaiste
+      Spiegel und Freundesgeräte anhand des Eintrags und des eigenen Präfixes.
+      test_shared_entities.py prüft Widerruf, Ablauf mit und ohne Neustart,
+      gelöschte Freundschaften und den Erhalt des Hubs.
 
   # Platinum
   async-dependency:
     status: done
     comment: >-
+      once_text.py verwendet die vorhandenen asynchronen Messenger-Methoden,
+      FlushableStore und async_track_point_in_utc_time für die Löschfristen.
+      Ein separater Store liest den Auftrag vor der Versandbestätigung zurück.
+      Facebook nutzt die asynchronen Supervisor- und Matrix-Clients.
+      Synapse und mautrix-meta laufen außerhalb des HA-Prozesses.
+      Für #774 fragt doorbell.py Kamera und Bildentität asynchron ab.
+      Bildprüfung und Dateizugriffe laufen im Executor.
+      messenger_action.py verwendet die asynchronen Kamera- und
+      Messenger-APIs. Die Bildprüfung mit Pillow läuft im Executor.
+      Der PlayStation-Client nutzt aiohttp asynchron ohne zusätzliche Bibliothek.
       Telethon nutzt asyncio mit StringSession (messenger/telegram_user.py).
       Segno erzeugt QR-Codes lokal ohne Netzwerk im Executor (ws/friends.py).
       Das FRITZ!Box-Telefonbuch liest der eigene asynchrone TR-064-Client
@@ -573,6 +854,13 @@ rules:
   inject-websession:
     status: done
     comment: >-
+      Facebook verwendet MatrixClient mit async_get_clientsession auch für
+      die lokale Anmeldung und folgt dabei keinen Weiterleitungen.
+      Freigaben und Schaltbefehle laufen über RemoteLink._async_post_remote mit
+      async_get_clientsession und der Adressprüfung in async_friend_post.
+      messenger/playstation.py verwendet async_create_clientsession mit
+      DummyCookieJar, damit Anmelde-Cookies außerhalb der gemeinsamen Sitzung
+      bleiben. Nach jeder Anfrage trennt detach die Sitzung vom HA-Connector.
       CardDAV prüft in der HA-Sitzung jedes Ziel vor der Anfrage.
       Die klassische Kopplung folgt keinen Weiterleitungen
       (test_phonebook_boundaries.py und test_setup_checks.py).
@@ -582,10 +870,23 @@ rules:
       detach). test_link_preview.py prüft die Bindung an validierte IPs,
       Weiterleitungen und Sitzungsfreigabe. Die Abhängigkeiten nutzen kein
       HTTP: Telethon spricht MTProto über eigene TCP-Verbindungen, Segno
-      arbeitet lokal.
+      arbeitet lokal. whatsapp_avatars.py lädt Profilbilder in der HA-Sitzung,
+      nur von den Bildservern von WhatsApp und ohne Weiterleitungen; Abmelden,
+      Kontowechsel und Entladen entwerten laufende Abrufe
+      (test_whatsapp_avatars.py).
   strict-typing:
     status: done
     comment: >-
+      _Deletion in once_text.py typisiert die gespeicherten Löschaufträge
+      einschließlich Kontobindung und Wiederholungsstatus.
+      messenger/facebook.py verwendet Store[dict[str, str]] für die private
+      Sitzung. Die Prüfung umfasst beide Matrix-Module.
+      RingMessage typisiert die optionalen Klingeleinstellungen in
+      doorbell.py. Die gemeinsame Bildprüfung liefert OutgoingMedia.
+      Die strikte Typprüfung erfasst auch messenger_action.py und
+      config_flow_steps/action_contacts.py mit Chat und SelectOptionDict.
+      messenger/playstation.py typisiert die Sitzung mit TypedDict und
+      validiert die JSON-Felder vor der Verwendung.
       Die CI prüft die gesamte Integration mit
       mypy --strict custom_components/chatassistant. websocket_bridge.py
       nutzt wie ws/calls.py die probatio-Typen der HA-WebSocket-API zur

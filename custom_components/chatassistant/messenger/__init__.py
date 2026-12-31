@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict, defaultdict, deque
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 import logging
 from math import ceil
@@ -10,13 +12,15 @@ from time import monotonic, time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import HomeAssistant, ServiceResponse, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.translation import async_get_translations
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+
+    from ..once_text import OnceTexts
 
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
@@ -24,10 +28,13 @@ from ..const import (
     CONF_CHILD_MESSENGER,
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
@@ -43,6 +50,8 @@ from ..const import (
 )
 from ..message_stats import MessageStats
 from ..notify_channels import xplora_phone_registrations
+from ..privacy import UrlCipher
+from ..texts import home_text
 from .base import (
     CALL_RING_SECONDS,
     STATUS_CONNECTED,
@@ -60,10 +69,24 @@ from .base import (
     telegram_channel,
 )
 from .child_unread import ChildUnread
+from .push import MessengerPush
 from .read_markers import ReadMarkers
 from .unread import UnreadCounter
 
 _LOGGER = logging.getLogger(__name__)
+
+# Only set during one automation send. Providers that await an upload or
+# backoff must recheck the grant before issuing another request.
+ACTION_ALLOWED: ContextVar[Callable[[], bool] | None] = ContextVar(
+    "chatassistant_action_allowed", default=None
+)
+
+
+def check_action_allowed() -> None:
+    """Stop a multi-step send if its approval expired while waiting."""
+    if (allowed := ACTION_ALLOWED.get()) is not None and not allowed():
+        raise MessengerError("Automation approval expired")
+
 
 ACTIVITY_CACHE = 512
 TYPING_INTERVAL = 4
@@ -117,9 +140,12 @@ class MessengerHub:
         self.modules: dict[str, MessengerModule] = {}
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
+        self.once_texts: OnceTexts | None = None
         self.read_markers = ReadMarkers(hass)
         self.unread = UnreadCounter(self)
         self.child_unread = ChildUnread(self)
+        self.push = MessengerPush(self)
+        self._cipher = UrlCipher(hass)
         self.send_typing = False
         self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
@@ -134,6 +160,7 @@ class MessengerHub:
         self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
         self._contact_downloads = asyncio.Semaphore(4)
+        self.action_tasks: set[asyncio.Task[ServiceResponse]] = set()
         self._start_tasks: set[asyncio.Task[Any]] = set()
         self._stopping = False
         self._entry: Any = None
@@ -144,6 +171,29 @@ class MessengerHub:
         # Reauth requests that arrived before the hub knew its config entry
         self._reauth_pending: set[str] = set()
         self._skip_reload = False
+
+    def signal_linked(self, account: str, url: str, known: frozenset[str]) -> bool:
+        """Store the account a phone was just linked to (reloads the entry).
+
+        Only while this link is still the one in the options: a late answer
+        must not replace an account the user chose meanwhile.
+        """
+        if self._entry is None or self._stopping:
+            return False
+        current = self._entry.options
+        stored_known = current.get(CONF_SIGNAL_LINK_KNOWN)
+        if (
+            not current.get(CONF_MSG_SIGNAL_ENABLED)
+            or current.get(CONF_SIGNAL_NUMBER)
+            or not isinstance(stored_known, list)
+            or frozenset(stored_known) != known
+            or str(current.get(CONF_SIGNAL_URL) or "").rstrip("/") != url
+        ):
+            return False
+        options = {**current, CONF_SIGNAL_NUMBER: account}
+        options.pop(CONF_SIGNAL_LINK_KNOWN, None)
+        self.hass.config_entries.async_update_entry(self._entry, options=options)
+        return True
 
     @property
     def child_user(self) -> str | None:
@@ -278,14 +328,44 @@ class MessengerHub:
         self._reauth_started.add(module_key)
         self._entry.async_start_reauth(self.hass, context={"module": module_key})
 
+    def describe(self, module: MessengerModule) -> dict[str, Any]:
+        """Describe a module for the card."""
+        return {
+            **module.as_dict(),
+            "send_once_text": self.once_texts is not None,
+            "send_typing": self.send_typing,
+            **self._account_marks(module),
+        }
+
+    def chat_reference(self, module: str, chat_id: str) -> str:
+        """Name a chat in links without its number, address or account."""
+        return self._cipher.fingerprint(f"{module}:chat:{chat_id}")
+
+    def action_account(self, module: MessengerModule) -> str:
+        """Bind approvals to the same local account marks used by the card."""
+        return ".".join(self._account_marks(module).get("account", []))
+
+    def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
+        """Let the card notice another account without telling it the IDs."""
+        marks = [
+            self._cipher.fingerprint(f"{module.key}:{identity}") if identity else ""
+            for identity in module.account_ids
+        ]
+        return {"account": marks} if any(marks) else {}
+
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
         if self._stopping:
             return
         if event.get("type") == "status":
-            event = {**event, "send_typing": self.send_typing}
+            event = {
+                **event, "send_typing": self.send_typing,
+                "send_once_text": self.once_texts is not None,
+            }
             mod = self.modules.get(str(event.get("key") or ""))
+            if mod is not None:
+                event.update(self._account_marks(mod))
             status = event.get("status")
             if mod is not None:
                 if status == STATUS_CONNECTED:
@@ -363,11 +443,24 @@ class MessengerHub:
     def _message_event(
         self, event: dict[str, Any], msg: dict[str, Any]
     ) -> dict[str, Any]:
-        msg = self.visible_message(msg, remember=True)
+        # Observe confirmations even with both archive and bridge off.
+        msg = self.visible_message(msg, remember=True, live=event["type"] == "message")
         event = {**event, "message": msg}
         if msg.get("deleted") and isinstance(chat := event.get("chat"), dict):
             event["chat"] = {**chat, "last_text": "", "last_deleted": True}
-        if self.archive.enabled:
+        elif (
+            isinstance(chat := event.get("chat"), dict)
+            and self.once_texts is not None
+            and (
+                msg.get("once_text")
+                or self.once_texts.protected(
+                    str(msg.get("module")), str(msg.get("chat_id")),
+                    chat.get("last_message_id"), chat.get("last_text"),
+                )
+            )
+        ):
+            event["chat"] = {**chat, "last_text": home_text(self.hass, "once_text_label")}
+        if self.archive.enabled and not msg.get("once_text"):
             self.hass.async_create_background_task(
                 self.archive.async_record(msg), name="chatassistant_archive_msg"
             )
@@ -736,7 +829,10 @@ class MessengerHub:
         **fields: Any,
     ) -> None:
         """Send an edit to subscribed cards and update an archived original."""
-        if self.is_deleted(module, chat_id, message_id):
+        if self.is_deleted(module, chat_id, message_id) or (
+            self.once_texts is not None
+            and self.once_texts.protected(module, chat_id, message_id)
+        ):
             return
         if self.archive.enabled:
             self.hass.async_create_background_task(
@@ -765,7 +861,7 @@ class MessengerHub:
 
     @callback
     def visible_message(
-        self, message: dict[str, Any], *, remember: bool = False
+        self, message: dict[str, Any], *, remember: bool = False, live: bool = False
     ) -> dict[str, Any]:
         """Sanitize messages and quoted previews during concurrent gateway reads."""
         module, chat = message.get("module"), message.get("chat_id")
@@ -781,11 +877,22 @@ class MessengerHub:
             self._remember_message(key, message)
         if message.get("deleted") or revoked:
             return deleted_message(message)
+        if self.once_texts is not None and self.once_texts.is_once_text(
+            message, live=live
+        ):
+            return self.once_texts.masked(message)
         reply = message.get("reply")
         if reply and reply.get("id") is not None and self.is_deleted(
             module, chat_id, reply["id"]
         ):
             return {**message, "reply": {**reply, "text": "", "deleted": True}}
+        if (
+            reply and self.once_texts is not None
+            and self.once_texts.protected(
+                module, chat_id, reply.get("id"), reply.get("text")
+            )
+        ):
+            return {**message, "reply": {**reply, "text": ""}}
         return message
 
     @callback
@@ -945,6 +1052,11 @@ class MessengerHub:
             for module_key in sorted(pending):
                 self.trigger_reauth(module_key)
         await self.async_load_deletions()
+        try:
+            await self._cipher.async_load()
+        except (HomeAssistantError, OSError) as err:
+            # Without the key there are no account marks or automation grants.
+            _LOGGER.warning("Could not read the local key: %s", type(err).__name__)
         if self._start_tasks or self.modules:
             await self.async_stop()
         self._stopping = False
@@ -987,6 +1099,7 @@ class MessengerHub:
                 self,
                 str(options[CONF_SIGNAL_URL]),
                 str(options.get(CONF_SIGNAL_NUMBER) or ""),
+                options.get(CONF_SIGNAL_LINK_KNOWN),
             )
 
         if options.get(CONF_MSG_MATRIX_ENABLED):
@@ -995,6 +1108,20 @@ class MessengerHub:
             matrix_session = await load_matrix(self.hass)
             if matrix_session:
                 self.modules["matrix"] = MatrixModule(self.hass, self, matrix_session)
+
+        if options.get(CONF_MSG_FACEBOOK_ENABLED):
+            from .facebook import FacebookModule, async_load_session as load_facebook
+
+            self.modules["facebook"] = FacebookModule(
+                self.hass, self, await load_facebook(self.hass)
+            )
+
+        if options.get(CONF_MSG_PLAYSTATION_ENABLED):
+            from .playstation import PlayStationModule, async_load_session as load_psn
+
+            self.modules["playstation"] = PlayStationModule(
+                self.hass, self, await load_psn(self.hass)
+            )
 
         if options.get(CONF_MSG_DISCORD_ENABLED):
             from .discord import DiscordModule, async_load_session as load_discord
@@ -1020,6 +1147,7 @@ class MessengerHub:
             self._start_tasks.add(task)
             task.add_done_callback(self._start_tasks.discard)
         self.unread.start()
+        self.push.start(options)
 
     async def _async_start_module(self, module: MessengerModule) -> None:
         try:
@@ -1043,7 +1171,7 @@ class MessengerHub:
             self._publish_call(call, "ended")
         self._stopping = True
         self.send_typing = False
-        tasks = [t for t in self._start_tasks if not t.done()]
+        tasks = [t for t in (*self._start_tasks, *self.action_tasks) if not t.done()]
         for task in tasks:
             task.cancel()
         if unread_task := self.unread.stop():
@@ -1052,6 +1180,7 @@ class MessengerHub:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._start_tasks.clear()
         await self.child_unread.async_stop()
+        await self.push.async_stop()
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()
