@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_camera_talk import FakeWire
 
 from custom_components.chatassistant import camera_talk, door_camera_audio
+from custom_components.chatassistant.door.audio import reolink, stream
 from custom_components.chatassistant.door_audio import RATE, DoorAudio
 from custom_components.chatassistant.door_camera_audio import (
     MAX_BUFFER_CHUNKS,
@@ -209,9 +210,9 @@ async def test_two_turns_reuse_single_ffmpeg_process(hass: HomeAssistant) -> Non
     started_calls: list[bool] = []
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", side_effect=fake_exec),
     ):
         async with open_camera_audio(
@@ -282,9 +283,9 @@ async def test_echo_window_and_immediate_visitor_speech(hass: HomeAssistant) -> 
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(
@@ -336,9 +337,9 @@ async def test_measure_finds_delay_and_echo_and_none_without_echo(
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -353,9 +354,9 @@ async def test_measure_finds_delay_and_echo_and_none_without_echo(
     silent_proc = FakeSubprocess([_silence_chunk()], hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(door_camera_audio, "DEFAULT_ECHO_TAIL_S", 0.05),
         patch.object(door_camera_audio, "DEFAULT_STREAM_DELAY_S", 0.05),
         patch.object(asyncio, "create_subprocess_exec", return_value=silent_proc),
@@ -498,7 +499,7 @@ async def test_camera_failures_and_reload(
     proc2 = FakeSubprocess([_silence_chunk()], hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc2),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -556,7 +557,7 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
     broken_proc = FakeSubprocess(broken_stdin=True, hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(door_camera_audio, "STREAM_START_TIMEOUT_S", 0.05),
+        patch.object(stream, "STREAM_START_TIMEOUT_S", 0.05),
         patch.object(asyncio, "create_subprocess_exec", return_value=broken_proc),
         pytest.raises(CameraUnavailableError),
     ):
@@ -640,7 +641,7 @@ async def test_stream_stall_triggers_reconnect_then_fails(hass: HomeAssistant) -
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(door_camera_audio, "STREAM_STALL_TIMEOUT_S", 0.05),
+        patch.object(stream, "STREAM_STALL_TIMEOUT_S", 0.05),
         patch.object(
             asyncio, "create_subprocess_exec", side_effect=lambda *_a, **_k: next(procs)
         ),
@@ -686,9 +687,9 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc1),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -706,9 +707,9 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc2),
     ):
         metrics_loud = await measure_camera_audio(hass, entity_id, b"tts-wav")
@@ -786,9 +787,9 @@ async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc_quiet),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -834,9 +835,9 @@ async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(reolink, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc_muted),
     ):
         async with open_camera_audio(hass, entity_id) as channel:

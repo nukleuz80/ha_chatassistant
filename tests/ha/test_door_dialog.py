@@ -24,6 +24,7 @@ from test_live_transcripts import Card, _card
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
+from custom_components.chatassistant.door.audio import eufy
 from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
@@ -262,9 +263,7 @@ async def test_services(hass: HomeAssistant) -> None:
         reset = await call("reset", revision=1)
         assert reset["revision"] == 2 and reset["flow"] != flow
         doors = entry.runtime_data.session_manager.doorbells
-        dialog = doors.dialog = door_dialog.Dialog(
-            _visit(doors, doors.profiles[0])
-        )
+        dialog = doors.dialog = door_dialog.Dialog(_visit(doors, doors.profiles[0]))
         dialog.decision = hass.loop.create_future()
         result = await hass.services.async_call(
             "chatassistant",
@@ -602,8 +601,8 @@ async def test_stream(
     ws.receive_json = messages.get
     started = MagicMock()
     with (
-        patch.object(door_audio, "async_get_clientsession") as client,
-        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
+        patch.object(eufy, "async_get_clientsession") as client,
+        patch.object(eufy, "encode", return_value=[b"frame"]) as encode,
         pytest.raises(door_audio.TalkbackStoppedBeforeStart)
         if stops == 2
         else nullcontext(),
@@ -696,7 +695,7 @@ async def test_talkback_frame_pacing(
     ws.send_json = send
     with (
         patch.object(door_audio.asyncio, "create_subprocess_exec", return_value=proc),
-        patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
+        patch.object(eufy, "time", SimpleNamespace(monotonic=lambda: now)),
         patch.object(door_audio.asyncio, "sleep", advance),
     ):
         await door_audio.Eufy(hass, ws, "test").play(
@@ -751,7 +750,7 @@ async def test_talkback_variants(
 
     with (
         patch.object(device, "request", request),
-        patch.object(door_audio, "time", SimpleNamespace(monotonic=lambda: now)),
+        patch.object(eufy, "time", SimpleNamespace(monotonic=lambda: now)),
         patch.object(door_audio.asyncio, "sleep", advance),
     ):
         settings = door_audio.VARIANTS[variant]
@@ -876,7 +875,7 @@ async def test_live_missing_pipe(hass: HomeAssistant, pipe: str) -> None:
     """Fail before opening the microphone if FFmpeg lacks a pipe."""
     device = door_audio.Eufy(hass, MagicMock(), "test")
     started = MagicMock()
-    with patch.object(device, "stream"), patch.object(door_audio, "ffmpeg") as encoder:
+    with patch.object(device, "stream"), patch.object(eufy, "ffmpeg") as encoder:
         setattr(encoder.return_value.__aenter__.return_value, pipe, None)
         with pytest.raises(RuntimeError, match="Missing FFmpeg talkback pipe"):
             await device.live(asyncio.Queue(), started)
@@ -894,7 +893,7 @@ async def test_live_lead_in(hass: HomeAssistant) -> None:
     proc.stdin.write.side_effect = written.put_nowait
     proc.stdin.drain = AsyncMock()
     proc.stdout.readexactly = asyncio.StreamReader().readexactly
-    with patch.object(device, "stream"), patch.object(door_audio, "ffmpeg") as encoder:
+    with patch.object(device, "stream"), patch.object(eufy, "ffmpeg") as encoder:
         encoder.return_value.__aenter__.return_value = proc
         task = hass.async_create_background_task(
             device.live(packets, MagicMock()), "mic"
@@ -997,9 +996,7 @@ async def test_push_quotes_visitor(hass: HomeAssistant) -> None:
     """Phones get the visitor's words on line two; other targets never do."""
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
     dialog.settings["targets"] = [
@@ -1045,9 +1042,7 @@ async def test_push_quotes_visitor(hass: HomeAssistant) -> None:
 async def test_alerts(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
     dialog.settings["targets"] = [
@@ -1120,7 +1115,7 @@ async def test_late_talkback_and_failed_stop(
         assert ws.receive_json.await_count == 4
 
     with (
-        patch.object(door_audio, "encode", return_value=[b"secret"]),
+        patch.object(eufy, "encode", return_value=[b"secret"]),
         pytest.raises(ConnectionError, match="talkback stopped"),
     ):
         await device.play(b"audio", mark)
@@ -1196,9 +1191,7 @@ async def test_protocol_errors(hass: HomeAssistant) -> None:
 async def test_pending_timeout_and_cancel(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     dialog.settings["targets"] = []
     decisions = []
     hass.bus.async_listen(
@@ -1230,9 +1223,7 @@ async def test_profile_options(
         "homeassistant.components.assist_pipeline",
         SimpleNamespace(async_get_pipelines=lambda _: [PIPELINE]),
     )
-    hass.states.async_set(
-        "media_player.example", "idle", {"friendly_name": "Kitchen"}
-    )
+    hass.states.async_set("media_player.example", "idle", {"friendly_name": "Kitchen"})
     page = await _open_step(hass, entry.entry_id, "doorbell")
     submit = hass.config_entries.options.async_configure
     page = await submit(page["flow_id"], {"profile_action": "front"})
@@ -1306,9 +1297,7 @@ async def test_pipeline_providers(
         door_dialog.get_speaker(hass, "tts.test")
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     audio = AsyncMock()
     manager.dialog = dialog
     audio.listen.return_value = (b"", 0)
@@ -1368,7 +1357,7 @@ async def test_reject_incomplete_server(hass: HomeAssistant) -> None:
     ):
         await server.connect()
     with (
-        patch.object(door_audio, "async_get_clientsession"),
+        patch.object(eufy, "async_get_clientsession"),
         patch.object(door_audio.Eufy, "connect", new=AsyncMock()),
         patch.object(
             door_audio.Eufy,
@@ -1402,7 +1391,7 @@ async def test_direct_rings_and_shutdown(hass: HomeAssistant) -> None:
             closed.set()
 
     with (
-        patch.object(door_audio, "connection") as connection,
+        patch.object(eufy, "connection") as connection,
         patch.object(door_dialog.Dialog, "run", side_effect=hang),
     ):
         connection.return_value.__aenter__.return_value.receive = received.get
@@ -1424,7 +1413,7 @@ async def test_direct_rings_and_shutdown(hass: HomeAssistant) -> None:
 
 async def test_ring_backoff(hass: HomeAssistant) -> None:
     with (
-        patch.object(door_audio, "connection", side_effect=ConnectionError),
+        patch.object(eufy, "connection", side_effect=ConnectionError),
         patch.object(
             door_audio.asyncio, "sleep", side_effect=[None, asyncio.CancelledError]
         ) as sleep,
@@ -1715,9 +1704,7 @@ def test_preview_repeats() -> None:
 async def test_language_change(hass: HomeAssistant) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     dialog.t = Identity()
     dialog.pipeline = PIPELINE
     dialog.settings["replies"] = {"de": ["Gleich da"], "en": ["Coming now"]}
@@ -1889,9 +1876,9 @@ async def test_interrupt_talkback(
         return {"livestreaming": False}
 
     with (
-        patch.object(door_audio, "connection") as transport,
+        patch.object(eufy, "connection") as transport,
         patch.object(device, "request", request),
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
         patch.object(door_dialog, "vocabulary", return_value=Identity()),
         patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
@@ -1978,7 +1965,7 @@ async def test_provider_failure(
         patch.object(door_dialog, "get_pipeline", return_value=PIPELINE) as pipeline,
         patch.object(door_dialog, "get_speaker", return_value=speaker),
         patch.object(door_dialog, "vocabulary", return_value=Identity()),
-        patch.object(door_audio, "async_get_clientsession") as client,
+        patch.object(eufy, "async_get_clientsession") as client,
         patch.object(door_dialog, "Transcriber") as transcriber,
         patch.object(door_dialog, "open_audio") as transport,
     ):
@@ -2143,7 +2130,7 @@ async def test_listener_cancel_during_close(hass: HomeAssistant) -> None:
         ready.set()
         await asyncio.Future()
 
-    with patch.object(door_audio, "connection") as connection:
+    with patch.object(eufy, "connection") as connection:
         connection.return_value.__aenter__.return_value.receive = receive
         connection.return_value.__aexit__.side_effect = ConnectionError
         task = hass.async_create_background_task(
@@ -2169,7 +2156,7 @@ async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
 
     with (
         patch.object(device, "request", request),
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         pytest.raises(ConnectionError),
     ):
         async with device.stream("livestream"):
@@ -2188,9 +2175,7 @@ async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
 async def test_presence(hass: HomeAssistant, entity: str, value: str) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
-    dialog = door_dialog.Dialog(
-        _visit(manager, profile)
-    )
+    dialog = door_dialog.Dialog(_visit(manager, profile))
     assert dialog.presence
     dialog.settings["presence"] = ["person.missing", entity]
     hass.states.async_set(entity, "0" if entity.startswith("zone.") else "off")
@@ -2390,9 +2375,7 @@ async def test_takeover_during_goodbye(
         ),
     ):
         transport.return_value.__aenter__.return_value = audio
-        provider.return_value.async_transcribe_stream = AsyncMock(
-            side_effect=answers
-        )
+        provider.return_value.async_transcribe_stream = AsyncMock(side_effect=answers)
         task = hass.async_create_task(dialog.run())
         await asyncio.gather(task, return_exceptions=True)
         await hass.async_block_till_done()
@@ -2659,7 +2642,7 @@ async def test_listen_ws(
         finally:
             closed.set()
 
-    with patch.object(door_audio, "connection", opened):
+    with patch.object(eufy, "connection", opened):
         reply = await listen(admin)
         assert reply["success"]
         async with asyncio.timeout(3):
@@ -2737,7 +2720,9 @@ async def test_visit_feed(
     assert not [event for event in guest.events if "phase" in event]
     # HA's own websocket debug log shows sent frames; ours must not.
     assert not [
-        r for r in caplog.records if "chatassistant" in r.name and "Private" in r.message
+        r
+        for r in caplog.records
+        if "chatassistant" in r.name and "Private" in r.message
     ]
     await hass.config_entries.async_unload(entry.entry_id)
 

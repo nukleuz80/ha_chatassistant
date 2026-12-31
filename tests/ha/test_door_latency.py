@@ -17,6 +17,7 @@ from test_door_dialog import PIPELINE, Identity
 from test_live_doorbell import _setup
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
+from custom_components.chatassistant.door.audio import eufy
 from homeassistant.core import HomeAssistant
 
 VOICE = struct.pack("<f", 0.25) * 1024
@@ -293,7 +294,7 @@ async def simulate(
         patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
         patch.object(door_dialog, "vocabulary", return_value=Identity()),
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", encode),
+        patch.object(eufy, "encode", encode),
         patch.object(door_dialog, "Transcriber") as transcriber,
     ):
         dialog = make_dialog(hass)
@@ -455,7 +456,7 @@ async def test_prefetch_fallback_and_keys(
     )
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", side_effect=[error, [b"ok"]]),
+        patch.object(eufy, "encode", side_effect=[error, [b"ok"]]),
         patch.object(device, "play_frames") as play,
     ):
         tts = speaker.return_value.async_get_tts_audio = AsyncMock(
@@ -476,7 +477,7 @@ async def test_prefetch_budget(hass: HomeAssistant, cancel: bool) -> None:
     dialog = make_dialog(hass)
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(door_dialog, "CACHE_SIZE", 2),
     ):
         tts = speaker.return_value.async_get_tts_audio = AsyncMock(
@@ -515,7 +516,7 @@ async def test_failure_stops_queue(hass: HomeAssistant, failure: str) -> None:
     device = door_audio.Eufy(hass, MagicMock(), "test")
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(device, "play_frames") as play,
     ):
         tts = speaker.return_value.async_get_tts_audio = AsyncMock()
@@ -551,7 +552,7 @@ async def test_cancelled_greeting_retries_on_demand(hass: HomeAssistant) -> None
     dialog.preparing[dialog.prompt_key("who")].cancel()
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(device, "play_frames") as play,
     ):
         tts = speaker.return_value.async_get_tts_audio = AsyncMock(
@@ -569,7 +570,7 @@ async def test_reuse_and_unload(hass: HomeAssistant) -> None:
     device = door_audio.Eufy(hass, MagicMock(), "test")
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
+        patch.object(eufy, "encode", return_value=[b"frame"]) as encode,
         patch.object(device, "play_frames") as play,
         patch.object(door_dialog, "CACHE_SIZE", 2),
     ):
@@ -605,7 +606,7 @@ async def test_only_fixed_prompts_cached(hass: HomeAssistant) -> None:
     device = door_audio.Eufy(hass, MagicMock(), "test")
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(device, "play_frames"),
         patch.object(door_dialog, "recognized", return_value=["private"]),
     ):
@@ -639,7 +640,7 @@ async def test_selected_branch_has_priority(hass: HomeAssistant) -> None:
 
     with (
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(device, "play_frames") as play,
     ):
         async with asyncio.timeout(2):
@@ -784,7 +785,7 @@ async def test_live_handoff(hass: HomeAssistant) -> None:
     proc.stdout.readexactly = AsyncMock(side_effect=[header, b"ab", bytes(7)])
     with (
         patch.object(device, "stream"),
-        patch.object(door_audio, "ffmpeg") as encoder,
+        patch.object(eufy, "ffmpeg") as encoder,
         patch.object(device, "request") as request,
     ):
         encoder.return_value.__aenter__.return_value = proc
@@ -837,7 +838,7 @@ async def test_takeover_cancels_stream_and_preparation(
         patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
         patch.object(door_dialog, "vocabulary", return_value=Identity()),
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(door_dialog, "Transcriber") as transcriber,
     ):
         async with asyncio.timeout(2):
@@ -869,7 +870,7 @@ async def test_cached_audio_never_authorizes_delivery(hass: HomeAssistant) -> No
     with (
         patch.object(door_dialog, "next_prompts") as candidates,
         patch.object(door_dialog, "get_speaker") as speaker,
-        patch.object(door_audio, "encode", return_value=[b"frame"]),
+        patch.object(eufy, "encode", return_value=[b"frame"]),
         patch.object(device, "play_frames") as play,
     ):
         speaker.return_value.async_get_tts_audio = AsyncMock(
