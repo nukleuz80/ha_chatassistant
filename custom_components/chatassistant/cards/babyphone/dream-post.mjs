@@ -17,7 +17,7 @@ export const TEXTS = {
     newJar: 'Neues Traumglas', dream: 'Welcher Traum kommt heraus?',
     dreams: {
       whale: 'Wal', sheep: 'Schäfchen', balloon: 'Heißluftballon', tree: 'Traumbaum', windmill: 'Windmühle',
-      cottage: 'Häuschen', mushrooms: 'Pilze', moon: 'Mond', boat: 'Segelboot',
+      cottage: 'Häuschen', mushrooms: 'Pilze', moon: 'Mond', boat: 'Segelboot', redpanda: 'Roter Panda', carousel: 'Karussell',
     },
     record: 'Aufnehmen', stop: 'Aufnahme beenden', again: 'Neu aufnehmen', left: 'Noch {0} s',
     recorded: 'Deine Aufnahme', send: 'Zur Freigabe senden', sendNow: 'Ins Kinderzimmer stellen', sending: 'Wird gesendet …',
@@ -43,7 +43,7 @@ export const TEXTS = {
     newJar: 'New dream jar', dream: 'Which dream comes out?',
     dreams: {
       whale: 'Whale', sheep: 'Sheep', balloon: 'Hot-air balloon', tree: 'Dream tree', windmill: 'Windmill',
-      cottage: 'Cottage', mushrooms: 'Mushrooms', moon: 'Moon', boat: 'Sailboat',
+      cottage: 'Cottage', mushrooms: 'Mushrooms', moon: 'Moon', boat: 'Sailboat', redpanda: 'Red panda', carousel: 'Carousel',
     },
     record: 'Record', stop: 'Stop recording', again: 'Record again', left: '{0} s left',
     recorded: 'Your recording', send: 'Send for release', sendNow: 'Put it in the nursery', sending: 'Sending …',
@@ -64,6 +64,7 @@ export const TEXTS = {
 export const DREAM_ICONS = {
   whale: 'fish', sheep: 'sheep', balloon: 'airballoon', tree: 'tree', windmill: 'wind-turbine',
   cottage: 'home', mushrooms: 'mushroom', moon: 'moon-waning-crescent', boat: 'sail-boat',
+  redpanda: 'paw', carousel: 'ferris-wheel',
 };
 
 const RATE = 24000; // speech stays clear, and 60 seconds fit into 3 MB

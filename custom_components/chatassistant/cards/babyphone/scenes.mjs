@@ -2547,6 +2547,448 @@ Object.assign(scenes, {
     },
   },
 
+  burrow: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w;
+      sky(c, w, h, '#080a10', '#121814', '#1b1312');
+      fill(c, gradient(c, 0, h * 0.14, 0, h, '#1a1211', '#120b0c', '#0b0708'), () => c.rect(0, h * 0.14, w, h * 0.86));
+      for (let i = 0; i < 40; i++) {
+        const [sx, sy, sz, rot] = STARS[i % STARS.length];
+        oval(c, sx * w, h * (0.14 + sy * 0.84), s * (0.008 + sz * 0.012) * 1.4, s * (0.008 + sz * 0.012), 'rgba(58,42,36,.35)', rot * Math.PI);
+      }
+      const cx = w * 0.5, cy = portrait ? h * 0.52 : h * 0.53;
+      const rx = portrait ? w * 0.46 : w * 0.45, ry = portrait ? h * 0.36 : h * 0.39;
+      c.save();
+      c.beginPath();
+      c.moveTo(cx - rx, cy + ry * 0.50);
+      c.bezierCurveTo(cx - rx * 1.02, cy - ry * 0.65, cx - rx * 0.38, cy - ry, cx, cy - ry * 0.96);
+      c.bezierCurveTo(cx + rx * 0.42, cy - ry, cx + rx * 1.02, cy - ry * 0.62, cx + rx, cy + ry * 0.50);
+      c.quadraticCurveTo(cx, cy + ry * 1.04, cx - rx, cy + ry * 0.50);
+      c.closePath();
+      const wallGrad = c.createRadialGradient(cx - rx * 0.32, cy + ry * 0.12, s * 0.04, cx, cy, max(rx, ry) * 1.15);
+      wallGrad.addColorStop(0, 'rgba(92, 52, 32, 0.92)');
+      wallGrad.addColorStop(0.55, '#2b1b16');
+      wallGrad.addColorStop(1, '#140c0c');
+      c.fillStyle = wallGrad;
+      c.fill();
+      c.lineWidth = max(3, s * 0.012);
+      c.strokeStyle = '#38231a';
+      c.stroke();
+      c.clip();
+
+      const floorY = cy + ry * 0.32;
+      fill(c, gradient(c, 0, floorY, 0, cy + ry, '#2a1b16', '#170f0e'), () => c.rect(cx - rx, floorY, rx * 2, ry));
+      line(c, 'rgba(20,12,10,.55)', 1, () => {
+        for (let i = 1; i <= 5; i++) {
+          const ly = floorY + (ry * 0.55 * i) / 5;
+          c.moveTo(cx - rx, ly); c.lineTo(cx + rx, ly);
+        }
+      });
+
+      const shelfW = rx * (portrait ? 0.84 : 0.52), shelfX = portrait ? cx - shelfW * 0.5 : cx - shelfW * 0.05;
+      const shelf1Y = cy - ry * 0.42, shelf2Y = cy - ry * 0.14;
+      [shelf1Y, shelf2Y].forEach((sy, idx) => {
+        fill(c, '#4a3023', () => c.rect(shelfX, sy, shelfW, s * 0.018));
+        fill(c, '#332018', () => {
+          c.rect(shelfX + s * 0.02, sy + s * 0.018, s * 0.018, s * 0.024);
+          c.rect(shelfX + shelfW - s * 0.038, sy + s * 0.018, s * 0.018, s * 0.024);
+        });
+        const jars = idx === 0
+          ? [[0.14, '232,162,72'], [0.36, '210,94,108'], [0.58, '124,186,138'], [0.80, '240,210,115']]
+          : [[0.20, '212,130,78'], [0.46, '154,162,216'], [0.72, '236,184,96']];
+        for (const [jxFrac, rgb] of jars) {
+          const jx = shelfX + shelfW * jxFrac, jw = s * 0.052, jh = s * 0.078, jy = sy - jh;
+          glow(c, jx + jw * 0.5, jy + jh * 0.5, jw * 1.4, rgb, 0.25);
+          fill(c, `rgba(${rgb}, 0.52)`, () => c.roundRect(jx, jy, jw, jh, s * 0.014));
+          fill(c, '#5c4132', () => c.rect(jx + jw * 0.18, jy - s * 0.01, jw * 0.64, s * 0.012));
+        }
+      });
+
+      for (const hxFrac of [0.1, 0.72]) {
+        const hx = cx + rx * (hxFrac - 0.3), hy = cy - ry * 0.85;
+        line(c, '#49392c', 1.4, () => { c.moveTo(hx, hy); c.lineTo(hx, hy + ry * 0.24); });
+        oval(c, hx, hy + ry * 0.3, s * 0.022, s * 0.048, '#536c4b');
+      }
+
+      const stX = portrait ? cx - rx * 0.44 : cx - rx * 0.58, stY = floorY + ry * 0.06;
+      const stW = s * (portrait ? 0.21 : 0.20), stH = s * (portrait ? 0.24 : 0.23);
+      fill(c, '#1c1d24', () => c.rect(stX - stW * 0.28, cy - ry * 0.96, stW * 0.22, stY - stH - (cy - ry * 0.96)));
+      fill(c, '#1a1b22', () => {
+        c.roundRect(stX - stW * 0.5, stY - stH, stW, stH, s * 0.016);
+        c.rect(stX - stW * 0.55, stY - stH - s * 0.018, stW * 1.1, s * 0.022);
+        c.rect(stX - stW * 0.42, stY, stW * 0.12, s * 0.024);
+        c.rect(stX + stW * 0.30, stY, stW * 0.12, s * 0.024);
+      });
+      const kx = stX + stW * 0.12, ky = stY - stH - s * 0.018, kr = s * 0.042;
+      fill(c, '#9a5438', () => c.ellipse(kx, ky - kr * 0.72, kr, kr * 0.75, 0, 0, TAU));
+      line(c, '#9a5438', max(1.8, s * 0.006), () => {
+        c.arc(kx, ky - kr * 1.05, kr * 0.65, Math.PI, 0);
+        c.moveTo(kx + kr * 0.75, ky - kr * 0.8); c.lineTo(kx + kr * 1.35, ky - kr * 1.35);
+      });
+
+      const rugX = portrait ? cx + rx * 0.05 : cx + rx * 0.16, rugY = floorY + ry * 0.19;
+      for (const [rr, col] of [[1.0, '#4c2c34'], [0.78, '#6e4a38'], [0.54, '#3e4d46'], [0.3, '#886342']]) {
+        oval(c, rugX, rugY, rx * 0.42 * rr, ry * 0.14 * rr, col);
+      }
+
+      const bedX = portrait ? cx + rx * 0.05 : cx + rx * 0.18, bedY = floorY + ry * 0.10;
+      const bSize = s * (portrait ? 0.25 : 0.26);
+      fill(c, '#3d251b', () => c.roundRect(bedX - bSize * 1.12, bedY - bSize * 0.2, bSize * 2.15, bSize * 0.52, bSize * 0.14));
+      oval(c, bedX - bSize * 0.66, bedY - bSize * 0.18, bSize * 0.35, bSize * 0.19, '#cfc1ab', -0.1);
+      c.restore();
+
+      line(c, '#251712', s * 0.018, () => {
+        for (let r = 0; r < 6; r++) {
+          const rx0 = w * (0.08 + r * 0.17);
+          c.moveTo(rx0, 0);
+          c.quadraticCurveTo(rx0 + sin(r) * s * 0.06, h * 0.11, rx0 + (r < 3 ? -s * 0.05 : s * 0.05), h * 0.2);
+        }
+      });
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w;
+      const cx = w * 0.5, cy = portrait ? h * 0.52 : h * 0.53;
+      const rx = portrait ? w * 0.46 : w * 0.45, ry = portrait ? h * 0.36 : h * 0.39;
+      const floorY = cy + ry * 0.32;
+      const ember = sin(t * 2.1) * 0.5 + 0.5, breath = sin(t * 0.78);
+      const cyclePos = mod(t, 85);
+      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+
+      const stX = portrait ? cx - rx * 0.44 : cx - rx * 0.58, stY = floorY + ry * 0.06;
+      const stW = s * (portrait ? 0.21 : 0.20), stH = s * (portrait ? 0.24 : 0.23);
+      oval(c, stX, stY - stH * 0.32, stW * 0.85, stW * 0.85, `rgba(245,148,58,${0.06 + ember * 0.06})`);
+      fill(c, 'rgba(232,126,46,0.85)', () => c.roundRect(stX - stW * 0.26, stY - stH * 0.52, stW * 0.52, stH * 0.38, s * 0.01));
+      line(c, '#1a1b22', max(1.5, s * 0.005), () => {
+        for (let b = -1; b <= 1; b++) { c.moveTo(stX + b * stW * 0.13, stY - stH * 0.53); c.lineTo(stX + b * stW * 0.13, stY - stH * 0.13); }
+      });
+
+      if (surprise > 0) {
+        const kx = stX + stW * 0.12, ky = stY - stH - s * 0.018, kr = s * 0.042;
+        const sa = sin(surprise * Math.PI);
+        for (let i = 0; i < 5; i++) {
+          const p = (surprise * 1.15 + i * 0.16) % 1;
+          oval(c, kx + kr * 1.38 + sin(p * 6 + i) * s * 0.018, ky - kr * 1.45 - p * s * 0.14, s * (0.009 + p * 0.018), s * (0.009 + p * 0.018), `rgba(248,224,188,${sin(p * Math.PI) * sa * 0.48})`);
+        }
+      }
+
+      const bedX = portrait ? cx + rx * 0.05 : cx + rx * 0.18, bedY = floorY + ry * 0.10;
+      const bSize = s * (portrait ? 0.25 : 0.26);
+      const hx = bedX - bSize * 0.54, hy = bedY - bSize * 0.24 + breath * bSize * 0.015;
+      fill(c, '#342c2b', () => {
+        c.moveTo(hx + bSize * 0.05, hy - bSize * 0.08);
+        c.quadraticCurveTo(bedX - bSize * 0.26, bedY - bSize * 0.34, bedX - bSize * 0.18, bedY + bSize * 0.14);
+        c.lineTo(hx - bSize * 0.05, hy + bSize * 0.2);
+      });
+      oval(c, hx + bSize * 0.14, hy + bSize * 0.02, bSize * 0.16, bSize * 0.1, '#524743', -0.2);
+
+      at(c, hx, hy, 1, -0.14, () => {
+        for (const [ex, ey] of [[0.18, -0.17], [0.28, -0.09]]) {
+          oval(c, bSize * ex, bSize * ey, bSize * 0.065, bSize * 0.052, '#252126', 0.3);
+          oval(c, bSize * (ex + 0.012), bSize * (ey - 0.012), bSize * 0.036, bSize * 0.025, '#e5dccb', 0.3);
+        }
+        fill(c, '#e4dac7', () => {
+          c.moveTo(-bSize * 0.42, bSize * 0.06);
+          c.bezierCurveTo(-bSize * 0.32, -bSize * 0.14, -bSize * 0.02, -bSize * 0.24, bSize * 0.28, -bSize * 0.16);
+          c.bezierCurveTo(bSize * 0.38, -bSize * 0.06, bSize * 0.35, bSize * 0.16, bSize * 0.16, bSize * 0.22);
+          c.bezierCurveTo(-bSize * 0.1, bSize * 0.24, -bSize * 0.34, bSize * 0.17, -bSize * 0.42, bSize * 0.06);
+        });
+        fill(c, '#201c21', () => {
+          c.moveTo(-bSize * 0.33, -bSize * 0.02);
+          c.quadraticCurveTo(-bSize * 0.08, -bSize * 0.16, bSize * 0.22, -bSize * 0.14);
+          c.quadraticCurveTo(bSize * 0.16, -bSize * 0.04, -bSize * 0.08, -bSize * 0.03);
+        });
+        fill(c, '#201c21', () => {
+          c.moveTo(-bSize * 0.34, bSize * 0.07);
+          c.quadraticCurveTo(-bSize * 0.04, -bSize * 0.04, bSize * 0.28, bSize * 0.02);
+          c.quadraticCurveTo(bSize * 0.25, bSize * 0.14, bSize * 0.02, bSize * 0.12);
+          c.quadraticCurveTo(-bSize * 0.18, bSize * 0.12, -bSize * 0.34, bSize * 0.07);
+        });
+        oval(c, -bSize * 0.39, bSize * 0.06, bSize * 0.055, bSize * 0.042, '#151216', -0.2);
+        line(c, '#d8cbb8', max(1.2, bSize * 0.017), () => {
+          c.arc(-bSize * 0.07, -bSize * 0.08, bSize * 0.035, 0.2, Math.PI - 0.2);
+        });
+        line(c, '#d8cbb8', max(1.2, bSize * 0.017), () => {
+          c.arc(bSize * 0.05, bSize * 0.04, bSize * 0.04, 0.2, Math.PI - 0.2);
+        });
+      });
+
+      // Cached patchwork quilt offscreen sprite (avoids slow per-frame clip + setLineDash)
+      const qRise = breath * bSize * 0.035;
+      const qKey = `${Math.round(bSize)}`;
+      if (this._qKey !== qKey) {
+        this._qKey = qKey;
+        const qc = this._quilt = document.createElement('canvas');
+        const qw = Math.ceil(bSize * 1.48), qh = Math.ceil(bSize * 0.78);
+        qc.width = qw; qc.height = qh;
+        const qctx = qc.getContext('2d');
+        qctx.beginPath();
+        qctx.moveTo(bSize * 0.04, qh - bSize * 0.04);
+        qctx.bezierCurveTo(bSize * 0.21, bSize * 0.04, bSize * 1.11, bSize * 0.06, bSize * 1.42, qh - bSize * 0.04);
+        qctx.closePath();
+        qctx.clip();
+        const patchCols = ['#7b443e', '#586954', '#8b6841', '#5a455d', '#495a69', '#995f44'];
+        const pw = (bSize * 1.45) / 4, ph = (bSize * 0.72) / 3;
+        for (let r = 0; r < 3; r++) for (let cIdx = 0; cIdx < 4; cIdx++) {
+          const px = bSize * 0.02 + cIdx * pw, py = bSize * 0.02 + r * ph;
+          qctx.fillStyle = patchCols[(r * 4 + cIdx) % patchCols.length];
+          qctx.fillRect(px, py, pw + 1, ph + 1);
+          qctx.strokeStyle = 'rgba(235,215,185,0.28)';
+          qctx.setLineDash([3, 3]);
+          qctx.lineWidth = 1;
+          qctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+        }
+      }
+      c.drawImage(this._quilt, Math.round(bedX - bSize * 0.46), Math.round(bedY - bSize * 0.56 - qRise));
+
+      const mx = bedX - bSize * 1.08, my = bedY + bSize * 0.08, ms = bSize * 0.22;
+      line(c, '#c8968e', max(1.4, ms * 0.12), () => {
+        c.moveTo(mx + ms * 0.85, my + ms * 0.2);
+        c.quadraticCurveTo(mx + ms * 1.55, my + ms * 0.45, mx + ms * 1.75, my - ms * 0.05);
+      });
+      oval(c, mx, my, ms, ms * 0.65, '#9e8b7a');
+      fill(c, '#b4a08e', () => {
+        c.moveTo(mx - ms * 1.25, my + ms * 0.05);
+        c.quadraticCurveTo(mx - ms * 0.85, my - ms * 0.45, mx - ms * 0.35, my - ms * 0.28);
+        c.quadraticCurveTo(mx - ms * 0.35, my + ms * 0.32, mx - ms * 1.25, my + ms * 0.05);
+      });
+      oval(c, mx - ms * 1.25, my + ms * 0.05, ms * 0.1, ms * 0.1, '#dfa09b');
+      at(c, mx - ms * 0.68, my - ms * 0.42, 1, surprise > 0 ? sin(surprise * Math.PI * 4) * 0.14 : 0, () => {
+        oval(c, 0, 0, ms * 0.3, ms * 0.3, '#9e8b7a');
+        oval(c, 0, 0, ms * 0.18, ms * 0.18, '#d7a49b');
+      });
+      line(c, '#5b4b3f', max(1, ms * 0.08), () => c.arc(mx - ms * 0.84, my - ms * 0.06, ms * 0.12, 0.2, Math.PI - 0.2));
+    },
+  },
+
+  porthole: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w, cx = w * 0.5, cy = h * 0.48, pr = s * (portrait ? 0.39 : 0.36);
+      fill(c, '#070a10', () => c.rect(0, 0, w, h));
+
+      c.save();
+      c.beginPath(); c.arc(cx, cy, pr, 0, TAU); c.clip();
+      fill(c, gradient(c, cx, cy - pr, cx, cy + pr, '#09223a', '#051427', '#020813'), () => c.rect(cx - pr, cy - pr, pr * 2, pr * 2));
+      for (let i = 0; i < 4; i++) {
+        const rx = cx + (i - 1.5) * pr * 0.45;
+        fill(c, gradient(c, rx, cy - pr, rx + pr * 0.2, cy + pr * 0.7, 'rgba(90,175,220,.10)', 'rgba(90,175,220,0)'), () => {
+          c.moveTo(rx - pr * 0.12, cy - pr); c.lineTo(rx + pr * 0.12, cy - pr);
+          c.lineTo(rx + pr * 0.32, cy + pr * 0.8); c.lineTo(rx - pr * 0.04, cy + pr * 0.8);
+        });
+      }
+      // Distant sunken shipwreck silhouette in the deep blue haze for depth
+      fill(c, 'rgba(4,12,24,.72)', () => {
+        c.moveTo(cx - pr * 0.72, cy + pr * 0.52);
+        c.lineTo(cx - pr * 0.18, cy + pr * 0.32);
+        c.lineTo(cx + pr * 0.12, cy + pr * 0.44);
+        c.lineTo(cx + pr * 0.06, cy + pr * 0.65);
+        c.lineTo(cx - pr * 0.68, cy + pr * 0.72);
+      });
+      line(c, 'rgba(4,12,24,.68)', max(2, pr * 0.03), () => {
+        c.moveTo(cx - pr * 0.34, cy + pr * 0.4); c.lineTo(cx - pr * 0.44, cy - pr * 0.02);
+        c.moveTo(cx - pr * 0.5, cy + pr * 0.14); c.lineTo(cx - pr * 0.3, cy + pr * 0.18);
+      });
+      c.restore();
+
+      // Submarine steel cabin wall & riveted brass porthole frame
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.arc(cx, cy, pr, 0, TAU, true);
+      const hull = c.createRadialGradient(cx, cy, pr * 0.95, cx, cy, max(w, h) * 0.75);
+      hull.addColorStop(0, '#141a24'); hull.addColorStop(0.5, '#0e131b'); hull.addColorStop(1, '#070a0f');
+      c.fillStyle = hull; c.fill();
+      line(c, 'rgba(40,52,68,.32)', 1.5, () => {
+        for (const px of [w * 0.18, w * 0.82]) { c.moveTo(px, 0); c.lineTo(px, h); }
+      });
+      c.restore();
+
+      const rimW = pr * 0.18;
+      line(c, gradient(c, cx - pr, cy - pr, cx + pr, cy + pr, '#7c5c30', '#a88147', '#5d4220', '#3b2813'), rimW, () => {
+        c.arc(cx, cy, pr + rimW * 0.45, 0, TAU);
+      });
+      line(c, 'rgba(18,12,6,.7)', max(2, s * 0.006), () => c.arc(cx, cy, pr, 0, TAU));
+      line(c, 'rgba(220,185,120,.28)', max(2, s * 0.006), () => c.arc(cx, cy, pr + rimW * 0.88, Math.PI * 0.9, Math.PI * 1.65));
+      const rivetR = pr + rimW * 0.45;
+      for (let r = 0; r < 12; r++) {
+        const a = (r / 12) * TAU, rx = cx + cos(a) * rivetR, ry = cy + sin(a) * rivetR;
+        oval(c, rx + 1, ry + 1, rimW * 0.17, rimW * 0.17, '#382510');
+        oval(c, rx, ry, rimW * 0.15, rimW * 0.15, '#b99153');
+      }
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w, cx = w * 0.5, cy = h * 0.48, pr = s * (portrait ? 0.39 : 0.36);
+      const cyclePos = mod(t, 85);
+      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+
+      c.save();
+      c.beginPath(); c.arc(cx, cy, pr - 1, 0, TAU); c.clip();
+
+      // Distant drifting plankton motes
+      for (let i = 0; i < 16; i++) {
+        const [sx, sy, sz] = STARS[i];
+        const px = cx - pr + mod(sx * pr * 2 + t * (4 + (i % 3) * 2), pr * 2);
+        const py = cy - pr + sy * pr * 2 + sin(t * 0.5 + i) * pr * 0.04;
+        oval(c, px, py, s * (0.004 + sz * 0.003), s * (0.004 + sz * 0.003), `rgba(145,225,245,${0.18 + 0.22 * sin(t * 0.9 + i)})`);
+      }
+
+      // Small deep-sea fish school gliding in the distance
+      for (let f = 0; f < 5; f++) {
+        const fx = cx - pr * 1.1 + mod(t * pr * 0.045 + f * pr * 0.26, pr * 2.2);
+        const fy = cy - pr * 0.22 + (f % 3 - 1) * pr * 0.12 + sin(t * 0.9 + f) * pr * 0.03;
+        const fs = pr * (0.045 + (f % 2) * 0.015);
+        oval(c, fx, fy, fs, fs * 0.48, 'rgba(32,96,124,.55)');
+        fill(c, 'rgba(32,96,124,.55)', () => {
+          c.moveTo(fx - fs * 0.8, fy); c.lineTo(fx - fs * 1.45, fy - fs * 0.42); c.lineTo(fx - fs * 1.45, fy + fs * 0.42);
+        });
+      }
+
+      // Swaying kelp fronds WITH leaf blades
+      for (let k = 0; k < 6; k++) {
+        const kx = cx + (k - 2.5) * pr * 0.34, kh = pr * (0.48 + (k % 3) * 0.18);
+        const sway = sin(t * 0.55 + k * 1.3) * pr * 0.07;
+        const col = k % 2 === 0 ? '#0d313a' : '#143f49';
+        line(c, col, max(2, s * 0.012), () => {
+          c.moveTo(kx, cy + pr * 1.04);
+          c.quadraticCurveTo(kx + sway * 0.5, cy + pr - kh * 0.55, kx + sway, cy + pr - kh);
+        });
+        for (let l = 1; l <= 4; l++) {
+          const f = l / 5, lx = kx + sway * f * 0.9, ly = cy + pr - kh * f, side = l % 2 ? 1 : -1;
+          oval(c, lx + side * pr * 0.055, ly, pr * 0.065, pr * 0.024, col, side * (0.45 + sin(t * 0.8 + l + k) * 0.15));
+        }
+      }
+
+      // Pulsing bioluminescent jellyfish (concentric soft ovals instead of per-frame gradient)
+      const jx = cx - pr * 0.24 + sin(t * 0.22) * pr * 0.12, jy = cy - pr * 0.14 + cos(t * 0.35) * pr * 0.09;
+      const jr = pr * 0.14 * (1 + sin(t * 1.6) * 0.08);
+      oval(c, jx, jy, jr * 1.9, jr * 1.9, 'rgba(130,220,255,.07)');
+      oval(c, jx, jy, jr * 1.3, jr * 1.3, 'rgba(130,220,255,.10)');
+      line(c, 'rgba(155,225,250,.42)', max(1.2, s * 0.004), () => {
+        for (let st = -2; st <= 2; st++) {
+          c.moveTo(jx + st * jr * 0.28, jy + jr * 0.1);
+          c.quadraticCurveTo(jx + st * jr * 0.35 + sin(t * 1.8 + st) * jr * 0.22, jy + jr * 0.9, jx + st * jr * 0.25 - sin(t * 1.8 + st) * jr * 0.15, jy + jr * 1.65);
+        }
+      });
+      fill(c, 'rgba(165,232,255,.55)', () => {
+        c.arc(jx, jy, jr, Math.PI, 0);
+        c.quadraticCurveTo(jx, jy + jr * 0.22, jx - jr, jy);
+      });
+
+      // Rising air bubbles
+      for (let b = 0; b < 5; b++) {
+        const bp = mod(t * 0.09 + b * 0.2, 1);
+        const bx = cx + pr * 0.38 + sin(bp * 8 + b) * pr * 0.05, by = cy + pr * 0.95 - bp * pr * 1.9;
+        line(c, `rgba(180,235,255,${sin(bp * Math.PI) * 0.45})`, 1.2, () => c.arc(bx, by, s * (0.008 + (b % 2) * 0.005), 0, TAU));
+      }
+
+      if (surprise > 0) {
+        const sFade = sin(surprise * Math.PI), tx = cx - pr * 1.2 + surprise * pr * 2.4, ty = cy + pr * 0.15 - sFade * pr * 0.22, ts = pr * 0.22;
+        const wing = sin(surprise * Math.PI * 5) * ts * 0.25;
+        fade(c, sFade * 0.88, () => {
+          oval(c, tx, ty, ts * 1.4, ts * 1.4, 'rgba(110,235,225,.12)');
+          fill(c, '#185468', () => {
+            c.moveTo(tx + ts * 0.9, ty);
+            c.quadraticCurveTo(tx + ts * 0.1, ty - ts * 0.85 - wing, tx - ts * 0.45, ty);
+            c.quadraticCurveTo(tx + ts * 0.1, ty + ts * 0.85 + wing, tx + ts * 0.9, ty);
+          });
+          line(c, 'rgba(140,240,230,.6)', max(1.5, ts * 0.08), () => {
+            c.moveTo(tx - ts * 0.4, ty); c.quadraticCurveTo(tx - ts * 0.9, ty + wing * 0.4, tx - ts * 1.25, ty - wing * 0.2);
+          });
+        });
+      }
+
+      line(c, 'rgba(200,235,255,.12)', pr * 0.05, () => c.arc(cx, cy, pr * 0.84, Math.PI * 1.15, Math.PI * 1.55));
+      c.restore();
+    },
+  },
+
+  hotspring: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w, horizonY = h * (portrait ? 0.38 : 0.42), poolTop = horizonY + h * 0.04;
+      sky(c, w, h, '#060a14', '#0d1628', '#162235');
+      moon(c, w * 0.78, h * 0.16, s * 0.055);
+      fill(c, '#0d1420', () => {
+        c.moveTo(0, horizonY); c.lineTo(w * 0.22, horizonY - h * 0.1); c.lineTo(w * 0.48, horizonY - h * 0.03);
+        c.lineTo(w * 0.74, horizonY - h * 0.12); c.lineTo(w, horizonY - h * 0.04); c.lineTo(w, h); c.lineTo(0, h);
+      });
+      fill(c, gradient(c, 0, poolTop, 0, h, '#132735', '#193545', '#0d1d28'), () => c.rect(0, poolTop, w, h - poolTop));
+
+      // Circular radial lantern glow (no rectangular clip edge!)
+      const lx = portrait ? w * 0.17 : w * 0.20, ly = poolTop + h * 0.05;
+      glow(c, lx, ly - s * 0.09, s * 0.52, '235,165,85', 0.32);
+
+      for (const [rx, ry, rw, rh, rcol] of [
+        [w * 0.12, poolTop + s * 0.04, s * 0.18, s * 0.11, '#25262d'],
+        [w * 0.34, poolTop + s * 0.02, s * 0.22, s * 0.09, '#1f2128'],
+        [w * 0.62, poolTop + s * 0.03, s * 0.26, s * 0.1, '#272931'],
+        [w * 0.88, poolTop + s * 0.05, s * 0.2, s * 0.12, '#202229'],
+      ]) {
+        oval(c, rx, ry, rw, rh, rcol);
+        fill(c, 'rgba(205,215,230,.16)', () => c.ellipse(rx, ry - rh * 0.55, rw * 0.72, rh * 0.32, 0, Math.PI, 0));
+      }
+
+      fill(c, '#332219', () => c.rect(lx - s * 0.015, ly - s * 0.1, s * 0.03, s * 0.12));
+      fill(c, '#eab366', () => c.roundRect(lx - s * 0.042, ly - s * 0.18, s * 0.084, s * 0.088, s * 0.01));
+      fill(c, '#291a14', () => {
+        c.moveTo(lx - s * 0.062, ly - s * 0.18); c.lineTo(lx, ly - s * 0.22); c.lineTo(lx + s * 0.062, ly - s * 0.18);
+      });
+      oval(c, w * 0.06, h * 0.96, s * 0.26, s * 0.13, '#14171f', 0.15);
+      oval(c, w * 0.94, h * 0.97, s * 0.28, s * 0.14, '#14171f', -0.15);
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w, horizonY = h * (portrait ? 0.38 : 0.42), poolTop = horizonY + h * 0.04;
+      const lx = portrait ? w * 0.17 : w * 0.20;
+      const cyclePos = mod(t, 85);
+      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+
+      starrySky(c, w, h, u, t, 24, 0.7);
+      for (let r = 0; r < 6; r++) {
+        oval(c, lx + sin(t * 0.8 + r) * s * 0.015, poolTop + h * (0.12 + r * 0.075), s * (0.16 - r * 0.015), s * 0.008, `rgba(240,185,105,${0.14 - r * 0.018})`);
+      }
+
+      // Soft multi-layered steam wisps (concentric translucent ovals, zero per-frame gradients/resampling)
+      for (let st = 0; st < 7; st++) {
+        const sp = mod(t * 0.055 + st * 0.14, 1);
+        const sx = w * (0.2 + st * 0.105) + sin(sp * 5 + st) * s * 0.045;
+        const sy = poolTop + h * 0.25 - sp * h * 0.28;
+        const r = s * (0.11 + sp * 0.05), a = sin(sp * Math.PI);
+        oval(c, sx, sy, r * 1.15, r * 0.62, `rgba(220,228,238,${a * 0.035})`);
+        oval(c, sx, sy, r * 0.68, r * 0.38, `rgba(220,228,238,${a * 0.045})`);
+      }
+
+      // 1.6x larger sleeping snow monkeys resting against foreground boulder
+      const mx = w * (portrait ? 0.58 : 0.58), my = poolTop + h * (portrait ? 0.30 : 0.31);
+      const ms = s * (portrait ? 0.34 : 0.33), breath = sin(t * 0.72) * ms * 0.022;
+      fill(c, '#262730', () => c.ellipse(mx + ms * 0.15, my + ms * 0.12, ms * 1.15, ms * 0.6, -0.08, Math.PI, 0));
+
+      const drawMonkey = (x, y, sz, withTowel) => {
+        fill(c, '#9a8b7c', () => c.ellipse(x, y + sz * 0.24, sz * 0.66, sz * 0.4, 0, Math.PI, 0));
+        for (const ex of [-0.42, 0.42]) {
+          oval(c, x + sz * ex, y - sz * 0.14, sz * 0.14, sz * 0.14, '#8b7b6c');
+          oval(c, x + sz * ex, y - sz * 0.14, sz * 0.08, sz * 0.08, '#cf9489');
+        }
+        oval(c, x, y - sz * 0.12 + breath, sz * 0.42, sz * 0.42, '#aba092');
+        oval(c, x, y - sz * 0.08 + breath, sz * 0.28, sz * 0.23, '#dea596');
+        line(c, '#4e352e', max(1.4, sz * 0.032), () => c.arc(x - sz * 0.11, y - sz * 0.12 + breath, sz * 0.06, 0.2, Math.PI - 0.2));
+        line(c, '#4e352e', max(1.4, sz * 0.032), () => c.arc(x + sz * 0.11, y - sz * 0.12 + breath, sz * 0.06, 0.2, Math.PI - 0.2));
+        if (withTowel) {
+          fill(c, '#ebe5d8', () => c.roundRect(x - sz * 0.22, y - sz * 0.56 + breath, sz * 0.44, sz * 0.12, sz * 0.05));
+          line(c, 'rgba(180,170,155,.6)', 1, () => c.rect(x - sz * 0.18, y - sz * 0.54 + breath, sz * 0.36, sz * 0.08));
+        }
+      };
+      drawMonkey(mx, my, ms, true);
+      drawMonkey(mx - ms * 0.72, my + ms * 0.15, ms * 0.62, false);
+
+      line(c, 'rgba(130,185,210,.25)', max(1.5, s * 0.004), () => c.ellipse(mx - ms * 0.22, my + ms * 0.22, ms * 1.15, ms * 0.16, 0, 0, Math.PI));
+
+      if (surprise > 0) {
+        const sFade = sin(surprise * Math.PI), yx = w * 0.24 + surprise * w * 0.2, yy = my + ms * 0.52 + sin(surprise * Math.PI * 3) * s * 0.008, yr = s * 0.034;
+        fade(c, sFade, () => {
+          line(c, 'rgba(245,210,125,.35)', 1.4, () => c.ellipse(yx, yy + yr * 0.45, yr * (1.8 + sin(surprise * Math.PI * 4) * 0.4), yr * 0.55, 0, 0, TAU));
+          oval(c, yx, yy, yr, yr, '#e5aa3b');
+          oval(c, yx + yr * 0.45, yy - yr * 0.85, yr * 0.38, yr * 0.18, '#4e7542', -0.5);
+        });
+      }
+    },
+  },
+
   // The 3D worlds are in dreams.mjs. These flat pictures show while a world is being
   // built, and on devices that cannot draw it.
   islands: {
@@ -2708,6 +3150,9 @@ const TITLES = {
   sailboat: ['float', 0.1, 0.1],
   penguins: ['float', 0.11, 0.11],
   unicorn: ['rise', 0.12, 0.13],
+  burrow: ['float', 0.10, 0.10],
+  porthole: ['float', 0.94, 0.10],
+  hotspring: ['float', 0.12, 0.11],
   islands: ['float', 0.11, 0.1],
   jars: ['float', 0.1, 0.09],
   cave: ['float', 0.93, 0.14],
