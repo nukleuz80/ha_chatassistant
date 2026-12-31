@@ -82,6 +82,9 @@ class _Wire(Protocol):
     async def send(
         self, data: bytes, cmd_id: int, full_mess_id: int, channel: int | None = None
     ) -> object: ...
+    async def send_without_wait(
+        self, data: bytes, cmd_id: int | None = None, timeout: float = ...
+    ) -> object: ...
 
 
 class _Baichuan(Protocol):
@@ -279,9 +282,8 @@ class CameraTalk:
             + extension
             + media
         )
-        send_no_wait = getattr(wire._connection, "send_without_wait", None)
-        if not wait_ack and send_no_wait is not None:
-            await send_no_wait(packet, AUDIO, self._message, channel)
+        if not wait_ack:
+            await wire._connection.send_without_wait(packet, AUDIO)
             return
         t0 = self.hass.loop.time()
         await wire._connection.send(packet, AUDIO, self._message, channel)

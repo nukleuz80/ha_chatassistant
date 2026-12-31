@@ -883,9 +883,8 @@ async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> No
         async def _send_no_wait(
             self,
             data: bytes,
-            cmd_id: int,
-            full_mess_id: int,
-            channel: int | None = None,
+            cmd_id: int | None = None,
+            timeout: float = 5.0,
         ) -> None:
             nonlocal no_wait_calls
             no_wait_calls += 1
@@ -951,7 +950,22 @@ async def test_pipelined_send_error_and_cancel_cleanup(hass: HomeAssistant) -> N
     class FailingWire(FakeWire):
         def __init__(self) -> None:
             super().__init__()
-            self._connection = SimpleNamespace(send=self._send_err)
+            self._connection = SimpleNamespace(
+                send=self._send_err,
+                send_without_wait=self._send_err_no_wait,
+            )
+
+        async def _send_err_no_wait(
+            self,
+            data: bytes,
+            cmd_id: int | None = None,
+            timeout: float = 5.0,
+        ) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise ConnectionError("lost")
+            await asyncio.sleep(0.05)
 
         async def _send_err(
             self,
