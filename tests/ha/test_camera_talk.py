@@ -41,7 +41,10 @@ class FakeWire:
 
     def __init__(self) -> None:
         self._mess_id = 41
-        self._connection: Any = SimpleNamespace(send=self.audio)
+        self._connection: Any = SimpleNamespace(
+            send=self.audio,
+            send_without_wait=self.audio_no_wait,
+        )
         self.commands: list[int] = []
         self.setup = ""
         self.blocks: list[bytes] = []
@@ -64,16 +67,13 @@ class FakeWire:
             return self.ability.format(self.kind).replace("16000", str(self.rate))
         return ""
 
-    async def audio(
-        self, data: bytes, cmd_id: int, full_mess_id: int, channel: int | None = None
-    ) -> None:
+    def _record_audio(self, data: bytes, cmd_id: int | None) -> None:
         if self.broken:
             raise ConnectionError("rtsp://user:secret@192.0.2.1")
         assert cmd_id == camera_talk.AUDIO
         assert data[:8] == b"\xf0\xde\xbc\x0a\xca\x00\x00\x00"
         assert int.from_bytes(data[8:12], "little") == len(data) - 24
         self.numbers.add(int.from_bytes(data[12:16], "little"))
-        assert full_mess_id in self.numbers
         media = data[24 + int.from_bytes(data[20:24], "little") :]
         while media:
             assert media[:4] == b"01wb"
@@ -81,6 +81,17 @@ class FakeWire:
             assert int.from_bytes(media[10:12], "little") == 256
             self.blocks.append(media[12 : 12 + length])
             media = media[12 + length + -length % 8 :]
+
+    async def audio(
+        self, data: bytes, cmd_id: int, full_mess_id: int, channel: int | None = None
+    ) -> None:
+        self._record_audio(data, cmd_id)
+        assert full_mess_id in self.numbers
+
+    async def audio_no_wait(
+        self, data: bytes, cmd_id: int | None = None, timeout: float = 5.0
+    ) -> None:
+        self._record_audio(data, cmd_id)
 
 
 def _speaker(wire: FakeWire) -> camera_talk.Speaker:
