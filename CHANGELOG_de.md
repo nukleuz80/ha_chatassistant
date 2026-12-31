@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.47] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🔧 Verbessert
+- **Flüssiger sprechen über Reolink-Kameras:** Vorgelesene Sätze sollen bei langsamem WLAN seltener gedehnt oder abgehackt klingen.
+- **Kameraton messen:** Leise Stimmen werden auch nach einem lauten Geräusch erkannt. Die Messung zeigt zusätzlich, wie lange die Kamera zum Antworten braucht und wie lang der Satz eigentlich dauert.
+
+---
+
 ## [1.1.0-rc.46] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

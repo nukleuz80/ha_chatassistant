@@ -401,7 +401,7 @@ def valid_assistant(
     hass: HomeAssistant | None = None,
 ) -> bool:
     """Apply the same prerequisites in the options flow and card."""
-    from .door.audio.registry import capabilities_for, is_eufy_settings
+    from .audio.registry import capabilities_for, is_eufy_settings
 
     if settings.get("pipeline") not in pipelines:
         return False

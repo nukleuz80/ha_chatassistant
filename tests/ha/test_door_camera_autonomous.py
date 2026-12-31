@@ -222,6 +222,7 @@ async def test_dialog_run_through_real_open_door_audio(
     from collections import defaultdict
 
     from custom_components.chatassistant import door_audio, door_dialog, doorbell
+    from custom_components.chatassistant.door import dialog as _dialog
 
     pipeline = SimpleNamespace(
         id="p1",
@@ -275,7 +276,7 @@ async def test_dialog_run_through_real_open_door_audio(
         )
         manager = doorbell.DoorbellManager(hass, MagicMock(return_value=1))
         visit = doorbell.DoorVisit(manager, profile, f"ev_{kind}")
-        visit.stop = MagicMock()
+        visit.stop = MagicMock(wraps=visit.stop)
         manager.visit = visit
         dialog = door_dialog.Dialog(visit)
         manager.dialog = dialog
@@ -292,10 +293,10 @@ async def test_dialog_run_through_real_open_door_audio(
             )
 
         with (
-            patch.object(door_dialog, "get_pipeline", return_value=pipeline),
-            patch.object(door_dialog, "vocabulary", AsyncMock(return_value=vocab)),
-            patch.object(door_dialog, "get_speaker", return_value=speaker_entity),
-            patch.object(door_dialog, "Transcriber") as transcriber,
+            patch.object(_dialog, "get_pipeline", return_value=pipeline),
+            patch.object(_dialog, "vocabulary", AsyncMock(return_value=vocab)),
+            patch.object(_dialog, "get_speaker", return_value=speaker_entity),
+            patch.object(_dialog, "Transcriber") as transcriber,
             patch.object(door_audio, "encode", AsyncMock(return_value=[b"f"])),
             patch.object(
                 registry, "open_eufy_audio", side_effect=fake_eufy

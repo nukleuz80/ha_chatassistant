@@ -17,7 +17,7 @@ import wave
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
-from ... import door_audio
+from .. import door_audio
 from ..announce import async_announce, in_quiet_time
 from ..call_media import save_media
 from ..const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
@@ -54,7 +54,7 @@ if TYPE_CHECKING:
     from homeassistant.components.tts.entity import TextToSpeechEntity
     from homeassistant.core import HomeAssistant
 
-    from .doorbell import DoorVisit
+    from ..doorbell import DoorVisit
 
 _LOGGER = logging.getLogger(__name__)
 _TIMINGS = _LOGGER.getChild("timings")
