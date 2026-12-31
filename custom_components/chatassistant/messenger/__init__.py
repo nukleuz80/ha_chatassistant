@@ -438,11 +438,14 @@ class MessengerHub:
     def _message_event(
         self, event: dict[str, Any], msg: dict[str, Any]
     ) -> dict[str, Any]:
-        msg = self.visible_message(msg, remember=True)
+        # Observe confirmations even with both archive and bridge off.
+        msg = self.visible_message(msg, remember=True, live=event["type"] == "message")
         event = {**event, "message": msg}
         if msg.get("deleted") and isinstance(chat := event.get("chat"), dict):
             event["chat"] = {**chat, "last_text": "", "last_deleted": True}
-        if self.archive.enabled:
+        elif msg.get("once_text") and isinstance(chat := event.get("chat"), dict):
+            event["chat"] = {**chat, "last_text": msg["text"]}
+        if self.archive.enabled and not msg.get("once_text"):
             self.hass.async_create_background_task(
                 self.archive.async_record(msg), name="chatassistant_archive_msg"
             )
@@ -840,7 +843,7 @@ class MessengerHub:
 
     @callback
     def visible_message(
-        self, message: dict[str, Any], *, remember: bool = False
+        self, message: dict[str, Any], *, remember: bool = False, live: bool = False
     ) -> dict[str, Any]:
         """Sanitize messages and quoted previews during concurrent gateway reads."""
         module, chat = message.get("module"), message.get("chat_id")
@@ -856,11 +859,20 @@ class MessengerHub:
             self._remember_message(key, message)
         if message.get("deleted") or revoked:
             return deleted_message(message)
+        if self.once_texts is not None and self.once_texts.is_once_text(
+            message, live=live
+        ):
+            return self.once_texts.masked(message)
         reply = message.get("reply")
         if reply and reply.get("id") is not None and self.is_deleted(
             module, chat_id, reply["id"]
         ):
             return {**message, "reply": {**reply, "text": "", "deleted": True}}
+        if (
+            reply and reply.get("id") is not None and self.once_texts is not None
+            and self.once_texts.tracked(module, chat_id, reply["id"])
+        ):
+            return {**message, "reply": {**reply, "text": ""}}
         return message
 
     @callback

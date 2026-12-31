@@ -32206,7 +32206,12 @@ class ChatAssistantMessenger extends HTMLElement {
       || this._hass?.user?.is_admin === false) return false;
     const mod = this._modules.find(({ key }) => key === chat.module);
     if (mod?.status !== 'connected') return false;
-    if (kind === 'once-text') return this._onceTextAsPhoto() || !!mod.capabilities?.includes('delete_for_all');
+    if (kind === 'once-text') {
+      if (this._hass?.user?.is_admin !== true) return false;
+      if (this._onceTextAsPhoto()) return true;
+      if (chat.module === 'signal' || (chat.module === 'telegram' && !['group', 'channel'].includes(chat.kind))) return false;
+      return !!mod.capabilities?.includes('delete_for_all');
+    }
     if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
     if (kind === 'gif' && ['playstation', 'facebook'].includes(chat.module)) return false;
     const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
@@ -32259,7 +32264,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${media && this._viewOnceOffered() ? option('once', 'numeric-1-circle-outline', '--teal-color, #009688', caT('Einmal ansehen'),
         { name: `${caT('Einmal ansehen')}: ${caT('Foto oder Video zum einmaligen Ansehen')}` }) : ''}
       ${this._richAttachmentSupported('once-text') ? option('once-text', 'form-textbox-password', '--teal-color, #009688', caT('Einmal-Text'),
-        { name: `${caT('Einmal-Text')}: ${caT('Text zum einmaligen Ansehen, z. B. ein Passwort')}` }) : ''}
+        { name: `${caT('Einmal-Text')}: ${this._onceTextAsPhoto() ? caT('Text zum einmaligen Ansehen, z. B. ein Passwort') : caT('Text mit automatischer Löschung für alle')}` }) : ''}
       ${canLoc ? option('gps', 'map-marker', '--green-color, #4caf50', caT('Standort'), { name: `${caT('Standort')}: ${caT('Meinen Standort senden')}` }) : ''}
       ${this._richAttachmentSupported('contact') ? option('contact', 'account-circle', '--cyan-color, #00bcd4', caT('Kontakt')) : ''}
       ${this._richAttachmentSupported('poll') ? option('poll', 'poll', '--amber-color, #ffc107', caT('Umfrage')) : ''}
@@ -32325,12 +32330,12 @@ class ChatAssistantMessenger extends HTMLElement {
         <button type="button" class="ca-btn-text add-poll-option">${caT('Antwort hinzufügen')}</button>
         <label class="rich-check"><input name="multiple_answers" type="checkbox">${caT('Mehrfachauswahl erlauben')}</label>`,
       'once-text': `
-        <label>${caT('Text')}<textarea name="text" rows="4" maxlength="${CA_ONCE_TEXT_MAX}" required autofocus
+        <label>${caT('Text')}<textarea name="text" rows="4" required autofocus aria-describedby="once-text-hint"
           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
         ${this._onceTextAsPhoto()
-          ? `<p class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`
+          ? `<p id="once-text-hint" class="rich-hint">${caT('Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.')}</p>`
           : `<label>${caT('Für alle löschen nach')}<select name="minutes">${[1, 5, 15, 60].map((n) => `<option value="${n}"${n === 5 ? ' selected' : ''}>${n === 1 ? caT('1 Minute') : caT('{0} Minuten', n)}</option>`).join('')}</select></label>
-        <p class="rich-hint">${caT('In diesem Chat gibt es kein einmaliges Ansehen. Der Text geht als normale Nachricht raus und wird nach dieser Zeit für alle gelöscht. Bis dahin kann ihn der Empfänger kopieren, und er kann in Mitteilungen stehen.')}</p>`}`,
+        <p id="once-text-hint" class="rich-hint">${caT('In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.')}</p>`}`,
       animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
     };
     dialog.innerHTML = `
@@ -32356,6 +32361,9 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (kind === 'contact') this._loadContactChoices(form);
     if (kind === 'poll') this._wirePollFields(form);
+    if (kind === 'once-text') {
+      form.elements.text.oninput = () => { form.querySelector('.rich-attachment-error').textContent = ''; };
+    }
     form.querySelector('[data-cancel]').onclick = () => dialog.close();
     form.onsubmit = (ev) => {
       ev.preventDefault();
@@ -32436,7 +32444,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     let command;
     let fields;
-    let photo;
+    const asPhoto = kind === 'once-text' && !form.elements.minutes;
     if (kind === 'contact') {
       command = 'send_contact';
       const contact_id = values.get('contact_id');
@@ -32459,29 +32467,20 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       fields = { question, options, multiple_answers: values.has('multiple_answers') };
-    } else if (kind === 'once-text' && form.elements.minutes) {
-      command = 'send_once_text';
-      fields = { text: values.get('text').trim(), minutes: Number(values.get('minutes')) };
-      if (!fields.text) {
-        reportError(caT('Gib einen Text ein.'));
+    } else if (kind === 'once-text') {
+      const text = values.get('text').trim();
+      if (!text || Array.from(text).length > CA_ONCE_TEXT_MAX) {
+        reportError(text ? caT('Gib höchstens {0} Zeichen ein.', CA_ONCE_TEXT_MAX) : caT('Gib einen Text ein.'));
         return;
       }
-    } else if (kind === 'once-text') {
-      if (!this._onceTextAsPhoto()) {
+      if (asPhoto !== this._onceTextAsPhoto()) {
         reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
         return;
       }
-      try {
-        photo = values.get('text').trim() ? await caTextPhoto(values.get('text')) : undefined;
-      } catch (err) {
-        reportError(caT('Aus dem Text lässt sich hier kein Bild erstellen.'));
-        return;
+      if (!asPhoto) {
+        command = 'send_once_text';
+        fields = { text, minutes: Number(values.get('minutes')) };
       }
-      if (!photo) {
-        reportError(photo === null ? caT('Der Text hat zu viele Zeilen.') : caT('Gib einen Text ein.'));
-        return;
-      }
-      if (this._open !== chat || this._sending || form.dataset.sending || !form.isConnected) return;
     } else {
       if (!file?.size || !form.elements.file.accept.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
         reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
@@ -32502,7 +32501,17 @@ class ChatAssistantMessenger extends HTMLElement {
       if (isGif) {
         const gif = file.type === 'image/gif' ? file : new File([file], file.name, { type: 'image/gif' });
         if (!await this._upload(gif, { reportError })) return;
-      } else if (photo) {
+      } else if (asPhoto) {
+        const photo = await caTextPhoto(values.get('text')).catch(() => undefined);
+        if (!photo) {
+          reportError(photo === null ? caT('Der Text hat zu viele Zeilen.') : caT('Aus dem Text lässt sich hier kein Bild erstellen.'));
+          return;
+        }
+        if (this._open !== chat || !form.isConnected || !dialog.open || this._sending) return;
+        if (!this._richAttachmentSupported(kind) || !this._onceTextAsPhoto()) {
+          reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+          return;
+        }
         if (!await this._upload(photo, { once: true, reportError })) return;
       } else {
         this._sending = true;
@@ -32528,7 +32537,7 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       reportError(caT('Senden fehlgeschlagen: {0}', err?.message || ''));
     } finally {
-      if (!isGif && !photo) {
+      if (!isGif && !asPhoto) {
         this._sending = false;
         this._renderComposer();
       }
@@ -34747,6 +34756,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .messenger-dialog button:disabled { opacity: .6; }
         .rich-attachment input[type="file"] { padding-block: 0; }
         .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
+        .rich-attachment .ca-dialog:has(#once-text-hint) .ca-dialog-actions button { min-height: 48px; }
         .rich-attachment .rich-hint { margin: 0; font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
         .rich-attachment .add-poll-option { justify-self: start; }
         .rich-attachment .rich-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; }
@@ -38606,12 +38616,14 @@ function caEnTexts() {
     'Einmal-Text': 'One-time text',
     'Text zum einmaligen Ansehen, z. B. ein Passwort': 'Text to view once, such as a password',
     'Einmal-Text senden': 'Send one-time text',
+    'Text mit automatischer Löschung für alle': 'Text with automatic deletion for everyone',
+    'Gib höchstens {0} Zeichen ein.': 'Enter at most {0} characters.',
     'Der Text wird als Bild gesendet, das der Empfänger nur einmal öffnen kann. Abfotografieren lässt sich nicht verhindern.': 'The text is sent as a picture that the recipient can open only once. It can still be photographed.',
     'Aus dem Text lässt sich hier kein Bild erstellen.': 'This browser cannot turn the text into a picture.',
     'Für alle löschen nach': 'Delete for everyone after',
     '1 Minute': '1 minute',
     '{0} Minuten': '{0} minutes',
-    'In diesem Chat gibt es kein einmaliges Ansehen. Der Text geht als normale Nachricht raus und wird nach dieser Zeit für alle gelöscht. Bis dahin kann ihn der Empfänger kopieren, und er kann in Mitteilungen stehen.': 'This chat has no view-once function. The text is sent as a normal message and deleted for everyone after this time. Until then the recipient can copy it, and it may appear in notifications.',
+    'In diesem Chat gibt es kein einmaliges Ansehen. Der Empfänger kann diese normale Nachricht kopieren oder in Mitteilungen sehen. ChatAssistant versucht nach der gewählten Zeit, sie für alle zu löschen.': 'This chat has no view-once function. The recipient can copy this normal message or see it in notifications. ChatAssistant will try to delete it for everyone after the selected time.',
     'Der Text hat zu viele Zeilen.': 'The text has too many lines.',
     'Gib einen Text ein.': 'Enter a text.',
     'Ablaufzeit einstellen': 'Set message timer',

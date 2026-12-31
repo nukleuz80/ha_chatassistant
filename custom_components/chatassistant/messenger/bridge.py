@@ -452,6 +452,7 @@ class FamilyBridge:
             or msg.get("ephemeral")
             or msg.get("view_once")
             or msg.get("group_event")
+            or msg.get("once_text")
             or (
                 self.hub.once_texts is not None
                 and self.hub.once_texts.is_once_text(msg)

@@ -30,3 +30,44 @@ test('one-time text: an emoji is never cut in half', () => {
   const family = '👨‍👩‍👧';
   assert.deepEqual(wrap(family.repeat(2), family.length), [family, family]);
 });
+
+const method = (name) => {
+  const pos = src.indexOf(`\n  ${name}(`);
+  assert.ok(pos > 0);
+  return vm.runInNewContext(`({${src.slice(pos, src.indexOf('\n  }', pos) + 4)}}).${name}`);
+};
+
+function supported(key, capabilities, kind = 'user', admin = true, status = 'connected', id = '1') {
+  const card = {
+    _open: { module: key, kind, id },
+    _modules: [{ key, capabilities, status }],
+    _hass: { user: { is_admin: admin } },
+    _supports: (cap) => capabilities.includes(cap),
+    _onceTextAsPhoto: method('_onceTextAsPhoto'),
+    _viewOnceOffered: method('_viewOnceOffered'),
+  };
+  return [method('_richAttachmentSupported').call(card, 'once-text'), card._onceTextAsPhoto()];
+}
+
+test('one-time text: only an administrator in a connected, writable chat can opt in', () => {
+  const timer = ['delete_for_all'];
+  assert.equal(supported('matrix', timer, 'user', false)[0], false);
+  assert.equal(supported('matrix', timer, 'user', true, 'starting')[0], false);
+  assert.equal(supported('matrix', timer, 'user', true, 'connected', 'import_1')[0], false);
+  for (const key of ['facebook', 'playstation', 'signal', 'telegram']) {
+    assert.equal(supported(key, ['media_send'])[0], false);
+  }
+  for (const key of ['whatsapp', 'discord', 'matrix']) {
+    assert.deepEqual(supported(key, timer), [true, false]);
+  }
+});
+
+test('one-time text: no fallback to ordinary text for Signal or Telegram direct chats', () => {
+  const all = ['media_send', 'view_once', 'delete_for_all'];
+  for (const key of ['signal', 'telegram']) {
+    assert.deepEqual(supported(key, all), [true, true]);
+    assert.deepEqual(supported(key, ['delete_for_all']), [false, false]);
+  }
+  assert.deepEqual(supported('telegram', all, 'group'), [true, false]);
+  assert.deepEqual(supported('telegram', ['media_send', 'view_once'], 'group'), [false, false]);
+});

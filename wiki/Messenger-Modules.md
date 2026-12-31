@@ -208,9 +208,12 @@ The card shows how many messages were deleted or forwarded. If the action failed
 
 **View once.** Tap the plus and choose **View once**. If you have already picked a photo, tap **View once** next to the file name before sending. Open view-once photos you receive on your phone. The card only shows a note.
 
-**One-time text.** For passwords and other short secrets: tap the plus, choose **One-time text** and enter up to 500 characters. The card sends the text as a view-once picture, because Signal and Telegram offer this only for photos and videos. ChatAssistant does not store the text. The recipient can still photograph it.
+**One-time text.** As an administrator, choose **Plus → One-time text** in a connected chat and enter up to 500 characters. You opt in for each message. Regular messages and the chat timer stay unchanged. The menu item appears only in supported chats.
 
-WhatsApp, Matrix, Discord and Telegram groups have no view-once function. There the text is sent as a normal message and ChatAssistant deletes it for everyone after 1, 5, 15 or 60 minutes, even after a Home Assistant restart. Until then the recipient can copy it, and it may appear in notifications. The archive and the family group skip it. If deleting fails, Home Assistant tells you.
+* **View-once picture.** On Signal with gateway 0.94 or later and in Telegram direct chats, the card draws a picture on your device in a monospace font. The picture can contain up to 30 lines after wrapping. The recipient can still photograph it.
+* **Normal message with timed deletion.** On WhatsApp, Matrix, Discord and in Telegram groups, choose 1, 5, 15 or 60 minutes. Until deletion the recipient can copy the text. Notifications may also contain it. WhatsApp, Telegram and Discord use a code block to preserve asterisks and underscores. Backticks are unavailable there.
+
+ChatAssistant excludes the text from the archive and family group. It saves only [deletion metadata](Entities-and-Storage), never the text. Confirmed deletions remain scheduled across restarts. If delivery is unconfirmed, check the chat and delete the message yourself if necessary. While running, ChatAssistant can still match a late confirmation for up to ten minutes. If deletion fails, it retries every minute. Home Assistant displays a notification after ten failed attempts while connected or one day without success.
 
 **Status and stories.** The circle button above the chat list shows status updates from the last 24 hours without sending a read receipt. Use **New status** to publish a photo or, for WhatsApp, plain text. Your contacts on the selected service can see it. Delete your own status with the bin button. Channels you follow in the app are listed under **Channels**.
 

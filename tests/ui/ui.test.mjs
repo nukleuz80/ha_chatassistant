@@ -6225,7 +6225,30 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     await page.click(`${textDialog} [type="submit"]`);
     await page.waitForFunction((el) => el.textContent === 'Der Text hat zu viele Zeilen.', {}, await page.$(textError));
     assert.equal((await commands()).length, 0, 'nothing sent yet');
-    await page.$eval(`${textDialog} textarea`, (el, value) => { el.value = value; }, secret);
+    const fillSecret = (value) => page.$eval(`${textDialog} textarea`, (el, text) => {
+      el.value = text;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    await fillSecret('x'.repeat(501));
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent.includes('500'), {}, await page.$(textError));
+    assert.equal((await commands()).length, 0);
+    await fillSecret(secret);
+    // Losing the capability must never downgrade an open picture dialog.
+    const caps = await messenger.evaluate((el) => {
+      const module = el._modules.find(({ key }) => key === 'telegram');
+      const previous = module.capabilities;
+      module.capabilities = ['delete_for_all'];
+      return previous;
+    });
+    await page.click(`${textDialog} [type="submit"]`);
+    await page.waitForFunction((el) => el.textContent.includes('nicht unterstützt'), {}, await page.$(textError));
+    assert.deepEqual(await commands(), []);
+    await messenger.evaluate((el, previous) => {
+      el._modules.find(({ key }) => key === 'telegram').capabilities = previous;
+    }, caps);
+    await fillSecret(secret);
+    assert.ok(await page.$$eval(`${textDialog} button`, (buttons) => buttons.every((b) => b.offsetHeight >= 44)));
     await snap('einmal-text');
     await messenger.evaluate((el) => {
       el.testUpload = el._upload;
@@ -6253,8 +6276,9 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     // Without view once: a normal message that is deleted for everyone later
     const abilities = await messenger.evaluate((el) => {
       const module = el._modules.find(({ key }) => key === 'telegram');
-      const before = module.capabilities;
-      module.capabilities = ['delete_for_all'];
+      const before = { capabilities: module.capabilities, kind: el._open.kind };
+      module.capabilities = [...before.capabilities, 'delete_for_all'];
+      el._open.kind = 'group';
       return before;
     });
     await page.locator(inMessenger('.attach')).click();
@@ -6270,7 +6294,10 @@ for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
     assert.deepEqual(await commands(), [{ type: 'chatassistant/messenger/send_once_text', module: 'telegram',
       chat_id: 'demo-chat', text: secret, minutes: 15 }]);
     await page.waitForFunction((el) => !el.open && !el.childElementCount, {}, await page.$(textDialog));
-    await messenger.evaluate((el, before) => { el._modules.find(({ key }) => key === 'telegram').capabilities = before; }, abilities);
+    await messenger.evaluate((el, before) => {
+      el._modules.find(({ key }) => key === 'telegram').capabilities = before.capabilities;
+      el._open.kind = before.kind;
+    }, abilities);
 
     // Straight from the paperclip menu
     const pick = async (name) => {

@@ -547,6 +547,11 @@ async def ws_chats(
             item["module"], str(item["id"]), last_id
         ):
             item.update(last_text="", last_deleted=True)
+        elif (
+            last_id is not None and hub.once_texts is not None
+            and hub.once_texts.tracked(item["module"], str(item["id"]), last_id)
+        ):
+            item["last_text"] = home_text(hass, "once_text_label")
         enriched.append(item)
     connection.send_result(
         msg["id"],
@@ -698,7 +703,7 @@ async def ws_send(
         vol.Required("module"): str,
         vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
         vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=500)),
-        vol.Required("minutes"): vol.All(int, vol.Range(min=1, max=60)),
+        vol.Required("minutes"): int,
         vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
     }
 )
@@ -2817,6 +2822,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_send_once_text,
         ws_send_location,
         ws_send_contact,
         ws_send_sticker,
@@ -2864,7 +2870,6 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_typing,
         ws_schedule,
         ws_scheduled,
-        ws_send_once_text,
         ws_schedule_update,
         ws_archive_stats,
         ws_archive_chats,
