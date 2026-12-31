@@ -395,13 +395,24 @@ def valid_url(settings: Flow) -> bool:
         return False
 
 
-def valid_assistant(settings: Flow, pipelines: list[str]) -> bool:
+def valid_assistant(
+    settings: Flow,
+    pipelines: list[str],
+    hass: HomeAssistant | None = None,
+) -> bool:
     """Apply the same prerequisites in the options flow and card."""
-    return bool(
-        valid_url(settings)
-        and settings.get("serial")
-        and settings.get("pipeline") in pipelines
-    )
+    from .door.audio.registry import capabilities_for, is_eufy_settings
+
+    if settings.get("pipeline") not in pipelines:
+        return False
+    if is_eufy_settings(settings) or not settings.get("camera_entity"):
+        return bool(valid_url(settings) and str(settings.get("serial") or "").strip())
+    if not settings.get("audio_check_passed"):
+        return False
+    if hass is not None:
+        caps = capabilities_for(hass, settings)
+        return caps.can_hear and caps.can_speak
+    return True
 
 
 def flow_language(hass: HomeAssistant, settings: Flow) -> str:

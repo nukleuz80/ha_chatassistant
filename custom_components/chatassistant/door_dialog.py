@@ -21,6 +21,7 @@ from . import door_audio
 from .announce import async_announce, in_quiet_time
 from .call_media import save_media
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
+from .door.audio.registry import open_door_audio as open_audio
 from .door_audio import (
     DEFAULT,
     LIVESTREAM_START_S,
@@ -29,7 +30,6 @@ from .door_audio import (
     Eufy,
     Talkback,
     Turn,
-    open_audio,
 )
 from .door_faces import recognized
 from .door_flow import (
@@ -962,7 +962,16 @@ class Dialog:
                 start_s = min(
                     LIVESTREAM_START_S, max(3, self.visit.profile.timeout_s - 30)
                 )
-                async with open_audio(self.hass, self.settings, start_s) as audio:
+                audio_settings = (
+                    self.settings
+                    if "camera_entity" in self.settings
+                    or not self.visit.profile.camera_entity
+                    else {
+                        **self.settings,
+                        "camera_entity": self.visit.profile.camera_entity,
+                    }
+                )
+                async with open_audio(self.hass, audio_settings, start_s) as audio:
                     self.ensure_active()
                     self.stream_ready = time.monotonic()
                     if not isinstance(audio, Eufy):

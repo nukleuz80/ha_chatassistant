@@ -50,6 +50,7 @@ from ..const import (
     DEFAULT_DOORBELL_TIMEOUT,
     DOMAIN,
 )
+from ..door.audio.registry import check_door_audio
 from ..door_dialog import REPLIES
 from ..door_faces import FACE_SECONDS, face_sources, parse_names
 from ..door_flow import (
@@ -1337,11 +1338,57 @@ class CallsOptionsMixin(_OptionsBase):
                 "rings": user_input.get("dialog_rings", False),
                 "confirm_phone": False,
             }
+            speaker_entity = str(user_input.get("dialog_speaker_entity") or "").strip()
+            if speaker_entity:
+                assistant["speaker_entity"] = speaker_entity
+            else:
+                assistant.pop("speaker_entity", None)
+            new_camera = str(user_input.get("camera_entity") or "").strip()
+            talk_entity = str(
+                next(
+                    (
+                        c.get("talk_entity") or ""
+                        for c in current.get(CONF_CAMERAS, [])
+                        if c.get("camera_entity") == new_camera
+                    ),
+                    "",
+                )
+            ).strip()
+            if talk_entity:
+                assistant["talk_entity"] = talk_entity
+            else:
+                assistant.pop("talk_entity", None)
+            if (
+                new_camera != model.camera_entity
+                or speaker_entity != str(settings.get("speaker_entity") or "")
+                or talk_entity != str(settings.get("talk_entity") or "")
+                or str(assistant.get("pipeline") or "")
+                != str(settings.get("pipeline") or "")
+            ) and not user_input.get("dialog_audio_check"):
+                assistant.pop("audio_check_passed", None)
+            if user_input.get("dialog_audio_check") and not user_input.get("delete"):
+                check = await check_door_audio(
+                    self.hass,
+                    {**assistant, "camera_entity": new_camera},
+                    pipeline=str(assistant.get("pipeline") or ""),
+                )
+                if not check.ok:
+                    errors["base"] = check.error_key or "dialog_audio_check_failed"
+                    assistant["audio_check_passed"] = False
+                else:
+                    assistant["audio_check_passed"] = True
+                    assistant["stream_delay_s"] = check.stream_delay_s
+                    assistant["echo_tail_s"] = check.echo_tail_s
             if (
                 assistant["mode"] == "autonomous"
                 and updated["enabled"]
                 and not user_input.get("delete")
-                and not valid_assistant(assistant, [p["value"] for p in pipelines])
+                and "base" not in errors
+                and not valid_assistant(
+                    {**assistant, "camera_entity": new_camera},
+                    [p["value"] for p in pipelines],
+                    hass=self.hass,
+                )
             ):
                 errors["base"] = "dialog_invalid"
             assistant.pop("translate", None)
@@ -1495,6 +1542,13 @@ class CallsOptionsMixin(_OptionsBase):
                 ): bool,
                 vol.Optional("dialog_url", default=settings.get("url", "")): str,
                 vol.Optional("dialog_serial", default=settings.get("serial", "")): str,
+                vol.Optional(
+                    "dialog_speaker_entity",
+                    description={
+                        "suggested_value": settings.get("speaker_entity") or None
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="media_player")),
+                vol.Optional("dialog_audio_check", default=False): bool,
                 vol.Required(
                     "dialog_flow", default=settings.get("flow", "standard")
                 ): SelectSelector(
@@ -1622,7 +1676,7 @@ class CallsOptionsMixin(_OptionsBase):
             step_id="doorbell_edit",
             description_placeholders={
                 "ring_fields": "{doorbell}, {time}, {person}, {visitor}",
-                "faces": "" if sources else labels["faces_missing"]
+                "faces": "" if sources else labels["faces_missing"],
             },
             data_schema=vol.Schema(schema_fields),
             errors=errors,

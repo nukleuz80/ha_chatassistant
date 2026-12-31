@@ -586,7 +586,15 @@ async def ws_door_flow(
                     for p in async_get_pipelines(hass)
                     if p.tts_engine and p.stt_engine
                 ]
-            if not valid_assistant(settings, pipelines):
+            check_settings = {
+                **settings,
+                **(
+                    {"camera_entity": (raw.get("live") or {}).get("camera_entity", "")}
+                    if (raw.get("live") or {}).get("camera_entity")
+                    else {}
+                ),
+            }
+            if not valid_assistant(check_settings, pipelines, hass=hass):
                 connection.send_result(msg["id"], {"error": "setup"})
                 return
         if msg["mode"] == "assisted" and not doors.pipeline:

@@ -1017,6 +1017,8 @@
               "dialog_rings": "Direkt auf Eufy-Klingeln hören (ersetzt den Entitätsauslöser im autonomen Betrieb)",
               "dialog_url": "Eufy-WS-URL",
               "dialog_serial": "Eufy-Klingel (Seriennummer)",
+              "dialog_speaker_entity": "Optionaler Lautsprecher (media_player)",
+              "dialog_audio_check": "Kamera-Ton und Echo jetzt prüfen",
               "dialog_replies_de": "Schnellantworten (Deutsch)",
               "dialog_replies_en": "Schnellantworten (Englisch)",
               "dialog_presence": "Anwesenheitsentitäten",
@@ -1071,6 +1073,8 @@
               "dialog_face_seconds": "So viele Sekunden vor oder nach dem Klingeln darf das Gesicht erkannt worden sein.",
               "card_button": "Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In der Kameraansicht dieser Türklingel gibt es dann keinen Türöffner.",
               "dialog_url": "Adresse des Eufy-Servers mit ws:// oder wss:// ohne Zugangsdaten. Die Klingel braucht Gegensprechen und FFmpeg.",
+              "dialog_speaker_entity": "Optionaler media_player, über den statt des Kameralautsprechers gesprochen wird.",
+              "dialog_audio_check": "Spricht einen kurzen Testsatz laut an der Tür ab, um Tonspur, Lautsprecher, Verzögerung und Echo vor dem autonomen Betrieb zu prüfen.",
               "pulse_s": "Nur für Schalter, 1–10 Sekunden. Ein Impuls direkt im Gerät ist sicherer. Nach einem Absturz kann Home Assistant nicht abschalten."
             }
           }
@@ -1804,7 +1808,14 @@
       "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
       "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
-      "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
+      "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben oder die Kamera-Tonprüfung ausführen.",
+      "dialog_no_audio_track": "Der Kamerastream hat keine Tonspur für den autonomen Betrieb.",
+      "dialog_no_speaker": "Für diese Tür wurde kein nutzbarer Lautsprecher oder media_player gefunden.",
+      "dialog_delay_too_high": "Die Verzögerung des Kamerastreams ist für den autonomen Betrieb zu hoch.",
+      "dialog_stretch_too_high": "Die Sprachdehnung oder Pufferüberlauf der Kamera ist für den autonomen Betrieb zu hoch.",
+      "dialog_not_heard": "Der Testsatz wurde über das Kameramikrofon nicht gehört.",
+      "dialog_too_loud": "Die Umgebung ist zu laut, um das Kamera-Echo zuverlässig zu messen.",
+      "dialog_audio_check_failed": "Die Kamera-Tonprüfung ist fehlgeschlagen.",
       "dialog_translate_invalid": "Zum Übersetzen fehlen das Herstellerprofil Eufy, eine gültige WS-URL, die Seriennummer oder eine Assist-Pipeline mit STT und TTS.",
       "ring_placeholder": "Unbekannter Platzhalter oder fehlende Klammer.",
       "doorbell_incomplete": "Wähle den Klingelknopf. Prüfe bei Bedarf Name und Kamera unter „Erweitert“.",
