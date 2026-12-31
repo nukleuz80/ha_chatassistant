@@ -602,7 +602,7 @@ async def test_stream(
     started = MagicMock()
     with (
         patch.object(eufy, "async_get_clientsession") as client,
-        patch.object(eufy, "encode", return_value=[b"frame"]) as encode,
+        patch.object(door_audio, "encode", return_value=[b"frame"]) as encode,
         pytest.raises(door_audio.TalkbackStoppedBeforeStart)
         if stops == 2
         else nullcontext(),
@@ -694,9 +694,9 @@ async def test_talkback_frame_pacing(
 
     ws.send_json = send
     with (
-        patch.object(door_audio.asyncio, "create_subprocess_exec", return_value=proc),
+        patch.object(eufy.asyncio, "create_subprocess_exec", return_value=proc),
         patch.object(eufy, "time", SimpleNamespace(monotonic=lambda: now)),
-        patch.object(door_audio.asyncio, "sleep", advance),
+        patch.object(eufy.asyncio, "sleep", advance),
     ):
         await door_audio.Eufy(hass, ws, "test").play(
             b"audio", MagicMock(), variant=door_audio.VARIANTS["legacy"]
@@ -751,7 +751,7 @@ async def test_talkback_variants(
     with (
         patch.object(device, "request", request),
         patch.object(eufy, "time", SimpleNamespace(monotonic=lambda: now)),
-        patch.object(door_audio.asyncio, "sleep", advance),
+        patch.object(eufy.asyncio, "sleep", advance),
     ):
         settings = door_audio.VARIANTS[variant]
         count = 5 if variant == "pair" else len(times)
@@ -1115,7 +1115,7 @@ async def test_late_talkback_and_failed_stop(
         assert ws.receive_json.await_count == 4
 
     with (
-        patch.object(eufy, "encode", return_value=[b"secret"]),
+        patch.object(door_audio, "encode", return_value=[b"secret"]),
         pytest.raises(ConnectionError, match="talkback stopped"),
     ):
         await device.play(b"audio", mark)
@@ -1322,7 +1322,7 @@ async def test_bad_encoder(hass: HomeAssistant, data: bytes, code: int) -> None:
     proc.communicate = AsyncMock(return_value=(data, b""))
     proc.returncode = code
     with (
-        patch.object(door_audio.asyncio, "create_subprocess_exec", return_value=proc),
+        patch.object(eufy.asyncio, "create_subprocess_exec", return_value=proc),
         pytest.raises(ValueError),
     ):
         await door_audio.encode(hass, b"test")
@@ -1333,7 +1333,7 @@ async def test_decoder_timeout(hass: HomeAssistant) -> None:
     proc.returncode = 0
     ws = MagicMock()
     ws.receive_json = asyncio.Queue().get
-    with patch.object(door_audio.asyncio, "create_subprocess_exec", return_value=proc):
+    with patch.object(eufy.asyncio, "create_subprocess_exec", return_value=proc):
         server = door_audio.Eufy(hass, ws, "test")
         proc.stdout.readexactly = asyncio.StreamReader().readexactly
         assert await server.listen(0) == (b"", 0.0)
@@ -1878,7 +1878,7 @@ async def test_interrupt_talkback(
     with (
         patch.object(eufy, "connection") as transport,
         patch.object(device, "request", request),
-        patch.object(eufy, "encode", return_value=[b"frame"]),
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
         patch.object(door_dialog, "get_pipeline", return_value=PIPELINE),
         patch.object(door_dialog, "vocabulary", return_value=Identity()),
         patch.object(door_dialog, "get_speaker", return_value=AsyncMock()) as speaker,
@@ -2156,7 +2156,7 @@ async def test_closed_socket_during_playback(hass: HomeAssistant) -> None:
 
     with (
         patch.object(device, "request", request),
-        patch.object(eufy, "encode", return_value=[b"frame"]),
+        patch.object(door_audio, "encode", return_value=[b"frame"]),
         pytest.raises(ConnectionError),
     ):
         async with device.stream("livestream"):
