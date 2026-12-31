@@ -1,4 +1,4 @@
-"""Night shift: the parent on duty gets the cry alarm first (stage 1).
+"""Night shift: the parent on duty gets the cry alarm first.
 
 Off until somebody takes the shift. While one is on duty, a cry alarm goes
 to that parent's phones only; cards of the other parents get it silently.
@@ -66,7 +66,12 @@ def _now() -> float:
 
 
 def _number(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    # Exclude NaN, infinities and out-of-range timestamps before scheduling.
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and 0 <= value < 253402300799
+    )
 
 
 def _entry(raw: object) -> dict[str, Any] | None:
@@ -78,6 +83,7 @@ def _entry(raw: object) -> dict[str, Any] | None:
         isinstance(raw.get("source"), str)
         and isinstance(raw.get("bind"), str)
         and isinstance(raw.get("trigger"), str)
+        and raw["trigger"] in STRENGTH
         and _number(raw.get("due"))
         and _number(raw.get("since"))
         and isinstance(users, list)
@@ -98,10 +104,16 @@ def _entry(raw: object) -> dict[str, Any] | None:
 class NightShift:
     """Who is on duty and which alarms still wait for a confirmation."""
 
-    def __init__(self, hass: HomeAssistant, escalate: Escalate) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        escalate: Escalate,
+        release: Callable[[str], None] | None = None,
+    ) -> None:
         """Nothing is held back until somebody takes the shift."""
         self._hass = hass
         self._escalate = escalate
+        self._release = release
         self._store = FlushableStore(
             hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True
         )
@@ -118,6 +130,7 @@ class NightShift:
         self._running = False
         self._starting: CALLBACK_TYPE | None = None
         self._reread: CALLBACK_TYPE | None = None
+        self._loading: asyncio.Task[None] | None = None
         self._loaded = False
         # Changed before the saved state was read: saved once it is.
         self._dirty = False
@@ -136,12 +149,16 @@ class NightShift:
         try:
             raw = await self._store.async_load()
         except Exception as err:  # noqa: BLE001 - any damage: wake everybody
-            _LOGGER.warning("Night shift state unreadable (%s)", type(err).__name__)
+            if not self.lost:
+                _LOGGER.warning("Night shift state unreadable (%s)", type(err).__name__)
             self.lost = True
             self._read_later()
             return
         self._loaded = True
-        self.lost = self._merge(raw)
+        damaged = self._merge(raw)
+        if self.lost and not damaged:
+            _LOGGER.info("Night shift state readable again")
+        self.lost = damaged
         if self._dirty:
             self._dirty = False
             self._save()
@@ -185,7 +202,7 @@ class NightShift:
         @callback
         def again(_when: datetime) -> None:
             self._reread = None
-            self._hass.async_create_task(
+            self._loading = self._hass.async_create_task(
                 self.async_load(), name="chatassistant_night_shift_load"
             )
 
@@ -212,7 +229,7 @@ class NightShift:
             return None
         if duty is None:
             return None
-        if _now() - duty["since"] > DUTY_MAX_S:
+        if not 0 <= _now() - duty["since"] < DUTY_MAX_S:
             self._duty = None
             self._save()
             return None
@@ -252,8 +269,8 @@ class NightShift:
     def start(self, user_id: str) -> None:
         """Take the shift; it replaces the shift of somebody else."""
         self._duty = {"user": user_id, "since": _now()}
-        # A new shift is a valid state again
-        self.lost = False
+        # Never hold new alarms while a failed read is still pending.
+        self.lost = not self._loaded
         self._save()
 
     def end(self, user_id: str, admin: bool) -> bool:
@@ -354,7 +371,9 @@ class NightShift:
     def _forget(self, alarm: str) -> None:
         self._cancel(alarm)
         self._tries.pop(alarm, None)
-        del self._pending[alarm]
+        bind = self._pending.pop(alarm)["bind"]
+        if self._release and not self.bound(bind):
+            self._release(bind)
 
     # ----------------------------------------------------------- timers
     @callback
@@ -377,6 +396,10 @@ class NightShift:
         instance sends it again rather than never.
         """
         self.pause()
+        if self._loading:
+            self._loading.cancel()
+            await asyncio.gather(self._loading, return_exceptions=True)
+            self._loading = None
         if tasks := list(self._sending.values()):
             _done, late = await asyncio.wait(tasks, timeout=STOP_WAIT_S)
             for task in late:
@@ -440,7 +463,7 @@ class NightShift:
             self._sending[alarm] = task
 
     async def _send(self, alarm: str, entry: dict[str, Any]) -> None:
-        # Kept until delivered: a restart in between sends it once more rather than never.
+        # Keep the alarm pending until delivery, even across a restart.
         delivered = False
         try:
             delivered = await self._escalate(

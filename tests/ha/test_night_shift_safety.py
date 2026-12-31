@@ -255,6 +255,7 @@ async def test_restarted_station_keeps_its_recipients(home: Shift) -> None:
     await tick(home, GRACE_S + 5)
     assert DAD in home.got(alarms=True)
     assert "mobile_app_other" not in home.got()
+    assert not home.monitors._parting
 
 
 async def test_stronger_alarm_wins(home: Shift) -> None:
@@ -345,6 +346,7 @@ async def test_shared_phone_name_is_not_the_duty_phone(home: Shift) -> None:
         patch.object(home.hass.config_entries, "async_entries", entries_of),
         patch.object(babyphone, "phone_targets", phone_targets),
     ):
+        assert "dad-user" not in home.monitors._phone_owners().values()
         await home.cry()
     assert MOM in home.got() and not home.monitors.night.waiting("cam")
 
@@ -394,3 +396,54 @@ async def test_status_tells_confirmed_from_sent(home: Shift) -> None:
     assert status["settled"] == [alarm["id"]] and other["id"] not in status["settled"]
     await tick(home, night_shift.SETTLED_S + 5)
     assert (await shift(home, "status"))["settled"] == []
+
+
+async def test_selected_phone_keeps_cry_settings(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """The first push and the escalation both use the account's own choices."""
+    from test_babyphone_push import ARGS, _cry, _home as phone_home
+
+    parent = await phone_home(hass, hass_ws_client)
+    assert await command(
+        parent.viewer, "watch", critical=True, critical_volume=0.4, **ARGS
+    )
+    night = parent.monitors.night
+    night.start(parent.owner)
+    first = await _cry(hass, parent)
+    assert first["push"]["sound"]["volume"] == 0.4
+    assert first["actions"][0]["uri"] == first["url"]
+    assert night.waiting("cam") and parent.send.await_count == 1
+    assert await command(parent.viewer, "watch", critical=False, **ARGS)
+    assert night.end(parent.owner, admin=False)
+    await hass.async_block_till_done()
+    assert not night.waiting("cam") and parent.send.await_count == 2
+    second = parent.send.await_args.kwargs["data"]
+    assert second["push"] == {"interruption-level": "time-sensitive"}
+    assert second["actions"][1] == first["actions"][1]
+
+
+async def test_reused_token_cannot_redirect_alarm(home: Shift) -> None:
+    """A token supplied by a card may be reused for a different session."""
+    await shift(home, "start")
+    await home.cry()
+    assert await command(home.cam, "stop", token=home.token)
+    assert await command(home.cam, "start", token=home.token, targets=["viewer"])
+    assert await command(home.cam, "ready", token=home.token)
+    await tick(home, GRACE_S + 5)
+    assert DAD in home.got(alarms=True)
+    assert not home.monitors.night.waiting("cam")
+    assert not home.monitors._parting
+
+
+async def test_restricted_account_cannot_take_shift(
+    home: Shift, hass_read_only_user: Any, hass_read_only_access_token: str
+) -> None:
+    await home.manager.access.async_update({hass_read_only_user.id: ["chat"]})
+    client = await home.client(access_token=hass_read_only_access_token)
+    for action in ("start", "status"):
+        await client.send_json_auto_id(
+            {"type": "chatassistant/night_shift", "action": action}
+        )
+        assert not (await client.receive_json())["success"]
+    assert home.monitors.night.on_duty() is None

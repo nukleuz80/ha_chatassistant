@@ -285,6 +285,7 @@ async def test_overdue_after_restart_goes_out_at_once(home: Shift) -> None:
     [
         "broken",
         {"duty": "mom"},
+        {"duty": {"user": "parent", "since": 10**50}},
         {"duty": None, "pending": []},
         {"duty": None, "pending": {"cam": {"due": "soon"}}},
     ],
@@ -317,7 +318,7 @@ async def test_store_read_error(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def escalate(source: str, trigger: str) -> bool:
+    async def escalate(alarm: str, source: str, bind: str, trigger: str) -> bool:
         return True
 
     night = night_shift.NightShift(hass, escalate)
@@ -325,11 +326,23 @@ async def test_store_read_error(
     async def broken() -> None:
         raise OSError("private")
 
+    caplog.set_level(logging.INFO)
     monkeypatch.setattr(night._store, "async_load", broken)
     await night.async_load()
     await night.async_load()
     assert night.lost and night.on_duty() is None
     assert "OSError" in caplog.text and "private" not in caplog.text
+    assert caplog.text.count("Night shift state unreadable") == 1
+    night.start("parent")
+    assert night.on_duty() is None
+
+    async def recovered() -> None:
+        return None
+
+    monkeypatch.setattr(night._store, "async_load", recovered)
+    await night.async_load()
+    assert night.on_duty() == "parent"
+    assert caplog.text.count("Night shift state readable again") == 1
 
 
 async def test_ending_the_shift(home: Shift, hass_admin_user: Any) -> None:
