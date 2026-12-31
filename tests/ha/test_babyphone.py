@@ -237,7 +237,11 @@ async def test_offline_receivers(hass: HomeAssistant, hass_ws_client: Any) -> No
         await b.drain()
         assert not b.of("babyphone")
     assert await command(b, "list", view="late") == {"cam": "second"}
-    assert await command(b, "watch", **args) == {"phones": []}
+    assert await command(b, "watch", **args) == {
+        "critical": None,
+        "push_actions": False,
+        "phones": [],
+    }
     await a.drain()
     assert a.of("babyphone")[-1]["action"] == "watch"
     assert await command(a, "offer", token="second", peer="viewer", sdp="offer")
@@ -394,7 +398,11 @@ async def test_sleeping_viewer(hass: HomeAssistant, hass_ws_client: Any) -> None
     session = manager.babyphones.sessions["cam"]
     args = {"source": "cam", "token": "live", "video": False}
     assert not await command(b, "resume", **args)
-    assert await command(b, "watch", **args) == {"phones": []}
+    assert await command(b, "watch", **args) == {
+        "critical": None,
+        "push_actions": False,
+        "phones": [],
+    }
     await a.drain()
     assert a.of("babyphone")[-1]["video"] is False
     manager.unregister_station("viewer")
@@ -632,6 +640,7 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await manager.babyphones.alert("cam", session, "yamnet", "dog")
     send.assert_not_awaited()
     assert await command(c, "watch", phone=phone, **args)
+    assert await command(c, "watch", phone=phone, push_actions=True, **args)
     manager.unregister_station("viewer")
     session.cooldowns.clear()
     with patch.object(babyphone, "async_card_path", return_value="/test/card"):
@@ -645,6 +654,13 @@ async def test_viewer_push(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "url": link,
         "clickAction": link,
         **babyphone.critical_push_data(),
+        "actions": [
+            {"action": "URI", "title": "Watch", "uri": link},
+            {
+                "action": f"CA_BABY_lullaby_{session.button.key}",
+                "title": "Play lullaby",
+            },
+        ],
     }
     assert "secret" not in link
     b = await _card(hass_ws_client, "viewer", "again")
@@ -1803,6 +1819,28 @@ async def speaker(hass: HomeAssistant, hass_ws_client: Any) -> SimpleNamespace:
     for service in ("volume_set", "play_media", "media_stop", "media_pause"):
         hass.services.async_register("media_player", service, handle)
     return player
+
+
+async def test_push_quieter_during_duck(
+    hass: HomeAssistant, speaker: SimpleNamespace
+) -> None:
+    card = speaker.card
+    assert await music(card, "start", **{**PLAYLIST, "volume": 0.5})
+    playback = speaker.monitors.speakers["cam"]
+    state = {**MUSIC_STATE, "sound": "speaker", "volume": 50, "volume_max": 80}
+    assert await command(card, "music_state", token="live", state=state)
+    assert await music(card, "duck")
+    assert speaker.calls[-1] == ("volume_set", 0.1)
+    await playback.quieter()
+    assert speaker.calls[-1] == ("volume_set", 0.07)
+    await playback.relax()
+    assert speaker.calls[-1] == ("volume_set", 0.35)
+    speaker.calls.clear()
+    for current in (0.03, None):
+        speaker.update(current)
+        await playback.quieter()
+    assert speaker.calls == []
+    assert await music(card, "stop")
 
 
 async def test_music_timer_without_card(

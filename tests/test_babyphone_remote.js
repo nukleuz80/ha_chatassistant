@@ -72,6 +72,49 @@ function sender(night = {}, globals = {}) {
   return { saver, settings, reports, calls, fields, session, context, saved: () => saved };
 }
 
+test('quieter from a push steps down from the level set here and never raises it', async () => {
+  const { saver, settings, reports } = sender({ volumeMin: 5, volumeMax: 40 });
+  await settle();
+  const quieter = async () => {
+    await saver.control({ command: 'quieter', step: 15 });
+    await settle();
+    return settings.volume;
+  };
+  assert.equal(await quieter(), 25, 'nothing plays');
+  await saver.control({ command: 'play' });
+  await settle();
+  for (const step of [undefined, -15, 0, '15']) {
+    await saver.control({ command: 'quieter', step });
+    assert.equal(settings.volume, 25);
+  }
+  assert.equal(await quieter(), 10);
+  assert.equal(reports.at(-1).volume, 10);
+  assert.equal(await quieter(), 5);
+  assert.equal(await quieter(), 5);
+  // The slider moved here, but Home Assistant has not heard of it yet.
+  settings.volume = 3;
+  assert.equal(await quieter(), 3);
+});
+
+test('a speaker mirrors the volume applied by Home Assistant without a second write', async () => {
+  const { saver, settings, session, calls, reports, fields } = sender({
+    source: 'speaker', player: speaker, mediaId: 'radio', volume: 50, volumeMin: 5,
+  });
+  await saver.control({ command: 'play' });
+  await settle();
+  session.card._hass.states[speaker].attributes.volume_level = 0.1;
+  calls.length = 0;
+  await saver.control({ command: 'quieter', step: 15 });
+  assert.equal(settings.volume, 50, 'a stale relative command cannot set speaker volume');
+  await saver.control({ command: 'speaker_volume', volume: 5 });
+  await settle();
+  assert.equal(settings.volume, 5);
+  assert.equal(fields['[data-volume]'].value, 5);
+  assert.equal(reports.at(-1).volume, 5);
+  assert.deepEqual(calls, []);
+  saver.close();
+});
+
 test('volume limits are ordered and always contain the volume', () => {
   const { caNightSettings, caNightHtml } = load();
   const limits = raw => { const n = caNightSettings(raw); return [n.volumeMin, n.volume, n.volumeMax]; };

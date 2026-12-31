@@ -12464,9 +12464,16 @@ class CaBabyScreensaver {
   }
 
   // A connected parent device pressed something. This device keeps the limits.
-  control({ command, volume, sound, minutes, scene }) {
+  control({ command, volume, sound, minutes, scene, step }) {
     const { settings, session } = this;
     if (command === 'scene') return this.selectScene(scene);
+    if (command === 'quieter') {
+      // External speakers are adjusted under the playback lock in Home Assistant.
+      if (settings.source === 'speaker') return;
+      if (!this.music.active || !Number.isInteger(step) || step <= 0 || settings.volume <= settings.volumeMin) return;
+      volume = settings.volume - step;
+      command = 'volume';
+    }
     if (session.context.state !== 'running') void session.context.resume?.().catch(() => {});
     if (command === 'play' || command === 'stop') return this.toggleMusic(command === 'play');
     if (command === 'next' || command === 'previous') return this.skipMusic(command === 'next' ? 1 : -1);
@@ -12474,10 +12481,11 @@ class CaBabyScreensaver {
     if (command === 'timer') {
       settings.minutes = minutes;
       void this.music.setTimer();
-    } else if (command === 'volume') {
+    } else if (command === 'volume' || command === 'speaker_volume') {
+      if (command === 'speaker_volume' && (settings.source !== 'speaker' || !this.music.active)) return;
       settings.volume = Math.min(settings.volumeMax, Math.max(settings.volumeMin, volume));
       this.controls.querySelector('[data-volume]').value = settings.volume;
-      void this.music.setVolume();
+      if (command === 'volume') void this.music.setVolume();
       this.jars?.setVolume();
     } else return;
     this.save();
@@ -13652,7 +13660,10 @@ class CaBabyphone {
       .baby-menu footer button {width:100%;margin:8px 0 0;background:var(--ca-primary-fill);font-weight:600}
       .baby-body label:has([data-picture],[data-awake],[data-toggle]),.baby-body [data-push] {font-size:var(--ca-fs-sm)}
       .baby-body [data-picture],.baby-body [data-awake],.baby-body [data-toggle] {order:1}
-      .baby-body [data-push] select {min-width:44px;max-width:50%}
+      .baby-body [data-push] select,.baby-body [data-critical-mode] {min-width:44px;max-width:50%}
+      .baby-body [data-critical] {display:grid;gap:4px;font-size:var(--ca-fs-sm)}
+      .baby-body [data-critical][hidden] {display:none}
+      .baby-body [data-critical] small {color:var(--secondary-text-color)}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
       .baby-push-hint {font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
       .baby-push-hint p {margin:0 0 4px}
@@ -14969,7 +14980,13 @@ class CaBabyphone {
         if (problem() !== shown) updateStatus();
       }, 1000);
       updateStatus();
-      const ready = await this.send('ready', { token, paused: lastPaused });
+      let ready;
+      try {
+        ready = await this.send('ready', { token, paused: lastPaused, quieter: true });
+      } catch (error) {
+        if (error?.code !== 'invalid_format') throw error;
+        ready = await this.send('ready', { token, paused: lastPaused });
+      }
       if (!ready) return this.fail(session);
       session.speaker = ready.speaker;
       if (this.session !== session) return;
@@ -15186,6 +15203,14 @@ class CaBabyphone {
         <label data-filter-row hidden><input data-filter type="checkbox" role="switch">${caT('Rauschfilter')}</label>
         <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
         <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
+        <div data-critical hidden>
+          <label data-actions-row hidden>${caT('Tasten und Kamerabild im Weinalarm')}<input data-push-actions type="checkbox" role="switch"></label>
+          <label>${caT('Weinalarm durch Stumm und Fokus')}<select data-critical-mode>
+            <option value="">${caT('Wie Hauptschalter')}</option><option value="on">${caT('An')}</option><option value="off">${caT('Aus')}</option>
+          </select></label>
+          <label data-critical-row hidden>${caT('Lautstärke')}<input data-critical-volume type="range" min="30" max="100" step="10"><span data-critical-value aria-hidden="true"></span></label>
+          <small>${caT('Die Dringlichkeit gilt für dein ganzes Konto. Erlaube kritische Hinweise unter iOS in Einstellungen → Mitteilungen → Home Assistant. Die Lautstärke gilt nur auf dem iPhone.')}</small>
+        </div>
         <div class="baby-push-hint" data-push-hint hidden>
           <p>${caT('Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.')}</p>
           <div data-push-choices></div>
@@ -15235,19 +15260,60 @@ class CaBabyphone {
     };
     s.pushHint = d.querySelector('[data-push-hint]');
     const phone = d.querySelector('[data-push] select');
-    phone.onchange = async () => {
-      phone.disabled = true;
+    const actions = d.querySelector('[data-push-actions]');
+    const mode = d.querySelector('[data-critical-mode]'), level = d.querySelector('[data-critical-volume]');
+    const save = async (data, apply) => {
+      phone.disabled = actions.disabled = mode.disabled = level.disabled = true;
       try {
-        if (!await this.send('watch', { source, token, phone: phone.value })) throw Error();
-        s.phone = phone.value;
-        s.pushHint.hidden = true;
+        if (!await this.send('watch', { source, token, ...data })) throw Error();
+        apply();
       } catch {
-        phone.value = s.phone;
         if (this.session === s) this.error();
-      } finally { phone.disabled = false; }
+      } finally {
+        phone.disabled = actions.disabled = mode.disabled = level.disabled = false;
+        phone.value = s.phone;
+        this.showCritical(s);
+      }
+    };
+    phone.onchange = () => {
+      const selected = phone.value;
+      return save({ phone: selected }, () => {
+        s.phone = selected;
+        if (s.pushActions !== undefined) s.pushActions = false;
+        s.pushHint.hidden = true;
+      });
+    };
+    actions.onchange = () => {
+      const enabled = actions.checked;
+      return save({ phone: s.phone, push_actions: enabled }, () => { s.pushActions = enabled; });
+    };
+    level.oninput = () => {
+      const value = level.value + ' %';
+      d.querySelector('[data-critical-value]').textContent = value;
+      level.ariaValueText = value;
+    };
+    mode.onchange = level.onchange = () => {
+      const on = mode.value === 'on', choice = mode.value ? on : null;
+      const data = on ? { critical: true, critical_volume: Number(level.value) / 100 } : { critical: choice };
+      return save(data, () => {
+        s.critical = choice === null ? null : { on, ...(on && { volume: data.critical_volume }) };
+      });
     };
     d.querySelector('[data-retry]').onclick = () => this.connectViewer(s);
     return this.connectViewer(s);
+  }
+
+  showCritical(s) {
+    const { panel, critical } = s;
+    panel.querySelector('[data-critical]').hidden = critical === undefined ||
+      (panel.querySelector('[data-push]').hidden && !critical);
+    panel.querySelector('[data-actions-row]').hidden = !s.phone || s.pushActions === undefined;
+    panel.querySelector('[data-push-actions]').checked = !!s.pushActions;
+    panel.querySelector('[data-critical-mode]').value = critical ? (critical.on ? 'on' : 'off') : '';
+    panel.querySelector('[data-critical-row]').hidden = !critical?.on;
+    const level = panel.querySelector('[data-critical-volume]');
+    level.value = Math.round((critical?.volume ?? 1) * 100);
+    level.oninput();
   }
 
   clearWarning(s) {
@@ -15549,12 +15615,17 @@ class CaBabyphone {
     this.rememberViewer({ source: s.source, token: s.token });
     const phones = result.phones || [];
     s.panel.querySelector('[data-push]').hidden = !phones.length;
+    s.phone = phones.find(p => p.selected)?.service || '';
     if (phones.length) {
       const select = s.panel.querySelector('[data-push] select');
       select.replaceChildren(new Option(caT('Aus'), ''));
       for (const phone of phones) select.add(new Option(phone.name, phone.service));
-      select.value = s.phone = phones.find(p => p.selected)?.service || '';
+      select.value = s.phone;
     }
+    s.pushActions = result.push_actions;
+    // An older Home Assistant part does not know the choice.
+    s.critical = result.critical;
+    this.showCritical(s);
     this.showPushHint(s, phones);
   }
 
@@ -38445,6 +38516,10 @@ function caEnTexts() {
     'Bild einschalten': 'Enable video',
     'Bildschirm anlassen': 'Keep screen on',
     'Alarm per Mobile-App für diesen Sender': 'Mobile app alerts for this sender',
+    'Tasten und Kamerabild im Weinalarm': 'Buttons and camera image in crying alerts',
+    'Weinalarm durch Stumm und Fokus': 'Crying alert through silent mode and Focus',
+    'Wie Hauptschalter': 'Like the main switch',
+    'Die Dringlichkeit gilt für dein ganzes Konto. Erlaube kritische Hinweise unter iOS in Einstellungen → Mitteilungen → Home Assistant. Die Lautstärke gilt nur auf dem iPhone.': 'Urgency applies to your whole account. Allow critical alerts in iOS Settings → Notifications → Home Assistant. Volume only applies on iPhone.',
     'Ohne Auswahl wird dieses Handy nicht gewarnt, wenn die Ansicht zugeht. Alarme bekommt es dann nur, wenn ein Admin es eingetragen hat.': 'Without a choice this phone is not warned when the view closes. It then only gets alerts if an admin has set it up.',
     'Warnen, wenn niemand mehr zuhört': 'Warn when nobody listens any more',
     'Gerade hört kein Gerät zu.': 'No device is listening right now.',
