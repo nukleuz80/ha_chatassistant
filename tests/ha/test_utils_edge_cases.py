@@ -6,6 +6,8 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 from cryptography.fernet import Fernet
+import pytest
+
 from custom_components.chatassistant.addresses import _in_tailnet, _kind_of
 from custom_components.chatassistant.archive import MessageArchive, message_timestamp
 from custom_components.chatassistant.call_log import CallLog
@@ -36,8 +38,6 @@ from custom_components.chatassistant.snapshots import (
     save_snapshot,
     snapshot_path,
 )
-import pytest
-
 from homeassistant.exceptions import HomeAssistantError
 
 

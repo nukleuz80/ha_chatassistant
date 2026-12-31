@@ -272,7 +272,7 @@ async def test_friend_connector_errors_hide_hosts(
     card = await _card(hass_ws_client, "st_admin", "Tablet")
     invite = encode_invite(secret_url, "t" * 40, "Testkontakt")
     result = await card.cmd("chatassistant/friends/accept", code=invite, shared=True)
-    assert result["error"]["code"] == "unreachable"
+    assert result["error"]["code"] == ("friend_certificate" if tls else "unreachable")
     assert host not in str(result)
 
     manager = hass.data[DOMAIN]["session_manager"]

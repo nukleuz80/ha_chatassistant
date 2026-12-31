@@ -1,4 +1,4 @@
-"""Logbook texts for ChatAssistant doorbell rings (v2.64.1, C9).
+"""Logbook texts for ChatAssistant doorbell rings and shared controls.
 
 Every ring, test ring and phone push leaves a line in the logbook, so a ring
 that showed nothing can be traced afterwards.
@@ -18,6 +18,8 @@ from homeassistant.core import Event, HomeAssistant, callback
 
 from .const import DOMAIN
 from .doorbell import EVENT_DOORBELL
+from .shared_entities import EVENT_CONTROL
+from .texts import home_text
 
 # The logbook has no translation hook for event texts; German or English.
 _TEXTS = {
@@ -51,7 +53,7 @@ def async_describe_events(
         [str, str, Callable[[Event], dict[str, Any]]], None
     ],
 ) -> None:
-    """Describe ChatAssistant doorbell events for the logbook."""
+    """Describe ChatAssistant events for the logbook."""
 
     @callback
     def describe(event: Event) -> dict[str, Any]:
@@ -81,4 +83,26 @@ def async_describe_events(
             entry[LOGBOOK_ENTRY_ENTITY_ID] = data["ring_entity"]
         return entry
 
+    @callback
+    def describe_control(event: Event) -> dict[str, Any]:
+        """Resolve the local alias at display time. Keep names off the bus."""
+        data = event.data
+        manager = hass.data.get(DOMAIN, {}).get("session_manager")
+        fid = data["friend_id"]
+        friend = manager.friends.friends.get(fid) if manager else None
+        operation = data["operation"] or "invalid"
+        outcome = "ok" if data["result"] == "ok" else "failed"
+        entry = {
+            LOGBOOK_ENTRY_NAME: friend.name if friend else f"ChatAssistant · {fid[:8]}",
+            LOGBOOK_ENTRY_MESSAGE: home_text(
+                hass,
+                f"share_log_{outcome}",
+                action=home_text(hass, f"share_log_{operation}"),
+            ),
+        }
+        if data.get("entity_id"):
+            entry[LOGBOOK_ENTRY_ENTITY_ID] = data["entity_id"]
+        return entry
+
+    async_describe_event(DOMAIN, EVENT_CONTROL, describe_control)
     async_describe_event(DOMAIN, EVENT_DOORBELL, describe)

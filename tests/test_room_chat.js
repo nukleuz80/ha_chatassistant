@@ -290,3 +290,34 @@ test("the room chat does not claim to be saved on Home Assistant", () => {
   card._directChat = { id: "station_b", name: "Handy", room: false, direct: true };
   assert.match(html(), /Auf Home Assistant gespeichert/);
 });
+
+test("a room partner can only send the two known call modes", () => {
+  const { context } = makeCard(new Broker(), { role: "1", station: "a", name: "A" });
+  const { RoomSignalingClient } = context.card;
+  const events = [];
+  const client = Object.create(RoomSignalingClient.prototype);
+  Object.assign(client, { _partnerPeerId: "partner", _roomId: "r", _onEvent: (event) => events.push(event) });
+  const seen = (type, field, value) => {
+    client._handleMessage({ type, src: "partner", payload: { [field]: value } });
+    return events.pop()[field];
+  };
+  for (const [type, field] of [["OFFER", "call_mode"], ["ANSWER", "accepted_mode"]]) {
+    assert.equal(seen(type, field, "audio"), "audio");
+    for (const value of ["video", undefined, "", 'x"><b>', ["audio"], { a: 1 }]) assert.equal(seen(type, field, value), "video");
+  }
+});
+
+test("older entries in the call history cannot add HTML", () => {
+  const { context } = makeCard(new Broker(), { role: "1", station: "a", name: "A" });
+  const bad = 'x"><b>bad</b>';
+  const card = Object.create(context.card.ChatAssistantCard.prototype);
+  const entry = { id: bad, timestamp: 1, peerName: bad, mode: bad, status: bad, duration: bad, summary: bad, transcriptFile: bad };
+  Object.defineProperties(card, {
+    _callLog: { value: null },
+    _historyItems: { value: () => [entry, { ...entry, mode: "video", status: "missed" }] },
+  });
+  const html = card._historyTabHtml();
+  assert.ok(html.includes("history-icon-circle audio") && html.includes("history-icon-circle video"));
+  assert.ok(html.includes("history-badge missed"));
+  assert.ok(!html.includes("<b>bad"));
+});

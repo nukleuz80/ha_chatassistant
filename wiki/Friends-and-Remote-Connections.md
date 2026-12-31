@@ -6,7 +6,7 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 
 | Method | Remote Requirement | Presence / Status | Recommendation |
 | :--- | :--- | :--- | :--- |
-| **🤝 Friends** | Own Home Assistant + ChatAssistant + external HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
+| **🤝 Friends** | Own Home Assistant + ChatAssistant + reachable HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
 | **🔑 Room code** | Access to a ChatAssistant card in a browser | **In the room and ready** once both are connected, savable as **Room friend** | Without exchanging Home Assistant URLs |
 | **🌐 Partner Federation** | Own HA + fixed URL + shared secret | Permanent hook incl. Cloudflare Access, Tailscale, TURN, polling | Special setups / legacy compatibility |
 
@@ -15,6 +15,12 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 ## Friends (Other Home Assistants)
 
 The card's **Chat** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
+
+### Friends on a LAN or Tailscale
+
+Before sharing the QR code, read the address warning. Each administrator opens **Configure → Friends & remote access → Allow friends in the home network** and enters the other home’s exact HTTPS origin, for example `https://peer.example:8123`. Both homes must resolve the name, trust the certificate and reach the specified port. Send the PIN separately.
+
+The contact starts offline. Current versions check both directions with a ping and a return ping. An older peer may only answer the outgoing ping. If the check fails, open the friend menu or chat for the reason. Removing an origin blocks further private requests, including removal notifications. To remove the contact on both sides, remove it before revoking access.
 
 ### Screen sharing
 
@@ -41,9 +47,15 @@ With an external HA URL, the QR code links to the sender’s card and opens **Ac
 
 If you have saved HA friends but no valid return address, Home Assistant displays a warning under **Repairs**. Check your external address under **Configure → 🌍 Friends & remote access → Own addresses**. The warning clears when the address is valid.
 
+### Share a personal friend
+
+Open **Friends** in the card and tap **Share with everyone** beside the contact. Only an administrator who owns the personal contact can do this. Check the name before confirming. Everyone in your home will see the contact and can receive new messages and calls. For a room friend, everyone also gets the room code. You cannot undo this change.
+
+The change takes effect immediately in your home only. You do not need a new invitation. Access to earlier chats, call logs and transcripts stays the same. The shared contact’s timestamps start at conversion. The online sensor keeps its entity ID and stays enabled or disabled as before.
+
 ### Management & Online Sensors
 
-* Use the **`⋮`** menu to **rename**, move to shared contacts, or **remove** a friend (removing deletes the friendship on both sides).
+* Use the **`⋮`** menu to **rename** or **remove** a friend (removing deletes the friendship on both sides). Administrators can also choose **Move to shared contacts** for their own personal friends.
 * Every **5 minutes**, Home Assistant checks reachability and updates `binary_sensor.chatassistant_hub_<name>_online` (attributes: `last_seen`, `last_talked`, `in_call`, `shared`).
 * **Privacy for sensors:** Because Home Assistant entities are visible to all household users, sensors for **personal friends** start disabled — the owner can enable them under *Settings → Entities*.
 * **Friends in House Conferences:** Tap `⋯ → 👤+` during a house conference to invite up to three friends simultaneously as guests.
@@ -59,6 +71,45 @@ A help button or smoke detector in one household alerts a befriended household.
 Critical alerts ring even with the silent switch, a Focus or quiet hours. On an iPhone, critical alerts must be allowed. Echo devices can announce the alert as well. Only the type, help or smoke, is transmitted.
 
 > ⚠️ The grandparents network does not replace emergency services or a certified alarm system. If delivery fails, only the sending household sees a notice. There is no second attempt.
+
+### Share entities
+
+Going away for a week? You can let a neighbour check a leak detector or the greenhouse temperature until you return. **Nothing is shared by default.** Both homes must have Home Assistant and save each other as shared friends. Personal contacts and room codes do not qualify.
+
+If the household selector is missing, [share your personal HA friend](#share-a-personal-friend) or add a shared HA friend. Each household must do this separately. Sharing the contact alone sends no readings.
+
+1. As an administrator, open **ChatAssistant → Configure → 🏠 Intercom & card → 📡 Share entities**. Choose the household. If prompted, ask the friend to update ChatAssistant.
+2. Select up to 50 binary sensors, numeric sensors or devices listed below. Check the display names for personal information. Text sensors and readings received from another friend are excluded.
+3. Optionally select the last day. Both homes enforce midnight after that day in the sender’s time zone, even across a restart. Leaving the date blank lets sharing continue indefinitely. Saving reloads ChatAssistant and ends active calls.
+
+**Everyone in the other home can see the readings.** Window and motion sensors may reveal whether anyone is home. The friend gets a device with the locally saved household name and enabled entities. Sharing starts with read-only access. Disable that device in Home Assistant to stop using the readings. Assist, Alexa and Google Assistant start with access off. An administrator can expose individual sensors later. An AI assistant may then read names supplied by the other home.
+
+The full list contains a short display name, current reading or unavailable status, unit, device and state classes, an opaque per-friend identifier, send time and expiry. It omits source entity IDs, device details, areas, other attributes and history. Renaming a registered source preserves its mirror ID. Removing a source or clearing the selection removes the corresponding mirrors on the next successful delivery. Revocations are retried while the friend is offline. Removing the friend or reaching the end date removes the device. Recorded history remains in the receiving home. Check automations for references to removed entities.
+
+Only the receiving home needs to be reachable for delivery. Explicitly approved home network origins work too. Binary changes normally leave within a second, at most once every five seconds. Numeric changes are grouped by minute. A full refresh runs at least every five minutes. After a restart or 15 minutes without a list, readings are unavailable until the next list. The receiver limits new registry entries to 150 per friend per UTC day to prevent repeated replacements from filling the registry.
+
+**This cannot replace an alarm system.** A lost connection can delay warnings and a compromised friend can send false readings. Never use these readings alone to unlock a door or control an alarm.
+
+### View shared sensors in Chat
+
+On the **Chat** tab, choose **List view** or **Tile view** next to **Stations**. The choice also applies to the friends below. Home Assistant remembers your view and sensor order for your account across devices.
+
+* **List** – Open **More → Shared sensors → Next** for a friend. On a phone, tap **⋮** to expand the actions first. You can also tap the gauge there to go straight to the readings.
+* **Tiles** – Each tile shows up to three live readings. Tap **All sensors** to see every reading and control from that friend.
+* **Order** – With more than three sensors, use the arrow buttons or the ↑ and ↓ keys to move them. Select **Save** to show the first three on your tile. Sensors start in name order. New sensors go at the end and removed sensors disappear.
+
+Values keep updating while the dialog is open. Only incoming sensors you have permission to read appear here. Missing readings show **Unavailable**. Friends without shared sensors have no sensor menu entry.
+
+### Let a friend control a device
+
+1. In **Share entities**, select a device under **Share states**. Then select it again under **Also allow control** for this one household. Leave the second field empty to share only the state. Only choose equipment that is safe to operate when nobody is there.
+2. Registered lights, switches, input booleans and fans support **on/off**. Covers offer **open**, **stop** or **close** only when the device supports the action. Doors, garages, gates, locks, alarm panels, scripts, scenes, buttons, identifiable groups and incoming mirrors are excluded. Check that each selection operates just one device. Some integrations do not identify their groups. Both homes need the control feature and a working connection in both directions. Older versions with sharing support receive read-only states.
+3. In the receiving home, open **Shared sensors** or use a tile. People with read and control permission can operate the device. The switch or cover shows the last reported state. If confirmation fails, check the device before trying again. A timeout can occur even if the device moved.
+4. To allow HA actions or automations, a receiving administrator must choose the friend under **Share entities** and explicitly select the incoming devices under **Allow HA actions and automations**. If the entity type changes between switch and cover, approve it again. For voice control, also expose the corresponding switch or cover to the assistant in Home Assistant.
+
+If a device goes offline, its grant remains in place across restarts. You can still remove the device from the selection. Commands remain blocked until the device reports a valid state again.
+
+**Revoke control** by clearing the second selection and saving. The sharing home immediately rejects new commands, even while the other home still shows the controls. The next delivered list replaces each control with a binary sensor. Check dashboards and automations after a change of entity type. The sharing home records requests in its logbook under the local friend name. It accepts up to ten fresh requests per minute per friend. Keep both clocks synchronized within 30 seconds.
 
 ### Security
 

@@ -35,6 +35,7 @@ class StationInfo:
     friend_id: str | None = None
     public_key: dict[str, Any] | None = None
     online: bool = True
+    friend_error: str | None = None
     presence: str = PRESENCE_ONLINE
     availability: str = PRESENCE_ONLINE
     # ChatAssistant version of the partner or of the card in the browser (v2.49.0)
@@ -69,6 +70,7 @@ class StationInfo:
             "public_key": self.public_key,
             "shared": self.friend_id is not None and self.user_id is None,
             "online": self.online,
+            "friend_error": self.friend_error,
             "presence": self.presence,
             "availability": self.availability,
             "version": self.version,

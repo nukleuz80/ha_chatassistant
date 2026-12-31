@@ -33,7 +33,8 @@ beforeEach(async () => {
   page.on('pageerror', (err) => { throw err; });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.evaluate(() => localStorage.clear()); // rooms of the last test
-  const code = source.slice(0, source.indexOf('class ChatAssistantCard extends'));
+  const code = source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.slice(source.indexOf('function caEnTexts() {'));
   const icons = Object.fromEntries([...new Set(source.match(/mdi:[a-z0-9-]+/g))].map((icon) => [icon,
     mdi['mdi' + icon.slice(4).replace(/(^|-)(.)/g, (_, dash, letter) => letter.toUpperCase())]]));
   await page.evaluate((text, paths, names) => {

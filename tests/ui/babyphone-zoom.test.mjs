@@ -32,7 +32,8 @@ before(async () => {
     const script = document.createElement('script');
     script.textContent = `(() => { ${text}\n window.Monitor = CaBabyphone; })()`;
     document.head.append(script);
-  }, source.slice(0, source.indexOf('class ChatAssistantCard extends')));
+  }, source.slice(0, source.indexOf('class ChatAssistantCard extends'))
+    + source.slice(source.indexOf('function caEnTexts() {')));
   await page.evaluate(async () => {
     const card = (id) => ({ _stationId: id, _hass: { connection: new EventTarget(), states: {}, user: { id: 'u' } }, _stations: [{ station_id: 'cam', name: 'Kinderzimmer' }, { station_id: 'mum', name: 'Küche' }], _initialIceServers: [], _uiRoot: () => document.body });
     const [cam, mum] = window.monitors = [new window.Monitor(card('cam')), new window.Monitor(card('mum'))];

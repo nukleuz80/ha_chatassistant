@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.chatassistant import async_setup_entry
 from custom_components.chatassistant.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -92,17 +89,15 @@ async def test_mid_setup_failure_cleans_up_background_work(
     entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
     entry.add_to_hass(hass)
 
-    with (
-        patch.object(
-            hass.config_entries,
-            "async_forward_entry_setups",
-            new=AsyncMock(side_effect=RuntimeError("boom")),
-        ),
-        pytest.raises(RuntimeError, match="boom"),
-    ):
-        await async_setup_entry(hass, entry)
-
-    await asyncio.sleep(0)
+    # Let HA run the entry's unload callbacks on setup failure.
+    with patch.object(
+        hass.config_entries,
+        "async_forward_entry_setups",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ) as forward:
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    forward.assert_awaited_once()
+    await hass.async_block_till_done()
     assert entry.runtime_data.transcriber._unsub_messages is None
     assert entry.runtime_data.transcriber._tasks == set()
     assert entry.runtime_data.scheduled._running is False
