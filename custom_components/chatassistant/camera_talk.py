@@ -23,6 +23,7 @@ from homeassistant.helpers import entity_registry as er
 from . import door_dialog
 from .door_audio import ffmpeg
 from .privacy import redact_sensitive_text
+from .speech import voice_options
 from .tr064 import parse_xml
 
 _LOGGER = logging.getLogger(__name__)
@@ -354,7 +355,7 @@ async def synthesize(hass: HomeAssistant, text: str, pipeline_id: str) -> bytes:
     if not pipeline.tts_engine or not pipeline.tts_language:
         raise ValueError("no speech output")
     engine = door_dialog.get_speaker(hass, pipeline.tts_engine)
-    options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+    options = voice_options(engine, pipeline.tts_voice)
     async with asyncio.timeout(15):
         _, audio = await engine.async_get_tts_audio(
             text, pipeline.tts_language, options
