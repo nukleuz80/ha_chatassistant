@@ -2652,7 +2652,8 @@ Object.assign(scenes, {
       const floorY = cy + ry * 0.32;
       const ember = sin(t * 2.1) * 0.5 + 0.5, breath = sin(t * 0.78);
       const cyclePos = mod(t, 85);
-      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
 
       const stX = portrait ? cx - rx * 0.44 : cx - rx * 0.58, stY = floorY + ry * 0.06;
       const stW = s * (portrait ? 0.21 : 0.20), stH = s * (portrait ? 0.24 : 0.23);
@@ -2662,12 +2663,11 @@ Object.assign(scenes, {
         for (let b = -1; b <= 1; b++) { c.moveTo(stX + b * stW * 0.13, stY - stH * 0.53); c.lineTo(stX + b * stW * 0.13, stY - stH * 0.13); }
       });
 
-      if (surprise > 0) {
+      if (p >= 0) {
         const kx = stX + stW * 0.12, ky = stY - stH - s * 0.018, kr = s * 0.042;
-        const sa = sin(surprise * Math.PI);
         for (let i = 0; i < 5; i++) {
-          const p = (surprise * 1.15 + i * 0.16) % 1;
-          oval(c, kx + kr * 1.38 + sin(p * 6 + i) * s * 0.018, ky - kr * 1.45 - p * s * 0.14, s * (0.009 + p * 0.018), s * (0.009 + p * 0.018), `rgba(248,224,188,${sin(p * Math.PI) * sa * 0.48})`);
+          const sp = (p * 1.15 + i * 0.16) % 1;
+          oval(c, kx + kr * 1.38 + sin(sp * 6 + i) * s * 0.018, ky - kr * 1.45 - sp * s * 0.14, s * (0.009 + sp * 0.018), s * (0.009 + sp * 0.018), `rgba(248,224,188,${sin(sp * Math.PI) * a * 0.48})`);
         }
       }
 
@@ -2752,7 +2752,7 @@ Object.assign(scenes, {
         c.quadraticCurveTo(mx - ms * 0.35, my + ms * 0.32, mx - ms * 1.25, my + ms * 0.05);
       });
       oval(c, mx - ms * 1.25, my + ms * 0.05, ms * 0.1, ms * 0.1, '#dfa09b');
-      at(c, mx - ms * 0.68, my - ms * 0.42, 1, surprise > 0 ? sin(surprise * Math.PI * 4) * 0.14 : 0, () => {
+      at(c, mx - ms * 0.68, my - ms * 0.42, 1, p >= 0 ? sin(p * Math.PI * 4) * 0.14 * a : 0, () => {
         oval(c, 0, 0, ms * 0.3, ms * 0.3, '#9e8b7a');
         oval(c, 0, 0, ms * 0.18, ms * 0.18, '#d7a49b');
       });
@@ -2816,7 +2816,8 @@ Object.assign(scenes, {
     draw(c, w, h, u, t) {
       const s = u * 100, portrait = h > w, cx = w * 0.5, cy = h * 0.48, pr = s * (portrait ? 0.39 : 0.36);
       const cyclePos = mod(t, 85);
-      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
 
       c.save();
       c.beginPath(); c.arc(cx, cy, pr - 1, 0, TAU); c.clip();
@@ -2878,10 +2879,10 @@ Object.assign(scenes, {
         line(c, `rgba(180,235,255,${sin(bp * Math.PI) * 0.45})`, 1.2, () => c.arc(bx, by, s * (0.008 + (b % 2) * 0.005), 0, TAU));
       }
 
-      if (surprise > 0) {
-        const sFade = sin(surprise * Math.PI), tx = cx - pr * 1.2 + surprise * pr * 2.4, ty = cy + pr * 0.15 - sFade * pr * 0.22, ts = pr * 0.22;
-        const wing = sin(surprise * Math.PI * 5) * ts * 0.25;
-        fade(c, sFade * 0.88, () => {
+      if (p >= 0) {
+        const tx = cx - pr * 1.2 + p * pr * 2.4, ty = cy + pr * 0.15 - a * pr * 0.22, ts = pr * 0.22;
+        const wing = sin(p * Math.PI * 5) * ts * 0.25;
+        fade(c, a * 0.88, () => {
           oval(c, tx, ty, ts * 1.4, ts * 1.4, 'rgba(110,235,225,.12)');
           fill(c, '#185468', () => {
             c.moveTo(tx + ts * 0.9, ty);
@@ -2936,7 +2937,8 @@ Object.assign(scenes, {
       const s = u * 100, portrait = h > w, horizonY = h * (portrait ? 0.38 : 0.42), poolTop = horizonY + h * 0.04;
       const lx = portrait ? w * 0.17 : w * 0.20;
       const cyclePos = mod(t, 85);
-      const surprise = cyclePos >= 72 && cyclePos <= 82 ? sin(((cyclePos - 72) / 10) * Math.PI) : 0;
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
 
       starrySky(c, w, h, u, t, 24, 0.7);
       for (let r = 0; r < 6; r++) {
@@ -2978,10 +2980,10 @@ Object.assign(scenes, {
 
       line(c, 'rgba(130,185,210,.25)', max(1.5, s * 0.004), () => c.ellipse(mx - ms * 0.22, my + ms * 0.22, ms * 1.15, ms * 0.16, 0, 0, Math.PI));
 
-      if (surprise > 0) {
-        const sFade = sin(surprise * Math.PI), yx = w * 0.24 + surprise * w * 0.2, yy = my + ms * 0.52 + sin(surprise * Math.PI * 3) * s * 0.008, yr = s * 0.034;
-        fade(c, sFade, () => {
-          line(c, 'rgba(245,210,125,.35)', 1.4, () => c.ellipse(yx, yy + yr * 0.45, yr * (1.8 + sin(surprise * Math.PI * 4) * 0.4), yr * 0.55, 0, 0, TAU));
+      if (p >= 0) {
+        const yx = w * 0.24 + p * w * 0.2, yy = my + ms * 0.52 + sin(p * Math.PI * 3) * s * 0.008, yr = s * 0.034;
+        fade(c, a, () => {
+          line(c, 'rgba(245,210,125,.35)', 1.4, () => c.ellipse(yx, yy + yr * 0.45, yr * (1.8 + sin(p * Math.PI * 4) * 0.4), yr * 0.55, 0, 0, TAU));
           oval(c, yx, yy, yr, yr, '#e5aa3b');
           oval(c, yx + yr * 0.45, yy - yr * 0.85, yr * 0.38, yr * 0.18, '#4e7542', -0.5);
         });
