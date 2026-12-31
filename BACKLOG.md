@@ -746,7 +746,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Chat** | Polish of the messenger chats: attachment menu with round icons, message field with camera button, "Read more", any emoji as reaction, forward button, message info, bubbles with a point (Jan 12/26) | – | Card + Integration | ✅ Done `v1.1.0-rc.16` |
 | **P2 – Baby monitor** | Running baby monitor as a tile on the start page, one tap opens picture and sound (Jan 12/27, #704) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
 | **P2 – Baby monitor** | Remembered devices show their name while they sleep, not the internal ID (Jan 12/27) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
-| **P2 – Baby monitor** | Watch several baby monitors and sound monitors at once: shared view for up to four rooms, room name in push and announcement (Jan 12/27, planned for 1.2.0) | – | Card + Integration | 🔵 In progress |
+| **P2 – Baby monitor** | Watch several baby monitors and sound monitors at once: shared view for up to four rooms, room name in push and announcement (Jan 12/27, planned for 1.2.0) | – | Card + Integration | 🧪 Testing `1.1.0-rc.44` |
 | **P1 – Privacy** | Writing along in a conference of three or more people starts on each device only after its own consent (12/27, #707, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.18` |
 | **P2 – Calls** | Ringing card after a short connection loss: if the caller has hung up meanwhile, it keeps ringing (12/27, #709, also 1.0.x) | – | Card + Integration | ✅ Done `v1.1.0-rc.18` |
 | **P2 – Baby monitor** | Room climate: show the current value in the selection and mark sensors without a value, so nobody picks a dead one (12/27) | – | Card | 💡 Idea |
@@ -828,3 +828,5 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Baby monitor** | Settings below the live view as one consistent list (31 Dec, #802) | – | Card | ✅ Done `v1.1.0-rc.43` |
 | **P2 – Doorbell** | Ring button and door opener in the camera tab, then the autonomous mode through Reolink (31 Dec, #803) | – | Integration, card | 🔵 In progress |
 | **P3 – Baby monitor** | Idea: announce the crying alert on HomePod, Google Nest and other speakers too; Echo sound detection as an extra detector (31 Dec) | – | Integration | 📋 Planned |
+| **P1 – Doorbell** | Autonomous door assistant for every camera that can speak, as its own module (31 Dec, plan #809) | – | Integration, card | 🔵 In progress |
+| **P2 – Doorbell** | Measure sound and echo of Reolink cameras (31 Dec, #807, #808) | – | Integration | 🧪 Testing `1.1.0-rc.44` |

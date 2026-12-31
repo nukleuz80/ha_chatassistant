@@ -784,7 +784,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Chat** | Feinschliff der Messenger-Chats: Anhang-Menü mit runden Symbolen, Eingabeleiste mit Kamera-Knopf, „Mehr lesen“, alle Emojis als Reaktion, Weiterleiten-Knopf, Nachrichteninfo, Blasen mit Spitze (Jan 26.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.16` |
 | **P2 – Babyphone** | Laufendes Babyphone als Kachel auf der Startseite, ein Tipp öffnet Bild und Ton (Jan 27.12., #704) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
 | **P2 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen statt der internen Kennung (Jan 27.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
-| **P2 – Babyphone** | Mehrere Babyphones und Geräuschwächter gleichzeitig überwachen: gemeinsame Ansicht für bis zu vier Räume, Raumname in Push und Ansage (Jan 27.12., geplant für 1.2.0) | – | Karte + Integration | 🔵 In Arbeit |
+| **P2 – Babyphone** | Mehrere Babyphones und Geräuschwächter gleichzeitig überwachen: gemeinsame Ansicht für bis zu vier Räume, Raumname in Push und Ansage (Jan 27.12., geplant für 1.2.0) | – | Karte + Integration | 🧪 Test `1.1.0-rc.44` |
 | **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.18` |
 | **P2 – Anrufe** | Klingelnde Karte nach kurzem Verbindungsabbruch: Hat der Anrufer inzwischen aufgelegt, klingelt sie weiter (27.12., #709, auch 1.0.x) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.18` |
 | **P2 – Babyphone** | Raumklima: in der Auswahl den aktuellen Wert zeigen und Sensoren ohne Wert kennzeichnen, damit man keinen toten Sensor wählt (27.12.) | – | Karte | 💡 Idee |
@@ -866,3 +866,5 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Babyphone** | Einstellungen unter der Live-Ansicht als einheitliche Liste (31.12., #802) | – | Karte | ✅ Erledigt `v1.1.0-rc.43` |
 | **P2 – Türklingel** | Klingelknopf und Türsummer im Kamera-Reiter, danach autonomer Modus über Reolink (31.12., #803) | – | Integration, Karte | 🔵 In Arbeit |
 | **P3 – Babyphone** | Idee: Weinalarm auch auf HomePod, Google Nest und anderen Lautsprechern ansagen; Echo-Geräuscherkennung als Zusatzmelder (31.12.) | – | Integration | 📋 Geplant |
+| **P1 – Türklingel** | Autonomer Türassistent für jede Kamera mit Sprechfunktion, als eigenes Modul (31.12., Plan #809) | – | Integration, Karte | 🔵 In Arbeit |
+| **P2 – Türklingel** | Kameraton und Echo an Reolink-Kameras messen (31.12., #807, #808) | – | Integration | 🧪 Test `1.1.0-rc.44` |

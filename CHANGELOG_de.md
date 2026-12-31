@@ -5,6 +5,16 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.44] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- 🧪 **Mehrere Babyphone-Räume gleichzeitig:** Ein Gerät kann bis zu vier Räume zusammen ansehen und anhören. Jeder Raum hat eigenen Ton, Status und eine eigene Ausfallwarnung. Weitere Räume nimmst du in der Live-Ansicht dazu. Auf dem iPhone ist das noch nicht breit erprobt.
+- **Kameraton messen:** Die neue Aktion **Kameraton für Türassistent messen** zeigt Administratoren, wie schnell eine Reolink-Kamera spricht, wie stark ihr Ton verzögert ist und wie lange das Echo nachläuft. Es wird nichts aufgenommen. Das ist die Vorbereitung für den autonomen Türassistenten an Kameras.
+
+---
+
 ## [1.1.0-rc.43] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
