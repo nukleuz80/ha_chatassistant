@@ -4958,7 +4958,8 @@ class WebRTCManager {
     }
     for (const peer of this._peers.values()) {
       const sender = peer.pc.getSenders().find((x) => x !== peer.screenAudio?.sender && x.track && x.track.kind === fresh.kind);
-      if (sender) await sender.replaceTrack(fresh);
+      // Leave a spoken reply on the sender. Its restore reads the new microphone.
+      if (sender && sender.track === old) await sender.replaceTrack(fresh);
     }
     const streamOld = stream.getAudioTracks()[0];
     if (streamOld) {
@@ -5362,6 +5363,8 @@ class CaSttSegment {
   }
 
   async open(hass, language) {
+    // Handler IDs belong to one websocket only.
+    this.socket = this.engine._socket();
     try {
       this.unsub = await hass.connection.subscribeMessage(
         (ev) => this._onEvent(ev),
@@ -5372,6 +5375,7 @@ class CaSttSegment {
     } catch (err) {
       if (this.done) return;
       this.done = true;
+      this._close();
       this.engine._segmentFailed(this, (err && err.code) || 'open_failed');
     }
   }
@@ -5412,15 +5416,17 @@ class CaSttSegment {
   }
 
   end() {
-    if (this.ended) return;
+    if (this.ended || this.done) return;
     this._flush();
     this.ended = true;
+    // Allow the backend's full stream timeout, then unblock later sentences.
+    this._timeout = setTimeout(() => this._onEvent({ type: 'error', code: 'timeout' }), 60000);
     if (this.handlerId !== null) this._send(null);
   }
 
   _send(pcm16) {
     const socket = this.engine._socket();
-    if (!socket || socket.readyState !== 1) return;
+    if (!socket || socket !== this.socket || socket.readyState !== 1) return;
     const bytes = pcm16 ? new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength) : null;
     const msg = new Uint8Array(1 + (bytes ? bytes.length : 0));
     msg[0] = this.handlerId;
@@ -5429,13 +5435,13 @@ class CaSttSegment {
   }
 
   _close() {
+    clearTimeout(this._timeout);
     const unsub = this.unsub;
     this.unsub = null;
     if (unsub) Promise.resolve().then(() => unsub()).catch(() => {});
   }
 
   abort() {
-    this.end();
     this.done = true;
     this._close();
   }
@@ -5517,7 +5523,7 @@ class TranscriptionEngine {
   }
 
   async start(stream, muted = false, options = {}) {
-    this.stop();
+    this.stop({ keepPrimed: true });
     this._running = true;
     this._muted = !!muted;
     this._speaker = options.speaker || 'Ich';
@@ -5537,6 +5543,7 @@ class TranscriptionEngine {
     else if (wanted === 'ha') mode = hasHa ? 'ha' : 'off';
     else if (wanted === 'browser') mode = hasBrowser ? 'browser' : (hasHa ? 'ha' : 'off');
     else if (wanted !== 'off') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
+    if (mode !== 'ha') this._closePrimed();
     this.mode = mode;
     this._haOnly = this._requireHa || wanted === 'ha';
     this._sweep = setInterval(() => this._expire(), 2000);
@@ -5552,7 +5559,14 @@ class TranscriptionEngine {
     }
   }
 
-  stop() {
+  _closePrimed() {
+    const ctx = this._primedCtx;
+    this._primedCtx = null;
+    if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
+  }
+
+  stop({ keepPrimed = false } = {}) {
+    if (!keepPrimed) this._closePrimed();
     this._running = false;
     this._runId = (this._runId || 0) + 1;
     if (this._sweep) { clearInterval(this._sweep); this._sweep = null; }
@@ -5580,7 +5594,7 @@ class TranscriptionEngine {
 
   setMuted(muted) {
     this._muted = !!muted;
-    if (!this._running) return;
+    if (!this._running || this.mode === 'off') return;
     if (this._muted) {
       if (this._current) { this._current.end(); this._current = null; }
       if (this._vad) this._vad._reset();
@@ -5704,6 +5718,21 @@ class TranscriptionEngine {
         this._setStatus('listening', caT('Untertitel aktiv'));
       }
     }
+  }
+
+  onReconnect() {
+    // Keep completed results and any sentence already using the new socket.
+    const socket = this._socket();
+    for (const seg of this._segments) {
+      if (seg.done || (socket && seg.socket === socket)) continue;
+      if (this._current === seg) {
+        this._current = null;
+        this._vad?._reset();
+      }
+      seg.abort();
+      this._results.set(seg.seq, '');
+    }
+    if (this._results.has(this._nextOut)) this._drainResults();
   }
 
   // Results arrive per sentence; show them in the order they were spoken
@@ -6049,8 +6078,14 @@ class CaPhoneTranscriber {
     this._record('Ich', text, true);
   }
 
+  onReconnect() {
+    this._local.onReconnect();
+    this._remote.onReconnect();
+  }
+
   async start(call, phone, { captionsOnly = false } = {}) {
-    this.reset();
+    this.reset({ keepPrimed: true });
+    if (captionsOnly) this._local.stop();
     this.captionsOnly = captionsOnly;
     const request = this._startRequest = {};
     const info = await this.info();
@@ -6066,8 +6101,8 @@ class CaPhoneTranscriber {
     this.setStreams(phone && phone.audioStreams ? phone.audioStreams() : {});
   }
 
-  reset() {
-    this.stop();
+  reset(options) {
+    this.stop(options);
     this._local.clearLog();
     this._remote.clearLog();
     this._entries = [];
@@ -6076,11 +6111,11 @@ class CaPhoneTranscriber {
     this._remoteStarted = false;
   }
 
-  stop() {
+  stop(options) {
     this._startRequest = null;
     this._active = false;
-    this._local.stop();
-    this._remote.stop();
+    this._local.stop(options);
+    this._remote.stop(options);
     this._localStarted = false;
     this._remoteStarted = false;
   }
@@ -6161,18 +6196,29 @@ class CaSpokenReply {
   }
 
   /**
-   * `line` returns [{ sender, restore }] of the call at that moment. Answers
+   * `line` returns [{ sender, restore, pc? }] of the call at that moment. Answers
    * wait for each other; rejects when this one could not be spoken.
    */
-  say(hass, text, line) {
+  say(hass, text, line, { announcement = false } = {}) {
     const run = this._run;
-    const job = this._queue.then(() => this._speak(hass, text, line, run));
+    const job = this._queue.then(() => this._speak(hass, text, line, run, announcement));
     this._queue = job.catch(() => {});
     return job;
   }
 
-  /** Rejects unless the whole text went out: an announcement must be heard. */
-  async _speak(hass, text, line, run) {
+  /** SIP playback alone cannot establish that the announcement was transmitted. */
+  async _phonePackets({ pc, sender }) {
+    const channel = pc.getTransceivers().find((item) => item.sender === sender);
+    if (!['sendonly', 'sendrecv'].includes(channel?.currentDirection)
+        || pc.connectionState !== 'connected') {
+      throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
+    }
+    const stats = await sender.getStats();
+    return [...stats.values()].filter((item) => item.type === 'outbound-rtp' && item.kind === 'audio')
+      .reduce((sum, item) => sum + item.packetsSent, 0);
+  }
+
+  async _speak(hass, text, line, run, announcement) {
     const interrupted = () => new Error(caT('Vorlesen ging nicht.'));
     const within = (promise, ms) => {
       let timer;
@@ -6195,6 +6241,7 @@ class CaSpokenReply {
     if (run !== this._run) throw interrupted();
     const targets = line();
     if (!targets.length || ctx.state !== 'running') throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
+    const packets = () => within(Promise.all(targets.map((target) => this._phonePackets(target))), 2000);
     const out = ctx.createMediaStreamDestination();
     const [track] = out.stream.getAudioTracks();
     const source = ctx.createBufferSource();
@@ -6203,6 +6250,7 @@ class CaSpokenReply {
     this._source = source;
     try {
       await within(Promise.all(targets.map(({ sender }) => sender.replaceTrack(track))), 5000);
+      const before = announcement ? await packets() : [];
       if (run !== this._run) throw interrupted();
       // The browser may pause the audio; the microphone must come back anyway.
       await within(new Promise((resolve, reject) => {
@@ -6210,8 +6258,11 @@ class CaSpokenReply {
         source.onended = () => setTimeout(resolve, 200); // let the last word through
         source.start(ctx.currentTime + 0.15);
       }), audio.duration * 1000 + 4000);
-      // Hung up, muted or put on hold in between
+      const after = announcement ? await packets() : [];
+      // Packet progress is necessary, but cannot prove remote audibility.
       if (run !== this._run || !track.enabled || track.readyState === 'ended'
+          || targets.some(({ sender }) => sender.track !== track)
+          || before.some((count, i) => !(after[i] > count))
           || ctx.state !== 'running') throw interrupted();
     } finally {
       ctx.onstatechange = null;
@@ -7186,6 +7237,7 @@ class CaPhoneClient {
     return pc.getSenders().filter((sender) => sender.track?.kind === 'audio').map((sender) => {
       const microphone = sender.track;
       return {
+        pc,
         sender,
         restore: async () => {
           // Mute and hold act on the track in use, which was the spoken one.
@@ -8016,6 +8068,10 @@ class ChatAssistantRuntime {
         window.addEventListener('beforeunload', () => this.shutdownOnTabClose());
         window.addEventListener('storage', (ev) => {
           if (ev.key === CA_GLOBAL_REACHABILITY_KEY) this.updateStationTabs();
+          const user = this.state._hass?.user?.id;
+          if (user && (ev.key === null || ev.key === `chatassistant_captions_${user}`)) {
+            this.engine._syncCaptions();
+          }
           if (ev.key === CA_RING_NOTIFICATION_KEY) this.tabs?.syncRing();
           if (!this.tabs?.leader) return;
           if (ev.key === `chatassistant_dnd_${this.state._stationId}`
@@ -18013,6 +18069,8 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'signaling_resumed':
+        this._transcription?.onReconnect();
+        this._phoneTranscriber?.onReconnect();
         // The other side hung up while this card was offline: stop ringing
         if (event.in_call === false && this._call && !this._call.is_room
           && (this._call.state === 'ringing' || (this._call.state === 'calling' && this._call.offered))) {
@@ -19729,7 +19787,9 @@ class ChatAssistantCard extends HTMLElement {
   _startTranscription() {
     if (!this._transcription) return;
     const stream = this._webrtc ? this._webrtc._localStream : null;
-    this._transcription.start(stream, this._isMuted, { requireHa: this._captionsOn() }).catch((err) =>
+    this._transcription.start(stream, this._isMuted, {
+      requireHa: this._txAutomatic || this._captionsOn(),
+    }).catch((err) =>
       console.warn('[ChatAssistant] Transcription start failed:', err));
   }
 
@@ -19751,7 +19811,7 @@ class ChatAssistantCard extends HTMLElement {
     this._txState = 'off';
     this._txAskers = new Set();
     if (this._transcription) {
-      this._transcription.stop();
+      this._transcription.stop({ keepPrimed: true });
       this._transcription.clearLog();
       this._transcription.keepLong = this._captionsOn();
     }
@@ -19776,6 +19836,11 @@ class ChatAssistantCard extends HTMLElement {
     })) return;
     if (this._hass?.user?.id !== user) return;
     safeSetStorage(`chatassistant_captions_${user}`, on ? '1' : '');
+    this._syncCaptions();
+  }
+
+  _syncCaptions() {
+    const on = this._captionsOn();
     if (this._transcription) this._transcription.keepLong = on;
     if (on) this._requestCaptions(0);
     else {
@@ -19845,7 +19910,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   /** Speak into the running call; rejects when that did not work. */
-  async _speakInCall(text) {
+  async _speakInCall(text, options) {
     const phone = this._phone?.call?.state === 'active' ? this._phone : null;
     const call = phone ? phone.call : this._call;
     if (phone && (call.held || call.remoteHeld)) throw new Error(caT('Dieser Anruf überträgt gerade keinen Ton.'));
@@ -19855,7 +19920,7 @@ class ChatAssistantCard extends HTMLElement {
       if (!this._captionsOn() || !this._may(phone ? 'phone' : 'calls')) return [];
       if (phone) return this._phone?.call === call ? phone.spokenLine() : [];
       return this._call === call ? this._webrtc?.spokenLine() || [] : [];
-    });
+    }, options);
   }
 
   async _say(text) {
@@ -19884,7 +19949,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _txAvailable() {
-    return (this._config.transcription || 'auto') !== 'off';
+    return this._config.transcription !== 'off' && this._transcription?._wanted !== 'off'
+      && (!this._isEngine() || this._originConfig?.transcription !== 'off');
   }
 
   _txBtnHtml() {
@@ -19985,6 +20051,12 @@ class ChatAssistantCard extends HTMLElement {
 
   _onTranscriptConsent(event) {
     if (!this._call) return;
+    // Another tab can revoke consent before its storage event arrives here.
+    if (this._txAutomatic && ['requested', 'on'].includes(this._txState)
+        && (!this._captionsOn() || !this._txAvailable())) {
+      void this._onTxButton();
+      return;
+    }
     const who = event.sender_name || caT('Gegenseite');
     switch (event.action) {
       case 'request': {
@@ -24785,15 +24857,17 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _phoneStop() {
-    if (this._phone?.call) this._stopCaptions();
+    if (this._phone?.call && !this._call && !this._isConference) this._stopCaptions();
     clearInterval(this._phoneTick);
     this._phoneTick = null;
     if (this._phone) this._phone.stop();
     this._phone = null;
     if (this._phoneTranscriber) this._phoneTranscriber.reset();
     if (this._phoneRinging) { this._audioSynth.stop(); this._phoneRinging = false; }
-    const layer = this.shadowRoot && this.shadowRoot.getElementById('caPhoneLayer');
-    if (layer) layer.remove();
+    // SIP shutdown need not emit an end event. Clear every visible copy.
+    for (const card of new Set([this, ...(this._rt?.uiCards() || [])])) {
+      card.shadowRoot?.getElementById('caPhoneLayer')?.remove();
+    }
   }
 
   _answerPhone() {
@@ -24932,12 +25006,15 @@ class ChatAssistantCard extends HTMLElement {
         if (result.entries.length && transcriptCall) {
           this._savePhoneTranscript(transcriptCall, result.entries);
         }
+      } else {
+        this._phoneTranscriber?.stop();
       }
       clearInterval(this._phoneTick);
       this._phoneTick = null;
       this._phoneKeypadOpen = false;
       this._phoneTransferOpen = false;
-      this._stopCaptions();
+      // A SIP leg rejected as busy must not interrupt the station call.
+      if (!this._call && !this._isConference) this._stopCaptions();
       if (ended && ended.direction === 'out' && !ended.answered && ended.cause && !['Canceled', 'Terminated'].includes(ended.cause)) {
         caToast(this.shadowRoot, ended.cause === 'Busy' ? caT('Besetzt.') : caT('Nicht erreicht ({0}).', ended.cause), 'info');
       }
@@ -25071,7 +25148,7 @@ class ChatAssistantCard extends HTMLElement {
     });
     if (!ok || !current()) return;
     try {
-      await this._speakInCall(notice);
+      await this._speakInCall(notice, { announcement: true });
     } catch {
       if (!current()) return;
       const told = await caDialog(this.shadowRoot, {

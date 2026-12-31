@@ -2754,11 +2754,17 @@ for (const [source, target, mode, size] of [
   });
 }
 
-async function openMockCall(t, { variant = 'direkt', mode = 'video', environment = 'desktop' } = {}) {
+async function openMockCall(t, {
+  variant = 'direkt', mode = 'video', environment = 'desktop', captions = false, transcription,
+} = {}) {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
   await openMock(page, 'light', viewports.desktop);
+  if (captions) await enableMockCaptions(page);
+  if (transcription) await page.$eval(card, (el, value) => {
+    el.setConfig({ ...el._config, transcription: value });
+  }, transcription);
   await page.$eval(card, async (el, { variant, mode, environment }) => {
     const engine = el._rt.engine;
     const rtc = engine._webrtc;
@@ -2836,6 +2842,7 @@ async function openMockCall(t, { variant = 'direkt', mode = 'video', environment
       const id = engine._isConference ? peerId : 'p2p_default';
       const { pc } = await openRemote(id, callMode);
       await setRemoteDescription(id, offer);
+      if (variant === 'recvonly') pc.getTransceivers()[0].direction = 'sendonly';
       await pc.setLocalDescription(await pc.createAnswer());
       const event = {
         event_type: 'call_answered', callee_id: peerId, accepted_mode: callMode,
@@ -5399,6 +5406,57 @@ test('Mitlesen: Ausschalten zieht eine laufende automatische Anfrage zurück', a
   }), ['off', false, ['request', 'stop']]);
 });
 
+test('Mitlesen: Widerruf in einem anderen Tab und verspätete Zustimmung', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  const other = await page.browserContext().newPage();
+  await other.goto(`${origin}/matrix-avatar-test`);
+  const key = await page.$eval(card, (el) => {
+    window.browserStarts = 0;
+    window.SpeechRecognition = class { start() { window.browserStarts++; } abort() {} };
+    el._rt.engine._requestCaptions(0);
+    return `chatassistant_captions_${el._hass.user.id}`;
+  });
+  await page.waitForFunction(() => window.requests.length);
+  await other.evaluate((key) => localStorage.setItem(key, ''), key);
+  await page.waitForFunction(() => window.requests.at(-1)?.[0] === 'stop');
+  const result = await page.$eval(card, async (el, key) => {
+    const { engine } = el._rt;
+    engine._onTranscriptConsent({ action: 'accept' });
+    // The consent message can also beat delivery of the storage event.
+    localStorage.setItem(key, '1');
+    await engine._requestTranscript(true);
+    localStorage.removeItem(key);
+    engine._onTranscriptConsent({ action: 'request' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return [engine._txState, engine._transcription._running, window.browserStarts, window.requests.map(([a]) => a)];
+  }, key);
+  assert.deepEqual(result, ['off', false, 0, ['request', 'stop', 'request', 'stop']]);
+});
+
+test('Mitlesen: transcription off auf der sichtbaren Karte verhindert die Anfrage der Engine', async (t) => {
+  const page = await openMockCall(t, { captions: true, transcription: 'off' });
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    const scheduled = !!engine._captionsTimer;
+    engine._requestCaptions(0);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    engine._onTranscriptConsent({ action: 'accept' });
+    return [el._txAvailable(), engine._txAvailable(), scheduled, window.requests, engine._txState];
+  }), [false, false, false, [], 'off']);
+});
+
+test('Mitlesen: Auflegen vor Zustimmung schließt den vorbereiteten Audiokontext', async (t) => {
+  const page = await openMockCall(t, { captions: true });
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const ctx = engine._transcription._primedCtx;
+    const before = ctx.state;
+    engine._terminateCall(true);
+    return [before, ctx.state, engine._transcription._primedCtx];
+  }), ['running', 'closed', null]);
+});
+
 test('Mitlesen: bei HA-Ausfall bleibt die Browser-Spracherkennung aus', async (t) => {
   const page = await openMockCall(t);
   await enableMockCaptions(page);
@@ -5411,6 +5469,12 @@ test('Mitlesen: bei HA-Ausfall bleibt die Browser-Spracherkennung aus', async (t
   await page.$eval(card, (el) => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
   await page.waitForFunction((host) => document.querySelector(host)._transcription.status !== 'idle', {}, card);
   assert.deepEqual(await page.$eval(card, (el) => [el._transcription.status, window.browserStarts]), ['unavailable', 0]);
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const tx = el._transcription;
+    tx.setMuted(true);
+    tx.setMuted(false);
+    return [tx.mode, tx.status, tx.statusText, window.browserStarts];
+  }), ['off', 'unavailable', 'Untertitel nicht verfügbar', 0]);
 });
 
 // Half a second of silence as speech output of Home Assistant.
@@ -5532,6 +5596,56 @@ for (const size of ['desktop', 'mobile']) {
     assert.deepEqual(messages, ['Nur Text']);
   });
 }
+
+async function startMockReply(page) {
+  await enableMockCaptions(page);
+  await mockSpeech(page);
+  await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    window.sent = [];
+    engine._sendChatMessage = (text) => window.sent.push(text);
+    window.screenShareMock.replacements.length = 0;
+    window.answer = engine._say('Test');
+  });
+  await page.waitForFunction(() => window.screenShareMock.replacements.length > 0);
+}
+
+test('Mitlesen: Mikrofonwechsel lässt die Antwort zu Ende laufen und stellt das neue Mikrofon her', async (t) => {
+  const page = await openMockCall(t, { mode: 'audio' });
+  await startMockReply(page);
+  const result = await page.evaluate(async () => {
+    const { rtc, replacements } = window.screenShareMock;
+    const old = rtc._localStream.getAudioTracks()[0];
+    const { sender, track } = replacements[0];
+    await rtc.switchDevice('audioinput', '');
+    const mic = rtc._localStream.getAudioTracks()[0];
+    const speaking = sender.track === track;
+    await window.answer;
+    return [mic !== old, speaking, sender.track === mic, replacements.length, window.sent];
+  });
+  assert.deepEqual(result, [true, true, true, 2, []]);
+});
+
+test('Mitlesen: Besetzt am Festnetz erhält Entwurf, Anfrage und Sprachausgabe der Station', async (t) => {
+  const page = await openMockCall(t);
+  await startMockReply(page);
+  const result = await page.$eval(card, async (el) => {
+    const { engine } = el._rt;
+    engine._phoneInit();
+    engine._requestCaptions(10000);
+    const timer = engine._captionsTimer;
+    engine._sayDraft = 'Entwurf';
+    const listeners = {};
+    let status;
+    engine._phone._newSession({ originator: 'remote', session: {
+      on(event, handler) { listeners[event] = handler; },
+      terminate(options) { status = options.status_code; listeners.failed({ cause: 'Busy' }); },
+    } });
+    await window.answer;
+    return [status, engine._call.state, engine._sayDraft, !!timer && timer === engine._captionsTimer, window.sent];
+  });
+  assert.deepEqual(result, [486, 'connected', 'Entwurf', true, []]);
+});
 
 test('Mitlesen: vier getippte Antworten bleiben zwei Minuten und ohne Zustimmung lokal', async (t) => {
   const page = await openMockCall(t);
@@ -5674,6 +5788,53 @@ for (const mode of ['ha', 'off']) {
   });
 }
 
+for (const variant of ['recvonly', 'no packets', 'sendrecv']) {
+  test(`Mitlesen: Festnetzansage über lokales WebRTC / ${variant}`, async (t) => {
+    const page = await openMockCall(t, { variant, mode: 'audio' });
+    await enableMockCaptions(page);
+    await mockSpeech(page);
+    const direction = await page.$eval(card, (el, variant) => {
+      // Reuse the two connected local peers as the SIP media leg.
+      const { engine } = el._rt;
+      const { pc } = engine._webrtc._peers.get('p2p_default');
+      const channel = pc.getTransceivers().find((item) => item.sender.track?.kind === 'audio');
+      if (variant === 'no packets') {
+        channel.sender.getStats = async () => new Map([
+          ['audio', { type: 'outbound-rtp', kind: 'audio', packetsSent: 42 }],
+        ]);
+      }
+      engine._call = null;
+      engine._updateView();
+      engine._phoneInit();
+      const phone = engine._phone;
+      phone.call = { state: 'active', direction: 'in', answered: Date.now() };
+      phone._session = { connection: pc };
+      phone._remoteStream = new MediaStream([channel.receiver.track]);
+      engine._onPhoneCall(phone.call);
+      const tx = engine._phoneTranscriber;
+      tx.info = tx._remote._loadInfo = async () => ({ available: true });
+      return channel.currentDirection;
+    }, variant);
+    assert.equal(direction, variant === 'recvonly' ? 'recvonly' : 'sendrecv');
+    await page.click(inCard('#phRead'));
+    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.waitForFunction((host) => {
+      const el = document.querySelector(host);
+      return el._phoneTranscriber.active || el.shadowRoot.querySelector('.ca-dialog')?.textContent.includes('Ansage nicht möglich');
+    }, {}, card);
+    const sent = variant === 'sendrecv';
+    assert.deepEqual(await page.$eval(card, (el) => {
+      const tx = el._phoneTranscriber;
+      return [tx.active, tx._remote._running];
+    }), [sent, sent]);
+    if (!sent) {
+      await page.click(inCard('.ca-dialog [data-act="ok"]'));
+      await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber.active, {}, card);
+    }
+  });
+}
+
 test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
@@ -5689,6 +5850,7 @@ test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
     const mic = { kind: 'audio', enabled: true };
     const sender = {
       track: mic,
+      getStats: async () => new Map(),
       async replaceTrack(track) {
         this.track = track;
         if (track === mic) return;
@@ -5702,7 +5864,10 @@ test('Mitlesen: kurzes Halten unterbricht die Festnetzansage', async (t) => {
     };
     phone._session = {
       hold: () => false, unhold: () => false,
-      connection: { getSenders: () => [sender], getReceivers: () => [] },
+      connection: {
+        connectionState: 'connected', getSenders: () => [sender], getReceivers: () => [],
+        getTransceivers: () => [{ sender, currentDirection: 'sendrecv' }],
+      },
     };
     phone.audioStreams = () => ({});
     engine._onPhoneCall(phone.call);
@@ -5738,6 +5903,44 @@ async function openPhoneCaptions(t, available = true) {
   await page.waitForFunction((host) => document.querySelector(host)._phoneTranscriber._remote.status !== 'idle', {}, card);
   return page;
 }
+
+test('Mitlesen: Rechteentzug entfernt das sichtbare Festnetz-Overlay auch ohne SIP-Endereignis', async (t) => {
+  const page = await openPhoneCaptions(t);
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    engine._hass.user.is_admin = false;
+    el._rt.setAreas(['phone', 'calls']);
+    engine._phone.stop = () => {};
+    engine._phoneTranscriber._record('Gegenstelle', 'Test', true);
+    const visible = () => el.shadowRoot.querySelector('#phCaptions')?.textContent.includes('Test') || false;
+    const before = visible();
+    el._rt.setAreas(['calls']);
+    return [before, visible(), engine._phoneTranscriber.active, engine._phoneTranscriber.lines];
+  }), [true, false, false, 0]);
+});
+
+test('Mitlesen: ein verlorenes STT-Ergebnis blockiert nach Wiederverbindung keine weiteren Zeilen', async (t) => {
+  const page = await openPhoneCaptions(t);
+  const result = await page.$eval(card, (el) => {
+    const { engine } = el._rt;
+    const tx = engine._phoneTranscriber;
+    const remote = tx._remote;
+    const segment = () => {
+      const item = new window.ChatAssistantStt.CaSttSegment(remote, ++remote._seq);
+      remote._segments.add(item);
+      return item;
+    };
+    const lost = segment();
+    lost.end();
+    segment()._onEvent({ type: 'result', text: 'Zwei' });
+    const before = tx.lines;
+    engine._onSignalingEvent({ event_type: 'signaling_resumed' });
+    lost._onEvent({ type: 'result', text: 'Alt' });
+    segment()._onEvent({ type: 'result', text: 'Drei' });
+    return [before, tx.recent(4).map((line) => line.text), remote._segments.size, remote._results.size];
+  });
+  assert.deepEqual(result, [0, ['Zwei', 'Drei'], 0, 0]);
+});
 
 test('Mitlesen: Ausschalten während der STT-Abfrage verhindert einen verspäteten Start', async (t) => {
   const page = await openPhoneCaptions(t);
@@ -5856,7 +6059,16 @@ test('Festnetz mitlesen: erst Ansage, dann nur die Gegenseite, nichts wird gespe
     const { engine } = el._rt;
     window.tracks = [];
     const microphone = { enabled: true };
-    const sender = { track: microphone, replaceTrack: async (track) => { window.tracks.push(track === microphone ? 'mic' : 'spoken'); } };
+    let packetsSent = 0;
+    const sender = {
+      track: microphone,
+      getStats: async () => new Map([['audio', { type: 'outbound-rtp', kind: 'audio', packetsSent: ++packetsSent }]]),
+      async replaceTrack(track) {
+        this.track = track;
+        window.tracks.push(track === microphone ? 'mic' : 'spoken');
+      },
+    };
+    const pc = { connectionState: 'connected', getTransceivers: () => [{ sender, currentDirection: 'sendrecv' }] };
     window.testCall = { state: 'active', direction: 'in', number: '5550100', started: Date.now(), answered: Date.now(), muted: true };
     window.microphone = microphone;
     window.saved = [];
@@ -5864,7 +6076,7 @@ test('Festnetz mitlesen: erst Ansage, dann nur die Gegenseite, nichts wird gespe
     engine._phone = {
       call: window.testCall, config: { save_transcripts: false },
       audioStreams: () => ({}),
-      spokenLine: () => [{ sender, restore: async () => { microphone.enabled = !window.testCall.muted; await sender.replaceTrack(microphone); } }],
+      spokenLine: () => [{ pc, sender, restore: async () => { microphone.enabled = !window.testCall.muted; await sender.replaceTrack(microphone); } }],
     };
     engine._initPhoneTranscriber();
     engine._phoneTranscriber.info = async () => ({ available: true, call_mode: 'auto', engine_name: 'Demo-STT' });

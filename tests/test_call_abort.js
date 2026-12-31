@@ -146,3 +146,46 @@ test("a reconnected card stops ringing only when Home Assistant has no call", ()
   assert.equal(run({ state: "ringing", is_room: true }, false), 0);
   assert.equal(run({ state: "connected" }, false), 0);
 });
+
+test("lost speech results time out without a reconnect and never reuse a socket handler", async () => {
+  const timers = new Set();
+  const code = section("class CaSttSegment {", "class CaPhoneTranscriber {");
+  const { CaSttSegment, TranscriptionEngine } = vm.runInNewContext(
+    `${code}\n({ CaSttSegment, TranscriptionEngine })`, {
+      caT: (text) => text,
+      setTimeout(fn) { timers.add(fn); return fn; },
+      clearTimeout(fn) { timers.delete(fn); },
+    },
+  );
+  const sent = [], lines = [];
+  const socket = () => ({ readyState: 1, send(data) { sent.push(data); } });
+  const hass = { connection: {
+    socket: socket(),
+    async subscribeMessage(receive) {
+      receive({ type: "ready", handler_id: 1 });
+      return () => {};
+    },
+  } };
+  const engine = new TranscriptionEngine({ getHass: () => hass, onLocal: (text) => lines.push(text) });
+  const segment = async () => {
+    const item = new CaSttSegment(engine, ++engine._seq);
+    engine._segments.add(item);
+    await item.open(hass);
+    return item;
+  };
+  const lost = await segment();
+  hass.connection.socket = socket();
+  lost.end();
+  assert.equal(sent.length, 0);
+  const next = await segment();
+  next.end();
+  assert.equal(sent.length, 1);
+  next._onEvent({ type: "result", text: "Next" });
+  assert.deepEqual(lines, []);
+  assert.equal(timers.size, 1);
+  for (const expire of timers) expire();
+  lost._onEvent({ type: "result", text: "Late" });
+  assert.deepEqual(lines, ["Next"]);
+  assert.equal(engine._segments.size, 0);
+  assert.equal(timers.size, 0);
+});

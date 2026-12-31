@@ -463,9 +463,12 @@ rules:
     comment: >-
       PR #691 prüft in tests/ui/ui.test.mjs Schalter und Tastatur, Zustimmung
       je Station, Lichtsignal mit reduzierter Bewegung, Mikrofonrückgabe,
-      Ansage vor Festnetzuntertiteln und das Verwerfen verspäteter Ergebnisse.
-      test_call_abort.js und test_transcript_consent.js prüfen Anrufabbruch
-      und Zustimmung in Konferenzen.
+      Widerruf in einem zweiten Tab, deaktivierte Transkription, SIP-Besetzt,
+      ausgehende RTP-Pakete bei der Ansage, Rechteentzug und die Erholung
+      nach Verbindungsverlust. test_call_abort.js und test_transcript_consent.js
+      prüfen Anrufabbruch, fehlende STT-Ergebnisse und Konferenzzustimmung.
+      tests/ha/test_live_transcripts.py prüft die beidseitige Freigabe der
+      KI-Zusammenfassung mit und ohne Protokollspeicherung.
       Für PR #708 prüft test_one_viewer_watches_two_monitors in
       tests/ha/test_babyphone.py die getrennten Zustände und Ausfalltimer
       zweier Sender am selben Elterngerät. tests/test_babyphone.js prüft
@@ -757,7 +760,8 @@ rules:
     comment: >-
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
-      Cloud-Verarbeitung und den Chat-Ersatz nur bei Einzelgesprächen.
+      Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der
+      Festnetzansage und den Chat-Ersatz nur bei Einzelgesprächen.
       Messenger-Module.md und Messenger-Modules.md unterscheiden
       Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
       beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
