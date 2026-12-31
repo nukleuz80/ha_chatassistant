@@ -306,7 +306,7 @@ rules:
       test_dream_post.py prüft, dass freigegebene Gläser samt Aufnahme ein
       Neuladen überstehen.
       night_shift.py wartet beim Entladen kurz auf laufende Weiterleitungen,
-      schreibt Dienst und offene Alarme und lässt die Fristen ruhen;
+      schreibt Dienst und offene Alarme und lässt die Fristen ruhen.
       test_night_shift.py und test_night_shift_safety.py prüfen, dass eine
       laufende Frist Neuladen, Entladen mitten im Ablauf, einen Lesefehler
       und den HA-Start ohne Verlust und ohne Doppelversand übersteht und
@@ -348,6 +348,10 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Für #683 erklären Babyphone.md und Baby-Monitor.md die ab Werk
+      ausgeschaltete Nachtschicht, die Handywahl, Übergabe und Bestätigung
+      pro Alarm. Beide Speicherseiten und Datenschutzhinweise beschreiben
+      Dienst, Empfänger und Fristen ohne Audio.
       Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
       ausdrückliche Freigabe von Bild und Tasten je Handy und Sender,
       Kamerarechte, Sperrbildschirm, die Dringlichkeit je Konto und das
@@ -416,6 +420,8 @@ rules:
   log-when-unavailable:
     status: done
     comment: >-
+      test_store_read_error prüft für #683, dass night_shift.py einen
+      Lesefehler und die Rückkehr einmalig ohne private Fehlertexte meldet.
       Facebook meldet Ausfall und Rückkehr über den AvailabilityLogger im Hub.
       HTTP-Fehler der Brücke enthalten nur den Statuscode. test_missing_app
       prüft den Verbindungsfehler ohne fremden Fehlertext im Log. Unpassende
@@ -666,12 +672,16 @@ rules:
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
       test_night_shift.py und test_night_shift_safety.py decken night_shift.py
-      zu 95 % und ws/night_shift.py zu 100 % ab: quittieren nur Empfänger
-      des konkreten Alarms; ohne Dienst alles wie bisher, sonst zuerst die Person im
-      Dienst und ohne Bestätigung nach zwei Minuten alle; im Zweifel sofort
-      alle (Handy nimmt nicht an, kein Handy, Dienst älter als 14 Stunden,
-      unlesbarer Zustand), Warnungen zu Akku, Raumklima und Ausfall gehen
-      auch während des Dienstes an alle.
+      zu 96 % und ws/night_shift.py zu 100 % ab. Nur Empfänger quittieren
+      ihren eigenen Alarm. Ohne Dienst bleibt alles wie bisher, sonst erhält
+      zuerst die Person im Dienst den Alarm. Ohne Bestätigung folgen nach
+      zwei Minuten alle. Bei fehlendem Handy, Versandfehler, abgelaufenem
+      Dienst oder unlesbarem Zustand werden sofort alle benachrichtigt.
+      Warnungen zu Akku, Raumklima und Ausfall behalten ihre Empfänger.
+      test_selected_phone_keeps_cry_settings prüft Push-Tasten und
+      Dringlichkeit bei der Weiterleitung. babyphone-night-shift.test.mjs
+      prüft Übergabe, Tastaturbedienung, DE/EN, mehrere Sender, stumme
+      Karten, verpasste Weiterleitungen und Bewertungen.
       test_dream_post.py deckt dream_post.py zu 99 %, dream_post_view.py und
       ws/dream_post.py zu 100 % ab: aus bis zum Einschalten, ohne Freigabe im
       Kinderzimmer weder sichtbar noch abrufbar, nachts nur durch Antippen,
@@ -733,6 +743,9 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Die Babyphone-Anleitungen in DE und EN erklären für #683 die Grenzen
+      der Push-Zustellung, gemeinsame Geräte, ältere Karten und die
+      einmalige Fristverlängerung beim Öffnen der Live-Ansicht.
       Messenger-Module.md und Messenger-Modules.md unterscheiden
       Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
       beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
@@ -918,6 +931,9 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      Für #683 typisiert night_shift.py den asynchronen Versand mit
+      Escalate und die Zeitgeber mit CALLBACK_TYPE. mypy --strict prüft
+      beide neuen Module zusammen mit der Integration.
       In babyphone.py beschreiben PhoneChoice und CriticalChoice die
       gespeicherten Einstellungen und Button die Empfänger je Weinalarm.
       _Deletion in once_text.py typisiert die gespeicherten Löschaufträge

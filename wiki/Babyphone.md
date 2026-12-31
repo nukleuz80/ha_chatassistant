@@ -141,6 +141,27 @@ Hängt das Gerät nicht am Strom oder fällt sein Akku unter 20 %, zeigt die Liv
 
 Bleibt der Hinweis aus, heißt das also nicht, dass das Gerät lädt. Prüfe vor der Nacht, ob das Ladegerät steckt.
 
+### Nachtschicht am Babyphone
+
+Die Nachtschicht ist ab Werk aus. Wenn du sie übernimmst, gehen Alarme für **Babyweinen** zunächst nur an deine eingerichteten Handys. Ohne Bestätigung nach zwei Minuten benachrichtigt Home Assistant alle für den jeweiligen Sender eingerichteten Empfänger, einschließlich Echo und Xplora-Uhr. Die Schicht gilt für alle Babyphones im Haushalt.
+
+1. Wähle in der Live-Ansicht unter **Alarm per Mobile-App für diesen Sender** dein Handy. Prüfe, ob es Benachrichtigungen auch bei gesperrtem Bildschirm wie gewünscht meldet.
+2. Tippe auf deinem Gerät im Menü **Babyphone** oder in der Live-Ansicht auf **Ich übernehme**. Hier steht, wer seit wann Dienst hat. Der Name kommt aus den **Personen** in Home Assistant. Ohne Zuordnung erscheint **Eine andere Person**.
+3. Wenn du dich um das Kind kümmerst, tippe im Alarmfenster auf **Ich gehe**. Du kannst auch über die Benachrichtigung die Live-Ansicht öffnen oder den Alarm im Babyphone-Menü auswählen. Für jeden offenen Alarm gibt es einen eigenen Knopf. Nur die Bestätigung für diesen Alarm stoppt seine Weiterleitung.
+
+Öffnest du im Dienst die Live-Ansicht selbst, verlängert sich die Frist einmal um zwei Minuten. Eine automatische Wiederverbindung ändert sie nicht. Die Dringlichkeit und die optionalen Tasten im Push richten sich weiterhin nach den Einstellungen des jeweiligen Kontos.
+
+**Übergabe und Ende**
+
+Zur Übergabe tippt die andere Person auf ihrem Gerät auf **Ich übernehme**. Bis dahin bleibst du zuständig. Du und Administratoren können die **Nachtschicht beenden**. Offene Alarme gehen dann sofort an alle. Nach 14 Stunden läuft der Dienst ab.
+
+**Wann andere Geräte alarmieren**
+
+- Auf einer offenen Karte ohne Dienst erscheint der Alarm zunächst stumm, wenn das Konto genau einer Person zugeordnet ist. Die Karte klingelt bei Weiterleitung oder wenn sie den Alarmstatus nicht mehr prüfen kann. Gemeinsame Geräte ohne eindeutige Zuordnung und ältere Karten klingeln sofort.
+- Fehlt ein eindeutig zugeordnetes Handy, lehnt der Push-Dienst den Versand ab oder ist der gespeicherte Stand unlesbar, gehen Alarme sofort an alle. Die Annahme durch den Push-Dienst garantiert keine Zustellung am Handy. Ohne Bestätigung gilt auch dann die Frist.
+- Offene Alarme überstehen einen Neustart. Nimmt kein Dienst die Weiterleitung an, versucht Home Assistant es mit wachsenden Abständen bis zu 14 Stunden lang erneut.
+- Andere Geräusche und Warnungen bei Ausfall, niedrigem Akku, ungünstigem Raumklima oder fehlenden Zuhörern erreichen wie bisher die dafür eingerichteten Empfänger.
+
 ## Geräusche wählen
 
 Ab Werk achtet das Babyphone auf Babyweinen. Im Startdialog kannst du auch Hund, Katze, Maus, Alarm oder ein eigenes Geräusch antippen, einzeln oder zusammen. Unter **Feineinstellungen** hat jedes Geräusch eine eigene Schwelle, Mindestdauer und Alarmpause sowie auf Wunsch eigene Zielstationen.
