@@ -679,7 +679,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Alleinstellung** | Systemcheck mit Verbesserungsvorschlägen: vergleicht Einstellungen mit Gerät, Netz und HA-System und sagt, was zu ändern ist (Auflösung, Bilder pro Sekunde, WLAN-Empfang …), möglichst mit Knopf zum Übernehmen (Jan 24.12.) | Integration, Karte | 🔵 In Arbeit (Stufe 1 „dieses Gerät“ in `v1.1.0-rc.5`) |
 | **P1 – Türklingel** | Reolink-Kameras sowie Reolink- und Ring-Türklingeln: 1. Klingeln, Livebild und Sprechen über die HA-Kamera (HA-Funktion „Two-way audio“), 2. autonomer Türassistent auf Reolink, 3. Ring prüfen. Dazu jede beliebige Kamera mit eigenem Klingelknopf und optionalem Türöffner als Türklingel anlegen (✅ in `v1.1.0-beta.9`; Sprechen, Reolink und Ring folgen) (Jan 24.12.) | Integration, Karte | 🔵 In Arbeit |
 | **P3 – Technik** | Quality Scale Platin: FRITZ!Box-Telefonbuch asynchron abrufen statt über fritzconnection, letzte offene Platin-Regel (async-dependency), Chat Assistant 2 (Jan 25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.4` |
-| **P1 – Alleinstellung** | Anruf mit Untertiteln für Schwerhörige: große Schrift, Lichtblitz beim Klingeln, getippte Antworten werden vorgelesen, auch am Festnetz (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
+| **P1 – Alleinstellung** | Anruf mit Untertiteln für Schwerhörige: große Schrift, Lichtblitz beim Klingeln, getippte Antworten werden vorgelesen, auch am Festnetz (Idee, Jan 24.12.) | Integration, Karte | 🧪 Test `1.1.0-rc.46` |
 | **P1 – Alleinstellung** | Der Anruf, der das Haus kennt: Beim Anruf zeigt die Karte passende Infos aus HA und Knöpfe wie Licht oder Garage (Idee, Jan 24.12.); Konzept und Entwurf fertig (#611), zurückgestellt (Jan 25.12.) | Integration, Karte | 💡 Idee |
 | **P2 – Alleinstellung** | Vorlesen aus der Ferne: gemeinsame Buchseiten im Videoanruf, danach Licht dimmen und Einschlafmusik (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
 | **P2 – Alleinstellung** | Notfall-Ablauf bei Rauch- oder Wasseralarm: Alarm auf allen Geräten, Livebild, „Bin in Sicherheit“, wer nicht antwortet, wird angerufen (ersetzt keinen Notruf) (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
@@ -864,7 +864,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Babyphone** | Meldungen nennen den Raum, erster Teil der Überwachung mehrerer Räume (31.12., #705) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
 | **P2 – Kamera** | Getippte Sätze langsamer, größerer Tonvorrat; Hörtest an der Kamera offen (31.12., #801) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
 | **P3 – Babyphone** | Einstellungen unter der Live-Ansicht als einheitliche Liste (31.12., #802) | – | Karte | ✅ Erledigt `v1.1.0-rc.43` |
-| **P2 – Türklingel** | Klingelknopf und Türsummer im Kamera-Reiter, danach autonomer Modus über Reolink (31.12., #803) | – | Integration, Karte | 🔵 In Arbeit |
+| **P2 – Türklingel** | Klingelknopf und Türsummer im Kamera-Reiter (31.12., #803) | – | Integration, Karte | 🧪 Test `1.1.0-rc.46` |
 | **P3 – Babyphone** | Idee: Weinalarm auch auf HomePod, Google Nest und anderen Lautsprechern ansagen; Echo-Geräuscherkennung als Zusatzmelder (31.12.) | – | Integration | 📋 Geplant |
 | **P1 – Türklingel** | Autonomer Türassistent für jede Kamera mit Sprechfunktion, als eigenes Modul (31.12., Plan #809) | – | Integration, Karte | 🔵 In Arbeit |
 | **P2 – Türklingel** | Kameraton und Echo an Reolink-Kameras messen (31.12., #807, #808) | – | Integration | 🧪 Test `1.1.0-rc.44` |
