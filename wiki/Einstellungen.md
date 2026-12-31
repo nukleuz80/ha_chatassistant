@@ -343,7 +343,7 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Name der Türklingel** (`name`) | Name der gewählten Kamera, ersatzweise Entitäts-ID | Benennt das Profil in der Karte und in Meldungen. |
 | **Herstellerprofil** (`adapter`) | Erkannter Hersteller, sonst `generic` | Wählt die allgemeine Home-Assistant-Anbindung oder die herstellerspezifische Vorbereitung für Eufy. |
 | **Klingel-Entität** (`trigger_entity`) | Erkannte Entität oder leer | Wählt die Event-Entität, den Binärsensor oder die Taste, die das Klingeln meldet. Bleibt leer, wenn nur der Knopf in der Karte klingelt. |
-| **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, was klingelt: ein Ereignis (`event`), ein Zustand (`binary_sensor`), ein Tastendruck (`button`, `input_button`) oder nur der Knopf in der Karte (`card`). |
+| **Klingel-Typ** (`trigger_kind`) | Erkannter Typ, sonst `binary_sensor` | Bestimmt, was klingelt: ein Ereignis (`event`), ein Zustand (`binary_sensor`), ein Wechsel von Aus auf Ein (`switch`, `input_boolean`), ein Tastendruck (`button`, `input_button`) oder nur der Knopf in der Karte (`card`). |
 | **Klingelknopf in der Karte** (`card_button`) | Aus | Zeigt im Kamera-Reiter den Knopf **Klingeln**. Klingeln kann jeder angemeldete Benutzer, der die Kamera sehen darf. In dieser Kameraansicht gibt es dann keinen Türöffner. |
 | **Klingel-Zustand** (`trigger_state`) | `on` | Legt den auslösenden Zustand eines Binärsensors fest. |
 | **Event-Typ** (`trigger_event_type`) | Erkannter Ereignistyp oder leer | Filtert Ereignisse nach einem exakten Typ aus `event_types` der Event-Entität. Leer erlaubt jeden Ereignistyp dieser Entität. |
@@ -351,7 +351,8 @@ Externe Wege sind ab Werk aus. Push über die Companion App und Echo über Alexa
 | **Ereignisbild** (`image_entity`) | Erkannte Bild-Entität oder leer | Legt das Standbild zum Klingelereignis fest. Ohne Bild-Entität dient die Kamera als Quelle. |
 | **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
 | **Stream vorbereiten per Skript (optional)** (`prepare_script`) | Leer | Wählt optional ein Home-Assistant-Skript zum Wecken des Streams. Das Skript darf keinen Türöffner auslösen. |
-| **Türöffner: Skript oder Schloss (optional)** (`unlock_script`) | Leer | Wählt ein für Dashboards geeignetes Skript oder ein Schloss (`lock.*`). Das Skript muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Ein Schloss öffnet nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt. |
+| **Türöffner (optional)** (`unlock_script`) | Leer | Wählt ein für Dashboards geeignetes Skript, einen Schalter, eine Taste, eine Helfer-Taste oder ein Schloss (`lock.*`). Das Skript muss Impulsdauer, Absicherung und Protokollierung selbst enthalten. Ein Schloss öffnet nur aus der Karte nach einer Rückfrage, nie aus der Push-Nachricht. Schlösser, die einen Code verlangen, werden nicht unterstützt. |
+| **Impulsdauer für Schalter** (`pulse_s`) | 3 Sekunden | Nur für Schalter, 1–10 Sekunden. Ein Hardware-Impuls im Gerät ist bei einem Absturz sicherer. |
 | **Tür aufziehen statt nur aufschließen** (`lock_open`) | Aus | Zieht die Tür bei Schlössern auf, die das können. Sonst wird nur aufgeschlossen. |
 | **Overlay schließen nach** (`timeout_s`) | 45 Sekunden | Schließt die Klingelansicht nach 10 bis 180 Sekunden. |
 | **Nur diese Stationen (leer = alle offenen Stationen)** (`target_stations`) | Keine Auswahl, alle offenen lokalen Stationen | Beschränkt die Klingelansicht auf ausgewählte Stationen. Das Feld erscheint, wenn lokale Stationen zur Auswahl stehen. |
@@ -390,6 +391,7 @@ Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **✏️ 
 | **Kamera** (`camera_entity`) | Keine Vorauswahl | Wählt die Home-Assistant-Kamera für den neuen Reiter. |
 | **Name des Reiters (optional)** (`name`) | Leer | Vergibt einen eigenen Reiternamen. Leer übernimmt den Namen der Kamera. |
 | **go2rtc-Streamname (optional)** (`stream`) | Leer | Verwendet einen vorhandenen go2rtc-Stream. Leer nutzt direkt die Home-Assistant-Kamera. |
+| **Als Türklingel verwenden** (`use_doorbell`) | Aus | Öffnet die zweite Seite für Klingelknopf, Türöffner, Stationen und Push-Handys. Ausschalten deaktiviert das Profil und behält die Einstellungen. |
 
 ### ✏️ Kamera bearbeiten oder entfernen (`camera_choose`)
 
@@ -404,7 +406,12 @@ Fügt vorhandene Home-Assistant-Kameras als Reiter in der Karte hinzu. **✏️ 
 | **Kamera** (`camera_entity`) | Gespeicherte Kamera | Wechselt die Home-Assistant-Kamera für diesen Reiter. |
 | **Name des Reiters (optional)** (`name`) | Gespeicherter Name oder leer | Ändert den Reiternamen. Leer übernimmt den Namen der Kamera. |
 | **go2rtc-Streamname (optional)** (`stream`) | Gespeicherter Streamname oder leer | Ändert den go2rtc-Stream für diesen Reiter. Leer nutzt direkt die Home-Assistant-Kamera. |
+| **Als Türklingel verwenden** (`use_doorbell`) | Aus | Öffnet die zweite Seite für Klingelknopf, Türöffner, Stationen und Push-Handys. Ausschalten deaktiviert das Profil und behält die Einstellungen. |
 | **Diesen Reiter entfernen** (`delete`) | Aus | Entfernt beim Speichern den Reiter. Die Kamera bleibt in Home Assistant verfügbar. |
+
+### Kamera als Türklingel verwenden (`camera_doorbell`)
+
+Unter **Vorhandenes Profil verknüpfen** (`link_profile`) wählst du ein passendes Profil. Die weiteren Felder entsprechen dem Klingelprofil. Der Klingeltyp ergibt sich aus der Entität. Ändere die Kamera eines verknüpften Profils unter **Türassistent**. Beim Entfernen des Reiters wird nur ein hier neu angelegtes Profil gelöscht.
 
 ## 9. 📝 Transkription (Untertitel & Sprachnachrichten) (`transcription`)
 

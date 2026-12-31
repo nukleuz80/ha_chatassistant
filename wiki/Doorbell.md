@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Türklingel)
 
-When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. The door only opens through a script or lock you choose.
+When the doorbell rings, every open ChatAssistant station shows the camera at once, on any Home Assistant page if you want. Phones with the Companion app get a push with a picture, even when the app is closed. You choose the door opener and confirm before opening.
 
 ## Doorbell pictures
 
@@ -8,11 +8,25 @@ When the doorbell rings, every open ChatAssistant station shows the camera at on
 
 **Ring message** stays off without recipients. Approve chats under **Configure → Messengers → Contacts for automations**. Then select them under **Messenger contacts for rings** in the doorbell profile. Repeat both steps after an account change. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the recognised form of address and `{visitor}` for the latest available visitor statement from a door dialogue with transcription consent. Missing values are blank. The cooldown starts when a ring qualifies for chat delivery and defaults to 60 seconds per doorbell. It survives an integration reload and applies even if delivery fails. ChatAssistant checks each selected person and group member at the ring and again before each send. A home or unknown status blocks delivery. Equal start and end times allow all day. Windows can span midnight.
 
-**Add a sign-in link to the door view** is off for each doorbell. Save a lock or opener script first, then reopen the profile. If you have approved messenger contacts, you can enable the link. This shares the external Home Assistant address and the door and ring IDs with the messenger and chat. Without an external URL the message omits the link. The link contains no token and grants no access. After sign-in, authorised users see the live picture. The history table opens with the matching ring highlighted while it is still listed. The usual door view rules still apply after the ring expires. Opening the door requires door permission and confirmation in the “Open door” dialog.
+**Add a sign-in link to the door view** is off for each doorbell. Save a door opener first, then reopen the profile. If you have approved messenger contacts, you can enable the link. This shares the external Home Assistant address and the door and ring IDs with the messenger and chat. Without an external URL the message omits the link. The link contains no token and grants no access. After sign-in, authorised users see the live picture. The history table opens with the matching ring highlighted while it is still listed. The usual door view rules still apply after the ring expires. Opening the door requires door permission and confirmation in the “Open door” dialog.
 
 ChatAssistant makes one attempt per selected chat. With capture enabled, the text becomes the caption. If no picture arrives within 15 seconds or the service cannot send captions, only text is sent. Another ring at the same door ends the previous wait for a picture. Test rings skip capture and chat delivery. Chat conditions leave capture and phone notifications unchanged.
 
 ## Setup
+
+### Use a camera and separate parts
+
+1. Open **Configure → Intercom & card → Cameras**. Add or edit a camera and turn on **Use as doorbell**. The switch is off by default.
+2. Select the ring button and optionally an opener, local stations and phones. Leaving stations empty reaches all local stations. Leave phones empty to keep push off. If a profile already uses the camera, check **Link existing profile**. When choosing another profile, review its settings before saving.
+3. Save to activate the profile. The camera and doorbell share one tab. You can still speak through the configured camera and use the selected voice. Change event filters, messenger delivery and other advanced settings under **Door assistant**. Both forms edit the same profile.
+
+Turning the option off keeps the camera tab and disables the profile without losing its settings. Removing the tab deletes only a profile created from that camera form. An existing profile you linked stays in place.
+
+Switches and toggle helpers ring only on an off-to-on transition. The first state after startup or after an unknown or unavailable state is ignored. For a button with no previous press, press once to establish a state before testing.
+
+**Door opener.** A button or helper button is pressed once. A switch turns on for 1–10 seconds (default 3). Another press leaves the timer unchanged. The server also tries to turn the switch off on disconnect, reload, unload, shutdown or a failed start. After three failed attempts, check the door immediately. **Set a hardware pulse on the device whenever possible. Home Assistant cannot turn the switch off after a crash.** Opening the door from a push notification requires a script. Never use an opener script to prepare a stream.
+
+### Set up in the card
 
 Every camera in Home Assistant can become a doorbell, even without a button of its own. As an administrator, open **Settings → Doorbell → Doorbell with camera → Set up** in the card:
 
@@ -28,7 +42,7 @@ A remote without an entity of its own rings through an automation: create a help
 The **Ring** button appears in the camera tab and is off by default. Every signed-in user who may see the camera and whose device shows this doorbell can ring, at most once every ten seconds. The device that rings does not show the ring window. The camera view of this doorbell has no door opener; on the other devices it is in the ring window. The door can only be opened after a ring, for up to three minutes or while the door assistant talks to the visitor. The device that rang last can never do it. If the ring duration is longer than three minutes, that applies.
 
 > [!IMPORTANT]
-> If a tablet hangs outside, give it its own user account that may control neither the lock nor the script, and lock it into a kiosk mode.
+> If a tablet hangs outside, use a separate account without permission to control the door opener and put the tablet in kiosk mode.
 
 ### Lock as door opener
 
@@ -36,11 +50,11 @@ A lock (`lock.*`) is unlocked. If it can also pull the door open, you set that i
 
 ### All fields
 
-Push, ring duration, Eufy and the door assistant are set in the profile. Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode** you add one profile per doorbell. Check the suggested camera, button and event image under **Advanced**. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-and-operating-mode-doorbell).
+You can also configure push, ring duration, Eufy and the door assistant in the full profile. Under **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode** you add one profile per doorbell. Check the suggested camera, button and event image under **Advanced**. All fields are listed under [Settings → Door assistant](Settings#7--doorbells-and-operating-mode-doorbell).
 
 ## Overlay in the card and on every page
 
-* Ring signals can be `event.*`, `binary_sensor.*`, `button.*` and `input_button.*`.
+* Ring signals can be `event.*`, `binary_sensor.*`, `button.*`, `input_button.*`, `switch.*` and `input_boolean.*`.
   Every selected connected local station opens the overlay immediately.
 * The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
   over after the first decoded video frame.
@@ -48,7 +62,7 @@ Push, ring duration, Eufy and the door assistant are set in the profile. Under *
 * The default live source is the Home Assistant `camera.*`; go2rtc remains an
   optional advanced fast path.
 * **Open door** asks for one confirmation and then calls only the chosen
-  script or lock. The raw relay or `switch.*` is never exposed to the card.
+  opener. The raw relay or `switch.*` is never exposed to the card.
 * During an active house conference or landline call, the doorbell stays compact
   in the persistent dock and does not interrupt the call.
 * Concurrent rings remain separate and show as profile tabs; unlock actions stay

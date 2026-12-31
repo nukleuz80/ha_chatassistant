@@ -119,7 +119,8 @@ async def test_button_press_rings_but_restored_time_does_not(
         ("unavailable", 2),
         ("2026-01-01T12:00:00+00:00", 2),  # back again, nobody pressed
         ("unknown", 2),
-        ("2026-01-01T13:00:00+00:00", 3),  # first press ever
+        ("2026-01-01T13:00:00+00:00", 2),  # first state after unknown
+        ("2026-01-01T13:01:00+00:00", 3),
     ]
     for state, expected in steps:
         hass.states.async_set(BUTTON, state)
@@ -177,14 +178,15 @@ async def test_event_entity_rings_only_for_new_events(
         await step("unavailable", 2, "gone")
         await step(last.state, 2, "back with the old time")
         await step("unavailable", 2, "gone again")
-        await step("now", 3, "the press brought it back")
+        await step("now", 2, "recovery with a fresh timestamp")
+        await step("now", 3, "next press")
         await step("unknown", 3, "never reported anything")
-        await step("now", 4, "first event ever")
+        await step("now", 3, "first state after unknown")
+        await step("now", 4, "next event")
         hass.states.async_remove(bell)
         await step("2026-01-01T09:30:00.000+00:00", 4, "added with an old time")
         hass.states.async_remove(bell)
-        # The autonomous assistant never starts for an entity that just appeared
-        await step("now", 4 if assistant else 5, "added by the event itself")
+        await step("now", 4, "first state after restart")
 
 
 async def test_setup_offers_the_kind_of_event(
@@ -370,7 +372,7 @@ async def test_lock_can_pull_the_door_and_never_opens_by_push(
         },
     )
     card = await _card(hass_ws_client, "inside", "Inside")
-    hass.states.async_set(BUTTON, "unknown")
+    hass.states.async_set(BUTTON, "2026-01-01T09:00:00+00:00")
     hass.states.async_set(BUTTON, "2026-01-01T10:00:00+00:00")
     await hass.async_block_till_done()
     (push,) = pushes

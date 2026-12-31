@@ -343,7 +343,7 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Doorbell name** (`name`) | Selected camera name, falling back to the entity ID | Names the profile in the card and in notifications. |
 | **Provider profile** (`adapter`) | Detected provider, otherwise `generic` | Selects the generic Home Assistant integration or Eufy-specific stream preparation. |
 | **Ring entity** (`trigger_entity`) | Detected entity or empty | Selects the event entity, binary sensor or button that signals a ring. Stays empty if only the button in the card rings. |
-| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
+| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a change from off to on (`switch`, `input_boolean`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
 | **Ring button in the card** (`card_button`) | Off | Shows the **Ring** button in the camera tab. Every signed-in user who may see the camera can ring. This camera view then has no door opener. |
 | **Ring state** (`trigger_state`) | `on` | Sets the binary sensor state that triggers the doorbell. |
 | **Event type** (`trigger_event_type`) | Detected event type or empty | Filters events by an exact type listed in the event entity's `event_types`. Empty accepts any event type from that entity. |
@@ -351,7 +351,8 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Event image** (`image_entity`) | Detected image entity or empty | Sets the still image for the doorbell event. With no image entity, the camera supplies it. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
 | **Prepare stream script (optional)** (`prepare_script`) | Empty | Optionally selects a Home Assistant script to wake the stream. The script must never trigger the door release. |
-| **Door opener: script or lock (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe script or a lock (`lock.*`). The script must handle pulse duration, safeguards and logging. A lock only opens from the card after a question, never from the push notification. Locks that ask for a code are not supported. |
+| **Door opener (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe script, switch, button, helper button or lock (`lock.*`). The script must handle pulse duration, safeguards and logging. A lock only opens from the card after a question, never from the push notification. Locks that ask for a code are not supported. |
+| **Pulse length for switches** (`pulse_s`) | 3 seconds | Switches only, 1–10 seconds. A hardware pulse in the device is safer if Home Assistant crashes. |
 | **Pull the door open instead of only unlocking** (`lock_open`) | Off | Pulls the door open with locks that support it. Otherwise the lock is only unlocked. |
 | **Close overlay after** (`timeout_s`) | 45 seconds | Closes the doorbell overlay after 10 to 180 seconds. |
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
@@ -390,6 +391,7 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 | **Camera** (`camera_entity`) | No preselection | Selects the Home Assistant camera for the new tab. |
 | **Tab name (optional)** (`name`) | Empty | Sets a custom tab name. Empty uses the camera name. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
+| **Use as doorbell** (`use_doorbell`) | Off | Opens the second page for the ring button, door opener, stations and push phones. Turning it off disables the profile and keeps its settings. |
 
 ### ✏️ Edit or remove a camera (`camera_choose`)
 
@@ -404,7 +406,12 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 | **Camera** (`camera_entity`) | Saved camera | Changes the Home Assistant camera for this tab. |
 | **Tab name (optional)** (`name`) | Saved name or empty | Changes the tab name. Empty uses the camera name. |
 | **go2rtc stream name (optional)** (`stream`) | Saved stream name or empty | Changes the go2rtc stream for this tab. Empty uses the Home Assistant camera directly. |
+| **Use as doorbell** (`use_doorbell`) | Off | Opens the second page for the ring button, door opener, stations and push phones. Turning it off disables the profile and keeps its settings. |
 | **Remove this tab** (`delete`) | Off | Removes the tab when you save. The camera remains available in Home Assistant. |
+
+### Use camera as doorbell (`camera_doorbell`)
+
+Use **Link existing profile** (`link_profile`) to select a matching profile. The remaining fields match the doorbell profile. The selected entity determines the ring type. To change the camera of a linked profile, use **Door assistant**. Removing the tab deletes only a profile created here.
 
 ## 9. 📝 Transcription (captions & voice messages) (`transcription`)
 

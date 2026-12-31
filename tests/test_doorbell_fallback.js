@@ -621,3 +621,98 @@ test("opening too long after the ring says so instead of a general error", async
     assert.equal(card._doorbellUnlocking, false);
   }
 });
+
+test("linked camera has one doorbell tab, text speech and one view during a ring", () => {
+  const { context, card, render } = cameraMarkup();
+  const camera = { kind: "doorbell", id: "bell", name: "Demo", speech_camera_id: "yard", can_talk: true };
+  card._rt.cameras = [camera];
+  card._hass.user.is_admin = false;
+  Object.assign(card, {
+    _unseenTranscriptCount: () => 0, _may: key => key === "cameras",
+    _statsAvailable: () => false, _xploraTabAvailable: () => false,
+    _cameraIcon: context.Card.prototype._cameraIcon,
+    _refreshTabBar() {}, _loadCameraHistory() {},
+    _cameraView: { camera, root: { isConnected: true }, player: {} },
+  });
+  const tabs = context.Card.prototype._defaultTabs.call(card);
+  assert.deepEqual(Array.from(tabs, tab => tab.id), ["cam:bell"]);
+  assert.match(render(camera), /id="cameraTalk"[^>]*aria-pressed="false"\s*>/);
+  assert.match(render(camera), /id="cameraSay"/);
+  context.document = { hidden: false };
+  context.setTimeout = () => 1;
+  assert.equal(context.Card.prototype._showCameraRing.call(card, {
+    profile_id: "bell", event_id: "ring",
+  }), true, "the current view handles the ring without a second player");
+});
+
+test("device openers require confirmation in the popup and the camera tab", async () => {
+  const part = start => source.slice(source.indexOf(start), source.indexOf("\n  }\n", source.indexOf(start)) + 4);
+  const calls = [], questions = [];
+  let consent = false;
+  const card = vm.runInNewContext(`(() => {
+    ${source.slice(source.indexOf("function caConfirmDoorUnlock("), source.indexOf("function caCameraStatusHtml("))}
+    return {
+      ${part("  async _unlockDoorbell() {")},
+      ${part("  async _unlockCameraView(")},
+      ${part("  _cameraCommand(type, view) {")}
+    };
+  })()`, {
+    caDialog: async (_, options) => { questions.push(options); return consent; },
+    caT: String, caToast() {}, performance: {}, setTimeout() {},
+  });
+  card.shadowRoot = { getElementById: () => null };
+  card._hass = { callWS: async command => calls.push(command) };
+  card._stationId = "desk";
+  card._rt = { state: card };
+  card._doorbell = { event_id: "ring", profile_id: "bell", unlock_device: true };
+  card._cameraView = { camera: { id: "bell", unlock_device: true } };
+  for (consent of [false, true]) {
+    await card._unlockDoorbell();
+    await card._unlockCameraView(card._cameraView, {});
+    assert.equal(calls.length, consent ? 2 : 0);
+  }
+  assert.equal(questions.length, 4);
+  assert.ok(questions.every(q => q.danger && !q.message.includes("5 Sekunden")));
+  for (const command of calls) assert.deepEqual({ ...command }, {
+    type: "chatassistant/camera_unlock", station_id: "desk", profile_id: "bell",
+  });
+});
+
+test("linked ring popup uses the original camera for live and typed speech", async () => {
+  const { context } = cameraMarkup();
+  const camera = { id: "bell", linked_camera: true, speech_camera_id: "yard", can_talk: true };
+  const talk = { hidden: true, querySelector: () => ({}), setAttribute() {} };
+  const input = { value: "Hello" }, send = {};
+  const form = { querySelector: key => key === "input" ? input : send };
+  const slot = { insertAdjacentHTML(where, html) { assert.match(html, /id="cameraSay"/); } };
+  const host = {
+    isConnected: true,
+    querySelector: key => ({ "#cameraTalk": talk, "#cameraTranslate": slot, "#cameraSay": form })[key],
+  };
+  const dock = {
+    _rt: { state: { _hass: { user: { is_admin: false } }, _stationId: "desk" }, cameras: [camera] },
+    _doorbellVideoSession: { _syncSound() {} },
+  };
+  const calls = [];
+  context.caSpeakThroughCamera = args => { calls.push(args); return args.onEnd; };
+  await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
+  assert.equal(talk.hidden, false);
+  talk.onclick();
+  talk.onclick();
+  form.onsubmit({ preventDefault() {} });
+  assert.deepEqual(calls.map(c => [c.cameraId, c.stationId, c.text]), [
+    ["yard", "desk", undefined], ["yard", "desk", "Hello"],
+  ]);
+});
+
+test("a linked card ring keeps the opener in the popup and pauses the other player", () => {
+  const { context, card } = cameraMarkup();
+  context.document = { hidden: false };
+  card._cameraView = {
+    camera: { kind: "doorbell", id: "bell", linked_camera: true, card_button: true },
+    root: { isConnected: true }, player: {},
+  };
+  card._pauseCameraView = () => { card._cameraView.player = null; };
+  assert.equal(context.Card.prototype._showCameraRing.call(card, { profile_id: "bell" }), false);
+  assert.equal(card._cameraView.player, null);
+});
