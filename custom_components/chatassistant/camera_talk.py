@@ -154,13 +154,18 @@ class CameraTalk:
         self,
         hass: HomeAssistant,
         speaker: Speaker,
-        send: Callable[[dict[str, Any]], None],
+        send: Callable[[dict[str, Any]], None] | None = None,
         owner: object = None,
+        *,
+        started: Callable[[], None] | None = None,
+        raise_errors: bool = False,
     ) -> None:
         self.hass = hass
         self.speaker = speaker
         self.send = send
         self.owner = owner
+        self._started = started
+        self._raise_errors = raise_errors
         self.packets: asyncio.Queue[bytes] = asyncio.Queue(maxsize=8)
         self.samples = 0
         self.rate = 0
@@ -277,8 +282,13 @@ class CameraTalk:
         pcm += bytes(-len(pcm) % size)
         loop = self.hass.loop
         started = loop.time()
+        first = True
         for start in range(0, len(pcm), size * 2):
             await self._write(pcm[start : start + size * 2])
+            if first:
+                first = False
+                if self._started is not None:
+                    self._started()
             # Stay a little ahead of the speaker, never seconds.
             due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
             await asyncio.sleep(max(0.0, due - loop.time()))
@@ -297,12 +307,14 @@ class CameraTalk:
     async def run(self, audio: bytes | None) -> None:
         """Hold the speaker for one sentence, or until the card lets go."""
         phase = "ended"
+        failed: Exception | None = None
         try:
             async with asyncio.timeout(10):
                 await self._open()
             if audio is None and self.rate != 16000:
                 raise ValueError("unsupported microphone rate")
-            self.send({"phase": "live"})
+            if self.send is not None:
+                self.send({"phase": "live"})
             if audio is None:
                 # Bound writes as well as waits for the next microphone packet.
                 async with asyncio.timeout(MAX_TALK_S):
@@ -312,6 +324,7 @@ class CameraTalk:
                     await self._speak(audio)
         except Exception as err:  # noqa: BLE001 - errors of the camera library
             phase = "failed"
+            failed = err
             _LOGGER.warning(
                 "Camera talk failed (%s)",
                 redact_sensitive_text(type(err).__name__),
@@ -320,7 +333,10 @@ class CameraTalk:
             # Never reconnect an old Reolink client during its unload.
             if self.speaker.entry.state is ConfigEntryState.LOADED:
                 await self._close()
-        self.send({"phase": phase})
+        if self.send is not None:
+            self.send({"phase": phase})
+        if failed is not None and self._raise_errors:
+            raise failed
 
     async def _close(self) -> None:
         try:
