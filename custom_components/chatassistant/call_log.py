@@ -11,7 +11,7 @@ is pruned after the configured number of days.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 import logging
 from math import isfinite
@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 
+from .access import CAMERAS, PHONE
 from .const import (
     CALL_LOG_MAX_RECORDS,
     CALL_LOG_STORE_KEY,
@@ -58,6 +59,10 @@ class _Leg:
     peer: str
 
 
+# The household shares these calls, but only with users of the matching area
+_KIND_AREAS: dict[Any, str] = {"phone": PHONE, "door_sign": CAMERAS}
+
+
 def _participant(station: StationInfo | None, station_id: str, now: float) -> dict[str, Any]:
     return {
         "id": station_id,
@@ -69,6 +74,18 @@ def _participant(station: StationInfo | None, station_id: str, now: float) -> di
         "left": None,
         "answered": False,
     }
+
+
+def _owns_participant(
+    participant: Mapping[str, object], user_id: str | None, station_id: str | None
+) -> bool:
+    """A reused station ID must never override a known account mismatch."""
+    if participant.get("remote"):
+        return False
+    owner = participant.get("user_id")
+    if user_id and owner:
+        return owner == user_id
+    return bool(station_id and participant.get("id") == station_id)
 
 
 def _valid_record(record: Any) -> bool:
@@ -175,11 +192,9 @@ class CallLog:
         for idx, record in enumerate(self._records):
             if record.get("id") != record_id:
                 continue
-            parts = [p for p in record.get("participants") or [] if not p.get("remote")]
             owns = any(
-                (user_id and p.get("user_id") == user_id)
-                or (station_id and p.get("id") == station_id)
-                for p in parts
+                _owns_participant(p, user_id, station_id)
+                for p in record.get("participants") or []
             )
             if not owns:
                 return False
@@ -397,17 +412,23 @@ class CallLog:
         is_admin: bool,
         since: float | None = None,
         limit: int = 1000,
+        areas: Collection[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Records this user may see, newest first."""
+        """Records this user may see, newest first.
+
+        areas restricts a user to the card areas they may use, None means all.
+        """
         everything = is_admin or self.visibility == "all"
         out: list[dict[str, Any]] = []
         for record in self._records:
             if since and record.get("started", 0) < since:
                 break
+            area = _KIND_AREAS.get(record.get("kind"))
+            if areas is not None and area is not None and area not in areas:
+                continue
             # Landline and door belong to the household: everyone sees them
             if everything or record.get("kind") in ("phone", "door_sign") or any(
-                not p.get("remote")
-                and ((station_id and p["id"] == station_id) or (user_id and p.get("user_id") == user_id))
+                _owns_participant(p, user_id, station_id)
                 for p in record["participants"]
             ):
                 out.append(record)

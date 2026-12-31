@@ -19,6 +19,7 @@ from .entity import ChatAssistantEntity
 from .quiet import DURATION_ALWAYS, DURATION_OFF
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entities import ControlMirror
 
 # Serialize quiet mode actions that write to the shared station store.
 PARALLEL_UPDATES = 1
@@ -53,6 +54,8 @@ async def async_setup_entry(
 ) -> None:
     """One quiet switch per local station seen within the last 30 days."""
     manager: SessionManager = entry.runtime_data.session_manager
+    if sharing := manager.remote.sharing:
+        sharing.platforms["switch"] = (SharedSwitch, async_add_entities)
     prefix = f"{entry.entry_id}_quiet_"
     known: dict[str, QuietSwitch] = {}
 
@@ -188,3 +191,20 @@ class QuietSwitch(ChatAssistantEntity, SwitchEntity):
     @callback
     def _handle_update(self) -> None:
         self.async_write_ha_state()
+
+
+class SharedSwitch(ControlMirror, SwitchEntity):
+    """Only the sharing home reports state changes."""
+
+    _attr_icon = "mdi:toggle-switch-outline"
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.reading.value
+        return value if isinstance(value, bool) else None
+
+    async def async_turn_on(self, **kwargs: object) -> None:
+        await self.command("on")
+
+    async def async_turn_off(self, **kwargs: object) -> None:
+        await self.command("off")

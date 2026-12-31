@@ -213,3 +213,124 @@ def test_card_bundle_has_persistent_call_dock_and_version() -> None:
         "v${CA_VERSION} geladen",
     ]:
         assert required in src, f"Missing marker in chatassistant-card.js: {required}"
+
+
+async def test_ring_deadline_survives_reload(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    freezer: Any,
+) -> None:
+    """An unanswered call still ends after a reload, on its original schedule."""
+    entry = await _setup(hass)
+    mgr = hass.data[DOMAIN]["session_manager"]
+    card_a = await _card(hass_ws_client, "st_a", "Flur")
+    await _card(hass_ws_client, "st_b", "Buero")
+    res = await card_a.cmd(
+        "chatassistant/call_offer",
+        caller_id="st_a",
+        target_id="st_b",
+        call_mode="audio",
+        sdp={"type": "offer", "sdp": "v=0"},
+    )
+    assert res["success"], res
+    assert "st_a" in mgr._ring_timers
+    freezer.move_to(dt_util.utcnow() + timedelta(seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_b").current_peer_id == "st_a"
+    # The 45 s count on from where they were, the reload does not restart them.
+    freezer.move_to(dt_util.utcnow() + timedelta(seconds=16))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_a").current_peer_id is None
+    assert mgr.get_station("st_b").status == STATUS_IDLE
+    assert not mgr._ring_timers
+
+
+async def test_grace_deadline_survives_reload(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    freezer: Any,
+) -> None:
+    """A station that dropped before a reload still leaves its call afterwards."""
+    entry = await _setup(hass)
+    mgr = hass.data[DOMAIN]["session_manager"]
+    card_a = await _card(hass_ws_client, "st_a", "Flur")
+    card_b = await _card(hass_ws_client, "st_b", "Buero")
+    await _start_p2p_call(card_a, card_b)
+    await card_a.ws.close()
+    await hass.async_block_till_done()
+    assert "st_a" in mgr._disconnect_timers
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_a") is not None
+    freezer.move_to(dt_util.utcnow() + timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_a") is None
+    ended = await _wait_event(card_b, "call_ended")
+    assert ended["reason"] == "peer_disconnected"
+    assert not mgr._disconnect_timers
+
+
+async def test_deadlines_paused_while_unloaded(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    freezer: Any,
+) -> None:
+    """Nothing fires while the entry is unloaded; an overdue deadline ends at setup."""
+    entry = await _setup(hass)
+    mgr = hass.data[DOMAIN]["session_manager"]
+    card_a = await _card(hass_ws_client, "st_a", "Flur")
+    card_b = await _card(hass_ws_client, "st_b", "Buero")
+    await _start_p2p_call(card_a, card_b)
+    await card_a.ws.close()
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.move_to(dt_util.utcnow() + timedelta(seconds=60))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_a") is not None
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    # Overdue: due at once, on the next tick of the loop.
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert mgr.get_station("st_a") is None
+    assert not mgr._disconnect_timers
+
+
+async def test_register_tells_whether_the_call_still_exists(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """A card that was offline learns that the caller hung up meanwhile."""
+    await _setup(hass)
+    caller = await _card(hass_ws_client, "st_a", "Handy")
+    callee = await _card(hass_ws_client, "st_b", "Kueche")
+    register = {"station_id": "st_b", "name": "Kueche", "resume": True}
+
+    async def ring() -> None:
+        res = await caller.cmd(
+            "chatassistant/call_offer",
+            caller_id="st_a",
+            target_id="st_b",
+            call_mode="audio",
+            sdp={"type": "offer", "sdp": "v=0"},
+        )
+        assert res["success"], res
+
+    await ring()
+    await callee.ws.close()
+    await hass.async_block_till_done()
+    callee = Card(await hass_ws_client(hass), "st_b")
+    res = await callee.cmd("chatassistant/register", **register)
+    assert res["result"]["in_call"] is True
+
+    await callee.ws.close()
+    await hass.async_block_till_done()
+    await caller.cmd("chatassistant/call_end", sender_id="st_a", target_id="st_b")
+    callee = Card(await hass_ws_client(hass), "st_b")
+    res = await callee.cmd("chatassistant/register", **register)
+    assert res["result"]["in_call"] is False

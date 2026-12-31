@@ -72,6 +72,11 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
     assert state.attributes["shared"] is True and state.attributes["in_call"] is False
     assert "url" not in state.attributes and "secret" not in state.attributes
 
+    manager.update_friend(personal, shared=True)
+    await hass.async_block_till_done()
+    assert _entity(hass, entry, personal.friend_id) == other
+    assert hass.states.get(other.entity_id) is None
+
     manager.update_friend(shared, "Stefan B.", None)
     await hass.async_block_till_done()
     assert hass.states.get(reg.entity_id).attributes["friendly_name"].endswith("Stefan B. online")
@@ -84,6 +89,41 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_share_keeps_enabled_sensor(hass: HomeAssistant) -> None:
+    """Keep an opted-in sensor and refresh it without exposing past activity."""
+    from test_live_call_log import _setup
+
+    entry = await _setup(hass)
+    manager = entry.runtime_data.session_manager
+    friend = manager.friends.add("Peer", B_URL, "p" * 40, "owner")
+    registry = er.async_get(hass)
+    existing = registry.async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        f"{entry.entry_id}_friend_{friend.friend_id}",
+        config_entry=entry,
+        suggested_object_id="custom_online",
+    )
+    manager.sync_friend_stations()
+    station = manager.get_station(friend.station_id)
+    station.online = True
+    station.last_seen = 100
+    manager.friends.touch(friend)
+    manager.broadcast_station_list()
+    await hass.async_block_till_done()
+    before = hass.states.get(existing.entity_id)
+    assert before.attributes["last_talked"] and before.attributes["last_seen"]
+    assert before.attributes["shared"] is False
+    manager.update_friend(friend, shared=True)
+    await hass.async_block_till_done()
+    assert _entity(hass, entry, friend.friend_id).id == existing.id
+    after = hass.states.get(existing.entity_id)
+    assert after.state == "on" and after.attributes["shared"] is True
+    assert after.attributes["last_talked"] is None
+    assert after.attributes["last_seen"] is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_friend_url_repair(hass: HomeAssistant, aioclient_mock: Any) -> None:

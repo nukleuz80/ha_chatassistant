@@ -7,7 +7,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
-from homeassistant.helpers.event import async_call_later
 
 from ..access import CALLS
 from ..const import (
@@ -27,6 +26,7 @@ from ..const import (
 from ..friend_conference import is_virtual
 from ..models import CallSession
 from ..texts import home_text
+from .deadline import Deadline
 
 if TYPE_CHECKING:
     from ..session_manager import SessionManager
@@ -552,7 +552,7 @@ class CallCoordinator:
                 )
             self._mgr.end_call(caller_id, reason="no_answer")
 
-        self._mgr._ring_timers[caller_id] = async_call_later(
+        self._mgr._ring_timers[caller_id] = Deadline(
             self._mgr.hass, CALL_RING_TIMEOUT, _ring_timeout
         )
 
@@ -597,7 +597,7 @@ class CallCoordinator:
             self._mgr.broadcast_station_list()
 
         # A little longer than the partner's own timeout, which normally wins
-        self._mgr._ring_timers[rid] = async_call_later(
+        self._mgr._ring_timers[rid] = Deadline(
             self._mgr.hass, CALL_RING_TIMEOUT + 15, _remote_ring_timeout
         )
 

@@ -10,7 +10,6 @@ from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later
 
 from ..access import CALLS, CHAT
 from ..const import (
@@ -31,6 +30,7 @@ from ..const import (
 from ..friends import Friend
 from ..models import StationInfo
 from ..quiet import DURATION_ALWAYS
+from .deadline import Deadline
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
@@ -249,6 +249,7 @@ class StationRegistry:
         if station is None or station.is_remote:
             return False
         station.name = name
+        self._mgr.babyphones.station_renamed(station_id, station.user_id, name)
         self._remember_station(station_id, name, manual=manual)
         self._mgr.broadcast_station_list()
         return True
@@ -399,7 +400,7 @@ class StationRegistry:
                     self._mgr._disconnect_timers.pop(station_id, None)
                     self._mgr.unregister_station(station_id, immediate=True)
 
-                self._mgr._disconnect_timers[station_id] = async_call_later(
+                self._mgr._disconnect_timers[station_id] = Deadline(
                     self._mgr.hass, DISCONNECT_GRACE_SECONDS, _finalize
                 )
                 return

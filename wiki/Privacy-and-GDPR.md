@@ -16,6 +16,7 @@ Full overview of ChatAssistant's **GDPR Privacy Policy**, technical **URL obfusc
 | Subtitles “Automatic” / “Browser” | Microphone audio may reach a browser speech service. The provider depends on your browser. | off (“Home Assistant only”) |
 | Speech-to-text / read aloud via Home Assistant Cloud | Audio or text to Nabu Casa (Whisper and Piper stay local) | depends on engine selection and available fallbacks |
 | Push to phone | Caller and device name via the configured notification service | off |
+| Push for messenger messages | Name, message text and messenger via Apple or Google. View-once content only as “New message” | off |
 | Announcements and read aloud on Echo | Announcement text with names to Amazon | off |
 | Messenger modules | Your messages to the respective service (as in the app) | off |
 | Share location in a messenger | Coordinates and, for a zone, its name go to the messenger chat. Opening a location card passes coordinates to OpenStreetMap. | Only when used |

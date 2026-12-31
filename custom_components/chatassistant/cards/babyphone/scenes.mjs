@@ -2546,6 +2546,139 @@ Object.assign(scenes, {
       drift(5, 0.92, 1.25, 'rgba(74,64,98,.6)', -0.35);
     },
   },
+
+  // The 3D worlds are in dreams.mjs. These flat pictures show while a world is being
+  // built, and on devices that cannot draw it.
+  islands: {
+    world: 'islands',
+    back(c, w, h, u) {
+      sky(c, w, h, '#14121f', '#2b2132', '#46343f');
+      glow(c, w * 0.62, h * 0.2, u * 40, '205,170,120', 0.25);
+      moon(c, w * 0.62, h * 0.2, u * 9);
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 70, 0.6);
+      for (const [x, y, size, phase] of [[0.5, 0.56, 1, 0], [0.16, 0.45, 0.42, 2], [0.86, 0.38, 0.36, 4]]) {
+        at(c, w * x, h * y + sin(t * 0.25 + phase) * u, u * size, 0, () => {
+          fill(c, '#3a2c3d', () => { c.moveTo(-34, 0); c.lineTo(-20, 13); c.lineTo(-3, 26); c.lineTo(16, 15); c.lineTo(34, 0); });
+          oval(c, 0, 0, 34, 5, '#3f4f38');
+          fill(c, '#4c352e', () => c.rect(-14, -20, 3, 20));
+          oval(c, -12, -23, 11, 8, '#5b3f58');
+          fill(c, '#a08463', () => c.rect(6, -9, 14, 9));
+          fill(c, '#7a4038', () => { c.moveTo(3, -9); c.lineTo(13, -18); c.lineTo(23, -9); });
+          fill(c, '#dba055', () => c.rect(11, -6, 4, 4));
+        });
+      }
+      for (let i = 0; i < 6; i++) cloud(c, mod(i / 6 * w * 1.5 + t * u * 0.35, w * 1.5) - w * 0.25, h * (0.86 + (i % 2) * 0.07), u * 1.3, 'rgba(74,60,80,.55)');
+    },
+  },
+
+  jars: {
+    world: 'jars',
+    back(c, w, h, u) {
+      sky(c, w, h, '#120f17', '#1a141d', '#120f17');
+      for (const y of [0.36, 0.66, 0.96]) fill(c, '#33241e', () => c.rect(0, h * y, w, u * 3));
+    },
+    draw(c, w, h, u, t, post) {
+      const colors = ['120,145,230', '230,170,95', '215,110,95', '140,205,125', '170,125,225', '95,195,195'];
+      const count = h > w ? 3 : 6, golden = count + (h > w ? 1 : 2); // the same place as in 3D
+      for (let i = 0; i < count * 3; i++) {
+        const mail = post && i === golden;
+        const x = w * (i % count + 0.5) / count, y = h * (0.36 + Math.floor(i / count) * 0.3), rgb = mail ? '255,190,70' : colors[i * 5 % 6];
+        if (mail) glow(c, x, y - u * 8, u * (post.open ? 26 : post.fresh ? 18 : 13), rgb, 0.55 + 0.2 * sin(t * 1.4));
+        fade(c, 0.5, () => fill(c, `rgba(${rgb},.3)`, () => box(c, x - u * 7, y - u * 17, u * 14, u * 17, u * 3)));
+        fill(c, '#5e4936', () => box(c, x - u * 5, y - u * 20, u * 10, u * 3.4, u));
+        glow(c, x, y - u * 8, u * 9, rgb, 0.45 + 0.12 * sin(t * 0.5 + i * 2));
+        star(c, x, y - u * (mail && post.open ? 26 : 8) + sin(t * 0.4 + i) * u, u * (mail ? 3.6 : 2.2), mail ? '#ffd98a' : '#e2c391');
+      }
+      return post && [(golden % count + 0.5) / count, 0.66 - u * 9 / h, u * 13 / h];
+    },
+  },
+
+  cave: {
+    world: 'cave',
+    back(c, w, h, u) {
+      sky(c, w, h, '#12111d', '#241d2c', '#3a2b33');
+      glow(c, w * 0.2, h * 0.24, u * 36, '205,170,120', 0.22);
+      moon(c, w * 0.2, h * 0.24, u * 8);
+      hills(c, w, h, h * 0.66, u * 4, 5, 1, '#1d1b24');
+      const y = h * 0.8, r = u * (h > w ? 44 : 58);
+      oval(c, w * 0.58, y, r, r * 0.86, '#352a30');
+      oval(c, w * 0.58, y, r * 0.82, r * 0.68, '#1f1719');
+      fill(c, '#241c1f', () => c.rect(0, y, w, h - y));
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 50, 0.45);
+      const x = w * 0.58, y = h * 0.86, warm = 0.4 + 0.05 * sin(t * 2.3) * sin(t * 1.1);
+      glow(c, x, y - u * 5, u * 46, '225,120,55', warm);
+      for (const [dx, size, color, phase] of [[-25, 1.25, '#7d6040', 0], [24, 1, '#5e4634', 1], [36, 0.7, '#75634d', 2]]) { // asleep under their furs
+        const breath = 1 + 0.05 * sin(t * 0.9 + phase);
+        oval(c, x + dx * u, y - 5 * size * u, 13 * size * u, 6.5 * size * u * breath, color);
+        oval(c, x + (dx - 12 * size) * u, y - 4.5 * size * u, 4.6 * size * u, 4.4 * size * u, phase ? '#8a6248' : color);
+      }
+      for (let i = 0; i < 5; i++) {
+        const k = mod(t * 0.4 + i * 0.2, 1);
+        fade(c, (1 - k) * 0.7, () => oval(c, x + sin(t + i * 2) * u * 1.5, y - k * u * 13, u * (3.4 - k * 2.6), u * (4.6 - k * 3), i % 2 ? '#c0602c' : '#d99343'));
+      }
+      line(c, '#4c352b', u * 2, () => { c.moveTo(x - u * 6, y + u); c.lineTo(x + u * 6, y - u); c.moveTo(x - u * 6, y - u); c.lineTo(x + u * 6, y + u); });
+    },
+  },
+
+  reef: {
+    world: 'reef',
+    back(c, w, h, u) {
+      sky(c, w, h, '#0d2a33', '#081a22', '#05121a');
+      glow(c, w * 0.4, 0, u * 60, '110,170,170', 0.18);
+      hills(c, w, h, h * 0.82, u * 3, 4, 2, '#1c2a2c');
+    },
+    draw(c, w, h, u, t) {
+      for (let i = 0; i < 5; i++) { // kelp sways slowly
+        const x = w * (0.08 + i * 0.21);
+        line(c, '#22402e', u * 1.6, () => { c.moveTo(x, h); c.quadraticCurveTo(x + sin(t * 0.4 + i) * u * 8, h * 0.6, x + sin(t * 0.3 + i * 2) * u * 5, h * (0.3 + (i % 2) * 0.1)); });
+      }
+      const x = w * 0.5, y = h * 0.84, breath = 1 + 0.04 * sin(t * 0.5);
+      oval(c, x + u * 22, y, u * 7, u * 5, '#56614a');
+      oval(c, x, y, u * 22, u * 10 * breath, '#5e4c32');
+      oval(c, x - u * 2, y - u * 9 * breath, u * 7, u * 3.4, '#6f5a3a');
+      for (let i = 0; i < 5; i++) {
+        const k = t * 0.03 + i * 1.3, jx = w * (0.15 + i * 0.18) + sin(k) * u * 10, jy = h * (0.25 + (i % 3) * 0.12) + sin(t * 0.2 + i) * u * 4;
+        glow(c, jx, jy, u * 12, '170,130,225', 0.22);
+        oval(c, jx, jy, u * 5, u * 3.6, 'rgba(180,140,225,.55)');
+      }
+      for (let i = 0; i < 6; i++) {
+        const k = mod(t * 0.05 + i / 6, 1);
+        fade(c, sin(k * Math.PI) * 0.5, () => oval(c, x - u * 30 + i * u * 2, y - k * h * 0.5, u * 1.2, u * 1.2, '#9cc6cc'));
+      }
+    },
+  },
+
+  globe: {
+    world: 'globe',
+    back(c, w, h, u) {
+      sky(c, w, h, '#1c1a26', '#16141e', '#110f16');
+      fill(c, '#2a1d19', () => c.rect(0, h * 0.78, w, h * 0.22));
+      fill(c, '#1a2650', () => c.rect(w * 0.1, h * 0.06, u * 26, u * 34));
+      moon(c, w * 0.1 + u * 8, h * 0.06 + u * 9, u * 4);
+    },
+    draw(c, w, h, u, t) {
+      const x = w * 0.5, y = h * 0.5, r = min(w, h) * 0.3;
+      fill(c, '#4b3129', () => c.rect(x - r * 0.85, y + r * 0.55, r * 1.7, r * 0.5));
+      fill(c, '#c8a060', () => c.rect(x - r * 0.9, y + r * 0.62, r * 1.8, u * 1.5));
+      glow(c, x, y + r * 0.2, r * 0.9, '255,190,120', 0.12);
+      fill(c, '#d3d8e2', () => c.ellipse(x, y + r * 0.5, r * 0.8, r * 0.16, 0, 0, Math.PI * 2));
+      const turn = t * 0.4; // the carousel in the middle
+      fill(c, '#a3474a', () => { c.moveTo(x - r * 0.3, y + r * 0.2); c.lineTo(x, y - r * 0.05); c.lineTo(x + r * 0.3, y + r * 0.2); });
+      for (let i = 0; i < 6; i++) {
+        const a = turn + i * Math.PI / 3, front = sin(a) > 0;
+        oval(c, x + cos(a) * r * 0.25, y + r * (0.4 + 0.04 * sin(t + i)), r * 0.05, r * 0.035, front ? '#e0d6c8' : '#8e8792');
+      }
+      for (let i = 0; i < 40; i++) { // falling snow inside the glass
+        const k = mod(t * 0.03 + i * 0.37, 1), a = i * 2.4, d = Math.sqrt((i + 0.5) / 40) * r * 0.85;
+        fade(c, 0.5, () => oval(c, x + cos(a + t * 0.05) * d, y - r * 0.8 + k * r * 1.3, u * 0.6, u * 0.6, '#dfe3ec'));
+      }
+      line(c, 'rgba(200,210,235,.35)', u * 0.8, () => c.arc(x, y, r, Math.PI * 0.78, Math.PI * 2.22));
+    },
+  },
 });
 
 // Where and how the song title moves: [motion, height across, height upright].
@@ -2575,6 +2708,11 @@ const TITLES = {
   sailboat: ['float', 0.1, 0.1],
   penguins: ['float', 0.11, 0.11],
   unicorn: ['rise', 0.12, 0.13],
+  islands: ['float', 0.11, 0.1],
+  jars: ['float', 0.1, 0.09],
+  cave: ['float', 0.93, 0.14],
+  reef: ['rise', 0.1, 0.09],
+  globe: ['float', 0.1, 0.09],
 };
 function lines(c, text, width) {
   const rows = [];
@@ -2640,24 +2778,46 @@ export function drawTitle(c, name, w, h, t, text, age, gone, still, top = 0) {
   c.restore();
 }
 
+// Loaded with the version of this file, so that both always fit together.
+async function build(world) {
+  const worlds = await import(`./dreams.mjs${new URL(import.meta.url).search}`);
+  return worlds[world]();
+}
+
 const FRAME = 1000 / 24;
 const LONGEST = 1600; // pixels; the baby monitor needs its CPU for detection
 
 // Draws a scene until the returned function is called. A still image with reduced motion.
 // title() returns the song that is playing, or an empty text. top() returns how
-// much space the room climate takes at the upper edge, in CSS pixels.
-export function play(canvas, name, title = () => '', top = () => 0) {
+// much space the room climate takes at the upper edge, in CSS pixels. post() returns
+// the golden jar of the family for the scene 'jars', or nothing: { dream, fresh, open }.
+// spot() hears where it stands, as in dreams.mjs.
+export function play(canvas, name, title = () => '', top = () => 0, post = () => null, spot = () => {}) {
   const scene = scenes[name];
   const c = canvas.getContext('2d', { alpha: false });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const back = document.createElement('canvas');
   let quality = 1, slow = 0, last = 0, started, frame, watch;
-  let song = '', since = 0, old = '', gone = 0, edge = 0;
+  let song = '', since = 0, old = '', gone = 0, edge = 0, letter = 'null';
+  let world, born, stopped = false;
 
   const paint = t => {
     const { width: w, height: h } = canvas;
-    c.drawImage(back, 0, 0);
-    scene.draw(c, w, h, min(w, h) / 100, t);
+    const mail = post();
+    letter = JSON.stringify(mail);
+    const picture = world?.draw(w, h, t, mail);
+    let golden = picture?.golden;
+    // A still image counts as faded in, also once motion is allowed again.
+    if (picture && still.matches) born = -2;
+    else if (picture) born ??= t;
+    const shown = !picture ? 0 : still.matches ? 1 : min(1, (t - born) / 2);
+    if (shown < 1) {
+      c.drawImage(back, 0, 0);
+      const flat = scene.draw(c, w, h, min(w, h) / 100, t, mail);
+      if (shown < 0.5) golden = flat;
+    }
+    spot(mail && golden || null);
+    if (shown) fade(c, shown, () => c.drawImage(picture, 0, 0, w, h));
     const now = title();
     if (now !== song) {
       old = song;
@@ -2691,6 +2851,12 @@ export function play(canvas, name, title = () => '', top = () => 0) {
       quality -= 0.25;
       slow = 0;
       resize();
+    } else if (slow > 12 && world) {
+      // Still too slow at the coarsest step: the flat picture costs far less.
+      world.end();
+      world = null;
+      slow = 0;
+      paint((now - started) / 1000);
     } else paint((now - started) / 1000);
   };
   const begin = () => {
@@ -2698,8 +2864,8 @@ export function play(canvas, name, title = () => '', top = () => 0) {
     clearInterval(watch);
     if (still.matches) {
       resize();
-      // Only a new song, or more or less room for it, redraws the still picture.
-      watch = setInterval(() => { if (title() !== song || top() !== edge) resize(); }, 2000);
+      // Only a new song, more or less room for it, or the golden jar redraws the still picture.
+      watch = setInterval(() => { if (title() !== song || top() !== edge || JSON.stringify(post()) !== letter) resize(); }, 1000);
     }
     else frame = requestAnimationFrame(tick);
   };
@@ -2709,7 +2875,16 @@ export function play(canvas, name, title = () => '', top = () => 0) {
   observer.observe(canvas);
   still.addEventListener?.('change', begin);
   begin();
+  if (scene.world) {
+    build(scene.world).then(built => {
+      if (stopped) return built.end();
+      world = built;
+      if (still.matches) resize();
+    }).catch(() => {}); // the flat picture stays
+  }
   return () => {
+    stopped = true;
+    world?.end();
     cancelAnimationFrame(frame);
     clearInterval(watch);
     observer.disconnect();

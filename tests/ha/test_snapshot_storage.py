@@ -39,7 +39,8 @@ def test_snapshot_io_errors(storage, monkeypatch, caplog):
         assert not snapshots.delete_snapshot(storage, name)
         assert snapshots.prune_snapshots(storage, 1) == 0
         assert snapshots.clear_snapshots(storage) == 0
-    assert "denied" in caplog.text
+    assert "PermissionError" in caplog.text
+    assert "denied" not in caplog.text and name not in caplog.text
     assert snapshots.prune_snapshots(storage, 1) == 1
     assert snapshots.clear_snapshots(storage) == 1
 
@@ -76,3 +77,42 @@ def test_call_media_expiry_and_invalid_files(storage):
     assert not path.exists()
     path.with_suffix(".invalid").touch()
     assert call_media.find_media(storage, item.media_id) is None
+
+
+def test_independent_ring_limits(storage, monkeypatch):
+    monkeypatch.setattr(snapshots, "DOOR_MAX_FILES", 1)
+    _, call = snapshots.save_snapshot(storage, b"call")
+    other = call.parent / "door_notes.txt"
+    other.write_text("demo")
+    first = snapshots.save_door_snapshot(storage, "a" * 32, b"first")
+    os.utime(snapshots.snapshot_path(storage, first.split("/")[-1]), (1, 1))
+    url = snapshots.save_door_snapshot(storage, "b" * 32, b"second")
+    assert call.exists()
+    assert not snapshots.door_snapshot_url(storage, "a" * 32)
+    assert snapshots.door_snapshot_url(storage, "b" * 32) == url
+    os.utime(snapshots.snapshot_path(storage, url.split("/")[-1]), (1, 1))
+    assert snapshots.prune_snapshots(storage, 1) == 1
+    assert call.exists()
+    with pytest.raises(ValueError):
+        snapshots.save_door_snapshot(storage, "../invalid", b"")
+    snapshots.save_door_snapshot(storage, "c" * 32, b"third")
+    assert snapshots.clear_snapshots(storage) == 2
+    assert other.exists()
+
+
+def test_ring_picture_removed_during_pruning(storage, monkeypatch):
+    """History deletion may win either before stat or before unlink."""
+    snapshots.save_door_snapshot(storage, "a" * 32, b"photo")
+    directory = snapshots.snapshot_dir(storage)
+    picture = next(directory.glob("door_*"))
+    os.utime(picture, (1, 1))
+
+    def concurrent_removal(self, pattern):
+        if pattern == "door_*":
+            yield self / f"door_{'b' * 32}.jpg"
+            yield picture
+            picture.unlink()
+
+    monkeypatch.setattr(Path, "glob", concurrent_removal)
+    assert snapshots.prune_snapshots(storage, 1) == 0
+    assert not picture.exists()

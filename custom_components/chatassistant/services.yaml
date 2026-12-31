@@ -352,7 +352,18 @@ door_decision:
             - takeover
 
 babyphone_retrain: {}
-babyphone_reset: {}
+babyphone_reset:
+  fields:
+    sound:
+      required: false
+      default: all
+      selector:
+        select:
+          translation_key: babyphone_learned
+          options:
+            - all
+            - baby
+            - dog
 
 babyphone:
   fields:
@@ -409,6 +420,10 @@ babyphone:
       default: false
       selector:
         boolean:
+    listener_warning:
+      default: true
+      selector:
+        boolean:
     phones:
       selector:
         text:
@@ -460,3 +475,35 @@ announce_with_replies:
           step: 1
           unit_of_measurement: s
           mode: box
+
+send_messenger_message:
+  fields:
+    messenger:
+      required: true
+      selector:
+        select:
+          translation_key: action_messenger
+          options:
+            - whatsapp
+            - telegram
+            - signal
+            - matrix
+            - discord
+            - playstation
+    contact:
+      required: true
+      example: ["Family group"]
+      selector:
+        select:
+          options: []
+          multiple: true
+          custom_value: true
+    message:
+      example: "The washing machine is done."
+      selector:
+        text:
+          multiline: true
+    camera_entity:
+      selector:
+        entity:
+          domain: camera

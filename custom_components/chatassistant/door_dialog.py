@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 from .announce import async_announce, in_quiet_time
 from .call_media import save_media
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
-from .door_audio import RATE, DoorAudio, open_audio
+from .door_audio import LIVESTREAM_START_S, RATE, DoorAudio, open_audio
 from .door_faces import recognized
 from .door_flow import (
     YES,
@@ -52,7 +52,7 @@ QUESTION_S = 15
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
 
 
-def get_pipeline(hass: HomeAssistant, pipeline_id: str) -> Pipeline:
+def get_pipeline(hass: HomeAssistant, pipeline_id: str | None) -> Pipeline:
     from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 
     return async_get_pipeline(hass, pipeline_id)
@@ -616,6 +616,7 @@ class Dialog:
 
     async def run(self) -> None:
         self.event("K", self.started)
+        phase = "ended"
         try:
             async with asyncio.timeout(self.visit.profile.timeout_s):
                 if not self.settings.get("pipeline"):
@@ -636,7 +637,11 @@ class Dialog:
                     )["flow"]
                 self.ensure_active()
                 self.stage = "livestream"
-                async with open_audio(self.hass, self.settings) as audio:
+                # Leave at least half a minute of the visit for the conversation.
+                start_s = min(
+                    LIVESTREAM_START_S, max(3, self.visit.profile.timeout_s - 30)
+                )
+                async with open_audio(self.hass, self.settings, start_s) as audio:
                     self.ensure_active()
                     ask = await self.interactive(audio, flow)
             # The visitor conversation is over. Give delivery and the indoor
@@ -661,10 +666,12 @@ class Dialog:
                 redact_sensitive_text(type(err).__name__),
             )
             self.event("failed")
+            # The station shows that the assistant could not take the door.
+            phase = "failed"
         finally:
             for task in self.pending.values():
                 task.cancel()
             await asyncio.gather(*self.pending.values(), return_exceptions=True)
             self.entries.clear()
             self.event("ended")
-            self.visit.stop()
+            self.visit.stop(phase)

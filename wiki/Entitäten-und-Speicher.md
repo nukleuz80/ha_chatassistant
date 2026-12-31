@@ -29,7 +29,7 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `sensor.chatassistant_hub_gesprachszeit_heute`<br>`sensor.chatassistant_hub_talk_time_today` | Heutige Gesprächszeit in `min` *(optional)* | `calls` (Anzahl angenommener Anrufe). Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_gesprachszeit_diesen_monat`<br>`sensor.chatassistant_hub_talk_time_this_month` | Monatliche Gesprächszeit in `min` *(optional)* | `calls`. Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_anrufe_heute`<br>`sensor.chatassistant_hub_calls_today` | Angenommene Anrufe heute *(optional)* | Reset um 00:00 Uhr. Nur mit *Statistik-Sensoren = an*. |
-| `sensor.chatassistant_hub_verpasste_anrufe_heute`<br>`sensor.chatassistant_hub_missed_calls_today` | Verpasste Anrufe heute *(optional)* | `last_caller` (Name/ID des letzten verpassten Anrufers). |
+| `sensor.chatassistant_hub_verpasste_anrufe_heute`<br>`sensor.chatassistant_hub_missed_calls_today` | Verpasste Anrufe heute *(optional)* | `last_caller` (Name des letzten verpassten Anrufers; im Festnetz nur ein Name aus dem Telefonbuch, nie eine Nummer). |
 | `sensor.chatassistant_hub_nachrichten_heute`<br>`sensor.chatassistant_hub_messages_today` | Messenger-Nachrichten heute *(optional)* | `received`, `sent`. Erfordert *Statistik-Sensoren = an* **und** *Messenger-Nachrichten zählen = an*. |
 
 ## Binary Sensors
@@ -54,6 +54,10 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_lautlos`<br>`switch.chatassistant_hub_<station>_quiet` | Lautlos-Modus pro lokaler Station | `on` = Klingelt ohne Ton, ohne Echo-Ansage und mit stiller Push (bis zum Ausschalten; Dauer über `chatassistant.set_quiet`). Attribute: `station_id`, `until`, `connected`. Stationen, die 30 Tage nicht aktiv waren, werden bereinigt. |
 
+## Empfangene Schalter und Abdeckungen
+
+Bei einer [Schaltfreigabe](Freunde-und-Remote-Verbindungen#einen-freund-schalten-lassen) erscheinen Lichter, Schalter, boolesche Helfer und Ventilatoren als `switch`, Abdeckungen als `cover`. Für HA-Aktionen muss ein Admin die Geräte vor Ort einzeln freigeben. Die Zustände stammen vom anderen Haus. Beim Neustart sind die Spiegel bis zur ersten Aktualisierung nicht verfügbar.
+
 ## Präsenz-Auswahlliste
 
 `select.chatassistant_hub_prasenzstatus` (englischer Standard `select.chatassistant_hub_presence_mode`) setzt den Hub auf `online`, `away`, `dnd` oder `invisible`. Bei einem befristeten Status aus der Karte oder über `chatassistant.set_presence` steht die Ablaufzeit unter `until`.
@@ -76,6 +80,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 
 ### Geschützte Speicherdateien unter `/config/.storage/`
 
+* `chatassistant.shared_entities.<entry_id>` – [Geteilte Entitäten](Freunde-und-Remote-Verbindungen#entitäten-teilen) erscheinen auf einem eigenen Gerät pro Freund. ChatAssistant speichert Beschreibungen, Fristen und den Zustellstand ohne Messwerte oder Befehlssitzungen. Die Auswahl liegt in den Integrationsoptionen.
 * `chatassistant.friends` – Freunde (inkl. 256-Bit-Geheimnissen) & gespeicherte Raum-Freunde
 * `chatassistant.quiet` – Bekannte lokale Stationen & aktive Lautlos-Laufzeiten
 * `chatassistant.call_log` – Haushaltsweites Anrufbuch (max. 10.000 Einträge, Standard-Aufbewahrung 90 Tage)
@@ -85,6 +90,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.babyphone_stats` – Tageszähler für Babyphone und Geräuschwächter (nur Zahlen, Gerätekennung & Gerätename)
 * `chatassistant.child_unread` – Ungelesen-Zähler des Kinder-Messengers (Benutzer-, Konto- und Kontaktkennung, nur Zahlen)
 * `chatassistant.babyphone` – gelernte Klangmerkmale des Babyphones, kein Ton
+* `chatassistant.dream_post` – Liste der [Traumglas-Post](Babyphone#traumglas-post-eine-stimme-im-goldenen-glas), die Aufnahmen liegen in `/config/chatassistant/dream_post`
 * `chatassistant.babyphone_receivers` – gewählte Handys für Babyphone-Alarme
 * `chatassistant.door` – Einstellungen und öffentliche Texte des klassischen Türassistenten
 * `chatassistant.door_flows` – eigene Gesprächsabläufe des autonomen Türassistenten
@@ -92,6 +98,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.bridges` – Familiengruppen mit Mitgliedern und Zustimmungen
 * `chatassistant.translations` – Zwischenspeicher der Live-Übersetzung
 * `chatassistant.scheduled` – Geplante Messenger-Nachrichten (überstehen Neustarts)
+* `chatassistant.once_texts` – Löschaufträge für Einmal-Texte mit Messenger, Kontokennung als Fingerabdruck, Chat- und Nachrichten-ID, Fristen und Versuchsstatus. Kein Nachrichtentext. Nach einem endgültigen Löschfehler bleiben diese Daten unbefristet gespeichert, damit der Text beim erneuten Laden des Chats nicht ins Archiv gelangt.
 * `chatassistant.phonebook` – Gecachtes FRITZ!Box-Telefonbuch
 * `chatassistant.ringtones` – Metadaten und Besitzer hochgeladener Klingeltöne
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger-Sitzungen und lokaler Signal-Verlauf
@@ -99,6 +106,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.presence` und `chatassistant.user_mutes` – Hub- und Stationspräsenz sowie pro Benutzer stummgeschaltete Kontakte oder Chats.
 * `chatassistant_archive.sqlite3` – optionales lokales Messenger-Archiv und importierter WhatsApp-Verlauf.
 * `chatassistant.weekly_review` – letzter Wochenrückblick.
+* `chatassistant.archived_chats` – bis zu 1.000 archivierte Messenger-Chats je Home-Assistant-Benutzer mit Dienst, Chat-ID, Name und Art. Wird beim Löschen des Benutzers entfernt.
 * `chatassistant.starred` – bis zu 2.000 markierte Messenger-Nachrichten je Home-Assistant-Benutzer mit kurzen Vorschauen. Die Markierungen folgen der Aufbewahrungsdauer des Nachrichtenarchivs und werden beim Löschen des Benutzers entfernt. Die Bedienung erklärt [Markierte Nachrichten](Messenger-Module#markierte-nachrichten).
 
 ## Registrierte HTTP-Endpunkte

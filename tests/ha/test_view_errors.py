@@ -109,15 +109,21 @@ async def test_malformed_uploads(hass, monkeypatch, caplog):
     assert (await tone.post(request)).status == 400
     request.content_type = "multipart/form-data"
     request.multipart.side_effect = ValueError
-    assert (await messenger.post(request, "test", "chat")).status == 400
+
+    async def loaded(request):
+        # The target is looked up before the upload is read
+        with patch.object(views, "get_runtime_data"):
+            return await messenger.post(request, "test", "chat")
+
+    assert (await loaded(request)).status == 400
     assert (await call.post(request)).status == 400
     assert (await tone.post(request)).status == 400
-    assert (await messenger.post(_upload(reply_to="/"), "test", "chat")).status == 400
+    assert (await loaded(_upload(reply_to="/"))).status == 400
     assert (await messenger.post(_upload(), "test", "chat")).status == 503
     assert (await call.post(_upload())).status == 503
     monkeypatch.setattr(views, "MESSENGER_UPLOAD_MAX_BYTES", 1)
     monkeypatch.setattr(call_media, "CALL_MEDIA_MAX_BYTES", 1)
-    assert (await messenger.post(_upload(), "test", "chat")).status == 413
+    assert (await loaded(_upload())).status == 413
     assert "status=413 file_bytes=4" in caplog.text
     assert "mime=audio/ogg" in caplog.messages[-1]
     assert "test.ogg" not in caplog.text
@@ -126,7 +132,7 @@ async def test_malformed_uploads(hass, monkeypatch, caplog):
     part = await request.multipart.return_value.next()
     part.read.side_effect = views.web.HTTPRequestEntityTooLarge(1024, 123456)
     request.multipart.return_value.next.side_effect = [part]
-    assert (await messenger.post(request, "test", "chat")).status == 413
+    assert (await loaded(request)).status == 413
     assert "request_bytes=123456 mime=audio/mp4" in caplog.messages[-1]
     assert "secret" not in caplog.text
     assert (await call.post(_upload())).status == 413
@@ -149,6 +155,38 @@ async def test_messenger_provider_errors(hass, error, status):
         response = await view.post(_upload(caption=" note "), "test", "chat")
         assert response.status == status
         assert target.async_send_media.await_args.args[2] == "note"
+
+
+async def test_upload_keeps_the_module_it_started_with(hass):
+    """A module swapped while the upload is read does not get the file."""
+    view = views.ChatAssistantMessengerUploadView(hass)
+    with patch.object(views, "get_runtime_data") as runtime:
+        hub = runtime.return_value.messenger_hub
+        first, second = Mock(capabilities=set()), Mock(capabilities=set())
+        first.async_send_media = AsyncMock(side_effect=MessengerError("stopped"))
+        second.async_send_media = AsyncMock()
+        hub.get.return_value = first
+        request = _upload()
+        reader = request.multipart.return_value
+        parts = reader.next.side_effect
+
+        async def swap():
+            hub.get.return_value = second
+            return next(parts)
+
+        reader.next.side_effect = swap
+        assert (await view.post(request, "test", "chat")).status == 400
+        first.async_send_media.assert_awaited_once()
+        second.async_send_media.assert_not_called()
+
+
+async def test_upload_to_an_unknown_module_reads_nothing(hass):
+    view = views.ChatAssistantMessengerUploadView(hass)
+    with patch.object(views, "get_runtime_data") as runtime:
+        runtime.return_value.messenger_hub.get.side_effect = MessengerError("gone")
+        request = _upload()
+        assert (await view.post(request, "test", "chat")).status == 400
+        request.multipart.assert_not_called()
 
 
 @pytest.mark.parametrize("capabilities", [set(), {"view_once"}])

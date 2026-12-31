@@ -25,10 +25,21 @@ Bild und Ton laufen direkt zwischen den Geräten. Nach Standby oder Neuladen ver
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_sender_mobile.png" alt="Laufendes Babyphone mit Vorschau, Mikrofonpegel, gemerktem Gerät und Knopf zum Stoppen" width="300">
 
-- **Aktiv** oben rechts heißt: Kamera, Mikrofon und Geräuscherkennung laufen. Bei **Pausiert** tippe auf **Geräuscherkennung aktivieren**.
+- **Aktiv** oben rechts heißt: Kamera und Mikrofon laufen und die Geräuscherkennung wertet Ton aus. Bis dahin steht dort **Startet …**. Bei **Pausiert** steht der Grund darunter: Tippe auf **Geräuscherkennung aktivieren**, gib das Mikrofon wieder frei oder starte das Babyphone neu.
 - **Der Balken** zeigt, wie laut das Mikrofon den Raum gerade hört. Darunter stehen die Geräusche, auf die das Babyphone achtet.
 - **Das Auge** im Bild blendet nur die Vorschau aus. Die Kamera läuft für die Elterngeräte weiter.
+- **Mehrere Kameras.** Wähle die Kamera im Auswahlfeld im Bild. Das Babyphone merkt sie sich für dieses Gerät, Anrufe behalten ihre eigene. Ohne eigene Auswahl nimmt es die Kamera aus **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, das Mikrofon kommt immer von dort. Ist ein Gerät nicht angeschlossen oder von einem anderen Programm belegt, oder antwortet die gewählte Kamera nicht, nimmt es dafür das Standardgerät des Browsers und zeigt einen Hinweis an. Fehlt die gewählte Kamera dauerhaft, tippe auf **Kamera aus den Einstellungen verwenden**. Das Babyphone vergisst dann seine eigene Auswahl.
 - **Technische Details** zeigt mit einem farbigen Punkt, ob das Erkennungsmodell läuft: Grün läuft, Gelb lädt oder pausiert, Rot ist nicht verfügbar. Darunter stehen die Mikrofoneinstellungen, soweit der Browser sie verrät.
+
+### Rauschen verringern
+
+Je lauter du dein Elterngerät stellst, desto mehr hörst du das Grundrauschen von Mikrofon und Raum. Das Gerät im Kinderzimmer senkt es deshalb ab, bevor es den Ton verschickt. Unter **Babyphone → Feineinstellungen → Rauschen am Elterngerät verringern** wählst du **Aus**, **Leicht** oder **Stark**. Ab Werk steht es auf **Leicht**, die Wahl gilt für dieses Gerät ab dem nächsten Start. Während du zuhörst, schaltest du den **Rauschfilter** in der Live-Ansicht sofort an oder aus. Das gilt für alle, die gerade zuhören, und bleibt gespeichert.
+
+- **Die Erkennung bleibt gleich.** Sie hört weiter den unveränderten Mikrofonton.
+- **Ganz still wird es nie.** Leise Geräusche bleiben hörbar, bei **Stark** werden sehr leise wie Atmen leiser. Gleichmäßige Geräusche wie ein Lüfter werden ebenfalls leiser, auch leises Rauschen aus der Einschlafmusik.
+- **Fällt der Filter aus,** hörst du sofort wieder den unveränderten Ton. Ob er läuft, steht am Gerät im Kinderzimmer unter **Technische Details**.
+
+Näher am Bett und weg von Lüfter oder Heizung rauscht es von vornherein weniger. Die Babyphone-App ohne Tablet nutzt diesen Filter nicht.
 
 ### Bild vergrößern und Foto speichern
 
@@ -46,14 +57,23 @@ Das Foto entsteht nur auf deinem Gerät, Home Assistant speichert es nicht. Der 
 
 Halte am Elterngerät **Zum Sprechen gedrückt halten** gedrückt und sprich. Deine Stimme kommt am Gerät im Kinderzimmer an. Lass los, um wieder zuzuhören. Beim ersten Mal fragt der Browser nach dem Mikrofon.
 
-> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
+> ⚠️ **Solange jemand spricht, löst das Babyphone keinen Alarm aus.** Sonst würde deine eigene Stimme einen auslösen. Die Geräuscherkennung läuft spätestens zwei Sekunden nach dem Loslassen weiter. So lange zeigt der Sender „Pausiert“. Nach 60 Sekunden endet das Sprechen von selbst, und du musst neu drücken. Ein zusätzlicher Frigate-Sensor meldet auch währenddessen.
 
 - **Wer sprechen darf.** Jedes Gerät, das zuhören darf. Es spricht immer nur eines.
+- **Sprechlautstärke.** Mit dem Regler unter dem Knopf stellst du ein, wie laut deine Stimme im Raum ankommt. Ganz stumm geht nicht. Dein Gerät merkt sich den Wert für jeden Raum. Er gilt ab dem nächsten Drücken. Die Grundlautstärke bestimmt das Gerät im Raum.
 - **Musik.** Laufende Einschlafmusik wird leiser und danach wieder so laut wie vorher.
 - **Kein Echo.** Während du sprichst, ist der Ton aus dem Kinderzimmer an deinem Gerät stumm.
 - **Mikrofon.** Es ist nur an, solange du drückst.
 - **Der Balken** zeigt am Elterngerät, wie laut es im Kinderzimmer ist, und beim Sprechen, wie laut du bist.
 - **Kein Knopf zu sehen?** Dann ist die Quelle die Babyphone-App, dein Browser gibt kein Mikrofon frei (dafür braucht es HTTPS), oder auf einem der Geräte läuft noch eine ältere Karte. Lade sie auf beiden neu.
+
+### Laufende Babyphones auf der Startseite
+
+Läuft ein Babyphone, das du ansehen darfst, steht oben auf der Startseite die Kachel **Babyphone läuft** mit dem Namen des Geräts. Ein Tipp öffnet Bild und Ton. Auch in der Liste der Stationen steht der Hinweis. Reißt die Verbindung zum Sender ab, zeigt die Kachel **Verbindung unterbrochen**.
+
+Ansehen darfst du es auf allen Geräten, die mit einem der Empfänger-Konten angemeldet sind, auch wenn du das Gerät beim Start nicht angehakt hast. So findest du es auch auf einem neuen Handy. Alarme kommen weiter nur auf die angehakten Geräte. Andere Konten sehen nichts, und ein Gerät, das du am Sender trennst, bleibt in dieser Sitzung draußen.
+
+Soll es nur auf den angehakten Geräten erscheinen, schaltest du als Administrator unter **Babyphone → Feineinstellungen** den Schalter **Laufende Babyphones auf allen Geräten der Empfänger-Konten zeigen** aus. Das gilt für alle Babyphones und sofort: Auf nicht angehakten Geräten endet eine offene Ansicht. Für die Server-App gilt der Schalter nicht, dort legst du Empfänger in der App fest.
 
 ### Beim nächsten Mal: ein Tipp genügt
 
@@ -73,17 +93,47 @@ Gib deinen Geräten [einen Namen](Schnellstart#3-gerät-benennen--audio-prüfen)
 
 ## Warnungen bei Ausfall und Weinen
 
+**Aus welchem Raum kommt der Alarm?** Gib jedem Sender einen eindeutigen Namen, etwa „Kinderzimmer“. Auf dem Handy steht der Name im Titel der Push-Mitteilung. Echo und Xplora nennen ihn vor dem Alarmtext. Bei der Server-App gilt der Name aus der Raumkonfiguration. Ist der Sender offline, verwendet ChatAssistant den letzten bekannten Namen. Ist keiner bekannt, kommt die Meldung ohne Namen.
+
 - **Am Elterngerät** erscheint nach 20 Sekunden ohne Verbindung eine Warnung. Der Warnton wiederholt sich alle 10 Sekunden. **Warnton quittieren** schaltet ihn für diesen Ausfall aus. Bei Rückkehr verschwindet die Warnung automatisch. Dazu muss die Ansicht geöffnet bleiben und der Browser Ton erlauben.
 - **Auf dem Handy** ist Push ab Werk aus. Wähle in der Live-Ansicht unter **Alarm per Mobile-App für diesen Sender** ein eigenes Handy. Die Wahl gilt für dein Konto und diesen Sender, auch bei geschlossener Ansicht und in späteren Sitzungen. Mit **Aus** löschst du sie. Die über die Aktion oder die Server-App eingerichteten `phones` bleiben davon unabhängig.
-- Fehlt der Sender oder pausiert die Geräuscherkennung 30 Sekunden lang, erhalten die Handys für den Weinalarm eine Ausfallmeldung. Bricht die Sitzung endgültig ab, kommt die Meldung sofort. Bei **Geräuscherkennung pausiert** laufen Bild und Ton weiter. Tippe am Sender auf **Geräuscherkennung aktivieren**. Die Entwarnung kommt erst, wenn die Erkennung wieder läuft.
+- Fehlt der Sender oder pausiert die Geräuscherkennung 30 Sekunden lang, erhalten die Handys für den Weinalarm eine Ausfallmeldung. Bricht die Sitzung endgültig ab, kommt die Meldung sofort. Bei **Geräuscherkennung pausiert** laufen Bild und Ton weiter. Ist das Mikrofon im System stumm geschaltet, zum Beispiel in Windows oder mit der Mikrofontaste, steht nach 30 Sekunden **Pausiert** mit diesem Grund da. Filtert das Gerät selbst Geräusche heraus, lässt sich das nicht sicher unterscheiden: Dann erscheint nur dort **Kein Ton**, ohne Ausfallmeldung. Als Pause zählt auch, wenn der Browser das Mikrofon länger als 5 Sekunden als stumm meldet, keine Auswertung mehr ankommt oder das Erkennungsmodell ausfällt und kein Lautstärkealarm für das Baby einspringt. Ist das Gerät zu langsam für das Modell, pausiert die Erkennung und läuft von selbst weiter, sobald es wieder schnell genug ist. Hält das eine Minute an, übernimmt für das Baby der Lautstärkealarm. Der Sender nennt den Grund und was zu tun ist. Die Entwarnung kommt erst, wenn die Erkennung wieder Ton auswertet. Liefert das Mikrofon eine Minute lang völlige Stille, zeigt der Sender nur einen Hinweis, denn manche Geräte filtern einen ruhigen Raum so.
 - Kurze Unterbrechungen und **Stoppen** in der Karte lösen keinen Ausfall-Push aus. Auch beim direkten Abschalten im Supervisor bleibt der Push aus, wenn die Server-App ihr Stoppsignal an Home Assistant übermitteln kann.
 - Bei aktivem Push sind erkanntes **Babyweinen** und **Ausfall** standardmäßig dringend. Erlaube kritische Mitteilungen unter iOS und prüfe unter Android den Kanal `alarm_stream`. Als Administrator kannst du unter **Babyphone → Feineinstellungen → Dringender Push bei Weinen und Ausfall für alle Babyphones** die Dringlichkeit für alle Sender und die App abschalten. Dann kommt der Ausfall als normale Mitteilung. Weinen wird wie die anderen Geräusche und der Lautstärkealarm als zeitkritisch gemeldet.
 
-Home Assistant hält die laufende Sitzung im privaten Speicher fest. Nach einem Neustart oder Neuladen prüft es die Konten und Freigaben erneut. Lass den Sendertab geöffnet. Der Browser hat nach dem Laden zwei Minuten Zeit, Kamera und Mikrofon wieder zu aktivieren. Wenn das fehlschlägt, prüfe die Browserfreigaben und starte das Babyphone neu. Solange Home Assistant selbst nicht läuft, kann es keinen Push versenden.
+### Weinalarm auf dem eigenen Handy
+
+In der Live-Ansicht legst du die Dringlichkeit für dein Konto fest, auch wenn du selbst kein Handy für diesen Sender ausgewählt hast. Wähle ein Handy, um zusätzlich Tasten und Kamerabild freizugeben. Beide Einstellungen gelten nur für erkanntes Babyweinen.
+
+**Tasten und Kamerabild im Weinalarm** ist ab Werk aus, auch für schon ausgewählte Handys. Schalte die Option für dieses Handy und diesen Sender ein. Wenn du das Handy wechselst, musst du sie erneut einschalten.
+
+- **Ansehen** öffnet die laufende Überwachung wie ein Tipp auf die Meldung. Das geht auch aus einer älteren Meldung, solange du noch Zugriff hast.
+- **Spieluhr starten** spielt die am Sender gewählte Musik ab. Läuft sie schon, senkt **Leiser** die aktuelle Lautstärke um 15 Prozentpunkte bis zur eingestellten Untergrenze. Die Taste erscheint nur bei einer Senderkarte, die sie unterstützt. Bei einem externen Lautsprecher berücksichtigt Home Assistant den zuletzt gemeldeten Pegel. Fehlt der Wert oder liegt er bereits unter der Untergrenze, bleibt die Lautstärke unverändert. Nur die erste Person, die die Musiktaste der neuesten Weinmeldung drückt, löst die Aktion aus. Nach einem Ausfall oder dem Ende der Überwachung verfällt die Taste.
+- Bei der **Server-App** gibt es nur **Ansehen**. Ist eine Home-Assistant-Kamera eingerichtet, lädt die Companion-App das Bild mit deiner Anmeldung. Das Bild kann auf dem Sperrbildschirm erscheinen. Dein Konto braucht Leserechte für die Kamera und für die Extras Zugang zum Bereich **Babyphone und Geräuschwächter**.
+
+**Weinalarm durch Stumm und Fokus** gilt für dein ganzes Konto. **Wie Hauptschalter** übernimmt die Vorgabe des Administrators. **An** meldet Weinen auch bei ausgeschaltetem Hauptschalter kritisch. Erlaube auf dem iPhone kritische Hinweise unter **Einstellungen → Mitteilungen → Home Assistant**. Der Regler von 30 bis 100 % wirkt nur auf dem iPhone. **Aus** stellt den Alarm weiterhin zeitkritisch zu. Kann Home Assistant die Kontoeinstellungen nicht lesen, erhalten die vom Administrator eingetragenen Handys den Weinalarm vorsorglich zeitkritisch.
+
+Steht dein Handy auch unter `phones` in der Aktion oder Server-App, erhältst du nur eine Meldung. Die Dringlichkeit deines Kontos gilt auch dort. Die Tasten zur Bewertung bleiben erhalten, Bild und neue Tasten entfallen.
+
+### Wenn niemand mehr zuhört
+
+Schließt sich die Live-Ansicht am letzten Elterngerät ungewollt, zum Beispiel weil die Verbindung abreißt und nicht wieder zustande kommt oder das Handy die App im Hintergrund beendet, meldet Home Assistant das nach etwa einer Minute. Der Push nennt das Gerät und das Babyphone, ein Tipp darauf öffnet die Ansicht wieder.
+
+Ein Tipp auf den Push führt auch dann in die Live-Ansicht, wenn sich dein Handy inzwischen unter einer neuen Kennung meldet, zum Beispiel weil der Browserspeicher geleert wurde. Dein Konto muss für dieses Babyphone freigegeben sein und unter **Alarm per Mobile-App für diesen Sender** ein Handy gewählt haben. Das Handy steht danach dauerhaft in der Empfängerliste. Ein Gerät, das du am Sender getrennt hast, kommt so nicht zurück. Für die Server-App gilt das nicht.
+
+- **Wer die Meldung bekommt.** Das Handy, das für dein Konto unter **Alarm per Mobile-App für diesen Sender** gewählt ist. Handys aus den `phones` der Aktion oder der Server-App bekommen nur Alarme, nicht diese Meldung. Ist kein Handy gewählt, steht am Gerät im Kinderzimmer **Gerade hört kein Gerät zu.** In der Live-Ansicht erinnert dich dann ein Hinweis daran, eines zu wählen.
+- **Wann keine kommt.** Du hast die Ansicht selbst geschlossen, das Babyphone wurde gestoppt, ein anderes Gerät hört noch zu oder dein Gerät ist rechtzeitig zurück. Fällt der Sender selbst aus, gilt die Ausfallmeldung. Kommt er wieder und dein Gerät nicht, beginnt die Wartezeit neu. Nach einem Neustart von Home Assistant sind es zwei Minuten.
+- **Einmal je Ausfall.** Hört das Gerät wieder mit oder endet das Babyphone, verschwindet die Meldung vom Handy.
+- **Dringlichkeit.** Die Meldung ist zeitkritisch, aber kein kritischer Alarm. Ein stumm geschaltetes Handy weckt dich damit nicht unbedingt.
+- **Abschalten.** Sperrst du dein Handy abends absichtlich und verlässt dich auf die Alarme, schalte im Startdialog unter **Feineinstellungen** **Warnen, wenn niemand mehr zuhört** aus. Das gilt für alle Elterngeräte dieses Babyphones.
+
+### Nach einem Neustart
+
+Home Assistant hält die laufende Sitzung im privaten Speicher fest. Nach einem Neustart oder Neuladen prüft es die Konten und Freigaben erneut. Lass den Sendertab geöffnet. Halte ihn möglichst im Vordergrund, denn einen verdeckten Tab verbindet Home Assistant erst wieder, wenn er sichtbar ist. Sobald Home Assistant fertig gestartet ist, wartet es auf den Sender. Fehlt er nach 90 Sekunden noch, bekommen die Handys die Ausfallmeldung, nach fünf Minuten bricht die Sitzung ab. Scheitert das Senden, wiederholt Home Assistant sie etwa eine halbe Stunde lang. Meldet sich derselbe Tab später zurück, überwacht er von selbst weiter und schaltet Kamera und Mikrofon wieder ein. Das geht bis zu 12 Stunden lang. **Stoppen** beendet die Sitzung endgültig. Kommt der Sender nicht zurück, prüfe die Browserfreigaben und starte das Babyphone neu. Solange Home Assistant selbst nicht läuft, kann es keinen Push versenden.
 
 ### Wenn das Gerät im Kinderzimmer auf Akku läuft
 
-Hängt das Gerät nicht am Strom oder fällt sein Akku unter 20 %, zeigt die Live-Ansicht am Elterngerät einen Hinweis mit dem Akkustand. Die Handys für den Ausfall bekommen dazu eine normale Mitteilung, keinen dringenden Alarm. Sie kommt je Anlass einmal. Beim Akkustand meldet sich das Babyphone erst wieder, wenn er zwischendurch auf 25 % gestiegen ist, beim Ladegerät erst nach mindestens fünf Minuten am Strom.
+Hängt das Gerät nicht am Strom oder fällt sein Akku unter 20 %, zeigt die Live-Ansicht am Elterngerät einen Hinweis mit dem Akkustand. Die Handys für den Ausfall bekommen dazu eine normale Mitteilung, keinen dringenden Alarm. Sie kommt je Anlass einmal. Scheitert das Senden, wiederholt Home Assistant sie etwa eine halbe Stunde lang, solange der Anlass besteht. Beim Akkustand meldet sich das Babyphone erst wieder, wenn er zwischendurch auf 25 % gestiegen ist, beim Ladegerät erst nach mindestens fünf Minuten am Strom.
 
 | Gerät im Kinderzimmer | Woher der Akkustand kommt |
 | --- | --- |
@@ -101,11 +151,27 @@ Für jedes Geräusch gibt es einen Binärsensor für deine Automationen. Beispie
 
 ## Bildschirmschoner
 
-Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons, Seerosenteich, Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröten, Laternenfest, Igelfamilie im Herbstlaub, Kätzchen am Fenster, schlafende Koalas, Segelboot im Mondlicht, Pinguine auf der Eisscholle oder Einhorn auf der Wolke. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
+Unter **Feineinstellungen → Bildschirmschoner** stellst du ein, was das Gerät im Kinderzimmer zeigt. Nach der eingestellten Zeit erscheint ein dunkles, ruhiges Motiv: Sternenhimmel, Mond, Glühwürmchen-Wiese, Schäfchen zählen, Pilzwald, Kleiner Drache, Wolkenzug der Kuscheltiere, Wal und Quallen, Fuchs im Winterwald, Leuchtturm, Weltraum-Reise, Schlittenfahrt, Eulenfamilie, Heißluftballons, Seerosenteich, Nachtzug, Nordlicht mit Eisbären, Schlafende Dinos, Baumhaus im Regen, Meeresschildkröten, Laternenfest, Igelfamilie im Herbstlaub, Kätzchen am Fenster, schlafende Koalas, Segelboot im Mondlicht, Pinguine auf der Eisscholle oder Einhorn auf der Wolke. Drei Motive sind räumlich gezeichnet: Bei **Schwebende Trauminseln (3D)** gleitet die Kamera um eine kleine Welt über den Wolken, bei **Traumgläser (3D)** öffnet sich ab und zu ein Glas und lässt seinen Traum heraus, und bei **Steinzeitnacht (3D)** schläft eine Steinzeitfamilie mit ihrer Säbelzahnkatze am Lagerfeuer. Dafür braucht das Gerät WebGL 2 mit Grafikchip, sonst erscheint ein einfacheres Bild. Alle drei belasten Gerät und Akku mehr als die anderen Motive, lass das Gerät deshalb am Ladegerät. Ist am Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still. Die Helligkeit ist einstellbar, 0 Sekunden schaltet ihn aus.
 
 Während der Bildschirmschoner läuft, öffnet ein Tipp auf das Bild die Steuerleiste. Mit einer Maus reicht es, sie zu bewegen. Dort wechselst du **Musik** und **Motiv** und schaltest das [Nachtlicht](#nachtlicht-und-raumklima), ohne das Babyphone zu stoppen. Vom Elterngerät aus geht beides auch, siehe [Vom Elterngerät steuern](#vom-elterngerät-steuern).
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_babyphone_screensaver_mobile.png" alt="Bildschirmschoner mit schlafendem Drachen auf einer Wolke und eingeblendeter Steuerleiste" width="300">
+
+### Traumglas-Post: eine Stimme im goldenen Glas
+
+Oma, Opa oder ein Elternteil auf Reisen spricht einen Gruß in ein Traumglas. Im Motiv **Traumgläser (3D)** leuchtet dann ein goldenes Glas. Tippt dein Kind es an, kommen Stimme und Traum heraus.
+
+1. Ein Administrator öffnet **Babyphone → Traumglas-Post** und schaltet sie ein. Ab Werk ist sie aus.
+2. Wer etwas sagen möchte, öffnet dort dasselbe Fenster, wählt einen Traum und nimmt höchstens 60 Sekunden auf. Das geht mit jedem Benutzer, der das Babyphone verwenden darf.
+3. Ein Administrator hört die Aufnahme an und gibt sie frei. Vorher ist sie im Kinderzimmer weder zu sehen noch zu hören. Wartet ein Glas, steht das in den Benachrichtigungen von Home Assistant. Eigene Aufnahmen eines Administrators stehen sofort bereit.
+4. Im Kinderzimmer muss das Babyphone laufen und als Bildschirmschoner **Traumgläser (3D)** zeigen. Ein neues Glas erscheint dort nach höchstens einer Minute.
+
+* **Öffnen:** Antippen öffnet das Glas, noch einmal antippen schließt es. Ein neues Glas öffnet sich auch, wenn die Einschlafmusik startet. In der Nacht (ab Werk 21 bis 6 Uhr) zählt nur das Antippen.
+* **Lautstärke:** Es gilt der Regler der Einschlafmusik. Die Musik wird leiser, solange die Stimme spricht.
+* **Weinerkennung:** Sie läuft weiter. Schlägt sie an, macht die Stimme eine kurze Pause. Weint dein Kind dann wirklich, kommt der Alarm wie gewohnt.
+* **Noch einmal hören:** Ein geöffnetes Glas leuchtet schwächer und lässt sich wieder antippen. Es verschwindet 30 Tage nach dem ersten Öffnen, außer du wählst **Behalten**. Mehr als 30 Gläser gibt es nicht.
+
+Alle Babyphones im Haus zeigen dieselben Gläser. Ohne WebGL 2 leuchtet das Glas im einfacheren Bild.
 
 ### Eigene Bilder und Videos
 
@@ -236,16 +302,25 @@ Du kannst das Nachtlicht am Elterngerät und direkt im Kinderzimmer schalten und
 - **Restzeit sehen.** Live-Ansicht und Bildschirmschoner zeigen, wie hell die Lampe gerade ist, zum Beispiel **Nachtlicht 32 %**. Darunter läuft ein Balken mit dem Timer ab. Bei einer Steckdose oder einer Lampe ohne Helligkeit steht dort nur, dass sie an ist. Für Dashboards und Automationen gibt es den Sensor **Nachtlicht aus um**, siehe [Sensoren](Entitäten-und-Speicher#sensoren). Er ist ab Werk deaktiviert.
 - **Sanft ausblenden.** Mit Timer wird eine dimmbare Lampe bis zum Ende gleichmäßig dunkler und geht dann aus. Das passiert in kleinen Schritten, höchstens alle 30 Sekunden. Stellst du die Helligkeit zwischendurch selbst um, geht es von dort aus weiter, und die Lampe geht zur selben Zeit aus. Wählst du eine neue Zeit, beginnt das Ausblenden bei der aktuellen Helligkeit neu. Soll die Lampe bis zum Schluss gleich hell bleiben, schalte **Mit Timer sanft ausblenden** aus. Manche Lampen merken sich die letzte, sehr dunkle Einstellung. Schaltest du sie danach nicht über das Babyphone ein, können sie dunkel starten.
 - **Raumklima.** Die Werte stehen in der Live-Ansicht, am Gerät im Kinderzimmer und auf seinem Bildschirmschoner.
-- **Meldung.** Trage ein, ab wann es zu kalt, zu warm oder zu trocken ist. Leere Felder melden nichts. Wird eine Grenze überschritten, zeigt die Live-Ansicht einen Hinweis, und die Handys für den Ausfall bekommen eine normale Mitteilung. Sie kommt je Anlass einmal und erst wieder, wenn der Wert zwischendurch deutlich zurückgegangen ist (0,5 °C, 1 °F oder 3 % Luftfeuchte).
+- **Meldung.** Trage ein, ab wann es zu kalt, zu warm oder zu trocken ist. Leere Felder melden nichts. Wird eine Grenze überschritten, zeigt die Live-Ansicht einen Hinweis, und die Handys für den Ausfall bekommen eine normale Mitteilung. Sie kommt je Anlass einmal und erst wieder, wenn der Wert zwischendurch deutlich zurückgegangen ist (0,5 °C, 1 °F oder 3 % Luftfeuchte). Scheitert das Senden, wiederholt Home Assistant sie etwa eine halbe Stunde lang, solange der Anlass besteht.
 - **Wer was darf.** Alle freigegebenen Elterngeräte sehen die Werte. Die Lampe erscheint nur bei Benutzern, die sie auch in Home Assistant schalten dürfen. Das gilt auch für das Gerät im Kinderzimmer.
 
 Liefert ein Sensor keinen Wert, steht dort ein Strich, und es kommt keine Meldung. Verlass dich deshalb nicht allein darauf. Mit der [Babyphone-App](#ohne-tablet-die-babyphone-app) als Quelle gibt es Nachtlicht und Raumklima nicht.
 
 ## Erkennung an dein Kind anpassen
 
-Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
+Bewerte einen Alarm mit **Stimmt** oder **Fehlalarm**. Du musst das nicht sofort tun: Offene Alarme sammeln sich unter **Alarme bewerten**, auf der Startseite, am Babyphone und in der Live-Ansicht. Jeder Eintrag zeigt Geräusch, Beginn und ungefähre Dauer. Schreit dein Kind länger, ist das ein Eintrag, erst nach zwei Minuten Ruhe beginnt ein neuer. Was du auf einem Gerät bewertest, verschwindet auf allen.
 
-Mit **Gelerntes zurücksetzen** löschst du alles Gelernte. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
+- **Bewerte nur, was du sicher weißt.** Falsche Antworten lernt die Erkennung mit. Mit **Weiß ich nicht** oder **Liste leeren** entfernst du Einträge, ohne dass sie zählen.
+- **Bewerte beides.** Wer nur Fehlalarme meldet, macht die Erkennung vorsichtiger.
+- **Die Liste bleibt** nach dem Stoppen stehen, bis dasselbe Gerät neu startet oder Home Assistant neu startet. Sie fasst 50 Einträge. Einen Ton zum Nachhören gibt es nicht, weil das Babyphone keinen speichert.
+- **Hundebellen** bewertest du genauso. Der Hund lernt getrennt vom Weinen und beginnt mit dem, was das Modell schon über Hunde weiß. Es braucht mindestens drei bestätigte Alarme und drei Fehlalarme. Vor allem Fehlalarme werden dadurch seltener.
+
+Bellt dein Hund nur einmal kurz und es kommt kein Alarm? Dann stelle unter **Einstellungen · Hund** die **Mindestdauer** auf 1 Sekunde. Dann genügt ein einzelnes Bellen. Es kann dafür etwas öfter Fehlalarme geben, die du über die Bewertung wieder verringerst.
+
+Hat das Babyphone nichts gemeldet, tippe am Elterngerät auf **Weinen wurde übersehen** oder am Babyphone auf **Weinen übersehen**. Damit markierst du die letzten zehn Sekunden. Nach 40 neuen Beispielen trainiert Home Assistant die Erkennung neu. Ist das Ergebnis schlechter, bleibt die bisherige Erkennung aktiv. Das Lernen funktioniert nur, wenn ein Administrator das Babyphone gestartet hat.
+
+Mit **Gelerntes zu Weinen zurücksetzen** und **Gelerntes zum Hund zurücksetzen** löschst du das Gelernte getrennt. Training und Zurücksetzen gibt es auch als [Dienste](Dienste-und-Ereignisse#chatassistantbabyphone_retrain).
 
 ## Ohne Tablet: die Babyphone-App
 
@@ -273,7 +348,7 @@ Alle Optionen: [Anleitung der App](https://github.com/nukleuz80/ha_chatassistant
 
 ## Was wird gespeichert?
 
-Tonaufnahmen speichert ChatAssistant nicht. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Wenn du einen Alarm bewertest, speichert Home Assistant dazu abstrakte Klangmerkmale, höchstens 2.000 Beispiele. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus und laufen über externe Dienste.
+Vom Babyphone selbst speichert ChatAssistant keine Tonaufnahmen. Nur die [Traumglas-Post](#traumglas-post-eine-stimme-im-goldenen-glas) legt ab, was jemand dafür aufnimmt, und zwar in Home Assistant. Die Erkennung läuft im Browser des Kindergeräts oder in der App, ohne Cloud. Zu offenen Alarmen hält Home Assistant abstrakte Klangmerkmale nur im Arbeitsspeicher. Erst wenn du einen Alarm bewertest, speichert es sie, höchstens 2.000 Beispiele für Weinen und 2.000 für Hunde. Push, Echo-Ansagen und Meldungen an eine Xplora-Uhr sind ab Werk aus. Wenn du sie einschaltest, erhält der jeweilige Dienst auch den Namen des Senders. Mit **Echo-Ansagen & Push-Nachrichten anonymisieren** unter **Datenschutz** lässt du die Gerätenamen auf allen drei Wegen weg. Das gilt auch für das Elterngerät, wenn niemand mehr zuhört.
 
 ## Wenn etwas nicht klappt
 

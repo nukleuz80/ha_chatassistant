@@ -25,6 +25,7 @@ from test_live_phone import SECRET, FakeAmi, _phone, _phone_env, _wait
 from test_live_transcripts import _card
 
 from custom_components.chatassistant import phonebook
+from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.phonebook import (
     CardDavLogin,
     Contact,
@@ -34,6 +35,7 @@ from custom_components.chatassistant.phonebook import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 pytestmark = pytest.mark.usefixtures("german")
@@ -52,10 +54,17 @@ def test_normalize_and_lookup(hass: HomeAssistant) -> None:
     assert normalize("0049-711-123456") == "0711123456"
     assert normalize("0711/123 456") == "0711123456"
     assert normalize("+43 1 2345") == "00431" + "2345"
+    # The trunk zero in brackets is not dialled after a country code
+    assert normalize("+49 (0)711 123456") == "0711123456"
+    assert normalize("+49(0)711-123456") == "0711123456"
+    assert normalize("0049 (0) 711 123456") == "0711123456"
+    assert normalize("+43 (0)1 2345") == "00431" + "2345"
+    assert normalize("(0711) 123456") == "0711123456"
     book = Phonebook(hass)
     book._set(BOOK)
     assert book.lookup("0711123456") == "Oma"
     assert book.lookup("+49711123456") == "Oma"
+    assert book.lookup("+49 (0)711 123456") == "Oma"
     assert book.lookup("0711987654") == "Pizza Roma"
     # Stored without area code: unique suffix of at least 6 digits
     assert book.lookup("0711555123") == "Nachbar"
@@ -184,32 +193,39 @@ async def test_phonebook_options(hass: HomeAssistant, socket_enabled: None) -> N
                 flow = await hass.config_entries.options.async_configure(
                     flow["flow_id"], {"next_step_id": "phone"}
                 )
-                schema = flow["data_schema"].schema
-                choices = next(k for k in schema if str(k) == "phonebook_entry")
-                options = schema[choices].config["options"]
-                assert {"value": fritz.entry_id, "label": "FRITZ!Box 7590 (192.168.0.2)"} in options
+                # No choice of another integration's login is offered
+                assert "phonebook_entry" not in {str(k) for k in flow["data_schema"].schema}
                 return await hass.config_entries.options.async_configure(flow["flow_id"], values)
 
-            # Manual without address
-            res = await step({**base, "phonebook_entry": "manual"})
+            issues = ir.async_get(hass)
+            # A choice made before 1.0.7: nothing is taken over, the user is asked
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, **base, "phonebook_entry": fritz.entry_id}
+            )
+            await hass.async_block_till_done()
+            assert issues.async_get_issue(DOMAIN, "phonebook_login_needed")
+            assert not _phone(hass).phonebook.enabled and not seen
+            # Password without address
+            res = await step({**base, "phonebook_password": "falsch"})
             assert res["errors"] == {"phonebook_host": "phonebook_host_missing"}
-            # Manual, wrong password
-            res = await step({**base, "phonebook_entry": "manual", "phonebook_host": "fritz.box",
+            # Wrong password
+            res = await step({**base, "phonebook_host": "fritz.box",
                               "phonebook_user": "x", "phonebook_password": "falsch"})
             assert res["errors"] == {"base": "phonebook_auth"}
-            # The FRITZ!Box Tools entry
-            res = await step({**base, "phonebook_entry": fritz.entry_id})
+            # Own login
+            res = await step({**base, "phonebook_host": "fritz.box",
+                              "phonebook_user": "jan", "phonebook_password": "geheim"})
             assert res["type"] is FlowResultType.CREATE_ENTRY
-            assert entry.options["phonebook_entry"] == fritz.entry_id
-            assert entry.options["phonebook_host"] == ""
+            assert entry.options["phonebook_entry"] == ""
             await hass.async_block_till_done()
             await _wait(hass, lambda: _phone(hass).phonebook.contacts)
-            assert seen[-1] == FritzLogin("192.168.0.2", 49000, "jan", "geheim", False)
-            # Off again
-            res = await step({**base, "phonebook_entry": "off"})
+            assert seen[-1] == FritzLogin("fritz.box", 49000, "jan", "geheim", False)
+            assert not issues.async_get_issue(DOMAIN, "phonebook_login_needed")
+            # Off again: no address, the password is forgotten
+            res = await step({**base})
             assert res["type"] is FlowResultType.CREATE_ENTRY
             await hass.async_block_till_done()
-            assert entry.options["phonebook_entry"] == ""
+            assert entry.options["phonebook_password"] == ""
             assert not _phone(hass).phonebook.enabled
             await hass.config_entries.async_unload(entry.entry_id)
             await hass.async_block_till_done()
@@ -332,11 +348,10 @@ async def test_carddav_vcf_and_direct_sync(
     assert "id=\"phPickContact\"" in card_src
 
 
-async def test_phonebook_rejects_missing_entry_and_unreachable_fritz(
+async def test_phonebook_ignores_old_entry_and_reports_unreachable_fritz(
     hass: HomeAssistant,
 ) -> None:
-    options = {"phonebook_entry": "missing-entry"}
-    assert phonebook.login_from_options(hass, options) is None
+    assert phonebook.login_from_options({"phonebook_entry": "old-entry"}) is None
     login = FritzLogin("router.example.invalid", 49000, "test-user", "test-password")
     with patch(READ, side_effect=OSError("connection refused")):
         assert await phonebook.async_test_login(hass, login) == "phonebook_failed"

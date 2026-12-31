@@ -1,6 +1,6 @@
 configuration:
   log_level:
     name: Log-Stufe
-    description: Detailgrad der Protokollausgabe von signal-cli-rest-api.
+    description: "Detailgrad der Protokollausgabe von signal-cli-rest-api. Achtung: Bei „debug“ können vertrauliche Eingaben wie Bestätigungscodes und die Signal-PIN im Protokoll landen. Nur zur Fehlersuche kurz einschalten."
 network:
   8080/tcp: signal-cli-rest-api (nur bei Bedarf freigeben – ohne Passwortschutz)

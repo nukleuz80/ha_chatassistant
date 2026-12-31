@@ -1,13 +1,14 @@
 """Names from the FRITZ!Box phone book for landline calls (v2.33.0).
 
-The phone book is read over TR-064 (tr064.py). Credentials either come from a
-chosen FRITZ!Box Tools entry or are entered in the landline options. The contacts
+The phone book is read over TR-064 (tr064.py). Credentials are only the ones entered
+in the landline options, never those of another integration. The contacts
 are kept in a Store, so names work right after a restart and while the
 FRITZ!Box does not answer. Smartphone contacts reach it through the FRITZ!Box's
 own Google/iCloud sync.
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -18,10 +19,10 @@ import quopri
 import re
 import time
 from typing import Any
-from urllib.parse import urljoin, urlparse
 import xml.etree.ElementTree as ET
 
 import aiohttp
+from yarl import URL
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -32,14 +33,12 @@ from .const import (
     CONF_CARDDAV_PASSWORD,
     CONF_CARDDAV_URL,
     CONF_CARDDAV_USER,
-    CONF_PHONEBOOK_ENTRY,
     CONF_PHONEBOOK_HOST,
     CONF_PHONEBOOK_PASSWORD,
     CONF_PHONEBOOK_USER,
     DEFAULT_TR064_PORT,
 )
-from .privacy import mask_host, redact_sensitive_text
-from .tr064 import Tr064Client, parse_phonebook
+from .tr064 import FritzConnectionError, Tr064Client, parse_phonebook
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,9 +51,19 @@ MIN_SUFFIX = 6
 DEFAULT_COUNTRY = "49"
 
 
+def compact(number: str) -> str:
+    """The number without separators and without the trunk zero in brackets.
+
+    "+49 (0)30 123" is dialled as +4930123: after a country code the "(0)" is
+    only a hint for callers from inside the country.
+    """
+    text = re.sub(r"[\s\-/.]", "", str(number or ""))
+    return re.sub(r"^(\+|00)([1-9][0-9]{0,2})\(0\)", r"\1\2", text)
+
+
 def normalize(number: str, country: str = DEFAULT_COUNTRY) -> str:
     """Digits in national format: +49 30 123 / 0049-30-123 / 030 123 -> 030123."""
-    text = str(number or "").strip()
+    text = compact(number)
     plus = text.startswith("+")
     digits = re.sub(r"\D", "", text)
     if plus:
@@ -94,21 +103,8 @@ class FritzLogin:
     ssl: bool = False
 
 
-def login_from_options(hass: HomeAssistant, options: dict[str, Any]) -> FritzLogin | None:
-    """FRITZ!Box login from the landline options: a Tools entry or an own one."""
-    entry_id = str(options.get(CONF_PHONEBOOK_ENTRY) or "")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != "fritz":
-            return None
-        data = entry.data
-        return FritzLogin(
-            str(data.get("host") or ""),
-            int(data.get("port") or DEFAULT_TR064_PORT),
-            str(data.get("username") or ""),
-            str(data.get("password") or ""),
-            bool(data.get("ssl", False)),
-        )
+def login_from_options(options: dict[str, Any]) -> FritzLogin | None:
+    """FRITZ!Box login from the own fields of the landline options."""
     host = str(options.get(CONF_PHONEBOOK_HOST) or "").strip()
     if not host:
         return None
@@ -268,12 +264,12 @@ def _xml_find_hrefs(xml_text: str, local_name: str) -> list[str]:
     return out
 
 
-def _xml_find_addressbooks(xml_text: str, base_url: str) -> list[tuple[str, str]]:
+def _xml_find_addressbooks(xml_text: str, base_url: URL) -> list[tuple[URL, str]]:
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
         return []
-    found: list[tuple[str, str]] = []
+    found: list[tuple[URL, str]] = []
     for resp in root.iter():
         if resp.tag.split("}")[-1] != "response":
             continue
@@ -289,7 +285,7 @@ def _xml_find_addressbooks(xml_text: str, base_url: str) -> list[tuple[str, str]
             elif tag == "addressbook":
                 is_ab = True
         if is_ab and href:
-            found.append((urljoin(base_url, href), display[:40]))
+            found.append((base_url.join(URL(href)), display[:40]))
     return found
 
 
@@ -305,26 +301,75 @@ def _xml_extract_card_data(xml_text: str) -> list[str]:
     ]
 
 
+_CARDDAV_REDIRECT_LIMIT = 5
+_CARDDAV_PROVIDERS = ("icloud.com",)
+
+
+def _check_carddav_target(origin: URL, target: URL) -> None:
+    """Check the exact URL aiohttp will receive, always against the initial login."""
+    host = target.raw_host
+    if (
+        not host
+        or target.scheme not in ("http", "https")
+        or target.raw_user is not None
+        or target.raw_password is not None
+        or not target.port
+    ):
+        raise ValueError("invalid_carddav_url")
+    if (
+        target.scheme == origin.scheme
+        and host == origin.raw_host
+        and target.port == origin.port
+    ):
+        return
+    # iCloud assigns the account to a different HTTPS host during discovery.
+    if target.scheme == origin.scheme == "https" and target.port == origin.port == 443:
+        for domain in _CARDDAV_PROVIDERS:
+            if all(
+                name == domain or name.endswith("." + domain)
+                for name in (origin.raw_host or "", host)
+            ):
+                return
+    raise ValueError("invalid_carddav_url")
+
+
 async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[Contact]:
     """Read vCard contacts from a CardDAV endpoint (iCloud, Nextcloud, Google, etc.)."""
-    parsed = urlparse(login.url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("invalid_carddav_url")
-
+    origin = URL(login.url)
     session = async_get_clientsession(hass)
     auth = aiohttp.BasicAuth(login.user, login.password) if login.user else None
     timeout = aiohttp.ClientTimeout(total=20)
     xml_headers = {"Content-Type": "application/xml; charset=utf-8"}
 
-    async def req(method: str, url: str, body: str | None = None, depth: str = "0") -> tuple[int, str]:
+    async def req(
+        method: str, url: URL, body: str | None = None, depth: str = "0"
+    ) -> tuple[int, str, URL]:
         headers = {**xml_headers, "Depth": depth} if body is not None else {}
-        async with session.request(method, url, data=body, headers=headers, auth=auth, timeout=timeout) as resp:
-            if resp.status in (401, 403):
-                raise PermissionError(f"HTTP {resp.status}")
-            return resp.status, await resp.text(errors="replace")
+        for _ in range(_CARDDAV_REDIRECT_LIMIT + 1):
+            _check_carddav_target(origin, url)
+            async with session.request(
+                method,
+                url,
+                data=body,
+                headers=headers,
+                auth=auth,
+                timeout=timeout,
+                allow_redirects=False,
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise PermissionError(f"HTTP {resp.status}")
+                if resp.status in (301, 302, 303, 307, 308):
+                    if location := resp.headers.get("Location"):
+                        url = url.join(URL(location))
+                        continue
+                    raise ConnectionError("Missing CardDAV redirect location")
+                return resp.status, await resp.text(errors="replace"), url
+        raise ConnectionError("Too many CardDAV redirects")
 
-    async def fetch_collection(col_url: str, name: str) -> list[Contact]:
-        status, text = await req("REPORT", col_url, _REPORT_ADDRESSBOOK, depth="1")
+    async def fetch_collection(col_url: URL, name: str) -> list[Contact]:
+        status, text, col_url = await req(
+            "REPORT", col_url, _REPORT_ADDRESSBOOK, depth="1"
+        )
         if 200 <= status < 300:
             cards = _xml_extract_card_data(text)
             if cards:
@@ -337,7 +382,9 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         # Direct .vcf or PROPFIND listing fallback
         if 200 <= status < 300 and "BEGIN:VCARD" in text.upper():
             return parse_vcards(text, name)
-        st2, pf_text = await req("PROPFIND", col_url, _PROPFIND_BOOKS, depth="1")
+        st2, pf_text, col_url = await req(
+            "PROPFIND", col_url, _PROPFIND_BOOKS, depth="1"
+        )
         if st2 >= 400:
             return []
         try:
@@ -345,13 +392,13 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         except ET.ParseError:
             return []
         vcf_urls = [
-            urljoin(col_url, el.text.strip())
+            col_url.join(URL(el.text.strip()))
             for el in root.iter()
             if el.tag.split("}")[-1] == "href" and el.text and el.text.strip().lower().endswith(".vcf")
         ]
         out = []
         for vcf_url in vcf_urls[:500]:
-            vst, vtext = await req("GET", vcf_url)
+            vst, vtext, _ = await req("GET", vcf_url)
             if 200 <= vst < 300:
                 out.extend(parse_vcards(vtext, name))
                 if len(out) >= MAX_CONTACTS:
@@ -359,26 +406,26 @@ async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[C
         return out
 
     # Try direct collection REPORT first (Nextcloud / direct addressbook URL)
-    direct = await fetch_collection(login.url, "CardDAV")
+    direct = await fetch_collection(origin, "CardDAV")
     if direct:
         return direct
 
     # Standard CardDAV discovery: principal -> addressbook-home-set -> addressbooks
-    target = login.url
-    st_p, txt_p = await req("PROPFIND", target, _PROPFIND_PRINCIPAL, depth="0")
+    st_p, txt_p, target = await req("PROPFIND", origin, _PROPFIND_PRINCIPAL)
     if 200 <= st_p < 300:
         principals = _xml_find_hrefs(txt_p, "current-user-principal")
         if principals:
-            target = urljoin(target, principals[0])
+            target = target.join(URL(principals[0]))
 
-    st_h, txt_h = await req("PROPFIND", target, _PROPFIND_HOME, depth="0")
-    home_url = target
+    st_h, txt_h, home_url = await req("PROPFIND", target, _PROPFIND_HOME)
     if 200 <= st_h < 300:
         homes = _xml_find_hrefs(txt_h, "addressbook-home-set")
         if homes:
-            home_url = urljoin(target, homes[0])
+            home_url = home_url.join(URL(homes[0]))
 
-    st_b, txt_b = await req("PROPFIND", home_url, _PROPFIND_BOOKS, depth="1")
+    st_b, txt_b, home_url = await req(
+        "PROPFIND", home_url, _PROPFIND_BOOKS, depth="1"
+    )
     if st_b >= 400:
         raise ConnectionError(f"HTTP {st_b}")
 
@@ -396,7 +443,13 @@ class Phonebook:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Empty until async_load()."""
+        # messenger.base imports the vCard parser from this module.
+        from .messenger.base import AvailabilityLogger
+
         self._hass = hass
+        self._fritz_status = AvailabilityLogger(_LOGGER, "Phone book FRITZ!Box")
+        self._dav_status = AvailabilityLogger(_LOGGER, "Phone book CardDAV")
+        self._store_lock = asyncio.Lock()
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
         self.contacts: list[Contact] = []
         self.updated: float | None = None
@@ -433,17 +486,25 @@ class Phonebook:
         carddav: CardDavLogin | None = None,
     ) -> None:
         """New logins (or none): refresh now and every few hours."""
-        if (login, carddav) == (self._login, self._carddav) and (
-            (login is None and carddav is None) or self._unsub is not None
-        ):
+        if (login, carddav) == (self._login, self._carddav) and self._unsub:
             return
+        if login != self._login:
+            self._fritz_status.reset()
+        if carddav != self._carddav:
+            self._dav_status.reset()
         self._login = login
         self._carddav = carddav
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
-        if login is None and carddav is None:
-            self.error = None
+        if not self.enabled:
+            # This also handles a cache loaded before the first configure().
+            if self.contacts or self.updated is not None or self.error:
+                self._set([])
+                self.updated = None
+                self.error = None
+                self._hass.async_create_task(self._async_clear_store())
+                self._notify()
             return
         self._unsub = async_track_time_interval(
             self._hass, self._scheduled_refresh, REFRESH_EVERY, name="chatassistant phonebook"
@@ -451,6 +512,11 @@ class Phonebook:
         self._hass.async_create_background_task(
             self.async_refresh(), name="chatassistant_phonebook_refresh"
         )
+
+    async def _async_clear_store(self) -> None:
+        """Remove cached numbers after any outstanding save has finished."""
+        async with self._store_lock:
+            await self._store.async_remove()
 
     def async_stop(self) -> None:
         """Entry unload."""
@@ -474,8 +540,8 @@ class Phonebook:
             return False
         combined: list[Contact] = []
         seen: set[tuple[str, str]] = set()
-        errors: list[str] = []
-        any_ok = False
+        fritz_error: str | None = None
+        dav_error: str | None = None
 
         def _add_many(items: list[Contact]) -> None:
             for item in items:
@@ -491,41 +557,41 @@ class Phonebook:
         if login is not None:
             try:
                 _add_many(await async_read_phonebooks(self._hass, login))
-                any_ok = True
             except Exception as err:  # noqa: BLE001 - keep the old contacts
-                err_name = type(err).__name__
-                errors.append(err_name)
-                _LOGGER.warning(
-                    "FRITZ!Box-Telefonbuch nicht lesbar (%s): %s",
-                    mask_host(login.host),
-                    redact_sensitive_text(str(err)) or err_name,
-                )
+                fritz_error = type(err).__name__
+            if (login, carddav) != (self._login, self._carddav):
+                return False
 
         if carddav is not None:
             try:
                 _add_many(await async_read_carddav(self._hass, carddav))
-                any_ok = True
             except Exception as err:  # noqa: BLE001 - network/XML/HTTP errors
-                err_name = type(err).__name__
-                errors.append(err_name)
-                _LOGGER.warning(
-                    "CardDAV-Adressbuch nicht lesbar (%s): %s",
-                    mask_host(urlparse(carddav.url).hostname or carddav.url),
-                    redact_sensitive_text(str(err)) or err_name,
-                )
+                dav_error = type(err).__name__
+            if (login, carddav) != (self._login, self._carddav):
+                return False
 
-        if (login, carddav) != (self._login, self._carddav):
-            return False
+        self.error = fritz_error or dav_error
+        any_ok = False
+        for source, status, error in (
+            (login, self._fritz_status, fritz_error),
+            (carddav, self._dav_status, dav_error),
+        ):
+            if source is None:
+                continue
+            if error:
+                status.set_unavailable()
+            else:
+                status.set_available()
+                any_ok = True
         if not any_ok:
-            self.error = errors[0] if errors else "RefreshFailed"
             self._notify()
             return False
-        self.error = errors[0] if errors else None
         self.updated = time.time()
         self._set(combined)
-        await self._store.async_save(
-            {"updated": self.updated, "contacts": [asdict(c) for c in combined]}
-        )
+        async with self._store_lock:
+            await self._store.async_save(
+                {"updated": self.updated, "contacts": [asdict(c) for c in combined]}
+            )
         _LOGGER.debug("Telefonbuch: %s Nummern geladen", len(combined))
         self._notify()
         return True
@@ -576,9 +642,15 @@ async def async_test_login(hass: HomeAssistant, login: FritzLogin) -> str | None
         await async_read_phonebooks(hass, login)
     except Exception as err:  # noqa: BLE001
         name = type(err).__name__
+        # Keep the numeric status generated by Tr064Client, never a response body.
+        status = (
+            re.match(r"^HTTP ([1-5][0-9]{2})\b", str(err))
+            if isinstance(err, FritzConnectionError)
+            else None
+        )
         _LOGGER.debug(
             "Telefonbuch-Test fehlgeschlagen: %s",
-            redact_sensitive_text(str(err)) or name,
+            f"HTTP {status[1]}" if status else name,
         )
         if "Auth" in name or "Permission" in name or "401" in str(err):
             return "phonebook_auth"
@@ -595,9 +667,6 @@ async def async_test_carddav(hass: HomeAssistant, login: CardDavLogin) -> str | 
     except ValueError:
         return "carddav_invalid_url"
     except Exception as err:  # noqa: BLE001
-        _LOGGER.debug(
-            "CardDAV-Test fehlgeschlagen: %s",
-            redact_sensitive_text(str(err)) or type(err).__name__,
-        )
+        _LOGGER.debug("CardDAV-Test fehlgeschlagen: %s", type(err).__name__)
         return "carddav_failed"
     return None

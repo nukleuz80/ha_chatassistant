@@ -12,7 +12,7 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig  # type: ignore[attr-defined]
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import (
@@ -30,6 +30,7 @@ from . import (
     websocket_translation,
     websocket_xplora,
 )
+from .archived_chats import async_setup_archived_chats
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -49,13 +50,18 @@ from .const import (
 from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
 from .doorbell import migrate_legacy_doorbell
+from .dream_post import async_setup_dream_post
+from .dream_post_view import DreamPostUploadView, DreamPostView
 from .family_alerts import FamilyAlerts
 from .messenger import MessengerHub
 from .messenger.bridge import FamilyBridge
+from .messenger_action import async_update_contact_selector
+from .once_text import OnceTexts
 from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
 from .session_manager import SessionManager
+from .shared_entities import SharedEntities, sharing_store
 from .snapshots import migrate_legacy_snapshots
 from .starred import async_setup_starred_lifecycle
 from .stt_bridge import STTBridge
@@ -84,6 +90,7 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.SWITCH,
+    Platform.COVER,
     Platform.SELECT,
     Platform.MEDIA_PLAYER,
 ]
@@ -95,6 +102,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
         return
     manager = SessionManager(hass)
     hub = MessengerHub(hass)
+    OnceTexts(hass, hub)
     hass.data[DOMAIN] = {
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
@@ -117,6 +125,8 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaView(hass))
+    hass.http.register_view(DreamPostUploadView(hass))
+    hass.http.register_view(DreamPostView(hass))
     hass.http.register_view(ChatAssistantPhoneSocketView(hass, manager))
     hass.http.register_view(ChatAssistantRingtoneUploadView(hass))
     hass.http.register_view(ChatAssistantRingtoneView(hass))
@@ -173,9 +183,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     # Before any command can use the runtime data
+    manager.babyphones.hold()
     await manager.access.async_update(
         {**entry.data, **entry.options}.get(CONF_USER_AREAS)
     )
+    try:
+        archived_chats = await async_setup_archived_chats(hass, entry)
+    except (HomeAssistantError, OSError, ValueError) as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="storage_not_ready"
+        ) from err
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
@@ -183,7 +200,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         scheduled=hass.data[DOMAIN]["scheduled"],
         transcriber=transcriber,
         card_url=hass.data[DOMAIN].get("card_url", ""),
+        archived_chats=archived_chats,
     )
+
+    @callback
+    def release_archived_chats() -> None:
+        # A failed setup keeps its runtime data until the next attempt has loaded
+        entry.runtime_data.archived_chats = None
+
+    # Runs before the store is flushed: the last one registered comes first
+    entry.async_on_unload(release_archived_chats)
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
         migrated = migrate_legacy_doorbell(options, home_text(hass, "doorbell_name"))
@@ -196,6 +222,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         if not manager.phone.phonebook.loaded:
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
+        manager.resume_deadlines()
         await manager.call_log.async_load()
         await manager.door_signs.async_start()
         hub.stats.configure(
@@ -218,7 +245,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
                 or 0
             ),
         )
+        await async_setup_dream_post(hass, entry)
         await manager.async_setup_friends()
+        sharing = SharedEntities(hass, entry)
+        await sharing.async_load()
         alerts = entry.options.get("family_alerts", {})
         if alerts.get("send") or alerts.get("receive"):
             await FamilyAlerts(hass, entry).async_start()
@@ -226,6 +256,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         await manager.async_setup_presence()
         await manager.async_setup_user_mutes()
         await hass.data[DOMAIN]["scheduled"].async_start()
+        if hub.once_texts is not None:
+            await hub.once_texts.async_start()
     except (HomeAssistantError, OSError, ValueError) as err:
         await _async_cleanup_entry_runtime(hass, entry)
         raise ConfigEntryNotReady(
@@ -253,6 +285,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
 
         # Forward entry setups to platforms
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        await sharing.async_start()
         # Own sidebar page with the card, if chosen (v2.54.0)
         await async_sync_panel(
             hass, bool(options.get(CONF_SIDEBAR_PANEL)), hass.data[DOMAIN]["card_url"]
@@ -304,7 +337,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     except Exception:
         await _async_cleanup_entry_runtime(hass, entry)
         raise
+    async_update_contact_selector(hass, entry.options)
     return True
+
+
+async def _async_stop_sharing(runtime: ChatAssistantRuntimeData) -> None:
+    """Close both command paths even if a platform subsequently fails to unload."""
+    if sharing := runtime.session_manager.remote.sharing:
+        sharing.stop()
+        await sharing.store.async_flush()
 
 
 async def _async_cleanup_entry_runtime(
@@ -314,6 +355,8 @@ async def _async_cleanup_entry_runtime(
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None:
         return
+    async_update_contact_selector(hass, {})
+    await _async_stop_sharing(runtime)
     if runtime.weekly_review is not None:
         runtime.weekly_review.async_stop()
         runtime.weekly_review = None
@@ -325,6 +368,8 @@ async def _async_cleanup_entry_runtime(
         runtime.translator.async_stop()
         runtime.translator = None
     runtime.scheduled.async_stop()
+    if runtime.messenger_hub.once_texts is not None:
+        runtime.messenger_hub.once_texts.async_stop()
     await runtime.messenger_hub.async_stop()
     await runtime.session_manager.async_unload()
     await async_sync_panel(hass, False, "")
@@ -341,9 +386,26 @@ async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete local sharing metadata and message histories on removal."""
+    from .messenger.signal_cli import async_remove_history
+
+    await sharing_store(hass, entry.entry_id).async_remove()
+    await async_remove_history(hass)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
+    # Platform unload can block. Stop sends before yielding to it.
+    once_texts = entry.runtime_data.messenger_hub.once_texts
+    if once_texts is not None:
+        once_texts.async_stop()
+    for task in tuple(entry.runtime_data.messenger_hub.action_tasks):
+        task.cancel()
+    await _async_stop_sharing(entry.runtime_data)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)
+    elif once_texts is not None:
+        await once_texts.async_start()
     return unload_ok
