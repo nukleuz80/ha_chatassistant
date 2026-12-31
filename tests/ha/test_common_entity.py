@@ -19,6 +19,7 @@ from custom_components.chatassistant.const import (
 )
 from custom_components.chatassistant.entity import ChatAssistantEntity
 from custom_components.chatassistant.friends import Friend
+from custom_components.chatassistant.media_player import BabyphoneMusicPlayer
 from custom_components.chatassistant.select import ChatAssistantHubPresenceSelect
 from custom_components.chatassistant.sensor import (
     ChatAssistantActiveCallsSensor,
@@ -27,7 +28,7 @@ from custom_components.chatassistant.sensor import (
     ChatAssistantOnlineStationsSensor,
     ChatAssistantStatsSensor,
 )
-from custom_components.chatassistant.switch import QuietSwitch
+from custom_components.chatassistant.switch import BabyphoneMusicSwitch, QuietSwitch
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -48,6 +49,8 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         FriendOnlineBinarySensor,
         PhoneConnectedBinarySensor,
         ChatAssistantHubPresenceSelect,
+        BabyphoneMusicPlayer,
+        BabyphoneMusicSwitch,
         QuietSwitch,
     )
     for cls in entity_classes:
@@ -68,6 +71,8 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         FriendOnlineBinarySensor(mgr, "e1", friend),
         PhoneConnectedBinarySensor(mgr, "e1"),
         ChatAssistantHubPresenceSelect(mgr, "e1"),
+        BabyphoneMusicPlayer(mgr, "e1"),
+        BabyphoneMusicSwitch(mgr, "e1"),
         QuietSwitch(mgr, "e1", "st_1", "Flur"),
     ]
     for ent in samples:

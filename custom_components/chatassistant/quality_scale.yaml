@@ -48,10 +48,13 @@ rules:
   common-modules:
     status: done
     comment: >-
+      BabyphoneMusicEntity in babyphone_entity.py bündelt Status, Bereichsprüfung
+      und Befehle für beide Musikentitäten. Die Lautstärkegrenzen gelten für
+      HA und Elternkarte gemeinsam in Babyphones._send_music_command.
       Die vier Spiegelplattformen verwenden Mirror in shared_entities.py für
       Gerätezuordnung, Verfügbarkeit, Namenswechsel und Assist-Voreinstellungen.
-      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
-      erben von ChatAssistantEntity in entity.py (gemeinsame DeviceInfo,
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py, media_player.py
+      und switch.py erben von ChatAssistantEntity in entity.py (gemeinsame DeviceInfo,
       _attr_has_entity_name = True und unique_id-Präfix mit entry_id;
       geprüft in tests/ha/test_common_entity.py).
   config-flow-test-coverage:
@@ -184,16 +187,21 @@ rules:
   entity-event-setup:
     status: done
     comment: >-
+      BabyphoneMusicEntity bindet SIGNAL_BABY_MUSIC und SIGNAL_MONITOR mit
+      async_on_remove und kommt ohne Polling aus.
       Die Chat-Karte nutzt für Messwerte die vorhandenen HA-Zustände.
       SharedEntities._mirror_changed aktualisiert die Zuordnung bei Änderung
       der Entitäts-ID oder Deaktivierung. async_on_unload löst den Listener.
       Spiegel erhalten Aktualisierungen gesammelt über SharedEntities.
       Der Eintrag verwaltet die Listener für Quellen und Freundschaften.
-      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
-      registrieren Dispatcher-Listener in async_added_to_hass über self.async_on_remove().
+      Die Hub-Entitäten in sensor.py, binary_sensor.py, select.py, media_player.py
+      und switch.py registrieren Dispatcher-Listener in async_added_to_hass
+      über self.async_on_remove().
   entity-unique-id:
     status: done
     comment: >-
+      test_common_entity.py prüft die getrennten Suffixe babyphone_music und
+      babyphone_music_switch sowie die Zuordnung zum selben Hub.
       Spiegel kombinieren Eintrag, Freund und eine je Freund abgeleitete
       Kennung. test_lifecycle prüft Umbenennen und erneute Freigabe.
       Alle Entitäten setzen eine deterministische _attr_unique_id auf Basis von
@@ -201,8 +209,9 @@ rules:
   has-entity-name:
     status: done
     comment: >-
-      Alle Entity-Klassen in sensor.py, binary_sensor.py, cover.py, select.py und
-      switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
+      Alle Entity-Klassen in sensor.py, binary_sensor.py, cover.py, select.py,
+      media_player.py und switch.py setzen _attr_has_entity_name = True
+      mit _attr_translation_key.
       test_live_quiet.py prüft eindeutige Stationsnamen, die Sichtbarkeit des
       Benutzernamens und stabile Entitäts-IDs nach dem Neuladen.
   runtime-data:
@@ -404,6 +413,9 @@ rules:
   entity-unavailable:
     status: done
     comment: >-
+      test_babyphone_music.py prüft beide Musikentitäten ohne Status, bei
+      App-Betrieb, nach Verbindungsverlust und bis zur neuen Meldung nach
+      dem Wiederverbinden. Befehle ändern den Zustand nicht vorab.
       Spiegel sind vor der ersten Liste, bei nicht verfügbarem Ursprung und
       nach 15 Minuten Funkstille unavailable (test_lifecycle, test_restart_expiry).
       binary_sensor.py meldet Freunde und Telefon vor der ersten Messung als
@@ -433,7 +445,8 @@ rules:
   parallel-updates:
     status: exempt
     comment: >-
-      switch.py und cover.py setzen PARALLEL_UPDATES auf 1 für HA-Aktionen.
+      media_player.py, switch.py und cover.py setzen PARALLEL_UPDATES auf 1
+      für HA-Aktionen.
       Plattform-Entitäten lesen lokalen Push-Zustand (Dispatcher), keine
       parallelen Poll-Updates erforderlich.
   reauthentication-flow:
@@ -459,6 +472,9 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_babyphone_music.py prüft die Aktivierung über die Registry,
+      Quellenauswahl, Bereichsrechte, Lautstärkegrenzen, Zustellfehler,
+      Schutz vor Selbststeuerung und den Ausschluss von media_title im Recorder.
       Für #696 prüfen test_babyphone_push.py und test_babyphone_server.py
       Kamerarechte, Freigabe und Widerruf bei Schreibfehlern, Dringlichkeit
       bei Lesefehlern, frühe Tastendrücke und ältere Senderkarten.
@@ -754,6 +770,8 @@ rules:
   docs-supported-functions:
     status: done
     comment: >-
+      Die Wiki-Seiten zu Babyphone und Entitäten erklären auf Deutsch und
+      Englisch Aktivierung, Zustände, Zugriffsrechte und Auswahl der Musikquelle.
       README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
       mit Attributen und die Nachrichtenaktionen je Messenger. Einstellungen /
       Settings erklärt den Systemcheck mit Schwellen, Grenzen und Datenschutz.
@@ -782,6 +800,8 @@ rules:
   entity-category:
     status: done
     comment: >-
+      Player und Schalter für die Einschlafmusik steuern die Wiedergabe direkt
+      und sind Hauptfunktionen ohne Kategorie (test_disabled_by_default).
       Geteilte Messwerte, Melder, Schalter und Abdeckungen sind Hauptfunktionen des
       Freundesgeräts und tragen daher keine Diagnose- oder Konfigurationskategorie.
       Online-Stationen, Freunde- und Festnetzverbindung sowie das Ende des
@@ -801,12 +821,14 @@ rules:
       (binary_sensor.py, test_babyphone.py),
       CONNECTIVITY für Freunde und Festnetz, DURATION für Gesprächszeiten,
       TIMESTAMP für das Ende des Nachtlicht-Timers
-      (test_common_entity.py). SPEAKER für die Babyphone-Musik folgt, sobald die
-      CI eine HA-Version nutzt, die es aus media_player.const bereitstellt. Für Zähler, Text und Klingeln gibt es keine
+      (test_common_entity.py). Für Babyphone-Musik gelten SPEAKER und SWITCH
+      (test_babyphone_music.py). Für Zähler, Text und Klingeln gibt es keine
       passende Geräteklasse.
   entity-disabled-by-default:
     status: done
     comment: >-
+      test_disabled_by_default in test_babyphone_music.py prüft für Player und
+      Schalter RegistryEntryDisabler.INTEGRATION und fehlende HA-Zustände.
       Bewusst ausgewählte Spiegel sind sofort aktiv, pro Freund auf 50
       begrenzt und gedrosselt. Sprachassistenten bleiben zunächst ausgeschlossen.
       test_disabled_device prüft die Deaktivierung durch den Empfänger.
@@ -816,19 +838,22 @@ rules:
       Registry-Einträge und löst so keinen Reload laufender Babyphones aus
       (test_babyphone.py, test_common_entity.py).
       Die beiden Babyphone-Sammelsensoren, die letzte
-      KI-Zusammenfassung, das Ende des Nachtlicht-Timers, die Babyphone-Musik
-      (Player und Schalter) und private Freunde sind bei der Registrierung
+      KI-Zusammenfassung, das Ende des Nachtlicht-Timers und private Freunde sind bei der Registrierung
       deaktiviert. Statistik-Sensoren entstehen erst nach Aktivierung der Option
       (test_live_privacy_v3.py, test_live_friend_sensors.py, test_live_call_log.py).
   entity-translations:
     status: done
     comment: >-
+      babyphone_music ist für media_player und switch in strings.json und
+      beiden Sprachdateien hinterlegt (test_i18n.py).
       shared_control und shared_reading übernehmen den geprüften Anzeigenamen. Für namenlose
       Quellen gibt es shared_unnamed in beiden Sprachen.
       Entitäten nutzen _attr_translation_key mit strings.json und translations/.
   exception-translations:
     status: done
     comment: >-
+      babyphone_music_unavailable meldet fehlende Verbindungen und
+      Zustellfehler in DE und EN ohne Angaben zum Gerät oder Titel.
       messenger_once_text_* und once_text_failed in strings.json und
       translations/{de,en}.json erklären die Versand- und Löschfehler
       ohne Nachrichteninhalt. test_gateway_error_privacy prüft die Fehlertexte.
@@ -854,6 +879,8 @@ rules:
   icon-translations:
     status: done
     comment: >-
+      icons.json ordnet babyphone_music für den Player mdi:cradle-outline
+      und für den Schalter je nach Zustand mdi:music-off oder mdi:music zu.
       icons.json ordnet send_messenger_message das Symbol
       mdi:message-arrow-right-outline zu. test_icons.py prüft den Symbolsatz.
       SharedSensor, SharedBinarySensor, SharedSwitch und SharedCover verwenden

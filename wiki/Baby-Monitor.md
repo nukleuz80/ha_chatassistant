@@ -238,12 +238,14 @@ On the device in the nursery, **Minimum volume** and **Maximum volume** limit wh
 
 ### Control the music from Home Assistant
 
-For automations, widgets or the HomeKit bridge, the music is also available as entities: a media player with start, stop, volume and title, and a plain switch. Both are called **Baby monitor music** and are disabled by default. Enable them under **Settings → Devices & services → ChatAssistant → ChatAssistant Hub**.
+Under **Settings → Devices & services → ChatAssistant → ChatAssistant Hub**, look for two entities named **Baby monitor music**. Both are disabled by default. Enable just the [entity](Entities-and-Storage#media-player) you need for an automation, a widget or the HomeKit bridge.
 
-- They work while a baby monitor is running in the nursery and are unavailable otherwise. They do not exist for the [baby monitor app](#without-a-tablet-the-baby-monitor-app) as the source.
-- If several baby monitors are running, they apply to the one that is playing music, otherwise to the one started first.
-- Your volume limits apply here too.
-- **Whoever may use the entity controls the music,** even if you did not choose their device as a receiver. Users without the baby monitor area can see the title there, but cannot change anything.
+- The **media player** shows the title and controls playback and volume within the limits set in the nursery. With multiple tracks, you can skip forward or back if the device supports it.
+- The **switch** starts and stops the same music.
+
+Both show the state reported by the nursery device. They are unavailable until the first report and whenever the connection drops. The [baby monitor app](#without-a-tablet-the-baby-monitor-app) provides no music status. If several monitors report music status, one playing music takes priority. Ties go to the monitor started first. If the browser blocks audio, tap the screen in the nursery once.
+
+**Access and privacy.** Anyone with permission to control the entity and access to the baby monitor area can control playback, even without a designated receiver. Anyone who can see the media player can see the title. The recorder excludes the title.
 
 ### Your own music from a media folder
 

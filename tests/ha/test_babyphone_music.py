@@ -8,9 +8,10 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from test_babyphone import MUSIC_STATE, command, music_events
+from test_babyphone import MUSIC_STATE, PLAYLIST, command, music, music_events
+from test_babyphone_server import REGISTER, UP, send
 from test_live_call_log import _setup
-from test_live_transcripts import _card
+from test_live_transcripts import Card, _card
 
 from homeassistant.components.media_player.const import (
     MediaPlayerEntityFeature as Feature,
@@ -29,10 +30,12 @@ async def nursery(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> AsyncGenerator[SimpleNamespace]:
     """Two devices in two nurseries."""
-    with patch(
-        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default", True
-    ):
-        entry = await _setup(hass)
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    for entity in (PLAYER, SWITCH):
+        registry.async_update_entity(entity, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     manager = entry.runtime_data.session_manager
     cards = [await _card(hass_ws_client, key, key) for key in ("cam", "twin")]
 
@@ -46,10 +49,15 @@ async def nursery(
         assert await command(card, "music_state", token=card.station_id, state=state)
         await hass.async_block_till_done()
 
-    async def call(entity: str, action: str, user: str | None = None, **data: Any) -> None:
+    async def call(
+        entity: str, action: str, user: str | None = None, **data: Any
+    ) -> None:
         await hass.services.async_call(
-            entity.split(".")[0], action, {"entity_id": entity, **data},
-            blocking=True, context=Context(user_id=user),
+            entity.split(".")[0],
+            action,
+            {"entity_id": entity, **data},
+            blocking=True,
+            context=Context(user_id=user),
         )
 
     async def sent(card: Any) -> list[dict[str, Any]]:
@@ -62,8 +70,13 @@ async def nursery(
         return found
 
     yield SimpleNamespace(
-        manager=manager, monitors=manager.babyphones, cards=cards,
-        start=start, report=report, call=call, sent=sent,
+        manager=manager,
+        monitors=manager.babyphones,
+        cards=cards,
+        start=start,
+        report=report,
+        call=call,
+        sent=sent,
     )
     for card in cards:
         manager.babyphones.stop(card.station_id)
@@ -84,7 +97,9 @@ async def test_entities_follow_the_nursery(
     assert states(hass) == ("unavailable", "unavailable"), "a device without music"
     await nursery.report(cam, {**MUSIC_STATE, "skip": True})
     assert states(hass) == ("playing", "on")
-    player = hass.states.get(PLAYER).attributes
+    state = hass.states.get(PLAYER)
+    assert "media_title" in state.state_info["unrecorded_attributes"]
+    player = state.attributes
     assert player["media_title"] == "Meeresrauschen"
     assert player["volume_level"] == 0.25
     skip = Feature.NEXT_TRACK | Feature.PREVIOUS_TRACK
@@ -94,7 +109,7 @@ async def test_entities_follow_the_nursery(
     player = hass.states.get(PLAYER).attributes
     assert "media_title" not in player
     assert not player["supported_features"] & skip
-    # Without PLAY_MEDIA nobody can choose it as the speaker for its own music.
+    # The player controls playback of the nursery's own selection.
     assert not player["supported_features"] & Feature.PLAY_MEDIA
     nursery.monitors.disconnect("cam")
     await hass.async_block_till_done()
@@ -102,6 +117,31 @@ async def test_entities_follow_the_nursery(
     with pytest.raises(HomeAssistantError) as err:
         hass.data["entity_components"]["switch"].get_entity(SWITCH)._command("play")
     assert err.value.translation_key == "babyphone_music_unavailable"
+    assert await command(cam, "resume", token="cam")
+    assert await command(cam, "ready", token="cam")
+    await hass.async_block_till_done()
+    assert states(hass) == ("unavailable", "unavailable")
+    await nursery.report(cam, QUIET)
+    assert states(hass) == ("idle", "off")
+
+
+async def test_app_has_no_music(
+    hass: HomeAssistant, hass_ws_client: Any, nursery: SimpleNamespace
+) -> None:
+    """A listening app neither enables the entities nor takes priority."""
+    app = Card(await hass_ws_client(), "")
+    assert await send(app, REGISTER) == {"weights": None}
+    assert await send(app, UP)
+    await hass.async_block_till_done()
+    assert states(hass) == ("unavailable", "unavailable")
+    cam = nursery.cards[0]
+    await nursery.start(cam, QUIET)
+    await nursery.call(SWITCH, "turn_on")
+    assert await nursery.sent(cam) == [{"command": "play"}]
+    nursery.monitors.stop("cam")
+    await hass.async_block_till_done()
+    assert states(hass) == ("unavailable", "unavailable")
+    await app.ws.close()
 
 
 async def test_commands_reach_the_nursery(
@@ -119,6 +159,7 @@ async def test_commands_reach_the_nursery(
         (PLAYER, "volume_set", {"volume_level": 1}),
         (PLAYER, "volume_set", {"volume_level": 0}),
         (PLAYER, "volume_up", {}),
+        (PLAYER, "volume_down", {}),
         (SWITCH, "turn_on", {}),
         (SWITCH, "turn_off", {}),
     ):
@@ -132,6 +173,7 @@ async def test_commands_reach_the_nursery(
         {"command": "volume", "volume": 40},
         {"command": "volume", "volume": 5},
         {"command": "volume", "volume": 30},
+        {"command": "volume", "volume": 20},
         {"command": "play"},
         {"command": "stop"},
     ]
@@ -142,7 +184,22 @@ async def test_commands_reach_the_nursery(
         pytest.raises(HomeAssistantError),
     ):
         await nursery.call(SWITCH, "turn_on")
+    with (
+        patch.object(nursery.manager, "send_to_station", return_value=False),
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await nursery.call(PLAYER, "media_stop")
+    assert err.value.translation_key == "babyphone_music_unavailable"
     assert not await nursery.sent(cam)
+
+
+async def test_player_cannot_target_itself(nursery: SimpleNamespace) -> None:
+    """An old or manually supplied speaker choice cannot loop back to the hub."""
+    cam = nursery.cards[0]
+    await nursery.start(cam)
+    assert not await music(cam, "start", token="cam", entity_id=PLAYER, **PLAYLIST)
+    assert not await nursery.sent(cam)
+    assert not nursery.monitors.speakers
 
 
 async def test_two_nurseries(hass: HomeAssistant, nursery: SimpleNamespace) -> None:
@@ -157,6 +214,11 @@ async def test_two_nurseries(hass: HomeAssistant, nursery: SimpleNamespace) -> N
     await nursery.call(SWITCH, "turn_off")
     assert await nursery.sent(twin) == [{"command": "stop"}]
     assert not await nursery.sent(cam)
+    await nursery.report(cam, MUSIC_STATE)
+    assert hass.states.get(PLAYER).attributes["media_title"] == MUSIC_STATE["title"]
+    nursery.monitors.stop("cam")
+    await hass.async_block_till_done()
+    assert hass.states.get(PLAYER).attributes["media_title"] == "Regen"
 
 
 async def test_restricted_user(
@@ -182,5 +244,9 @@ async def test_disabled_by_default(hass: HomeAssistant) -> None:
     """Nobody gets a control for the nursery without asking for it."""
     await _setup(hass)
     registry = er.async_get(hass)
-    for entity in (PLAYER, SWITCH):
-        assert registry.async_get(entity).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    for entity, device_class in ((PLAYER, "speaker"), (SWITCH, "switch")):
+        registered = registry.async_get(entity)
+        assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        assert registered.original_device_class == device_class
+        assert registered.entity_category is None
+        assert hass.states.get(entity) is None

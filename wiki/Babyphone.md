@@ -238,12 +238,14 @@ Mit **Minimale Lautstärke** und **Maximale Lautstärke** begrenzt du am Gerät 
 
 ### Musik über Home Assistant steuern
 
-Für Automationen, Widgets oder die HomeKit-Brücke gibt es die Musik auch als Entitäten: einen Media Player mit Start, Stopp, Lautstärke und Titel und einen einfachen Schalter. Beide heißen **Babyphone-Musik** und sind ab Werk deaktiviert. Schalte sie unter **Einstellungen → Geräte & Dienste → ChatAssistant → ChatAssistant Hub** ein.
+Unter **Einstellungen → Geräte & Dienste → ChatAssistant → ChatAssistant Hub** findest du zwei Entitäten namens **Babyphone-Musik**. Beide sind ab Werk deaktiviert. Aktiviere für eine Automation, ein Widget oder die HomeKit-Brücke nur die [Entität](Entitäten-und-Speicher#media-player) deiner Wahl.
 
-- Sie funktionieren, solange ein Babyphone im Kinderzimmer läuft, sonst sind sie nicht verfügbar. Mit der [Babyphone-App](#ohne-tablet-die-babyphone-app) als Quelle gibt es sie nicht.
-- Laufen mehrere Babyphones, gelten sie für das, auf dem gerade Musik spielt, sonst für das zuerst gestartete.
-- Deine Grenzen für die Lautstärke gelten auch hier.
-- **Wer die Entität bedienen darf, steuert damit die Musik,** auch wenn du sein Gerät nicht als Empfänger gewählt hast. Benutzer ohne den Bereich Babyphone sehen dort zwar den Titel, können aber nichts ändern.
+- Der **Media Player** zeigt den Titel und steuert Start, Stopp und Lautstärke innerhalb der Grenzen im Kinderzimmer. Bei mehreren Titeln kannst du vor- und zurückspringen, sofern das Gerät dies unterstützt.
+- Der **Schalter** startet und stoppt dieselbe Musik.
+
+Beide zeigen den gemeldeten Zustand des Geräts. Bis zur ersten Rückmeldung und bei Verbindungsabbruch sind sie nicht verfügbar. Die [Babyphone-App](#ohne-tablet-die-babyphone-app) liefert keinen Musikstatus. Bei mehreren Geräten hat eine laufende Wiedergabe Vorrang. Bei Gleichstand zählt das zuerst gestartete Babyphone mit Musikstatus. Falls der Browser den Ton blockiert, tippe einmal auf das Gerät im Kinderzimmer.
+
+**Zugriff und Datenschutz.** Wer die Entität bedienen darf und Zugriff auf den Bereich Babyphone hat, kann die Musik auch ohne ausgewähltes Empfängergerät steuern. Wer den Media Player sehen darf, sieht auch den Titel. Der Recorder speichert den Titel nicht.
 
 ### Eigene Musik aus einem Medienordner
 

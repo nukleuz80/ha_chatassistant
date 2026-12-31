@@ -114,6 +114,8 @@ async def test_schedule_flow(hass: HomeAssistant) -> None:
     assert entry.options["announce_volume_min"] == 1
     assert entry.options["xplora_announce"] is True
     assert entry.options["show_user_name"] is False
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 @pytest.mark.parametrize(

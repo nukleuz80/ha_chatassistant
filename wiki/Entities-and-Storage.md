@@ -24,8 +24,6 @@ call sensors directly. You can leave the page open without refreshing it.
 | `sensor.chatassistant_hub_active_calls`<br>`sensor.chatassistant_hub_aktive_gesprache` | Count of active calls | Computed from connected stations |
 | `sensor.chatassistant_hub_last_ai_call_summary`<br>`sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Disabled by default. Latest AI summary *(capped at 255 chars in state; `unknown` until first summary)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` and `transcript` are excluded from the recorder (`_unrecorded_attributes`). |
 | `sensor.chatassistant_hub_night_light_off_at`<br>`sensor.chatassistant_hub_nachtlicht_aus_um` | Disabled by default. Time when the timer of the [baby monitor](Baby-Monitor#night-light-and-room-climate) switches the next night light off. `unknown` without a running timer | `night_lights` (entity and time for every lamp, the next one first) |
-| `media_player.chatassistant_hub_baby_monitor_music`<br>`media_player.chatassistant_hub_babyphone_musik` | Disabled by default. Sleep music of the running [baby monitor](Baby-Monitor#control-the-music-from-home-assistant): start, stop, volume, title and, if there is more than one, skipping. `unavailable` without a running baby monitor. |
-| `switch.chatassistant_hub_baby_monitor_music`<br>`switch.chatassistant_hub_babyphone_musik` | Disabled by default. Starts and stops the same music where a media player is not available. |
 | `sensor.chatassistant_hub_talk_time_today`<br>`sensor.chatassistant_hub_gesprachszeit_heute` | Today's talk time in `min` *(optional)* | `calls` (answered calls count). Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_talk_time_this_month`<br>`sensor.chatassistant_hub_gesprachszeit_diesen_monat` | Monthly talk time in `min` *(optional)* | `calls`. Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_calls_today`<br>`sensor.chatassistant_hub_anrufe_heute` | Answered calls today *(optional)* | Resets at midnight. Requires *Statistics sensors* enabled. |
@@ -48,11 +46,18 @@ call sensors directly. You can leave the page open without refreshing it.
 | `binary_sensor.chatassistant_hub_alarm_detected`<br>`binary_sensor.chatassistant_hub_alarm_erkannt` | `sound` | Smoke or other alarm detected |
 | `binary_sensor.chatassistant_hub_custom_sound_detected`<br>`binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt` | `sound` | Your own trained sound detected |
 
+## Media player
+
+| Entity (EN / DE) | State | Attributes & Notes |
+| :--- | :--- | :--- |
+| `media_player.chatassistant_hub_baby_monitor_music`<br>`media_player.chatassistant_hub_babyphone_musik` | `playing`, `idle` or `unavailable` without a current music report | Disabled by default. Start or stop [sleep music](Baby-Monitor#control-the-music-from-home-assistant), set volume and skip tracks when supported. Reports `volume_level` and `media_title`. The recorder excludes the title. |
+
 ## Switches
 
 | Entity (EN / DE) | Purpose | Attributes & Notes |
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_quiet`<br>`switch.chatassistant_hub_<station>_lautlos` | Quiet mode per local station | `on` = calls arrive without ringtone, Echo announcement, or push sound (until turned off; set duration via `chatassistant.set_quiet`). Attributes: `station_id`, `until`, `connected`. Stations unseen for 30 days are cleaned up. |
+| `switch.chatassistant_hub_baby_monitor_music`<br>`switch.chatassistant_hub_babyphone_musik` | Start and stop [sleep music](Baby-Monitor#control-the-music-from-home-assistant) | Disabled by default. `on` during playback, otherwise `off`. Without a current music report, `unavailable`. |
 
 ## Incoming switches and covers
 

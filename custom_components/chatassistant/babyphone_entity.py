@@ -19,6 +19,8 @@ class BabyphoneMusicEntity(ChatAssistantEntity):
     without being one of the parents chosen there.
     """
 
+    # Playback controls are primary actions on the hub.
+    _attr_entity_category = None
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = False
 
@@ -34,11 +36,11 @@ class BabyphoneMusicEntity(ChatAssistantEntity):
         """Return whether a baby monitor with sleep music is running."""
         return self._music is not None
 
-    def _command(self, command: str, **value: Any) -> None:
+    def _command(self, command: str, volume: int | None = None) -> None:
         """Send a command for the user who called the action."""
         user_id = self._context.user_id if self._context else None
         self._manager.access.require(user_id, BABYPHONE)
-        if not self._manager.babyphones.control_music(command, **value):
+        if not self._manager.babyphones.control_music(command, volume):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="babyphone_music_unavailable"
             )

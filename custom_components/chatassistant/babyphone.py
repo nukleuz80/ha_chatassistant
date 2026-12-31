@@ -2494,18 +2494,21 @@ class Babyphones:
                 skipped.append(index)
         return users, skipped
 
-    def send(self, session: Monitor, station: str, action: str, **data: Any) -> None:
+    def send(self, session: Monitor, station: str, action: str, **data: Any) -> bool:
+        """Return whether the event could be handed to the station."""
         try:
             if session.server and station == session.server_source:
                 session.server.send_event(
                     session.subscription, {"action": action, **data}
                 )
-            elif self._owner(session, station):
-                self.manager.send_to_station(
+                return True
+            if self._owner(session, station):
+                return self.manager.send_to_station(
                     station, {"event_type": "babyphone", "action": action, **data}
                 )
         except Exception as err:  # noqa: BLE001 - never log an event payload
             _LOGGER.warning("Baby monitor signaling failed (%s)", type(err).__name__)
+        return False
 
     def _phones(self, owner: str) -> dict[str, tuple[str, str]]:
         """Resolve only unambiguous Companion registrations owned by this user."""
@@ -3032,48 +3035,52 @@ class Babyphones:
         if len(times) == times.maxlen and now - times[0] < 1:
             return False
         times.append(now)
-        value = {
+        options = {
             key: msg[key]
             for key in ("volume", "sound", "minutes", "scene", "on")
             if key in msg
         }
-        self._send_music_command(session, source, sender, command, **value)
-        return True
+        return self._send_music_command(session, source, sender, command, **options)
 
     def _send_music_command(
-        self, session: Monitor, source: str, peer: str, command: str, **value: Any
-    ) -> None:
-        if command == "volume":
+        self,
+        session: Monitor,
+        source: str,
+        peer: str,
+        command: str,
+        *,
+        volume: int | None = None,
+        **options: object,
+    ) -> bool:
+        """Apply the same nursery limits to viewer and entity commands."""
+        if volume is not None:
             bounds = session.music_state or {}
-            value["volume"] = min(
-                bounds.get("volume_max", 100),
-                max(bounds.get("volume_min", 1), value["volume"]),
+            options["volume"] = min(
+                bounds.get("volume_max", 100), max(bounds.get("volume_min", 1), volume)
             )
-        self.send(
+        return self.send(
             session,
             source,
             "music_command",
             peer=peer,
             token=session.token,
             command=command,
-            **value,
+            **options,
         )
 
     def music_source(self) -> str | None:
-        """The nursery that entities show and control: one that plays, else the first."""
-        ready = [
-            source
-            for source, session in self.sessions.items()
-            if session.ready and session.music_state
-        ]
-        playing = (
-            source
-            for source in ready
-            if (state := self.sessions[source].music_state) and state["playing"]
-        )
-        return next(playing, next(iter(ready), None))
+        """Prefer a playing nursery, breaking ties in session start order."""
+        first = None
+        for source, session in self.sessions.items():
+            if not session.ready or not session.music_state:
+                continue
+            if session.music_state["playing"]:
+                return source
+            if first is None:
+                first = source
+        return first
 
-    def control_music(self, command: str, **value: Any) -> bool:
+    def control_music(self, command: str, volume: int | None = None) -> bool:
         """Pass a command from Home Assistant on, if a nursery can receive it."""
         source = self.music_source()
         if source is None:
@@ -3082,8 +3089,7 @@ class Babyphones:
         if not self._owner(session, source, connected=True):
             return False
         # No viewer sent this, so there is no station to name.
-        self._send_music_command(session, source, "", command, **value)
-        return True
+        return self._send_music_command(session, source, "", command, volume=volume)
 
     async def music(self, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
         """Only the live sender may start or control its own speaker."""
@@ -3118,6 +3124,11 @@ class Babyphones:
                 return False
             return await speaker.adjust(msg["volume"] if action == "volume" else None)
 
+        # The hub player controls this session. Targeting it as a speaker would
+        # send volume and stop commands back into the nursery before play fails.
+        target = er.async_get(self.manager.hass).async_get(entity)
+        if target and target.platform == DOMAIN:
+            return False
         state = self.manager.hass.states.get(entity)
         if (
             speaker
@@ -3319,6 +3330,8 @@ class Babyphones:
             self.stats.checkpoint(session.usage, pause=True)
             session.sleeping = True
             session.ready = False
+            # A resumed sender reports its current player after the ready handshake.
+            session.music_state = None
             session.battery = session.plugged_at = None
             # The sender panel is gone. Issue fresh tickets when it resumes.
             session.confirmations.clear()

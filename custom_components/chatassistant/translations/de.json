@@ -2132,7 +2132,7 @@
   },
   "exceptions": {
     "babyphone_music_unavailable": {
-      "message": "Gerade läuft kein Babyphone, das Einschlafmusik abspielen kann. Starte es zuerst am Gerät im Kinderzimmer."
+      "message": "Die Einschlafmusik ist nicht verfügbar. Prüfe, ob das Babyphone auf dem Gerät im Kinderzimmer läuft und verbunden ist."
     },
     "share_not_exposed": {
       "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."

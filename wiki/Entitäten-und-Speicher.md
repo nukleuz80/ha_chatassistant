@@ -24,8 +24,6 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `sensor.chatassistant_hub_aktive_gesprache`<br>`sensor.chatassistant_hub_active_calls` | Anzahl aktiver Gespräche | Berechnet aus verbundenen Stationen |
 | `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`<br>`sensor.chatassistant_hub_last_ai_call_summary` | Ab Werk deaktiviert. Text der letzten KI-Zusammenfassung *(max. 255 Zeichen im State; `unknown` bis zur ersten Zusammenfassung)* | `summary`, `caller`, `timestamp`, `transcript`, `agent_used`. `summary` und `transcript` sind vom Recorder ausgenommen (`_unrecorded_attributes`). |
 | `sensor.chatassistant_hub_nachtlicht_aus_um`<br>`sensor.chatassistant_hub_night_light_off_at` | Ab Werk deaktiviert. Zeitpunkt, zu dem der Timer des [Babyphones](Babyphone#nachtlicht-und-raumklima) das nächste Nachtlicht ausschaltet. Ohne laufenden Timer `unknown` | `night_lights` (Entität und Zeitpunkt für jede Lampe, die nächste zuerst) |
-| `media_player.chatassistant_hub_babyphone_musik`<br>`media_player.chatassistant_hub_baby_monitor_music` | Ab Werk deaktiviert. Einschlafmusik des laufenden [Babyphones](Babyphone#musik-über-home-assistant-steuern): Start, Stopp, Lautstärke, Titel und, wenn es mehrere gibt, Weiterschalten. Ohne laufendes Babyphone `unavailable`. |
-| `switch.chatassistant_hub_babyphone_musik`<br>`switch.chatassistant_hub_baby_monitor_music` | Ab Werk deaktiviert. Startet und stoppt dieselbe Musik, wo kein Media Player zur Wahl steht. |
 | `sensor.chatassistant_hub_gesprachszeit_heute`<br>`sensor.chatassistant_hub_talk_time_today` | Heutige Gesprächszeit in `min` *(optional)* | `calls` (Anzahl angenommener Anrufe). Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_gesprachszeit_diesen_monat`<br>`sensor.chatassistant_hub_talk_time_this_month` | Monatliche Gesprächszeit in `min` *(optional)* | `calls`. Nur mit *Statistik-Sensoren = an*. |
 | `sensor.chatassistant_hub_anrufe_heute`<br>`sensor.chatassistant_hub_calls_today` | Angenommene Anrufe heute *(optional)* | Reset um 00:00 Uhr. Nur mit *Statistik-Sensoren = an*. |
@@ -48,11 +46,18 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `binary_sensor.chatassistant_hub_alarm_erkannt`<br>`binary_sensor.chatassistant_hub_alarm_detected` | `sound` | Rauch- oder anderer Alarm erkannt |
 | `binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt`<br>`binary_sensor.chatassistant_hub_custom_sound_detected` | `sound` | Eigenes, angelerntes Geräusch erkannt |
 
+## Media Player
+
+| Entität (DE / EN) | Zustand | Attribute & Hinweise |
+| :--- | :--- | :--- |
+| `media_player.chatassistant_hub_babyphone_musik`<br>`media_player.chatassistant_hub_baby_monitor_music` | `playing`, `idle` oder ohne aktuellen Musikstatus `unavailable` | Ab Werk deaktiviert. [Einschlafmusik](Babyphone#musik-über-home-assistant-steuern) starten, stoppen, Lautstärke ändern und bei Bedarf Titel wechseln. `volume_level` und `media_title`, letzterer ohne Aufzeichnung im Recorder. |
+
 ## Schalter (`switch`)
 
 | Entität (DE / EN) | Funktion | Attribute & Hinweise |
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_lautlos`<br>`switch.chatassistant_hub_<station>_quiet` | Lautlos-Modus pro lokaler Station | `on` = Klingelt ohne Ton, ohne Echo-Ansage und mit stiller Push (bis zum Ausschalten; Dauer über `chatassistant.set_quiet`). Attribute: `station_id`, `until`, `connected`. Stationen, die 30 Tage nicht aktiv waren, werden bereinigt. |
+| `switch.chatassistant_hub_babyphone_musik`<br>`switch.chatassistant_hub_baby_monitor_music` | [Einschlafmusik](Babyphone#musik-über-home-assistant-steuern) starten und stoppen | Ab Werk deaktiviert. `on` bei Wiedergabe, sonst `off`. Ohne aktuellen Musikstatus `unavailable`. |
 
 ## Empfangene Schalter und Abdeckungen
 

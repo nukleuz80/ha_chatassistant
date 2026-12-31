@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.media_player import MediaPlayerEntity
 from homeassistant.components.media_player.const import (
+    MediaPlayerDeviceClass,
     MediaPlayerEntityFeature,
     MediaPlayerState,
     MediaType,
@@ -32,6 +33,7 @@ class BabyphoneMusicPlayer(BabyphoneMusicEntity, MediaPlayerEntity):
     """The music that the device in the nursery plays."""
 
     _attr_translation_key = "babyphone_music"
+    _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _attr_media_content_type = MediaType.MUSIC
     # Sleep music is quiet, the usual 10 % would be a jump.
     _attr_volume_step = 0.05

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch.const import SwitchDeviceClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -111,6 +112,7 @@ class BabyphoneMusicSwitch(BabyphoneMusicEntity, SwitchEntity):
     """Start and stop the sleep music where a media player is no choice."""
 
     _attr_translation_key = "babyphone_music"
+    _attr_device_class = SwitchDeviceClass.SWITCH
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         super().__init__(manager, entry_id, "babyphone_music_switch")
