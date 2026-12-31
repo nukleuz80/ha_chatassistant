@@ -316,11 +316,11 @@ async def test_measure_finds_delay_and_echo_and_none_without_echo(
 
     async def delayed_echo(channel: CameraDoorAudio) -> CameraAudioMetrics:
         async def emit() -> None:
-            for _ in range(5):
+            for _ in range(8):
                 live_queue.put_nowait(_silence_chunk())
                 await asyncio.sleep(0.02)
-            # Wait until play() has started, then emit delayed echo.
-            await asyncio.sleep(0.22)
+            # Wait for the 0.5s ambient window + play() start, then emit delayed echo.
+            await asyncio.sleep(0.45)
             for _ in range(4):
                 live_queue.put_nowait(_f32_chunk(0.4))
                 await asyncio.sleep(0.02)
@@ -662,20 +662,20 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
     q1: asyncio.Queue[bytes] = asyncio.Queue()
-    proc1 = FakeSubprocess([_f32_chunk(0.04)], chunk_delay_s=0.0)
+    proc1 = FakeSubprocess([_f32_chunk(0.004)], chunk_delay_s=0.0)
     proc1.live_queue = q1
 
     async def run_with_moderate_noise(channel: CameraDoorAudio) -> CameraAudioMetrics:
         async def emit() -> None:
-            for _ in range(5):
-                q1.put_nowait(_f32_chunk(0.04))
+            for _ in range(8):
+                q1.put_nowait(_f32_chunk(0.004))
                 await asyncio.sleep(0.02)
-            await asyncio.sleep(0.18)
+            await asyncio.sleep(0.45)
             for _ in range(4):
                 q1.put_nowait(_f32_chunk(0.5))
                 await asyncio.sleep(0.02)
             for _ in range(10):
-                q1.put_nowait(_f32_chunk(0.04))
+                q1.put_nowait(_f32_chunk(0.004))
                 await asyncio.sleep(0.01)
 
         emitter = asyncio.create_task(emit())
@@ -715,7 +715,45 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
         assert metrics_loud.stream_delay_s is None
         assert metrics_loud.echo_tail_s is None
         assert metrics_loud.ambient_rms >= door_camera_audio.MAX_AMBIENT_RMS
-        assert metrics_loud.threshold_rms >= door_camera_audio.MAX_AMBIENT_RMS * 3.0
+        assert metrics_loud.threshold_rms == door_camera_audio.MAX_CAMERA_THRESHOLD
+
+
+async def test_loud_start_does_not_block_visitor(hass: HomeAssistant) -> None:
+    """A loud transient on the first chunk is smoothed out and capped."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    # First chunk is a loud passing car (0.5), followed by quiet baseline (0.0001).
+    proc = FakeSubprocess([_f32_chunk(0.5)], chunk_delay_s=0.0)
+    proc.live_queue = q
+    for _ in range(12):
+        q.put_nowait(_f32_chunk(0.0001))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            # Wait for quiet baseline chunks to enter the rolling ambient window.
+            for _ in range(50):
+                if len(channel._ambient_window) >= 10:
+                    break
+                await asyncio.sleep(0.01)
+            assert (
+                channel._camera_threshold(channel._ambient_rms)
+                == door_camera_audio.MIN_CAMERA_THRESHOLD
+            )
+            # Even if ambient_rms were high, threshold is capped at MAX_CAMERA_THRESHOLD.
+            assert (
+                channel._camera_threshold(0.5) == door_camera_audio.MAX_CAMERA_THRESHOLD
+            )
+            for _ in range(4):
+                q.put_nowait(_f32_chunk(0.005))
+            for _ in range(12):
+                q.put_nowait(_f32_chunk(0.0001))
+            pcm, stamp = await channel.listen(2)
+            assert pcm
+            assert stamp > 0.0
 
 
 async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
@@ -808,3 +846,115 @@ async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
             assert muted.speaking_chunks >= 1
             assert muted.speaking_peak_rms == 0.0
             assert muted.post_speak_peak_rms == 0.0
+
+
+async def test_voice_at_0011_detected_after_loud_start(hass: HomeAssistant) -> None:
+    """Threshold cap at VAD_THRESHOLD lets a 0.011 voice pass even after a loud start."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.08)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(10):
+        q.put_nowait(_f32_chunk(0.08))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+            assert (
+                channel._camera_threshold(channel._ambient_rms)
+                == door_camera_audio.VAD_THRESHOLD
+            )
+            for _ in range(4):
+                q.put_nowait(_f32_chunk(0.011))
+            for _ in range(12):
+                q.put_nowait(_f32_chunk(0.0001))
+            pcm, stamp = await channel.listen(2)
+            assert pcm
+            assert stamp > 0.0
+
+
+async def test_visitor_still_speaking_on_timeout_heard_next_listen(
+    hass: HomeAssistant,
+) -> None:
+    """A visitor speaking past listen() timeout is still heard in the next listen()."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.0001)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(10):
+        q.put_nowait(_f32_chunk(0.0001))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(
+            hass, entity_id, echo_tail_s=0.0, stream_delay_s=0.0
+        ) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+
+            async def continuous_talk() -> None:
+                for _ in range(30):
+                    q.put_nowait(_f32_chunk(0.015))
+                    await asyncio.sleep(0.04)
+
+            talker = asyncio.create_task(continuous_talk())
+            pcm1, _ = await channel.listen(1)
+            await talker
+            assert pcm1
+
+            for _ in range(4):
+                q.put_nowait(_f32_chunk(0.015))
+            for _ in range(12):
+                q.put_nowait(_f32_chunk(0.0001))
+            pcm2, stamp2 = await channel.listen(2)
+            assert pcm2
+            assert stamp2 > 0.0
+
+
+async def test_late_echo_after_play_does_not_raise_threshold(
+    hass: HomeAssistant,
+) -> None:
+    """Late echo chunks during play_end + stream_delay_s + echo_tail_s are skipped."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.0001)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(5):
+        q.put_nowait(_f32_chunk(0.0001))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(
+            hass, entity_id, echo_tail_s=0.15, stream_delay_s=0.15
+        ) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+            await channel.play(b"tts-wav", lambda: None)
+            for _ in range(6):
+                q.put_nowait(_f32_chunk(0.08))
+            await asyncio.sleep(0.05)
+            assert channel._ambient_rms < 0.001
+            assert (
+                channel._camera_threshold(channel._ambient_rms)
+                == door_camera_audio.MIN_CAMERA_THRESHOLD
+            )

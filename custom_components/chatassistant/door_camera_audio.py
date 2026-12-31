@@ -5,7 +5,7 @@ from __future__ import annotations
 from array import array
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import logging
@@ -34,7 +34,9 @@ MAX_CONFIGURED_DELAY_S = 10.0
 MAX_BUFFER_CHUNKS = 250
 VAD_THRESHOLD = 0.01
 MIN_CAMERA_THRESHOLD = 0.0015
-AMBIENT_SAMPLE_S = 0.25
+MAX_CAMERA_THRESHOLD = VAD_THRESHOLD
+AMBIENT_SAMPLE_S = 0.5
+AMBIENT_WINDOW_CHUNKS = 78
 NOISE_FACTOR = 3.0
 MAX_AMBIENT_RMS = 0.2
 FFMPEG_PROBESIZE = "32768"
@@ -85,6 +87,14 @@ def _ffconcat_manifest(stream_url: str) -> bytes:
     lines.append(f"option probesize {FFMPEG_PROBESIZE}")
     lines.append(f"option analyzeduration {FFMPEG_ANALYZEDURATION}")
     return ("\n".join(lines) + "\n").encode()
+
+
+def _ambient_percentile(samples: Iterable[float]) -> float:
+    """Return a low (20th) percentile RMS so short voices do not raise the floor."""
+    ordered = sorted(samples)
+    if not ordered:
+        return 0.0
+    return ordered[len(ordered) // 5]
 
 
 def _chunk_rms(chunk: bytes) -> float:
@@ -192,6 +202,8 @@ class CameraDoorAudio:
         self._last_time_to_first_audio_s = 0.0
         self._stream_start_s = 0.0
         self._ambient_rms = 0.0
+        self._ambient_window: deque[float] = deque(maxlen=AMBIENT_WINDOW_CHUNKS)
+        self._playing = False
         self._closed = False
         self._active_proc: asyncio.subprocess.Process | None = None
         self._ring: deque[tuple[int, float, bytes]] = deque(maxlen=MAX_BUFFER_CHUNKS)
@@ -270,7 +282,6 @@ class CameraDoorAudio:
                                 self._stream_start_s = max(
                                     0.0, time.monotonic() - open_at
                                 )
-                                self._ambient_rms = _chunk_rms(chunk)
                                 self._ready.set()
                             else:
                                 try:
@@ -281,9 +292,22 @@ class CameraDoorAudio:
                                 except (asyncio.IncompleteReadError, TimeoutError):
                                     dropped = True
                                     break
+                            chunk_at = time.monotonic()
+                            echo_until = (
+                                self._last_play_end
+                                + self._echo_tail_s
+                                + self._stream_delay_s
+                                if self._last_play_end > 0.0
+                                else 0.0
+                            )
+                            if not self._playing and chunk_at >= echo_until:
+                                self._ambient_window.append(_chunk_rms(chunk))
+                                self._ambient_rms = _ambient_percentile(
+                                    self._ambient_window
+                                )
                             async with self._cond:
                                 self._seq += 1
-                                self._ring.append((self._seq, time.monotonic(), chunk))
+                                self._ring.append((self._seq, chunk_at, chunk))
                                 self._cond.notify_all()
                     finally:
                         self._active_proc = None
@@ -341,9 +365,11 @@ class CameraDoorAudio:
             started=on_started,
             raise_errors=True,
         )
+        self._playing = True
         try:
             await talk.run(audio)
         finally:
+            self._playing = False
             if did_start:
                 self._last_play_end = time.monotonic()
 
@@ -358,7 +384,10 @@ class CameraDoorAudio:
                 await self._cond.wait()
 
     def _camera_threshold(self, ambient_rms: float) -> float:
-        return max(MIN_CAMERA_THRESHOLD, ambient_rms * NOISE_FACTOR)
+        return min(
+            MAX_CAMERA_THRESHOLD,
+            max(MIN_CAMERA_THRESHOLD, ambient_rms * NOISE_FACTOR),
+        )
 
     async def listen(self, seconds: int) -> tuple[bytes, float]:
         """Read from the running stream after the echo window and return PCM16."""
@@ -407,18 +436,20 @@ class CameraDoorAudio:
         return pcm, vad.end
 
     async def _measure_ambient_rms(self) -> float:
-        """Sample ambient stream noise before playing the test tone."""
-        ambient_rms = 0.0
+        """Sample ambient stream noise over a quiet window before playing."""
+        samples: list[float] = []
         try:
             async with asyncio.timeout(AMBIENT_SAMPLE_S):
-                for _ in range(4):
+                for _ in range(8):
                     _, chunk = await self._next_chunk()
-                    ambient_rms = max(ambient_rms, _chunk_rms(chunk))
+                    samples.append(_chunk_rms(chunk))
         except TimeoutError:
             pass
-        if ambient_rms > 0.0:
+        if samples:
+            ambient_rms = _ambient_percentile(samples)
             self._ambient_rms = ambient_rms
-        return ambient_rms
+            return ambient_rms
+        return self._ambient_rms
 
     async def measure(self, audio: bytes) -> CameraAudioMetrics:
         """Play a test tone on the running stream and measure latencies; save nothing."""
