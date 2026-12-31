@@ -49,6 +49,9 @@ from ..const import (
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
+    CONF_MESSENGER_PUSH_GROUPS,
+    CONF_MESSENGER_PUSH_MODULES,
+    CONF_MESSENGER_PUSH_TARGETS,
     CONF_NOTIFY_SERVICE,
     CONF_PUSH_EVENTS,
     CONF_PUSH_OWN_USER_ONLY,
@@ -64,6 +67,7 @@ from ..const import (
     CONF_VOICE_MESSAGES,
     DEFAULT_READ_LONG,
     DOMAIN,
+    MESSENGER_PUSH_MODULES,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
 )
@@ -475,6 +479,15 @@ class AnnounceOptionsMixin(_OptionsBase):
                     CONF_XPLORA_NOTIFY_TARGETS: list(
                         user_input.get(CONF_XPLORA_NOTIFY_TARGETS) or []
                     ),
+                    CONF_MESSENGER_PUSH_TARGETS: list(
+                        user_input.get(CONF_MESSENGER_PUSH_TARGETS) or []
+                    ),
+                    CONF_MESSENGER_PUSH_MODULES: list(
+                        user_input.get(CONF_MESSENGER_PUSH_MODULES) or []
+                    ),
+                    CONF_MESSENGER_PUSH_GROUPS: bool(
+                        user_input.get(CONF_MESSENGER_PUSH_GROUPS)
+                    ),
                 }
             )
         phones = phone_targets(self.hass)
@@ -486,6 +499,12 @@ class AnnounceOptionsMixin(_OptionsBase):
         xplora_options = phone_options + [
             SelectOptionDict(value=service, label=service)
             for service in xplora_targets
+            if service not in {phone.service for phone in phones}
+        ]
+        message_targets = list(current.get(CONF_MESSENGER_PUSH_TARGETS) or [])
+        message_options = phone_options + [
+            SelectOptionDict(value=service, label=service)
+            for service in message_targets
             if service not in {phone.service for phone in phones}
         ]
         targets = current.get(CONF_PUSH_TARGETS)
@@ -539,6 +558,37 @@ class AnnounceOptionsMixin(_OptionsBase):
                         mode=SelectSelectorMode.LIST,
                     )
                 ),
+                vol.Optional(
+                    CONF_MESSENGER_PUSH_TARGETS, default=message_targets
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=message_options,
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_MESSENGER_PUSH_MODULES,
+                    default=list(
+                        current.get(CONF_MESSENGER_PUSH_MODULES, MESSENGER_PUSH_MODULES)
+                    ),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value=key,
+                                label="WhatsApp" if key == "whatsapp" else key.title(),
+                            )
+                            for key in MESSENGER_PUSH_MODULES
+                        ],
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_MESSENGER_PUSH_GROUPS,
+                    default=current.get(CONF_MESSENGER_PUSH_GROUPS, False),
+                ): bool,
             }
         )
         return self.async_show_form(step_id="push", data_schema=schema)

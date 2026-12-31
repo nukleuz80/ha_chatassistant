@@ -5,6 +5,337 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.42] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Speak through the camera:** In the camera tab, **Speak** starts the microphone and another tap ends it. Or you type a sentence and the camera reads it out. This works with Reolink cameras with a speaker that are set up in Home Assistant with the **Reolink** integration. If the picture comes from another integration, choose the Reolink camera under **Speak through**. You can choose the voice for typed sentences.
+
+---
+
+## [1.1.0-rc.41] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Facebook Messenger (experimental):** Read and answer personal Facebook chats in a tab of their own, including photos. This needs the separate bridge app. Off by default.
+- **Messages from automations:** The action `chatassistant.send_messenger_message` sends text, a camera picture or both to WhatsApp, Telegram, Signal, Matrix, Discord and PlayStation. Only to chats you allow under **Configure → Messengers → Contacts for automations**.
+- **One-time text:** Send passwords and the like with **Plus → One-time text**. Depending on the messenger, the text can be viewed only once or is deleted for everyone after 1 to 60 minutes. The recipient can still copy it.
+- **Doorbell:** Each doorbell can take a picture and send it with a message to chosen chats, at most one message per ring and chat. The last 50 pictures stay private in the doorbell history. All of it is off by default.
+- **Friends, share entities:** Share single sensors with a friend's Home Assistant, until a date if you like. You can also let them control chosen lights, switches, fans and covers. Doors and gates are excluded.
+- **Friends as tiles:** Switch between list and tiles in the chat. Tiles show the shared values.
+- **Friend for everyone:** Administrators turn a personal friend into a shared contact without a new invitation.
+- **Friends in the home network:** Private addresses can be allowed one by one. If a friend is reachable in one direction only, this is now shown.
+
+### 🔧 Fixed
+- **Baby monitor:** The device in the nursery shows "Paused" while a parent talks.
+- **Pictures in chats:** Photos appear as a bounded preview and open in full size with a tap.
+- All fixes from 1.0.6, 1.0.7 and 1.0.8 are included. **Please note:** the FRITZ!Box phone book needs its own login under **Configure → Phone**, and you enter the number of the Xplora watch under **Configure → Messengers → Xplora permissions**.
+
+---
+
+## [1.1.0-rc.31] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **PlayStation chat:** Direct chats with friends now appear. Before, the list stayed empty although the connection was up.
+
+---
+
+## [1.1.0-rc.30] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **PlayStation chat:** The chat list now loads. Before, signing in worked but was followed by "connection failed". You do not need to sign in again.
+- **Messenger errors:** If the connection to PlayStation fails, the card and the log show the reason.
+
+---
+
+## [1.1.0-rc.29] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **PlayStation chat (experimental):** Read and answer your existing friend and group chats from the PlayStation Network, with text and pictures (JPEG or PNG up to 1 MB). It is off by default, set it up under **Configure → Messengers → PlayStation**. New messages arrive with a delay: after about 20 seconds in the open chat, otherwise after about three minutes.
+- ⚠️ This access is unofficial. Sony may block it or restrict your account, we recommend a separate account. The module has not been tested with a real account yet.
+
+---
+
+## [1.1.0-rc.28] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Answer messenger messages in the push:** When somebody writes to you on WhatsApp, Telegram, Signal, Matrix or Discord, your phone notifies you. You answer right in the notification, and the reply goes back through the same messenger. A tap opens the chat. Switch it on under **Configure → Notifications & announcements → Push to phones → Phones for messenger messages**, only for phones of administrators. 🌍 Name and text go through Apple or Google.
+- **Shared inbox:** If you like, the chats of all messengers appear in one tab. The switch is in the card settings and applies to your user on all devices.
+
+### ⚠️ Please set up once if you use it
+- **Calling an Xplora watch:** Enter the watch's phone number under **Configure → Messengers → Xplora sharing**.
+- **School times and reminders of the watch:** If the sensors of the Xplora integration are disabled, administrators switch them on in the tab with **Switch on the sensor**.
+
+### 🔄 Changed (as in 1.0.6)
+- **Other integrations:** ChatAssistant now talks to the Xplora watch and Home Assistant's Telegram bot only through their public interfaces.
+- **No automatic reload:** The page no longer reloads by itself. After a change of user, a notice with a button appears.
+
+---
+
+## [1.1.0-rc.27] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Dream jar post:** A grandparent or a parent on a trip speaks a greeting into a dream jar. A golden jar then glows in the screensaver **Dream jars (3D)**. When your child taps it, the voice and the dream come out. An administrator switches it on under **Baby monitor → Dream jar post** and releases recordings by other users first.
+- **Translate at the door (experimental):** If a courier does not speak your language, you read their words in yours and answer in it too. They hear the answer in their language. Ready-made sentences come in seven languages and need no AI. Only for Eufy doorbells and administrators, switched on in the doorbell profile. 🌍 Cloud services receive speech and text.
+
+---
+
+## [1.1.0-rc.26] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Rate baby monitor alarms:** Open alarms are collected on the start page under **Rate alarms**. There you say in your own time whether it really was crying or barking, one by one or with **All correct**. Several alarms in quick succession count as one. They stay there until Home Assistant restarts.
+- **Dog barking learns too:** Your ratings now also improve bark detection. It adapts once enough right and wrong alarms are rated and the result is measurably better. Crying and barking can be reset separately.
+- **Noise filter for listening:** A filter with the levels **Light** and **Strong** reduces background noise on the parent device. Turn it on or off in the live view at any time. Sound detection is not affected.
+
+### 🐛 Fixed
+- **WhatsApp:** One conversation no longer shows up as several chats. Messages written on the phone went to a chat called "None", and some replies to a second chat with the profile name. Pictures, editing, deleting and forwarding now work for such messages too.
+
+---
+
+## [1.1.0-rc.25] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Running baby monitor on all your devices:** The **Baby monitor running** tile now appears on every device signed in with one of the receiver accounts, including a new phone. Tap it to watch and listen. Alarms still go to the selected devices only, and other accounts see nothing.
+- **Your choice:** To show the tile on the selected devices only, an administrator turns off **Show running baby monitors on all devices of the receiver accounts** under **Baby monitor → Fine-tuning**. This applies at once, also to running baby monitors.
+
+---
+
+## [1.1.0-rc.24] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Baby monitor push:** Tapping an alert also opens the live view directly if your phone now reports under a new ID, for example after the browser storage was cleared. The start page then shows the **Baby monitor running** tile again. This only applies to accounts that are allowed for the baby monitor and have chosen a phone for its alarms. Devices disconnected at the sender stay out.
+
+---
+
+## [1.1.0-rc.23] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Baby monitor “No longer listening”:** If the live view on the parent device drops and no other device is listening, you get a notification after about a minute on the phone you chose under **Alarm via mobile app**. One tap opens the view again. If no phone is chosen, the note appears on the device in the nursery. Nothing is sent when you close the view yourself. You can turn this off in the start dialog.
+
+### 🐛 Fixed
+- **Baby monitor camera:** If the camera hangs at the start, the device gives up after 15 seconds, tries again and otherwise uses another camera instead of getting stuck without a message.
+- **Changing accounts:** When you sign in to a messenger with another account, the open chat closes, so no message goes out through the wrong account by accident.
+- **Scheduled messages:** If it is unclear whether a message arrived, ChatAssistant does not send it again. The card says so and asks before sending once more.
+- **Chat list:** If the first load fails, the card tries again on its own.
+- **Setting up WhatsApp:** The setup explains the passkey step, notices a wrong address and says why a QR code does not appear.
+- **Setting up Signal:** If the Signal app has several accounts, ChatAssistant asks instead of guessing. You link a new phone on purpose. PIN and SMS errors are explained clearly.
+- **Discord:** Large attachments arrive complete.
+- **Send errors:** Messages about unclear sends appear in your language.
+
+---
+
+## [1.1.0-rc.22] - 2026-12-28
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Archived chats:** Put a chat aside with **Archive** in the chat info. It then sits above the list under **Archived** and stays there, even when new messages arrive. This works for all messengers, only in ChatAssistant and separately for each user. Nothing changes on your phone.
+- **WhatsApp profile pictures:** The chat list and the chat show the pictures of your contacts and groups. Home Assistant loads them directly from WhatsApp.
+- **New icons:** The ChatAssistant apps share one look.
+
+### 🐛 Fixed
+- **Linking WhatsApp:** If the QR code has expired, **Show a new QR code** gets you a fresh one.
+- **Sending with Signal:** ChatAssistant now notices when Signal could not deliver a message and assigns edits to the right message. If the connection drops while a photo is being forwarded, its caption no longer arrives twice.
+- **Signing out of Matrix:** If you signed in with an access token from another app, that app stays signed in when you sign out in ChatAssistant.
+- **Sending with Matrix:** While it is unclear whether a room is encrypted, ChatAssistant asks the server before sending instead of accidentally sending without encryption.
+- **Setting up Matrix:** If the server does not answer like a Matrix server, the form says so. Changing the account or server requires a new sign-in.
+- **Discord:** Direct messages stay in the list after a restart. If a required switch in the Discord developer portal is off, the message names it.
+- **Telegram:** After a failed start ChatAssistant reconnects on its own. **Log out** also ends the session at Telegram.
+
+---
+
+## [1.1.0-rc.21] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Linking WhatsApp:** The QR code appears again. With the current WAHA app the box stayed empty.
+- **Address of the WAHA and Signal apps:** ChatAssistant proposes the right address if you installed the app from our repository. A saved address stays as it is.
+- **Setting up WhatsApp:** After an error message the form keeps what you entered.
+
+---
+
+## [1.1.0-rc.20] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🐛 Fixed
+- **Baby monitor, Stop no longer gets lost:** If the connection is down when you press Stop, it is sent later, even if you reload the page or close it and open it again. Before, this counted as an outage.
+- **Baby monitor, all-clear after Stop:** If an outage warning was already sent and the baby monitor is stopped afterwards, a second message says that the warning no longer applies.
+- **Allowed areas, call log:** Only users with the **Landline** area see landline calls, and visits at the QR doorbell need **Cameras and doorbell**.
+- **Discord:** The tab has an icon again.
+- **Log:** Users without shared contacts in the children's messenger no longer cause an error when they open the card.
+
+---
+
+## [1.1.0-rc.19] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### ✨ New
+- **Five 3D screensavers for the baby monitor:** floating dream islands, dream jars, Stone Age night, night reef and a snow globe. Devices that are too slow for them show a flat picture instead.
+- **Volume of your voice:** The slider below the talk button sets how loud your voice is in the room. Your device remembers the value for each room.
+
+### 🐛 Fixed
+- **Door assistant:** It no longer gives up when the doorbell needs longer until its live stream runs. If it still cannot take over, the doorbell view says so.
+- **Baby monitor, muted microphone:** If the microphone is muted in Windows or with the microphone key, the device no longer shows **Active** after 30 seconds, but **Paused** or **No sound**. If it is clearly muted, the parent devices are warned too.
+- **Microphone in other pages:** When a page inside Home Assistant opens the microphone, ChatAssistant releases its idle audio output for it. Ringing and warning tones always play to the end.
+- **Room climate:** The warnings now speak of the room instead of the nursery.
+
+---
+
+## [1.1.0-rc.18] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🐛 Fixed
+- **Writing along in conferences:** With three or more people in a call, each device now starts only after the person there has agreed. Before, the consent of one person could also start the device of another.
+- **Hanging up while connecting:** If you hang up while the browser still asks for camera and microphone, no call is placed any more and the camera switches off again.
+- **Declined calls:** A late refusal no longer ends the next call.
+- **Ringing after a connection loss:** If the caller has hung up meanwhile, your device stops ringing as soon as it is connected again.
+
+---
+
+## [1.1.0-rc.17] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Running baby monitor on the start page:** While a baby monitor or sound monitor you may watch is running, a **Baby monitor running** tile with the device name appears at the top. Tap it to watch and listen. It also shows when the sender loses its connection. The list of stations shows which device is sending.
+
+### 🐛 Fixed
+- **Baby monitor:** Remembered devices now show their name while they sleep, not an internal ID.
+
+---
+
+## [1.1.0-rc.16] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ✨ New
+- **Attachment menu:** You now choose photos, files and everything else with large round icons. Only what the messenger supports is offered.
+- **Message field:** The plus is on the left, emoji are inside the field, and phones and tablets have their own camera button. On narrow screens, **Send later** and **Translate** are in the plus menu.
+- **Long messages** are collapsed and open with **Read more**, also in the direct chat.
+- **Reactions:** In WhatsApp, Signal, Matrix and Discord you can react with any emoji. Telegram only allows a fixed set.
+- **Forward:** Photos and links now have their own button next to them.
+- **Info in the message menu:** It shows the sender, the time, whether the message was edited and whether it was read.
+- **Bubbles** have a small point, and **Newest** is a round button.
+
+---
+
+## [1.1.0-rc.15] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🐛 Fixed
+- **Baby monitor without sound right after the start (mostly iPhone):** If no sound arrives from the microphone, the device in the nursery now tries to repair this itself. Picture, connection and sleep music keep running. If that does not help, the warning names the real reason and offers **Restart**.
+- **Messenger chats:** A read receipt no longer removes the star and the "edited" mark.
+- **Direct chat:** Line breaks are shown again.
+- **Room chat:** A photo or voice message that could not be sent is now marked as failed.
+- **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
+- **Outdated page notice:** It now compares pre-release versions correctly and shows the reload button again.
+
+---
+
+## [1.0.8] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🔧 Fixed
+- **Images in chats:** Photos appear as a bounded preview instead of their original size and open large on tap. The scroll position is kept while they load. This applies to home, friend, in-call, messenger and Xplora chats.
+
+---
+
+## [1.0.7] - 2026-12-30
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### ⚠️ Please set up once if you use it
+- **FRITZ!Box phone book:** ChatAssistant no longer takes over the password from **FRITZ!Box Tools**. Enter the FRITZ!Box address, user and password once under **Configure → Phone**. A notice under "Repairs" reminds you.
+
+### 🔒 Privacy
+- **Phone numbers:** For landline calls the missed calls sensor only names callers from the phone book. The AI summary no longer writes a number into the sensor and the event.
+
+### 🔧 Fixed
+- **Baby monitor:** Short connection gaps are waited out instead of rebuilding the connection. Returning to the app keeps a healthy connection.
+- **Inviting friends on a phone:** The dialog scrolls. Code and PIN have their own copy buttons, and the dialog stays open.
+
+### 📖 Docs
+- Discord and Matrix contact links added.
+
+---
+
+## [1.0.6] - 2026-12-29
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### ⚠️ Please set up once if you use it
+- **Calling an Xplora watch:** Enter the watch's phone number under **Configure → Messengers → Xplora sharing**. ChatAssistant no longer reads it from the Xplora account itself.
+- **School times and reminders of the watch:** Both tabs now read the sensors of the Xplora integration. If they are disabled, administrators switch them on in the tab with **Switch on the sensor**.
+
+### 🔄 Changed
+- **Other integrations:** ChatAssistant now talks to the Xplora watch and Home Assistant's Telegram bot only through their public interfaces. Answers to a doorbell message are therefore also visible to your automations as normal Telegram events.
+- **No automatic reload:** The page no longer reloads by itself. If a different user signs in, a notice with a button appears.
+- **Apps:** Babyphone, Signal, Phone and WAHA share one look.
+
+### 🔧 Fixed
+- **WhatsApp:** The QR code appears reliably, an expired one can be requested again, and missing steps while linking are explained. There is only one chat per person, and the chat "None" no longer appears.
+- **Signal:** A new phone can be linked on purpose, and PIN and SMS errors are named clearly. Each account has its own chat history. Editing, quoting and deleting hit the right message.
+- **Matrix, Discord and Telegram:** Setup and sign-in are more reliable. Larger files from Discord arrive complete.
+- **Messenger setup:** For WhatsApp and Signal the address of the installed app is suggested, and your input stays after an error. After a change of account the open chat closes, so nothing goes out through the wrong account.
+- **Scheduled messages:** If it is unclear whether a message arrived, it is not sent several times. You are asked instead.
+- **Baby monitor:** If the camera hangs at the start, it is tried again and the reason is named. **Stop** also works after a connection loss or reload, and an outage warning is lifted afterwards. A microphone muted in the system is no longer shown as active.
+- **Door assistant:** It waits longer for a slow camera picture and shows when it could not answer.
+- **Microphone:** ChatAssistant releases the sound when another page in Home Assistant needs the microphone.
+
+---
+
+## [1.0.5] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices.
+
+### 🔧 Fixed
+- **Writing along in conferences:** With three or more people in a call, each device now starts only after the person there has agreed. Before, the consent of one person could also start the device of another.
+- **Hanging up while connecting:** If you hang up while the browser still asks for camera and microphone, no call is placed any more and the camera switches off again.
+- **Declined calls:** A late refusal no longer ends the next call.
+- **Ringing after a connection loss:** If the caller has hung up meanwhile, your device stops ringing as soon as it is connected again.
+- **Baby monitor:** Remembered devices now show their name while they sleep, not an internal ID.
+
+---
+
+## [1.0.4] - 2026-12-27
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery.
+
+### 🔧 Fixed
+- **Baby monitor without sound right after the start (mostly iPhone):** If no sound arrives from the microphone, the device in the nursery now tries to repair this itself. Picture, connection and sleep music keep running. If that does not help, the warning names the real reason and offers **Restart**.
+- **Messenger chats:** A read receipt no longer removes the star and the "edited" mark.
+- **Direct chat:** Line breaks are shown again.
+- **Room chat:** A photo or voice message that could not be sent is now marked as failed.
+- **Phone book:** Numbers written as "+49 (0)30 …" are recognised, so the name also appears for these calls.
+
+---
+
 ## [1.1.0-rc.14] - 2026-12-26
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.
@@ -281,6 +612,23 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 - **Long conversations are evaluated completely:** Until now, the middle of long conversations was left out. The AI assistant now works through them in parts and merges the results. If something is still missing, it says so above the result. This takes longer and needs more AI requests. With a cloud assistant, the whole text goes to its provider.
 - **Texts in the language of Home Assistant:** Preset push replies and announcements, Telegram buttons and error messages appear in English unless Home Assistant is set to German. Your own texts stay as they are.
 - **Only for languages other than German:** Android phones get new notification channels, so set their sound and importance again once. AI summaries appear in English. After changing the language, reload the integration.
+
+---
+
+## [1.0.3] - 2026-12-26
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on all devices, including the one in the nursery. Check there that the baby monitor shows **Active** again.
+
+### 🔧 Fixed
+- **The baby monitor only shows "Active" while it really listens:** If the microphone is muted, the detection model has failed or the device is too slow, it now shows **Paused** with the reason. The parent devices get an outage warning. Once the device is fast enough again, it continues by itself. That is why the parent devices briefly show "Paused" at the start.
+- **Baby monitor, outage warning:** It is no longer lost when the integration is reloading or the storage cannot be read for a moment.
+- **Call history:** If several people use the same browser, each one only sees their own calls. The local list in the browser therefore starts empty once. The history in Home Assistant is kept.
+- **Phone book:** ChatAssistant only sends the CardDAV login to the address you entered. If an `http://` address redirects to `https://`, please enter the `https://` address. Removing the last phone book also deletes the stored contacts.
+- **Connected homes:** New addresses outside the home network need `https://`. Existing addresses and Tailscale keep working.
+- **Landline:** If the phone app does not answer, signing in no longer hangs. An outage and its end are logged once each.
+- **Reloading the integration:** Ringing calls end on time afterwards, **Do not disturb** and quiet time expire at the right moment, and messages you just starred stay starred.
+- **Scheduled messages:** A message that is just being sent can no longer seemingly be edited or sent a second time.
+- **Conference with friends:** A late invitation no longer applies to the next conference in the same room.
 
 ---
 

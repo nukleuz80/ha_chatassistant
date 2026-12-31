@@ -29,8 +29,10 @@ from custom_components.chatassistant.const import (
 )
 from custom_components.chatassistant.doorbell import discovery_candidates
 from custom_components.chatassistant.notify_channels import CONF_XPLORA_NOTIFY_TARGETS
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
@@ -1296,55 +1298,59 @@ async def test_visit_timer_and_audio_link(
 @pytest.mark.parametrize("bot", [True, False])
 @pytest.mark.parametrize("photo", [True, False])
 async def test_visit_group(
-    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any, bot: bool, photo: bool
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any, bot: bool, photo: bool, tmp_path: Path
 ) -> None:
     """Bind buttons and numeric replies to the active profile and approved sender."""
-    import sys
-
-    class Consumed(Exception):
-        pass
-
-    monkeypatch.setitem(
-        sys.modules,
-        "telegram",
-        SimpleNamespace(
-            Update=object,
-            InlineKeyboardMarkup=list,
-            InlineKeyboardButton=lambda line, callback_data: (line, callback_data),
-        ),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "telegram.ext",
-        SimpleNamespace(TypeHandler=Mock(), ApplicationHandlerStop=Consumed),
-    )
     hass.states.async_set(RING, "off")
     entry = await _setup(hass, door_ai=True, door_pipeline="local")
     runtime = entry.runtime_data
     doors = runtime.session_manager.doorbells
     card = await _card(hass_ws_client, "st_door", "Door")
     app = Mock()
-    msg = SimpleNamespace(chat_id=-55, message_id=42)
-    api = SimpleNamespace(
-        id=321,
-        username="test",
-        send_photo=AsyncMock(return_value=msg),
-        send_message=AsyncMock(return_value=msg),
-        edit_message_text=AsyncMock(),
-        edit_message_caption=AsyncMock(),
-    )
-    service = SimpleNamespace(bot=api, app=SimpleNamespace(application=app))
-    fake = SimpleNamespace(
+    actions: list[ServiceCall] = []
+    folder = tmp_path / "media"
+    folder.mkdir()
+    (folder / ".chatassistant-door-old.jpg").write_bytes(b"crashed")
+    hass.config.media_dirs = {"missing": str(tmp_path / "none"), "local": str(folder)}
+    hass.config.allowlist_external_dirs = {str(folder)}
+    pictures: list[bytes] = []
+
+    async def bot_action(call: ServiceCall) -> dict[str, Any] | None:
+        actions.append(call)
+        if call.service == "answer_callback_query":
+            raise HomeAssistantError("private")
+        if "file" in call.data:
+            pictures.append(Path(call.data["file"]).read_bytes())
+        return (
+            {"chats": [{"chat_id": -55, "message_id": 42}]}
+            if call.return_response
+            else None
+        )
+
+    for name in (
+        "send_photo", "send_message", "edit_message", "edit_caption",
+        "answer_callback_query",
+    ):
+        hass.services.async_register(
+            "telegram_bot", name, bot_action, supports_response=SupportsResponse.OPTIONAL
+        )
+    telegram = MockConfigEntry(
+        domain="telegram_bot",
+        title="Demo bot",
         entry_id="bot",
-        runtime_data=service,
-        subentries={"chat": SimpleNamespace(data={"chat_id": -55})},
+        state=ConfigEntryState.LOADED,
+        subentries_data=[
+            ConfigSubentryData(
+                data={"chat_id": -55}, subentry_type="allowed_chat_ids",
+                title="Family", unique_id="-55",
+            )
+        ],
     )
-    original = hass.config_entries.async_entries
-    monkeypatch.setattr(
-        hass.config_entries,
-        "async_entries",
-        lambda *a, **kw: [fake] if a == ("telegram_bot",) else original(*a, **kw),
-    )
+    telegram.add_to_hass(hass)
+    runtime.session_manager.telegram_enabled = True
+    runtime.session_manager._setup_telegram_listeners()
+    relayed = Mock()
+    monkeypatch.setattr(runtime.session_manager, "send_to_station", relayed)
     sent = {"out": True, "chat_id": "-55", "id": 42}
     module = SimpleNamespace(
         _user_id=321,
@@ -1369,7 +1375,9 @@ async def test_visit_group(
         assert not (await card.cmd(command, settings={**settings, "bot": "missing"}))[
             "success"
         ]
-    assert (await card.cmd(command, settings=settings))["success"]
+    answer = await card.cmd(command, settings=settings)
+    assert answer["success"]
+    assert answer["result"]["bots"] == {"bot/-55": "Demo bot"}
     hass.states.async_set(RING, "on")
     await hass.async_block_till_done()
     v = doors.visit
@@ -1407,38 +1415,45 @@ async def test_visit_group(
     v.select("parcel")
     await chat.task
     if bot:
-        call = (api.send_photo if photo else api.send_message).call_args
-        assert call.kwargs["reply_markup"] == [[("Wait", old)]]
-        edit = api.edit_message_caption if photo else api.edit_message_text
+        first, edit = actions
+        assert first.service == ("send_photo" if photo else "send_message")
+        assert first.data["config_entry_id"] == "bot" and first.data["chat_id"] == -55
+        assert first.data["parse_mode"] == "plain_text"
+        assert first.data["inline_keyboard"] == [[["Wait", old]]]
+        assert pictures == ([b"jpeg"] if photo else [])
+        if photo:
+            assert not list(folder.iterdir()), "the borrowed picture is gone"
+        assert edit.service == ("edit_caption" if photo else "edit_message")
         token = next(iter(chat.buttons))
-        assert edit.call_args.kwargs["reply_markup"] == [[("Garage", token)]]
-        query = SimpleNamespace(
-            message=msg, id="q", from_user=SimpleNamespace(id=77), answer=AsyncMock()
-        )
-        update = SimpleNamespace(callback_query=query, message=None)
-        for data, sender in [(old, 77), (token, 78), (token, 77), (token, 77)]:
-            query.data = data
-            query.from_user.id = sender
-            with pytest.raises(Consumed):
-                await chat.bot_update(update, None)
+        assert edit.data["message_id"] == 42
+        assert edit.data["inline_keyboard"] == [[["Garage", token]]]
+
+        async def fire(kind: str, **data: Any) -> None:
+            hass.bus.async_fire(
+                f"telegram_{kind}",
+                {"bot": {"config_entry_id": "bot"}, "chat_id": -55, "user_id": 77, **data},
+            )
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        press = {"id": "7", "data": token, "message": {"message_id": 42}}
+        for change in (
+            {"data": old}, {"user_id": 78}, {"chat_id": -56},
+            {"bot": {"config_entry_id": "other"}}, {"message": None}, {}, {},
+        ):
+            await fire("callback", **{**press, **change})
         assert v.queue == ["Garage"]
-        query.answer.side_effect = TimeoutError("private")
-        with pytest.raises(Consumed):
-            await chat.bot_update(update, None)
-        update.callback_query = None
-        await chat.bot_update(update, None)
-        update.message = SimpleNamespace(
-            chat_id=-55,
-            reply_to_message=msg,
-            message_id=43,
-            from_user=query.from_user,
-            sender_chat=None,
-            forward_origin=None,
-            text="1",
-        )
-        with pytest.raises(Consumed):
-            await chat.bot_update(update, None)
+        answers = [c for c in actions if c.service == "answer_callback_query"]
+        assert len(answers) == 5 and answers[0].data["callback_query_id"] == "7"
+        await fire("callback", id="8", data="/other")
+        reply = {"id": 43, "reply_to_message_id": 42, "text": "1"}
+        for change in ({"user_id": 78}, {"reply_to_message_id": 41}, {}, {}):
+            await fire("text", **{**reply, **change})
         assert v.queue == ["Garage", "Garage"]
+        bridged = [
+            c for c in relayed.call_args_list
+            if c.args[1].get("event_type") == "chat_message"
+        ]
+        assert len(bridged) == 1, "only the unrelated reply reaches the chat bridge"
     else:
         call = (module.async_send_media if photo else module.async_send_text).call_args
         assert "1. Wait" in call.args[-1]
@@ -1470,10 +1485,16 @@ async def test_visit_group(
     await chat.task
     assert not chat.active()
     if bot:
-        assert edit.call_args.kwargs["reply_markup"] is None
-        app.remove_handler.assert_called_once()
+        assert "inline_keyboard" not in actions[-1].data
+        before = list(v.queue)
+        await fire("callback", **{**press, "id": "9"})
+        assert v.queue == before, "nothing listens after the visit"
+        assert chat.bound()
     else:
         app.remove_event_handler.assert_called_once()
+    telegram.mock_state(hass, ConfigEntryState.NOT_LOADED)
+    if bot:
+        assert not chat.bound(), "a removed or stopped bot ends the chat"
     runtime.messenger_hub.modules.pop("telegram")
     await hass.config_entries.async_unload(entry.entry_id)
 

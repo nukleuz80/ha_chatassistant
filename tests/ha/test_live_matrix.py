@@ -18,6 +18,7 @@ from homeassistant.setup import async_setup_component
 
 ROOM = "!kueche:example.org"
 DIRECT_ROOM = "!direct:example.org"
+INVITATION = "!invite:example.org"
 NOW = 1764680000000
 
 
@@ -31,7 +32,12 @@ def _app(log: list[Any], push: asyncio.Queue[dict[str, Any]], token: str) -> web
     async def sync(request: web.Request) -> web.Response:
         auth(request)
         if "since" not in request.query:
-            return web.json_response({"next_batch": "s1", "rooms": {"join": {ROOM: {
+            return web.json_response({"next_batch": "s1", "rooms": {
+                "invite": {INVITATION: {"invite_state": {"events": [
+                    {"type": "m.room.member", "state_key": "@me:example.org",
+                     "sender": "@peer:example.org", "content": {"membership": "invite"}}
+                ]}}},
+                "join": {ROOM: {
                 "summary": {"m.joined_member_count": 2, "m.heroes": ["@oma:example.org"]},
                 "state": {"events": [
                     {"type": "m.room.name", "state_key": "", "content": {"name": "Küche"}},
@@ -134,7 +140,9 @@ async def test_matrix(
         res = await _result(ws)
         assert res["success"], res
         chats = {c["id"]: c for c in res["result"]["chats"] if c["module"] == "matrix"}
-        assert set(chats) == {ROOM, DIRECT_ROOM}
+        assert set(chats) == {ROOM, DIRECT_ROOM, INVITATION}
+        assert next(iter(chats)) == INVITATION
+        assert chats[INVITATION]["invite"] is True
         assert chats[ROOM]["name"] == "Küche" and chats[ROOM]["unread"] == 1
         assert chats[ROOM]["last_text"] == "Hallo"
         client = await hass_client()

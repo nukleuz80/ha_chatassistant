@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import inspect
-import sys
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -129,28 +128,23 @@ async def test_refresh_rechecks_access_and_state(
 
 
 @pytest.fixture
-def coordinator(bridge: tuple, monkeypatch: pytest.MonkeyPatch) -> Mock:
+def lists(bridge: tuple, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Attributes of the list sensor next to the message sensor."""
     hass, _connection, _msg = bridge
-    monkeypatch.setitem(
-        sys.modules,
-        "custom_components.xplora_watch.pyxplora_api.exception_classes",
-        SimpleNamespace(
-            AuthError=PermissionError,
-            ConnectionError=ConnectionError,
-            RateLimitError=RuntimeError,
-        ),
+    peer = Mock(disabled=False, entity_id="sensor.list")
+    monkeypatch.setattr(watch, "_watch_peer", Mock(return_value=peer))
+    message, attributes = hass.states.get.return_value, {}
+    hass.states.get.side_effect = lambda entity_id: (
+        SimpleNamespace(state="1", attributes=attributes)
+        if entity_id == peer.entity_id
+        else message
     )
-    monkeypatch.setattr(watch, "_watch_peer", Mock(return_value=Mock(disabled=False)))
-    provider = Mock(data={})
-    provider.is_confirmed_contact.return_value = False
-    provider._with_recovery = lambda fetch: fetch()
-    hass.data[watch._XPLORA] = {"account": provider}
     hass.services.async_call = AsyncMock()
-    return provider
+    return attributes
 
 
 async def test_school_schedule_delete_and_bulk(
-    bridge: tuple, coordinator: Mock
+    bridge: tuple, lists: dict[str, Any]
 ) -> None:
     hass, connection, msg = bridge
     row = {
@@ -160,50 +154,65 @@ async def test_school_schedule_delete_and_bulk(
         "weekRepeat": "1111100",
         "status": "ENABLE",
     }
-    coordinator.controller.getSilentTime = AsyncMock(return_value=[None, row])
+    lists["silent"] = [None, row]
     msg.update(silent_id="missing", delete=True)
     await check_error(watch.ws_school_times, bridge, "not_found")
     hass.services.async_call.assert_not_awaited()
     msg["silent_id"] = "a"
+    # The sensor can be reloading right after the action.
+    hass.services.async_call.side_effect = lambda *a, **kw: lists.clear()
     await inspect.unwrap(watch.ws_school_times)(*bridge)
     assert connection.send_result.call_args.args[1]["schedules"] == []
     assert hass.services.async_call.call_args.args[1] == "delete_silent"
     del msg["silent_id"], msg["delete"]
     msg["bulk"] = "off"
-    coordinator.data = {"test": {"silent": [{**row, "status": "DISABLE"}]}}
+    lists["silent"] = [row]
+    hass.services.async_call.side_effect = lambda *a, **kw: lists.update(
+        silent=[{**row, "status": "DISABLE"}]
+    )
     await inspect.unwrap(watch.ws_school_times)(*bridge)
     assert hass.services.async_call.call_args.args[1] == "turn_all_silents_off"
     assert connection.send_result.call_args.args[1]["schedules"][0]["enabled"] is False
-
-
-async def test_schedule_permissions_and_invalid_response(
-    bridge: tuple, coordinator: Mock
-) -> None:
-    hass, connection, _msg = bridge
-    coordinator.controller.getSilentTime = AsyncMock(return_value=None)
+    del msg["bulk"]
+    msg.update(silent_id="a", enabled=True)
+    hass.services.async_call.side_effect = lambda *a, **kw: lists.clear()
     await check_error(watch.ws_school_times, bridge, "xplora_schedules_failed")
-    coordinator.is_confirmed_contact.return_value = True
+
+
+async def test_schedule_permissions_and_missing_list(
+    bridge: tuple, lists: dict[str, Any]
+) -> None:
+    _hass, connection, _msg = bridge
     await check_error(watch.ws_school_times, bridge, "not_found")
     connection.user.permissions.check_entity.return_value = False
     await check_error(watch.ws_school_times, bridge, "unauthorized")
     await check_error(watch.ws_movement, bridge, "unauthorized")
-    hass.data.clear()
     connection.user.permissions.check_entity.return_value = True
+    watch._watch_peer.return_value.disabled = True
+    await check_error(watch.ws_school_times, bridge, "xplora_schedules_disabled")
+    watch._watch_peer.return_value = None
     await check_error(watch.ws_school_times, bridge, "not_found")
 
 
-async def test_history_errors(bridge: tuple, coordinator: Mock) -> None:
-    hass, _connection, msg = bridge
-    hass.config_entries.async_get_entry.return_value.data = {"timezone": "bad/zone"}
+async def test_history_days_and_zone(bridge: tuple, lists: dict[str, Any]) -> None:
+    hass, connection, msg = bridge
     hass.config.time_zone = "UTC"
-    coordinator.cached_history_days.return_value = []
-    coordinator.async_fetch_history_day = AsyncMock(side_effect=TimeoutError)
-    await check_error(watch.ws_movement, bridge, "xplora_movement_failed")
+    lists.update(timezone="bad/zone", history_days="broken")
+    await inspect.unwrap(watch.ws_movement)(*bridge)
+    result = connection.send_result.call_args.args[1]
+    assert result["timezone"] == "UTC" and len(result["days"]) == 3
+    assert result["history"] == {"entry_id": "account", "wuid": "test"}
     msg["day"] = "2099-01-01"
     await check_error(watch.ws_movement, bridge, "not_found")
-    coordinator.async_fetch_history_day.assert_awaited_once()
-    hass.config_entries.async_get_entry.return_value = None
-    await check_error(watch.ws_movement, bridge, "not_found")
+
+
+async def test_enable_unknown_list_sensor(
+    bridge: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _hass, _connection, msg = bridge
+    monkeypatch.setattr(watch, "_watch_peer", Mock(return_value=None))
+    msg["schedules"] = "alarms"
+    await check_error(watch.ws_enable, bridge, "not_found")
 
 
 async def test_successful_watch_actions(bridge: tuple) -> None:
@@ -222,6 +231,7 @@ async def test_successful_watch_actions(bridge: tuple) -> None:
         )
     }
     await check_error(watch.ws_send_media, bridge, "xplora_audio_encoder")
+    hass.config_entries.async_entries.return_value = []
     await check_error(watch.ws_call_target, bridge, "not_found")
 
 
