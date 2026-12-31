@@ -850,17 +850,21 @@ async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
 
 
 async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> None:
-    """Slow packet ACKs pipeline up to MAX_IN_FLIGHT and end is recorded before _close."""
+    """Slow ACKs use send_without_wait in order and record end before _close."""
     import time as _time
 
-    in_flight_now = 0
-    max_in_flight = 0
+    ack_calls = 0
+    no_wait_calls = 0
+    key_locks: dict[tuple[int, int], asyncio.Lock] = {}
     stop_finished_at = 0.0
 
     class SlowWire(FakeWire):
         def __init__(self) -> None:
             super().__init__()
-            self._connection = SimpleNamespace(send=self._slow_send)
+            self._connection = SimpleNamespace(
+                send=self._slow_send,
+                send_without_wait=self._send_no_wait,
+            )
 
         async def _slow_send(
             self,
@@ -869,13 +873,22 @@ async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> No
             full_mess_id: int,
             channel: int | None = None,
         ) -> None:
-            nonlocal in_flight_now, max_in_flight
-            in_flight_now += 1
-            max_in_flight = max(max_in_flight, in_flight_now)
-            try:
+            nonlocal ack_calls
+            # Model reolink-aio 0.23.4: same (cmd_id, full_mess_id) serializes.
+            lock = key_locks.setdefault((cmd_id, full_mess_id), asyncio.Lock())
+            async with lock:
+                ack_calls += 1
                 await asyncio.sleep(0.25)
-            finally:
-                in_flight_now -= 1
+
+        async def _send_no_wait(
+            self,
+            data: bytes,
+            cmd_id: int,
+            full_mess_id: int,
+            channel: int | None = None,
+        ) -> None:
+            nonlocal no_wait_calls
+            no_wait_calls += 1
 
         async def send(
             self, cmd_id: int, channel: int | None = None, *, body: str = ""
@@ -894,7 +907,7 @@ async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> No
 
     @asynccontextmanager
     async def long_pcm(_hass: HomeAssistant, *_args: object) -> Any:
-        # 12 blocks = 6 pipelined writes at 16 kHz (48960 bytes ~ 1.53 s)
+        # 12 blocks = 6 packets at 16 kHz (48960 bytes ~ 1.53 s)
         yield SimpleNamespace(
             communicate=AsyncMock(return_value=(b"\x01\x00" * 24480, b""))
         )
@@ -921,8 +934,8 @@ async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> No
     ):
         async with open_camera_audio(hass, entity_id) as channel:
             metrics = await run_measure(channel)
-            assert max_in_flight > 1
-            assert max_in_flight <= reolink.MAX_IN_FLIGHT
+            assert ack_calls == 2
+            assert no_wait_calls == 10
             assert stop_finished_at > 0.0
             assert channel._last_play_end < stop_finished_at
             assert metrics.expected_duration_s > 1.0

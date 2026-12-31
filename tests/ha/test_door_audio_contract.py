@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from io import BytesIO
 import math
+import shutil
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -193,6 +194,7 @@ async def test_speaker_contract(hass: HomeAssistant, kind: str) -> None:
                     {"supported_features": features},
                 )
 
+        assert await async_setup_component(hass, "http", {"http": {}})
         hass.services.async_register("media_player", "play_media", fake_play_media)
         hass.config.internal_url = "http://127.0.0.1:8123"
         speaker = MediaPlayerAudioSpeaker(hass, MEDIA_ENTITY, reserve_s=0.02)
@@ -273,7 +275,13 @@ async def test_media_player_edge_cases(hass: HomeAssistant) -> None:
     with pytest.raises(MediaPlayerUnavailableError):
         await speaker.play(_wav_bytes(), lambda: None)
 
-    # Non-WAV audio uses ffmpeg to convert to WAV
+    # Missing hass.http fails cleanly instead of handing out an unserved URL
+    hass.states.async_set(MEDIA_ENTITY, "idle", {"supported_features": 0})
+    with pytest.raises(MediaPlayerUnavailableError, match="http component"):
+        await speaker.play(_wav_bytes(), lambda: None)
+
+    assert await async_setup_component(hass, "http", {"http": {}})
+    # Non-WAV audio uses ffmpeg s16le -> wave.open to build a valid WAV header
     hass.config.internal_url = "http://127.0.0.1:8123"
     hass.states.async_set(MEDIA_ENTITY, "idle", {"supported_features": 0})
     hass.services.async_register("media_player", "play_media", AsyncMock())
@@ -281,7 +289,7 @@ async def test_media_player_edge_cases(hass: HomeAssistant) -> None:
     @asynccontextmanager
     async def fake_ffmpeg(*_a: Any, **_k: Any) -> Any:
         yield SimpleNamespace(
-            communicate=AsyncMock(return_value=(_wav_bytes(0.1), None))
+            communicate=AsyncMock(return_value=(bytes(RATE * 2 // 10), None))
         )
 
     with patch.object(media_player, "ffmpeg", side_effect=fake_ffmpeg):
@@ -300,6 +308,36 @@ async def test_media_player_edge_cases(hass: HomeAssistant) -> None:
     )
     with pytest.raises(MediaPlayerUnavailableError):
         await speaker.play(_wav_bytes(), lambda: None)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+async def test_media_player_real_ffmpeg_builds_accurate_wav_header(
+    hass: HomeAssistant,
+) -> None:
+    """Real ffmpeg converts non-WAV audio via s16le into a valid bounded WAV."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=0.25",
+        "-f",
+        "au",
+        "pipe:1",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    au_bytes, _ = await proc.communicate()
+    assert proc.returncode == 0 and au_bytes
+
+    wav_bytes, duration_s = await media_player._to_wav_and_duration(hass, au_bytes)
+    assert 0.2 <= duration_s <= 0.35
+    with wave.open(BytesIO(wav_bytes), "rb") as wav_in:
+        assert wav_in.getnframes() > 0
+        assert wav_in.getnframes() < RATE
+        assert 0.2 <= wav_in.getnframes() / wav_in.getframerate() <= 0.35
 
 
 async def test_media_player_unauthenticated_clip_fetch_and_cleanup(
@@ -381,6 +419,7 @@ async def test_registry_capabilities_and_open_door_audio(hass: HomeAssistant) ->
             reader,
         )
 
+    assert await async_setup_component(hass, "http", {"http": {}})
     hass.config.internal_url = "http://127.0.0.1:8123"
     hass.services.async_register("media_player", "play_media", AsyncMock())
     with (

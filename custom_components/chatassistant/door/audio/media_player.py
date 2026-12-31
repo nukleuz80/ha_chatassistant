@@ -52,9 +52,12 @@ class _DoorTtsClipView(HomeAssistantView):
 
 def _ensure_clip_view(hass: HomeAssistant) -> dict[str, tuple[bytes, str, float]]:
     """Register the temporary clip view once per Home Assistant instance."""
+    http = getattr(hass, "http", None)
+    if http is None:
+        raise MediaPlayerUnavailableError("http component unavailable")
     clips: dict[str, tuple[bytes, str, float]] = hass.data.setdefault(_CLIPS_KEY, {})
-    if not hass.data.get(_VIEW_KEY) and getattr(hass, "http", None) is not None:
-        hass.http.register_view(_DoorTtsClipView())
+    if not hass.data.get(_VIEW_KEY):
+        http.register_view(_DoorTtsClipView())
         hass.data[_VIEW_KEY] = True
     return clips
 
@@ -75,7 +78,7 @@ def supports_announce(hass: HomeAssistant, entity_id: str) -> bool:
 async def _to_wav_and_duration(
     hass: HomeAssistant, audio: bytes
 ) -> tuple[bytes, float]:
-    """Ensure audio is WAV and return (wav_bytes, duration_s)."""
+    """Ensure audio is WAV with an accurate header and return (wav_bytes, duration_s)."""
     if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
         try:
             with wave.open(BytesIO(audio), "rb") as stream:
@@ -93,20 +96,18 @@ async def _to_wav_and_duration(
         "-ac",
         "1",
         "-f",
-        "wav",
+        "s16le",
     ) as proc:
-        wav_bytes, _ = await proc.communicate(audio)
-    if not wav_bytes:
+        pcm, _ = await proc.communicate(audio)
+    if not pcm:
         raise ValueError("no speech")
-    if wav_bytes[:4] == b"RIFF" and wav_bytes[8:12] == b"WAVE":
-        try:
-            with wave.open(BytesIO(wav_bytes), "rb") as stream:
-                rate = stream.getframerate()
-                if rate > 0:
-                    return wav_bytes, stream.getnframes() / rate
-        except wave.Error:
-            pass
-    return wav_bytes, len(wav_bytes) / (2 * RATE)
+    buf = BytesIO()
+    with wave.open(buf, "wb") as wav_out:
+        wav_out.setnchannels(1)
+        wav_out.setsampwidth(2)
+        wav_out.setframerate(RATE)
+        wav_out.writeframes(pcm)
+    return buf.getvalue(), len(pcm) / (2 * RATE)
 
 
 def _clip_url(hass: HomeAssistant, token: str) -> str:
@@ -223,7 +224,7 @@ class MediaPlayerAudioSpeaker:
                     pass
                 self._ensure_available()
             else:
-                remaining = (duration_s + self._reserve_s) - (
+                remaining = min(MAX_PLAY_TIMEOUT_S, duration_s + self._reserve_s) - (
                     time.monotonic() - call_at
                 )
                 if remaining > 0:
