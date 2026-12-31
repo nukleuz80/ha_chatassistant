@@ -5,6 +5,21 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.43] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Crying alert with buttons and picture:** Watch, start the music box or turn it down right from the notification, with a camera picture if you like. Turn it on in the live view under **Buttons and camera image in crying alerts**, per phone and baby monitor. Off by default.
+- **Crying alert through silent mode and Focus:** Each account decides whether detected crying breaks through a silenced phone. On the iPhone you can also choose the volume.
+- **Baby monitor messages name the room,** as a push and as an announcement on Echo or the Xplora watch. The name is left out if notifications are anonymized.
+
+### 🔧 Improved
+- **Speak through the camera:** Typed sentences are spoken a little slower. A larger audio buffer bridges short Wi-Fi gaps.
+- **Baby monitor:** The settings below the live view are now one consistent list.
+
+---
+
 ## [1.1.0-rc.42] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.

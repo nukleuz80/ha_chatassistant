@@ -5,6 +5,21 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.43] - 2026-12-31
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Weinalarm mit Tasten und Bild:** Aus der Meldung heraus ansehen oder die Spieluhr starten und leiser stellen, auf Wunsch mit Kamerabild. Du schaltest es in der Live-Ansicht unter **Tasten und Kamerabild im Weinalarm** je Handy und Babyphone ein. Ab Werk aus.
+- **Weinalarm durch Stumm und Fokus:** Jedes Konto legt selbst fest, ob erkanntes Weinen das stumme Handy übertönt. Auf dem iPhone ist auch die Lautstärke wählbar.
+- **Babyphone-Meldungen nennen den Raum,** als Push und als Ansage auf Echo oder Xplora-Uhr. Sind Benachrichtigungen anonymisiert, bleibt der Name weg.
+
+### 🔧 Verbessert
+- **Durch die Kamera sprechen:** Getippte Sätze werden etwas langsamer gesprochen. Ein größerer Tonvorrat überbrückt kurze WLAN-Aussetzer.
+- **Babyphone:** Die Einstellungen unter der Live-Ansicht stehen jetzt in einer einheitlichen Liste.
+
+---
+
 ## [1.1.0-rc.42] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
