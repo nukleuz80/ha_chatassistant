@@ -199,6 +199,35 @@ async def test_anonymous_listener_warning(night: Night) -> None:
     assert "mum" not in message and "Nursery" not in message
 
 
+async def test_listener_name_belongs_to_original_viewer(night: Night) -> None:
+    await night.begin("dad")
+    night.lose("dad")
+    await _card(night.client, "dad", "Replacement")
+    night.lose("dad")
+    await night.passed(62)
+    ((phone, message, _),) = night.sent
+    assert phone == "dad" and night.titles == ["Nursery"]
+    assert "Replacement" not in message and "dad" in message
+
+
+async def test_offline_phone_loses_access_on_options_reload(night: Night) -> None:
+    await night.begin("mum", "dad")
+    owner = night.manager.get_station("dad").user_id
+    night.lose("dad")
+    night.hass.config_entries.async_update_entry(
+        night.entry, options={**night.entry.options, "user_areas": {owner: ["chat"]}}
+    )
+    await night.hass.async_block_till_done()
+    session = night.monitors.sessions["cam"]
+    assert session.restored and not night.manager.access.allows(owner, BABYPHONE)
+    await night.passed(32)
+    await night.resume()
+    await night.monitors.alert("cam", session, "yamnet", "baby")
+    await night.hass.async_block_till_done()
+    assert night.told == ["mum"] * 3
+    assert night.titles == ["Nursery"] * 3
+
+
 async def test_back_in_time(night: Night) -> None:
     await night.begin("mum")
     night.lose("mum")
@@ -354,11 +383,14 @@ async def test_viewer_missing_after_a_restart(night: Night) -> None:
     await night.begin("mum")
     assert await night.leave("mum", failed=True)
     await night.watch("mum")
+    assert night.manager.rename_station("mum", "Parent tablet")
     await night.restart()
+    assert night.monitors.sessions["cam"].viewers["mum"].name == "Parent tablet"
     await night.passed(118)
     assert not night.sent
     await night.passed(122)
     assert night.told == ["mum"]
+    assert "Parent tablet" in night.sent[0][1]
 
 
 async def test_still_starting(night: Night) -> None:

@@ -36,9 +36,15 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    ServiceCall,
+    SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceNotFound,
+    ServiceValidationError,
+)
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -64,6 +70,7 @@ from .babyphone_review import (
 from .const import CARD_DASHBOARD_PATH, DOMAIN
 from .dashboard_setup import async_card_path
 from .family_alerts import critical_push_data
+from .flush_store import FlushableStore
 from .message_stats import BabyphoneStats, MonitorUsage
 from .nursery import ROOM, Nursery, Room
 from .privacy import redact_sensitive_text
@@ -253,6 +260,8 @@ RECOVERY_SESSION = vol.Schema(
         vol.Required("remember_receivers"): bool,
         vol.Required("late"): [str],
         vol.Required("viewers"): {str: str},
+        vol.Optional("source_name"): str,
+        vol.Optional("viewer_names", default=dict): {str: str},
         vol.Required("server_owner"): str,
         vol.Required("users"): [str],
         vol.Required("warned"): bool,
@@ -373,6 +382,7 @@ class Viewer:
     """A previously connected station, scoped to one monitor and its owners."""
 
     owner: str
+    name: str = ""
     sleeping: bool = False
     talk: bool = False  # its browser can send sound
     voice: bool = False  # the current connection has a way back
@@ -909,7 +919,7 @@ class Babyphones:
         # A lost app socket can re-register under its original administrator.
         self._detached: dict[str, Monitor] = {}
         self._failed: dict[str, str] = {}
-        self.recovery = Store[dict[str, Any]](
+        self.recovery = FlushableStore(
             manager.hass,
             1,
             f"{DOMAIN}.babyphone_recovery",
@@ -1415,6 +1425,7 @@ class Babyphones:
         for entry in hass.config_entries.async_entries(DOMAIN):
             if runtime and getattr(entry, "runtime_data", None) is runtime:
                 entry.async_on_unload(self._unload)
+                entry.async_on_unload(self.recovery.async_flush)
                 entry.async_on_unload(self.stats.async_flush)
                 entry.async_on_unload(
                     async_track_time_interval(
@@ -1461,9 +1472,11 @@ class Babyphones:
                 "token": session.token,
                 "options": session.options,
                 "owners": dict(session.owners),
+                "source_name": session.usage.name,
                 "targets": list(session.targets),
                 "late": list(session.late),
                 "viewers": {k: v.owner for k, v in session.viewers.items()},
+                "viewer_names": {k: v.name for k, v in session.viewers.items()},
                 "remember_receivers": session.remember_receivers,
                 "server_owner": session.server_owner,
                 "users": list(session.users),
@@ -1630,14 +1643,19 @@ class Babyphones:
                     data["owners"],
                     MonitorUsage(
                         source,
-                        self._source_name(source, data["owners"].get(source)),
+                        data.get("source_name", source),
                         data["owners"][source] if data["remember_receivers"] else None,
                         started=data["started"],
                     ),
                     remember_receivers=data["remember_receivers"],
                     late=set(data["late"]),
                     viewers={
-                        k: Viewer(v, sleeping=True, listening=k in data["listening"])
+                        k: Viewer(
+                            v,
+                            name=data["viewer_names"].get(k, ""),
+                            sleeping=True,
+                            listening=k in data["listening"],
+                        )
                         for k, v in data["viewers"].items()
                     },
                     unheard=set(data["unheard"]),
@@ -2052,9 +2070,7 @@ class Babyphones:
                     delivered = None
                     return
                 state = "unheard_paused" if session.paused else "unheard"
-                device = (
-                    "" if self.manager.anonymize_notifications else self._label(key)
-                )
+                device = "" if self.manager.anonymize_notifications else viewer.name
                 delivered = await self._deliver(
                     source,
                     session,
@@ -2503,11 +2519,12 @@ class Babyphones:
                 self.checkpoint()
                 self._viewer_status(source, session)
 
-    def _label(self, key: str) -> str:
-        """Name a device that is offline as well, never by its internal ID."""
-        if station := self.manager.get_station(key):
+    def _label(self, key: str, viewer: Viewer) -> str:
+        """Only show a live account label while the viewer still owns the station."""
+        station = self.manager.get_station(key)
+        if station and not station.is_remote and station.user_id == viewer.owner:
             return station.label
-        return str(self.manager.quiet.stations.get(key, {}).get("label", ""))
+        return viewer.name
 
     def _viewer_status(self, source: str, session: Monitor) -> None:
         self.send(
@@ -2519,7 +2536,7 @@ class Babyphones:
                 {
                     "station": key,
                     "sleeping": viewer.sleeping,
-                    "name": self._label(key),
+                    "name": self._label(key, viewer),
                 }
                 for key, viewer in session.viewers.items()
             ],
@@ -2669,14 +2686,27 @@ class Babyphones:
             server=connection,
         )
 
-    def _source_name(self, source: str, owner: str | None) -> str:
-        """Use only the sender's device name, never another account's label."""
-        station = self.manager.get_station(source)
+    def _device_name(self, key: str, owner: str | None) -> str:
+        """Only trust a name and account read from the same local registration."""
+        station = self.manager.get_station(key)
         if station and not station.is_remote and owner and station.user_id == owner:
             return station.name
-        if not station and owner and self._accounts.get(source) == owner:
-            return str(self.manager.quiet.stations.get(source, {}).get("name", source))
-        return source
+        return ""
+
+    def station_renamed(self, key: str, owner: str | None, name: str) -> None:
+        """Keep verified names with their grants, independent of the directory."""
+        if not owner:
+            return
+        changed = False
+        for source, session in self.sessions.items():
+            if source == key and session.owners.get(key) == owner:
+                session.usage.name = name
+                changed = True
+            if (viewer := session.viewers.get(key)) and viewer.owner == owner:
+                viewer.name = name
+                changed = True
+        if changed:
+            self.checkpoint()
 
     def _room_name(self, source: str, session: Monitor) -> str:
         """Keep the last known room on disconnect, without exposing internal IDs."""
@@ -2684,9 +2714,7 @@ class Babyphones:
             return ""
         if session.server_source:
             return session.server_source.partition(SERVER_PREFIX)[2]
-        name = self._source_name(source, session.owners[source])
-        if name == source:
-            name = session.usage.name
+        name = session.usage.name
         return "" if name == source else name
 
     def start(
@@ -2752,7 +2780,7 @@ class Babyphones:
             owners,
             MonitorUsage(
                 source,
-                self._source_name(source, owners[source]),
+                self._device_name(source, owners[source]) or source,
                 owners[source] if token else None,
             ),
             remember_receivers=bool(token),
@@ -3291,6 +3319,7 @@ class Babyphones:
         if not viewer:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
+        viewer.name = self._device_name(sender, owner)
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         heard = viewer.hears
@@ -3606,8 +3635,8 @@ class Babyphones:
                     session.pending.cancel()
                     session.pending = None
                 session.ready = True
-                session.usage.name = self._source_name(
-                    source, session.owners.get(source)
+                session.usage.name = (
+                    self._device_name(source, session.owners.get(source)) or source
                 )
                 self.stats.ready(session.usage)
                 if session.sleeping and not session.unsubscribe:
@@ -3863,20 +3892,37 @@ class Babyphones:
         title = {"title": room} if room else {}
         phones = set(opts.get("phones", []))
 
+        async def private_call(
+            domain: str, service: str, payload: dict[str, object]
+        ) -> None:
+            # async_call publishes the raw payload on call_service even when
+            # blocking. Validate and await the registered job without that event.
+            handler = hass.services.async_services_for_domain(domain).get(service)
+            if handler is None:
+                raise ServiceNotFound(domain, service)
+            if handler.supports_response is SupportsResponse.ONLY:
+                raise ServiceValidationError(
+                    translation_domain="homeassistant",
+                    translation_key="service_lacks_response_request",
+                )
+            validated = handler.schema(payload) if handler.schema else payload
+            call = ServiceCall(hass, domain, service, validated)
+            if (task := hass.async_run_hass_job(handler.job, call)) is not None:
+                await task
+
         async def send(domain: str, service: str, **payload: Any) -> bool:
             try:
                 async with asyncio.timeout(10):
                     if domain == "echo":
-                        await async_announce(hass, opts["echo"], spoken)
+                        return bool(
+                            await async_announce(
+                                hass, opts["echo"], spoken, call=private_call
+                            )
+                        )
                     elif domain == "mobile_app":
                         return await viewer_push(service)
                     else:
-                        await hass.services.async_call(
-                            domain,
-                            service,
-                            payload,
-                            blocking=True,
-                        )
+                        await private_call(domain, service, payload)
             except Exception as err:  # noqa: BLE001 - providers can echo private data
                 _LOGGER.warning("Baby monitor alert failed (%s)", type(err).__name__)
                 return False
@@ -3885,7 +3931,11 @@ class Babyphones:
         async def viewer_push(owner: str) -> bool:
             # A selected device can receive alerts even with its browser closed.
             user = await hass.auth.async_get_user(owner)
-            if not user or not user.is_active:
+            if (
+                not user
+                or not user.is_active
+                or not self.manager.access.allows(owner, BABYPHONE)
+            ):
                 return False
             if (camera := session.options.get("camera")) and not (
                 user.permissions.check_entity(camera, POLICY_READ)
