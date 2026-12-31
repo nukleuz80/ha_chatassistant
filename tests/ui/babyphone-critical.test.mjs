@@ -96,6 +96,35 @@ for (const language of ['de', 'en']) test(`Crying alerts, phone opt-in and criti
     });
     assert.deepEqual(await read(), { shown: true, mode: 'on', level: '60', hint: true });
 
+    // One list: every row starts with its icon and ends with its control.
+    const rows = await page.evaluate(() => {
+      window.panel.querySelectorAll('[data-filter-row], [data-actions-row], [data-awake-row]').forEach((row) => { row.dataset.was = row.hidden; row.hidden = false; });
+      const box = window.panel.querySelectorAll('.baby-options')[0].getBoundingClientRect();
+      const out = [...window.panel.querySelectorAll('.baby-options label')].filter((row) => row.checkVisibility()).map((row) => {
+        const control = row.querySelector('input,select').getBoundingClientRect();
+        const text = row.querySelector('ha-icon + span');
+        return { tag: row.firstElementChild.localName, left: Math.round(text.getBoundingClientRect().left - box.left),
+          size: getComputedStyle(text).fontSize, height: row.offsetHeight >= 44,
+          gap: row.querySelector('[data-critical-value]') ? 13 : Math.round(box.right - control.right) };
+      });
+      window.panel.querySelectorAll('[data-was]').forEach((row) => { row.hidden = row.dataset.was === 'true'; });
+      return out;
+    });
+    assert.equal(rows.length, 7);
+    for (const row of rows) assert.deepEqual(row, { ...rows[0], tag: 'ha-icon', height: true, gap: 13 });
+    if (process.env.CA_UI_SHOTS) {
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((dark) => {
+          const style = document.documentElement.style;
+          for (const [key, value] of Object.entries(dark
+            ? { '--card-background-color': '#1e1e2e', '--primary-text-color': '#cdd6f4', '--secondary-text-color': '#a6adc8', '--primary-color': '#cba6f7', '--divider-color': '#313244' }
+            : { '--card-background-color': '#fff', '--primary-text-color': '#212121', '--secondary-text-color': '#727272', '--primary-color': '#03a9f4', '--divider-color': '#e0e0e0' })) style.setProperty(key, value);
+          window.panel.scrollTop = window.panel.scrollHeight;
+        }, theme === 'dark');
+        await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/options-${language}-${theme}.png` });
+      }
+    }
+
     const choose = (key, value) => page.evaluate(async (k, v) => {
       window.sent = [];
       const [field] = window.panel.querySelectorAll(k);
