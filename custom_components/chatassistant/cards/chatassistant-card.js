@@ -13665,6 +13665,20 @@ class CaBabyphone {
       .baby-body [data-critical][hidden] {display:none}
       .baby-body [data-critical] small {color:var(--secondary-text-color)}
       .baby-body .doorbell-btn,.baby-body .ring-reply {margin:4px 0;max-width:100%}
+      .baby-options {margin:8px 12px;padding:0;overflow:hidden;font-size:var(--ca-fs-sm);
+        border:1px solid var(--ca-border);border-radius:var(--ca-r-md);background:var(--ca-surface-1)}
+      .baby-options label {min-height:52px;padding:4px 12px;gap:12px;border-bottom:1px solid var(--divider-color);margin-bottom:-1px}
+      .baby-options label > ha-icon {flex:none;color:var(--secondary-text-color);--mdc-icon-size:20px}
+      .baby-options label > span:not([data-critical-value]) {flex:1;min-width:0;overflow-wrap:break-word}
+      .baby-options label:has(:checked) > ha-icon {color:var(--primary-color)}
+      .baby-options select {flex:0 1 auto;box-sizing:border-box;font:inherit;color:inherit;text-overflow:ellipsis;
+        background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:var(--ca-r-sm);padding:0 8px}
+      .baby-options option {color:var(--primary-text-color);background:var(--card-background-color)}
+      .baby-options [data-critical] {gap:0;border-top:1px solid var(--divider-color)}
+      .baby-options [data-critical] small,.baby-options .baby-push-hint {padding:10px 12px}
+      .baby-options :is([data-critical] small,.baby-push-hint) {border-top:1px solid var(--divider-color)}
+      .baby-options :is(input,select):focus-visible {outline:3px solid var(--primary-color);outline-offset:2px}
+      .ca-baby .doorbell-actions [data-close] {flex:1;margin:0}
       .baby-push-hint {font-size:var(--ca-fs-sm);color:var(--secondary-text-color)}
       .baby-push-hint p {margin:0 0 4px}
       .baby-push-hint div {display:flex;flex-wrap:wrap;gap:0 8px}
@@ -15198,17 +15212,17 @@ class CaBabyphone {
       <div class="baby-body" data-reviews></div>
       ${caBabyRoomHtml()}
       ${caBabyRemoteHtml()}
-      <div class="baby-body">
-        <label><input data-picture type="checkbox" role="switch">${caT('Bild einschalten')}</label>
-        <label data-filter-row hidden><input data-filter type="checkbox" role="switch">${caT('Rauschfilter')}</label>
-        <label data-awake-row hidden><input data-awake type="checkbox" role="switch">${caT('Bildschirm anlassen')}</label>
-        <label data-push hidden>${caT('Alarm per Mobile-App für diesen Sender')}<select></select></label>
+      <div class="baby-body baby-options">
+        <label><ha-icon icon="mdi:video-outline" aria-hidden="true"></ha-icon><span>${caT('Bild einschalten')}</span><input data-picture type="checkbox" role="switch"></label>
+        <label data-filter-row hidden><ha-icon icon="mdi:waveform" aria-hidden="true"></ha-icon><span>${caT('Rauschfilter')}</span><input data-filter type="checkbox" role="switch"></label>
+        <label data-awake-row hidden><ha-icon icon="mdi:cellphone-check" aria-hidden="true"></ha-icon><span>${caT('Bildschirm anlassen')}</span><input data-awake type="checkbox" role="switch"></label>
+        <label data-push hidden><ha-icon icon="mdi:bell-ring-outline" aria-hidden="true"></ha-icon><span>${caT('Alarm per Mobile-App für diesen Sender')}</span><select></select></label>
         <div data-critical hidden>
-          <label data-actions-row hidden>${caT('Tasten und Kamerabild im Weinalarm')}<input data-push-actions type="checkbox" role="switch"></label>
-          <label>${caT('Weinalarm durch Stumm und Fokus')}<select data-critical-mode>
+          <label data-actions-row hidden><ha-icon icon="mdi:gesture-tap-button" aria-hidden="true"></ha-icon><span>${caT('Tasten und Kamerabild im Weinalarm')}</span><input data-push-actions type="checkbox" role="switch"></label>
+          <label><ha-icon icon="mdi:alert-circle-outline" aria-hidden="true"></ha-icon><span>${caT('Weinalarm durch Stumm und Fokus')}</span><select data-critical-mode>
             <option value="">${caT('Wie Hauptschalter')}</option><option value="on">${caT('An')}</option><option value="off">${caT('Aus')}</option>
           </select></label>
-          <label data-critical-row hidden>${caT('Lautstärke')}<input data-critical-volume type="range" min="30" max="100" step="10"><span data-critical-value aria-hidden="true"></span></label>
+          <label data-critical-row hidden><ha-icon icon="mdi:volume-high" aria-hidden="true"></ha-icon><span>${caT('Lautstärke')}</span><input data-critical-volume type="range" min="30" max="100" step="10"><span data-critical-value aria-hidden="true"></span></label>
           <small>${caT('Die Dringlichkeit gilt für dein ganzes Konto. Erlaube kritische Hinweise unter iOS in Einstellungen → Mitteilungen → Home Assistant. Die Lautstärke gilt nur auf dem iPhone.')}</small>
         </div>
         <div class="baby-push-hint" data-push-hint hidden>
