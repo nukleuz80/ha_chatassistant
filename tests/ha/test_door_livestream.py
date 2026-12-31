@@ -11,6 +11,7 @@ import pytest
 from test_door_dialog import PIPELINE, PROFILE, Identity
 
 from custom_components.chatassistant import door_audio, door_dialog
+from custom_components.chatassistant.door.audio import eufy
 from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 from homeassistant.core import HomeAssistant
 
@@ -85,7 +86,7 @@ class Server:
             self.event("livestream stopped")
 
     def connected(self) -> Any:
-        client = patch.object(door_audio, "async_get_clientsession")
+        client = patch.object(eufy, "async_get_clientsession")
         mock = client.start()
         mock.return_value.ws_connect.return_value.__aenter__.return_value = self.ws
         return client

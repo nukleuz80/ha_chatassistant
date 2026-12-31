@@ -17,6 +17,7 @@ from test_door_dialog import PIPELINE, Identity
 from test_live_doorbell import _setup
 
 from custom_components.chatassistant import door_audio, door_dialog, door_flow
+from custom_components.chatassistant.door.audio import eufy
 from homeassistant.core import HomeAssistant
 
 VOICE = struct.pack("<f", 0.25) * 1024
@@ -278,7 +279,7 @@ async def simulate(
 
     with (
         patch.object(
-            door_audio,
+            eufy,
             "time",
             SimpleNamespace(time=time.time, monotonic=clock.monotonic),
         ),
@@ -784,7 +785,7 @@ async def test_live_handoff(hass: HomeAssistant) -> None:
     proc.stdout.readexactly = AsyncMock(side_effect=[header, b"ab", bytes(7)])
     with (
         patch.object(device, "stream"),
-        patch.object(door_audio, "ffmpeg") as encoder,
+        patch.object(eufy, "ffmpeg") as encoder,
         patch.object(device, "request") as request,
     ):
         encoder.return_value.__aenter__.return_value = proc

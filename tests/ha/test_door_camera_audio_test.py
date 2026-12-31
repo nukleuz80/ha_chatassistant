@@ -123,6 +123,10 @@ async def test_three_measurements_and_median(hass: HomeAssistant) -> None:
                 "post_speak_peak_rms": 0.002,
                 "threshold_rms": 0.0015,
                 "speaking_chunks": 4,
+                "expected_duration_s": 0.0,
+                "packet_wait_median_s": 0.0,
+                "packet_wait_max_s": 0.0,
+                "ring_overflowed": False,
             },
             {
                 "time_to_first_audio_s": 0.17,
@@ -133,6 +137,10 @@ async def test_three_measurements_and_median(hass: HomeAssistant) -> None:
                 "post_speak_peak_rms": 0.0025,
                 "threshold_rms": 0.0015,
                 "speaking_chunks": 5,
+                "expected_duration_s": 0.0,
+                "packet_wait_median_s": 0.0,
+                "packet_wait_max_s": 0.0,
+                "ring_overflowed": False,
             },
             {
                 "time_to_first_audio_s": 0.19,
@@ -143,6 +151,10 @@ async def test_three_measurements_and_median(hass: HomeAssistant) -> None:
                 "post_speak_peak_rms": 0.003,
                 "threshold_rms": 0.0015,
                 "speaking_chunks": 6,
+                "expected_duration_s": 0.0,
+                "packet_wait_median_s": 0.0,
+                "packet_wait_max_s": 0.0,
+                "ring_overflowed": False,
             },
         ],
         "median": {
