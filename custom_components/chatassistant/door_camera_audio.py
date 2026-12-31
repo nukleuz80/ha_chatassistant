@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from array import array
 import asyncio
+from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import logging
 import math
+import sys
 import time
 
 from homeassistant.config_entries import ConfigEntryState
@@ -23,10 +26,14 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_ECHO_TAIL_S = 0.4
 DEFAULT_STREAM_DELAY_S = 0.5
-STREAM_CONNECT_TIMEOUT_S = 5.0
+STREAM_START_TIMEOUT_S = 15.0
 PCM_SAMPLE_BYTES = 4
 PCM_CHUNK_BYTES = 4096
 MAX_CONFIGURED_DELAY_S = 10.0
+MAX_BUFFER_CHUNKS = 250
+VAD_THRESHOLD = 0.01
+FFMPEG_PROBESIZE = "32768"
+FFMPEG_ANALYZEDURATION = "500000"
 
 
 class CameraAudioError(HomeAssistantError):
@@ -45,9 +52,10 @@ class MissingAudioTrackError(CameraAudioError):
 class CameraAudioMetrics:
     """Numeric latency measurements from a developer probe; no audio is saved."""
 
+    stream_start_s: float
+    stream_delay_s: float | None
+    echo_tail_s: float | None
     time_to_first_audio_s: float
-    stream_delay_s: float
-    echo_tail_s: float
 
 
 def _validate_delay(value: float, name: str) -> float:
@@ -64,6 +72,15 @@ def _ffconcat_manifest(stream_url: str) -> bytes:
     return f"ffconcat version 1.0\nfile '{escaped}'\n".encode()
 
 
+def _chunk_rms(chunk: bytes) -> float:
+    samples = array("f", chunk)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+
+
 async def _terminate_process(proc: asyncio.subprocess.Process) -> None:
     if proc.returncode is None:
         proc.kill()
@@ -76,7 +93,7 @@ async def _get_stream_url(hass: HomeAssistant, camera_entity: str) -> str:
     try:
         from homeassistant.components.camera import async_get_stream_source
 
-        async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
+        async with asyncio.timeout(STREAM_START_TIMEOUT_S):
             url = await async_get_stream_source(hass, camera_entity)
     except TimeoutError as err:
         raise CameraUnavailableError("camera stream source timed out") from err
@@ -97,12 +114,22 @@ async def _open_stream_ffmpeg(
 ) -> AsyncIterator[tuple[asyncio.subprocess.Process, asyncio.StreamReader]]:
     """Decode camera stream audio to 16 kHz mono f32le without credentials in argv."""
     manifest = _ffconcat_manifest(stream_url)
+    rtsp_args: list[str] = (
+        ["-rtsp_transport", "tcp"]
+        if stream_url.lower().startswith(("rtsp://", "rtsps://"))
+        else []
+    )
     proc = await asyncio.create_subprocess_exec(
         _ffmpeg_binary(hass),
         "-v",
         "error",
+        "-probesize",
+        FFMPEG_PROBESIZE,
+        "-analyzeduration",
+        FFMPEG_ANALYZEDURATION,
+        *rtsp_args,
         "-protocol_whitelist",
-        "pipe,rtsp,rtsps,tcp,udp,rtp,tls,http,https",
+        "pipe,file,rtsp,rtsps,tcp,udp,rtp,tls,http,https",
         "-f",
         "concat",
         "-safe",
@@ -140,7 +167,7 @@ async def _open_stream_ffmpeg(
 
 
 class CameraDoorAudio:
-    """DoorAudio implementation backed by CameraTalk and HA's camera stream."""
+    """DoorAudio implementation with a persistent HA camera stream reader."""
 
     def __init__(
         self,
@@ -158,21 +185,120 @@ class CameraDoorAudio:
         self._stream_delay_s = _validate_delay(stream_delay_s, "stream_delay_s")
         self._last_play_end = 0.0
         self._last_time_to_first_audio_s = 0.0
-        self._last_stream_delay_s = self._stream_delay_s
+        self._stream_start_s = 0.0
         self._closed = False
         self._active_proc: asyncio.subprocess.Process | None = None
+        self._ring: deque[tuple[int, float, bytes]] = deque(maxlen=MAX_BUFFER_CHUNKS)
+        self._seq = 0
+        self._consumed_seq = 0
+        self._cond = asyncio.Condition()
+        self._ready = asyncio.Event()
+        self._stream_error: Exception | None = None
+        self._reader_task: asyncio.Task[None] | None = None
 
     def _ensure_ready(self) -> None:
         if self._closed or self._speaker.entry.state is not ConfigEntryState.LOADED:
             raise CameraUnavailableError("camera speaker unavailable")
+        if self._stream_error is not None:
+            raise self._stream_error
+
+    async def start(self) -> None:
+        """Start the persistent stream reader and wait for the first audio chunk."""
+        if self._reader_task is not None:
+            return
+        self._reader_task = asyncio.create_task(self._reader_loop())
+        try:
+            async with asyncio.timeout(STREAM_START_TIMEOUT_S):
+                await self._ready.wait()
+        except TimeoutError as err:
+            await self.close()
+            raise CameraUnavailableError(
+                "camera stream timed out before audio"
+            ) from err
+        if self._stream_error is not None:
+            stream_err = self._stream_error
+            await self.close()
+            raise stream_err
+
+    async def _reader_loop(self) -> None:
+        reconnected = False
+        try:
+            while not self._closed:
+                stream_url = await _get_stream_url(self._hass, self._camera_entity)
+                open_at = time.monotonic()
+                got_first = False
+                dropped = False
+                async with _open_stream_ffmpeg(self._hass, stream_url) as (
+                    proc,
+                    reader,
+                ):
+                    self._active_proc = proc
+                    try:
+                        while not self._closed:
+                            if not got_first:
+                                try:
+                                    async with asyncio.timeout(STREAM_START_TIMEOUT_S):
+                                        chunk = await reader.readexactly(
+                                            PCM_CHUNK_BYTES
+                                        )
+                                except asyncio.IncompleteReadError as err:
+                                    if self._ready.is_set() and not reconnected:
+                                        dropped = True
+                                        break
+                                    if self._ready.is_set():
+                                        raise CameraUnavailableError(
+                                            "camera stream lost after reconnect"
+                                        ) from err
+                                    raise MissingAudioTrackError(
+                                        "camera stream has no audio track"
+                                    ) from err
+                                except TimeoutError as err:
+                                    raise CameraUnavailableError(
+                                        "camera stream timed out before audio"
+                                    ) from err
+                                got_first = True
+                                self._stream_start_s = max(
+                                    0.0, time.monotonic() - open_at
+                                )
+                                self._ready.set()
+                            else:
+                                try:
+                                    chunk = await reader.readexactly(PCM_CHUNK_BYTES)
+                                except asyncio.IncompleteReadError:
+                                    dropped = True
+                                    break
+                            async with self._cond:
+                                self._seq += 1
+                                self._ring.append((self._seq, time.monotonic(), chunk))
+                                self._cond.notify_all()
+                    finally:
+                        self._active_proc = None
+                if self._closed:
+                    break
+                if dropped and not reconnected:
+                    reconnected = True
+                    continue
+                raise CameraUnavailableError("camera stream lost after reconnect")
+        except CameraAudioError as err:
+            self._stream_error = err
+            self._ready.set()
+            async with self._cond:
+                self._cond.notify_all()
 
     async def close(self) -> None:
-        """Stop any active stream decoder and mark the channel closed."""
+        """Stop the persistent stream reader and any active ffmpeg process."""
         self._closed = True
+        task = self._reader_task
+        self._reader_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         proc = self._active_proc
         self._active_proc = None
         if proc is not None:
             await _terminate_process(proc)
+        async with self._cond:
+            self._cond.notify_all()
 
     async def play(self, audio: bytes, started: Callable[[], None]) -> None:
         """Speak one TTS clip through CameraTalk and return after playback ends."""
@@ -198,111 +324,110 @@ class CameraDoorAudio:
             if did_start:
                 self._last_play_end = time.monotonic()
 
-    async def _read_chunk(self, reader: asyncio.StreamReader) -> bytes:
-        chunk = await reader.readexactly(PCM_CHUNK_BYTES)
-        self._ensure_ready()
-        return chunk
+    async def _next_chunk(self) -> tuple[float, bytes]:
+        async with self._cond:
+            while True:
+                self._ensure_ready()
+                for seq, chunk_at, chunk in self._ring:
+                    if seq > self._consumed_seq:
+                        self._consumed_seq = seq
+                        return chunk_at, chunk
+                await self._cond.wait()
 
     async def listen(self, seconds: int) -> tuple[bytes, float]:
-        """Listen to the HA camera stream after the echo window and return PCM16."""
+        """Read from the running stream after the echo window and return PCM16."""
         if seconds <= 0:
             return b"", 0.0
         self._ensure_ready()
-        stream_url = await _get_stream_url(self._hass, self._camera_entity)
         discard_until = (
             self._last_play_end + self._echo_tail_s + self._stream_delay_s
             if self._last_play_end > 0.0
             else 0.0
         )
         vad = Vad()
-        async with _open_stream_ffmpeg(self._hass, stream_url) as (proc, reader):
-            self._active_proc = proc
+        max_bytes = seconds * RATE * PCM_SAMPLE_BYTES
+        pending: bytes | None = None
+
+        if discard_until > 0.0:
             try:
-                open_at = time.monotonic()
-                try:
-                    async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
-                        first_chunk = await self._read_chunk(reader)
-                except asyncio.IncompleteReadError as err:
-                    raise MissingAudioTrackError(
-                        "camera stream has no audio track"
-                    ) from err
-                except TimeoutError as err:
-                    raise CameraUnavailableError(
-                        "camera stream timed out before audio"
-                    ) from err
+                async with asyncio.timeout(
+                    max(0.1, discard_until - time.monotonic()) + STREAM_START_TIMEOUT_S
+                ):
+                    while True:
+                        chunk_at, chunk = await self._next_chunk()
+                        if chunk_at >= discard_until:
+                            pending = chunk
+                            break
+            except TimeoutError as err:
+                raise CameraUnavailableError(
+                    "camera stream stalled during echo window"
+                ) from err
 
-                first_at = time.monotonic()
-                self._last_stream_delay_s = max(0.0, first_at - open_at)
+        try:
+            async with asyncio.timeout(seconds):
+                if pending is not None and vad.feed(pending):
+                    pending = None
+                else:
+                    pending = None
+                    while len(vad.audio) < max_bytes:
+                        _, chunk = await self._next_chunk()
+                        if vad.feed(chunk):
+                            break
+        except TimeoutError:
+            pass
 
-                # Discard buffered or echoed audio until playback + echo tail + stream delay.
-                chunk: bytes | None = first_chunk
-                if first_at < discard_until:
-                    chunk = None
-                    try:
-                        async with asyncio.timeout(
-                            max(0.1, discard_until - first_at)
-                            + STREAM_CONNECT_TIMEOUT_S
-                        ):
-                            while time.monotonic() < discard_until:
-                                await self._read_chunk(reader)
-                    except asyncio.IncompleteReadError as err:
-                        raise CameraUnavailableError(
-                            "camera stream ended during echo window"
-                        ) from err
-                    except TimeoutError as err:
-                        raise CameraUnavailableError(
-                            "camera stream stalled during echo window"
-                        ) from err
-
-                max_bytes = seconds * RATE * PCM_SAMPLE_BYTES
-                try:
-                    async with asyncio.timeout(seconds):
-                        if chunk is not None and vad.feed(chunk):
-                            chunk = None
-                        else:
-                            chunk = None
-                            while len(vad.audio) < max_bytes:
-                                if vad.feed(await self._read_chunk(reader)):
-                                    break
-                except TimeoutError:
-                    pass
-                except asyncio.IncompleteReadError as err:
-                    raise CameraUnavailableError(
-                        "camera stream lost during listen"
-                    ) from err
-            finally:
-                self._active_proc = None
-
+        self._ensure_ready()
         pcm = await self._hass.async_add_executor_job(vad.normalized)
         return pcm, vad.end
 
     async def measure(self, audio: bytes) -> CameraAudioMetrics:
-        """Measure time-to-first-audio, stream delay, and echo tail without saving audio."""
+        """Play a test tone on the running stream and measure latencies; save nothing."""
         self._ensure_ready()
-        await self.play(audio, lambda: None)
-        stream_url = await _get_stream_url(self._hass, self._camera_entity)
-        async with _open_stream_ffmpeg(self._hass, stream_url) as (proc, reader):
-            self._active_proc = proc
-            try:
-                open_at = time.monotonic()
-                try:
-                    async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
-                        await self._read_chunk(reader)
-                except asyncio.IncompleteReadError as err:
-                    raise MissingAudioTrackError(
-                        "camera stream has no audio track"
-                    ) from err
-                except TimeoutError as err:
-                    raise CameraUnavailableError(
-                        "camera stream timed out before audio"
-                    ) from err
-                self._last_stream_delay_s = max(0.0, time.monotonic() - open_at)
-            finally:
-                self._active_proc = None
+        t_started: float | None = None
+
+        def on_started() -> None:
+            nonlocal t_started
+            t_started = time.monotonic()
+
+        await self.play(audio, on_started)
+        if t_started is None:
+            raise CameraAudioError("playback did not start")
+        t_play_end = self._last_play_end
+
+        t_stream_first: float | None = None
+        t_stream_last: float | None = None
+        quiet_chunks = 0
+        probe_window_s = max(1.5, self._stream_delay_s + self._echo_tail_s + 0.8)
+        try:
+            async with asyncio.timeout(probe_window_s):
+                while True:
+                    chunk_at, chunk = await self._next_chunk()
+                    if chunk_at < t_started:
+                        continue
+                    if _chunk_rms(chunk) >= VAD_THRESHOLD:
+                        if t_stream_first is None:
+                            t_stream_first = chunk_at
+                        t_stream_last = chunk_at
+                        quiet_chunks = 0
+                    elif t_stream_first is not None:
+                        quiet_chunks += 1
+                        if quiet_chunks >= 8 and time.monotonic() >= t_play_end + 0.1:
+                            break
+        except TimeoutError:
+            pass
+
+        if t_stream_first is None or t_stream_last is None:
+            stream_delay_s: float | None = None
+            echo_tail_s: float | None = None
+        else:
+            stream_delay_s = max(0.0, t_stream_first - t_started)
+            echo_tail_s = max(0.0, (t_stream_last - t_play_end) - stream_delay_s)
+
         return CameraAudioMetrics(
+            stream_start_s=self._stream_start_s,
+            stream_delay_s=stream_delay_s,
+            echo_tail_s=echo_tail_s,
             time_to_first_audio_s=self._last_time_to_first_audio_s,
-            stream_delay_s=self._last_stream_delay_s,
-            echo_tail_s=self._echo_tail_s,
         )
 
 
@@ -315,14 +440,13 @@ async def open_camera_audio(
     echo_tail_s: float = DEFAULT_ECHO_TAIL_S,
     stream_delay_s: float = DEFAULT_STREAM_DELAY_S,
 ) -> AsyncIterator[CameraDoorAudio]:
-    """Open a half-duplex Reolink camera audio channel and clean up on exit."""
+    """Open a persistent half-duplex Reolink audio channel and clean up on exit."""
     camera_spec: dict[str, str] = {"camera_entity": camera_entity}
     if talk_entity:
         camera_spec["talk_entity"] = talk_entity
     speaker = find_speaker(hass, camera_spec)
     if speaker is None:
         raise CameraUnavailableError("camera speaker unavailable")
-    await _get_stream_url(hass, camera_entity)
     channel = CameraDoorAudio(
         hass,
         speaker,
@@ -331,6 +455,7 @@ async def open_camera_audio(
         stream_delay_s=stream_delay_s,
     )
     try:
+        await channel.start()
         yield channel
     finally:
         await channel.close()

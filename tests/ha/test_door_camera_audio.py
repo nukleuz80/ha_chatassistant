@@ -7,10 +7,13 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 import math
+from pathlib import Path
+import shutil
 import struct
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
+import wave
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -19,6 +22,7 @@ from test_camera_talk import FakeWire
 from custom_components.chatassistant import camera_talk, door_camera_audio
 from custom_components.chatassistant.door_audio import RATE, DoorAudio
 from custom_components.chatassistant.door_camera_audio import (
+    MAX_BUFFER_CHUNKS,
     CameraAudioMetrics,
     CameraDoorAudio,
     CameraUnavailableError,
@@ -30,7 +34,6 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-CAMERA_ENTITY = "camera.demo_door"
 STREAM_URL = "rtsp://camuser:supersecret@192.0.2.10:554/h264Preview_01_sub"
 
 
@@ -58,7 +61,7 @@ def _stream_source(**kwargs: Any) -> Any:
 
 
 class FakeSubprocess:
-    """In-memory subprocess stand-in for ffmpeg stream decoding."""
+    """In-memory subprocess stand-in for a persistent ffmpeg stream."""
 
     def __init__(
         self,
@@ -92,6 +95,7 @@ class FakeSubprocess:
         self._delay_s = delay_s
         self._after_delay = after_delay
         self._feeder: asyncio.Task[None] | None = None
+        self.live_queue: asyncio.Queue[bytes] | None = None
 
     def _write_stdin(self, data: bytes) -> None:
         if self._broken_stdin:
@@ -118,14 +122,19 @@ class FakeSubprocess:
                 for chunk in extra:
                     self.stdout.feed_data(chunk)
                     await asyncio.sleep(0.01)
-            if self.hang:
+            if self.live_queue is not None:
+                while True:
+                    item = await self.live_queue.get()
+                    if not item:
+                        break
+                    self.stdout.feed_data(item)
+            elif self.hang:
                 while True:
                     self.stdout.feed_data(_silence_chunk())
                     await asyncio.sleep(0.01)
-            else:
-                self.stdout.feed_eof()
-                if self.returncode is None:
-                    self.returncode = 0
+            self.stdout.feed_eof()
+            if self.returncode is None:
+                self.returncode = 0
         except asyncio.CancelledError:
             pass
 
@@ -181,18 +190,18 @@ async def _fake_talk_ffmpeg(*_args: Any, **_kwargs: Any) -> Any:
     yield SimpleNamespace(communicate=AsyncMock(return_value=(pcm, None)))
 
 
-async def test_normal_play_and_listen_flow(hass: HomeAssistant) -> None:
-    """Protocol DoorAudio: play speaks via CameraTalk, listen decodes HA stream."""
+async def test_two_turns_reuse_single_ffmpeg_process(hass: HomeAssistant) -> None:
+    """Two announcements and two replies share one persistent ffmpeg process."""
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
-    speech = [_f32_chunk(0.25) for _ in range(4)] + [
-        _silence_chunk() for _ in range(12)
-    ]
+    live_queue: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_silence_chunk()], hang=False)
+    proc.live_queue = live_queue
     captured_argv: list[tuple[Any, ...]] = []
 
     async def fake_exec(*args: Any, **_kwargs: Any) -> FakeSubprocess:
         captured_argv.append(args)
-        return FakeSubprocess(speech)
+        return proc
 
     started_calls: list[bool] = []
     with (
@@ -207,83 +216,60 @@ async def test_normal_play_and_listen_flow(hass: HomeAssistant) -> None:
         ) as channel:
             assert isinstance(channel, CameraDoorAudio)
             door_audio_proto: DoorAudio = channel
-            await door_audio_proto.play(b"tts-wav", lambda: started_calls.append(True))
-            assert started_calls == [True]
-            assert wire.commands == [
-                camera_talk.STOP,
-                camera_talk.ABILITY,
-                camera_talk.CONFIG,
-                camera_talk.STOP,
-            ]
-            assert len(wire.blocks) == 2
 
-            pcm, stamp = await door_audio_proto.listen(3)
-            assert pcm
-            assert len(pcm) % 2 == 0
-            assert stamp > 0.0
+            # Turn 1
+            await door_audio_proto.play(b"tts-1", lambda: started_calls.append(True))
+            for _ in range(3):
+                live_queue.put_nowait(_f32_chunk(0.25))
+            for _ in range(12):
+                live_queue.put_nowait(_silence_chunk())
+            pcm1, stamp1 = await door_audio_proto.listen(2)
+            assert pcm1
+            assert stamp1 > 0.0
 
+            # Turn 2
+            await door_audio_proto.play(b"tts-2", lambda: started_calls.append(True))
+            for _ in range(3):
+                live_queue.put_nowait(_f32_chunk(0.35))
+            for _ in range(12):
+                live_queue.put_nowait(_silence_chunk())
+            pcm2, stamp2 = await door_audio_proto.listen(2)
+            assert pcm2
+            assert stamp2 > 0.0
+
+    assert started_calls == [True, True]
     assert len(captured_argv) == 1
     argv_text = " ".join(str(part) for part in captured_argv[0])
     assert "supersecret" not in argv_text
     assert "camuser" not in argv_text
+    assert "-rtsp_transport tcp" in argv_text
     assert "pipe:0" in argv_text
+    assert proc.killed
+    assert proc.waited
 
 
 async def test_listen_zero_seconds_and_silence(hass: HomeAssistant) -> None:
-    """Zero seconds skips ffmpeg; pure silence returns empty bytes and 0.0."""
+    """Zero seconds returns empty; pure silence returns empty bytes and 0.0."""
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
-    silence = [_silence_chunk() for _ in range(4)]
+    proc = FakeSubprocess([_silence_chunk() for _ in range(4)], hang=True)
 
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(
-            asyncio,
-            "create_subprocess_exec",
-            return_value=FakeSubprocess(silence, hang=True),
-        ),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
             assert await channel.listen(0) == (b"", 0.0)
             assert await channel.listen(1) == (b"", 0.0)
 
 
-async def test_echo_window_discards_self_audio(hass: HomeAssistant) -> None:
-    """Audio arriving before echo_tail + stream_delay is discarded."""
+async def test_echo_window_and_immediate_visitor_speech(hass: HomeAssistant) -> None:
+    """Audio in echo window is discarded; speech right after arrives intact."""
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
-    # Loud echo chunks arrive right away, followed by silence once window opens.
-    chunks = [_f32_chunk(0.5) for _ in range(3)] + [_silence_chunk() for _ in range(6)]
-    proc = FakeSubprocess(chunks, hang=True)
-
-    with (
-        _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
-        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
-    ):
-        async with open_camera_audio(
-            hass, entity_id, echo_tail_s=0.2, stream_delay_s=0.2
-        ) as channel:
-            await channel.play(b"tts-wav", lambda: None)
-            pcm, stamp = await channel.listen(1)
-            assert pcm == b""
-            assert stamp == 0.0
-    assert proc.killed
-    assert proc.waited
-
-
-async def test_echo_window_keeps_visitor_after_tail(hass: HomeAssistant) -> None:
-    """Visitor speech arriving after echo_tail + stream_delay is captured."""
-    wire = FakeWire()
-    _, entity_id = await _register_camera(hass, wire)
-    # First 2 chunks are echo, then 0.25s pause (>0.2s window), then visitor speech.
-    echo = [_f32_chunk(0.5) for _ in range(2)]
-    visitor = [_f32_chunk(0.3) for _ in range(4)] + [
-        _silence_chunk() for _ in range(12)
-    ]
-    proc = FakeSubprocess(echo, hang=True, after_delay=(0.25, visitor))
+    live_queue: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_silence_chunk()], hang=False)
+    proc.live_queue = live_queue
 
     with (
         _stream_source(return_value=STREAM_URL),
@@ -296,16 +282,45 @@ async def test_echo_window_keeps_visitor_after_tail(hass: HomeAssistant) -> None
             hass, entity_id, echo_tail_s=0.1, stream_delay_s=0.1
         ) as channel:
             await channel.play(b"tts-wav", lambda: None)
+            # Push echo inside the 0.2s window, wait past window, then push visitor speech.
+            live_queue.put_nowait(_f32_chunk(0.5))
+            await asyncio.sleep(0.25)
+            # Visitor speaks immediately after echo window before listen() is even called.
+            for _ in range(4):
+                live_queue.put_nowait(_f32_chunk(0.3))
+            for _ in range(12):
+                live_queue.put_nowait(_silence_chunk())
             pcm, stamp = await channel.listen(2)
-            assert pcm
+            assert len(pcm) >= 4 * 1024 * 2
             assert stamp > 0.0
 
 
-async def test_measure_returns_numbers_without_saving(hass: HomeAssistant) -> None:
-    """Developer probe returns numeric latencies and never saves audio."""
+async def test_measure_finds_delay_and_echo_and_none_without_echo(
+    hass: HomeAssistant,
+) -> None:
+    """Measure detects stream_delay_s and echo_tail_s; returns None if unheard."""
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
-    proc = FakeSubprocess([_f32_chunk(0.1)], delay_s=0.02)
+    live_queue: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_silence_chunk()], delay_s=0.03)
+    proc.live_queue = live_queue
+
+    async def delayed_echo(channel: CameraDoorAudio) -> CameraAudioMetrics:
+        async def emit() -> None:
+            # Wait until started() has fired and play() has progressed, then emit delayed echo.
+            await asyncio.sleep(0.18)
+            for _ in range(4):
+                live_queue.put_nowait(_f32_chunk(0.4))
+                await asyncio.sleep(0.02)
+            for _ in range(10):
+                live_queue.put_nowait(_silence_chunk())
+                await asyncio.sleep(0.01)
+
+        emitter = asyncio.create_task(emit())
+        try:
+            return await channel.measure(b"tts-wav")
+        finally:
+            await emitter
 
     with (
         _stream_source(return_value=STREAM_URL),
@@ -314,16 +329,57 @@ async def test_measure_returns_numbers_without_saving(hass: HomeAssistant) -> No
         patch.object(camera_talk, "LEAD_S", 0.01),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
-        metrics = await measure_camera_audio(
-            hass, entity_id, b"tts-wav", echo_tail_s=0.35, stream_delay_s=0.25
-        )
+        async with open_camera_audio(hass, entity_id) as channel:
+            metrics = await delayed_echo(channel)
+            assert metrics.stream_start_s >= 0.02
+            assert metrics.stream_delay_s is not None
+            assert metrics.stream_delay_s >= 0.1
+            assert metrics.echo_tail_s is not None
+            assert metrics.time_to_first_audio_s >= 0.0
 
-    assert isinstance(metrics, CameraAudioMetrics)
-    assert metrics.time_to_first_audio_s >= 0.0
-    assert metrics.stream_delay_s >= 0.01
-    assert metrics.echo_tail_s == 0.35
-    assert proc.killed
-    assert proc.waited
+    # Without any echo in stream, stream_delay_s and echo_tail_s are None.
+    silent_proc = FakeSubprocess([_silence_chunk()], hang=True)
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
+        patch.object(camera_talk, "LEAD_S", 0.01),
+        patch.object(door_camera_audio, "DEFAULT_ECHO_TAIL_S", 0.05),
+        patch.object(door_camera_audio, "DEFAULT_STREAM_DELAY_S", 0.05),
+        patch.object(asyncio, "create_subprocess_exec", return_value=silent_proc),
+    ):
+        metrics_none = await measure_camera_audio(
+            hass, entity_id, b"tts-wav", echo_tail_s=0.05, stream_delay_s=0.05
+        )
+        assert metrics_none.stream_delay_s is None
+        assert metrics_none.echo_tail_s is None
+
+
+async def test_stream_reconnect_once_and_bounded_buffer(hass: HomeAssistant) -> None:
+    """A single stream drop reconnects; a second drop fails cleanly; buffer is bounded."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    first_proc = FakeSubprocess([_silence_chunk() for _ in range(3)], hang=False)
+    second_proc = FakeSubprocess(
+        [_silence_chunk() for _ in range(MAX_BUFFER_CHUNKS + 20)], hang=False
+    )
+    procs = iter([first_proc, second_proc])
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(
+            asyncio, "create_subprocess_exec", side_effect=lambda *_a, **_k: next(procs)
+        ),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            # Wait for first_proc to drop, second_proc to reconnect and also finish.
+            for _ in range(100):
+                if channel._stream_error is not None:
+                    break
+                await asyncio.sleep(0.02)
+            assert len(channel._ring) <= MAX_BUFFER_CHUNKS
+            with pytest.raises(CameraUnavailableError):
+                await channel.listen(1)
 
 
 async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> None:
@@ -339,7 +395,11 @@ async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> N
         return await FakeWire.send(wire, cmd_id, channel, body=body)
 
     wire.send = slow_send  # type: ignore[method-assign]
-    with _stream_source(return_value=STREAM_URL):
+    proc1 = FakeSubprocess([_silence_chunk()], hang=True)
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc1),
+    ):
         async with open_camera_audio(hass, entity_id) as channel:
             play_task = asyncio.create_task(channel.play(b"tts-wav", lambda: None))
             await asyncio.sleep(0.02)
@@ -347,13 +407,15 @@ async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> N
             with pytest.raises(asyncio.CancelledError):
                 await play_task
             assert wire.commands[-1] == camera_talk.STOP
+    assert proc1.killed
+    assert proc1.waited
 
-    proc = FakeSubprocess(hang=True)
+    proc2 = FakeSubprocess([_silence_chunk()], hang=True)
     wire2 = FakeWire()
     _, entity_id2 = await _register_camera(hass, wire2)
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc2),
     ):
         async with open_camera_audio(hass, entity_id2) as channel:
             listen_task = asyncio.create_task(channel.listen(5))
@@ -361,8 +423,8 @@ async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> N
             listen_task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await listen_task
-    assert proc.killed
-    assert proc.waited
+    assert proc2.killed
+    assert proc2.waited
 
 
 async def test_missing_audio_track_raises_and_cleans_up(hass: HomeAssistant) -> None:
@@ -374,32 +436,28 @@ async def test_missing_audio_track_raises_and_cleans_up(hass: HomeAssistant) -> 
     with (
         _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+        pytest.raises(MissingAudioTrackError),
     ):
-        async with open_camera_audio(hass, entity_id) as channel:
-            with pytest.raises(MissingAudioTrackError):
-                await channel.listen(2)
+        async with open_camera_audio(hass, entity_id):
+            pass
     assert proc.returncode == 0
 
 
 async def test_camera_failures_and_reload(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Unload, missing stream, mid-stream drop, and talk faults fail cleanly."""
+    """Unload, missing stream, and talk faults fail cleanly without leaking URLs."""
     wire = FakeWire()
     entry, entity_id = await _register_camera(hass, wire)
 
-    # Unloaded entry cannot open
     entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
     with pytest.raises(CameraUnavailableError):
         async with open_camera_audio(hass, entity_id):
             pass
 
     entry.mock_state(hass, ConfigEntryState.LOADED)
-    # Stream source errors never leak credentials into logs
     with (
-        _stream_source(
-            side_effect=RuntimeError(STREAM_URL),
-        ),
+        _stream_source(side_effect=RuntimeError(STREAM_URL)),
         pytest.raises(CameraUnavailableError),
     ):
         async with open_camera_audio(hass, entity_id):
@@ -407,21 +465,11 @@ async def test_camera_failures_and_reload(
     assert "supersecret" not in caplog.text
     assert "camuser" not in caplog.text
 
-    # Stream drop mid-listen cleans up ffmpeg
-    proc = FakeSubprocess([_f32_chunk(0.2)])
+    proc = FakeSubprocess([_silence_chunk()], hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
-        async with open_camera_audio(
-            hass, entity_id, echo_tail_s=0.0, stream_delay_s=0.0
-        ) as channel:
-            with pytest.raises(CameraUnavailableError):
-                await channel.listen(2)
-    assert proc.returncode == 0
-
-    # Entry unload mid-dialog blocks further play/listen
-    with _stream_source(return_value=STREAM_URL):
         async with open_camera_audio(hass, entity_id) as channel:
             entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
             with pytest.raises(CameraUnavailableError):
@@ -429,12 +477,13 @@ async def test_camera_failures_and_reload(
             with pytest.raises(CameraUnavailableError):
                 await channel.listen(1)
 
-    # Play error propagates from CameraTalk
     entry.mock_state(hass, ConfigEntryState.LOADED)
     wire.broken = True
+    proc2 = FakeSubprocess([_silence_chunk()], hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc2),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
             with pytest.raises(ConnectionError):
@@ -456,14 +505,12 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
     wire = FakeWire()
     _, entity_id = await _register_camera(hass, wire)
 
-    # Missing camera component
     hass.config.components.discard("camera")
     with pytest.raises(CameraUnavailableError):
         async with open_camera_audio(hass, entity_id, talk_entity=entity_id):
             pass
     hass.config.components.add("camera")
 
-    # Empty stream source and TimeoutError from stream source
     with (
         _stream_source(return_value=""),
         pytest.raises(CameraUnavailableError),
@@ -472,15 +519,12 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
             pass
 
     with (
-        _stream_source(
-            side_effect=TimeoutError,
-        ),
+        _stream_source(side_effect=TimeoutError),
         pytest.raises(CameraUnavailableError),
     ):
         async with open_camera_audio(hass, entity_id):
             pass
 
-    # Missing pipes in ffmpeg subprocess
     with (
         _stream_source(return_value=STREAM_URL),
         patch.object(
@@ -488,31 +532,42 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
             "create_subprocess_exec",
             return_value=FakeSubprocess(missing_pipes=True),
         ),
+        pytest.raises(door_camera_audio.CameraAudioError),
     ):
-        async with open_camera_audio(hass, entity_id) as channel:
-            with pytest.raises(door_camera_audio.CameraAudioError):
-                await channel.listen(1)
+        async with open_camera_audio(hass, entity_id):
+            pass
 
-    # Broken stdin + timeout before first chunk
     broken_proc = FakeSubprocess(broken_stdin=True, hang=True)
     with (
         _stream_source(return_value=STREAM_URL),
-        patch.object(door_camera_audio, "STREAM_CONNECT_TIMEOUT_S", 0.05),
+        patch.object(door_camera_audio, "STREAM_START_TIMEOUT_S", 0.05),
         patch.object(asyncio, "create_subprocess_exec", return_value=broken_proc),
+        pytest.raises(CameraUnavailableError),
     ):
-        async with open_camera_audio(hass, entity_id) as channel:
-            with pytest.raises(CameraUnavailableError):
-                await channel.listen(1)
+        async with open_camera_audio(hass, entity_id):
+            pass
 
-    # Measure with missing audio track
-    with (
-        _stream_source(return_value=STREAM_URL),
-        patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
-        patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
-        patch.object(camera_talk, "LEAD_S", 0.01),
-        patch.object(
-            asyncio, "create_subprocess_exec", return_value=FakeSubprocess([])
-        ),
-        pytest.raises(MissingAudioTrackError),
-    ):
-        await measure_camera_audio(hass, entity_id, b"tts-wav")
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+async def test_real_ffmpeg_with_local_wav_ffconcat(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """Exercise real ffmpeg invocation and ffconcat stdin manifest on a local WAV."""
+    wav_path = tmp_path / "tone.wav"
+    samples = array(
+        "h",
+        (int(12000 * math.sin(i * 2 * math.pi * 440 / RATE)) for i in range(RATE)),
+    )
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(RATE)
+        wf.writeframes(samples.tobytes())
+
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    with _stream_source(return_value=str(wav_path)):
+        async with open_camera_audio(hass, entity_id) as channel:
+            pcm, stamp = await channel.listen(1)
+            assert pcm
+            assert stamp > 0.0
