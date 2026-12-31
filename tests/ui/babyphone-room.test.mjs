@@ -81,7 +81,7 @@ test('Nachtlicht und Raumklima wählen, am Elterngerät sehen und schalten', asy
       window.$('[data-saver]').click();
       return [window.$('[data-climate]').textContent, window.$('.sky [data-values]').textContent];
     });
-    assert.deepEqual(line, ['23,4 °C · 45 %. Im Kinderzimmer ist es zu warm.', '23,4 °C · 45 %\nIm Kinderzimmer ist es zu warm.']);
+    assert.deepEqual(line, ['23,4 °C · 45 %. Im Raum ist es zu warm.', '23,4 °C · 45 %\nIm Raum ist es zu warm.']);
     await new Promise((resolve) => setTimeout(resolve, 500));
     await shot('room-screensaver');
     const night = () => page.evaluate(() => {
@@ -182,7 +182,7 @@ test('Nachtlicht und Raumklima wählen, am Elterngerät sehen und schalten', asy
     assert.equal(await visible('[data-nursery]'), false, 'nothing without a choice in the nursery');
     await page.evaluate(() => window.show({ temperature: 23.4, unit: '°C', humidity: null, issues: ['hot'], lamp: { on: false, remaining: 0, minutes: 0 } }));
     assert.equal(await page.evaluate(() => window.$('.climate').innerText.replace(/\s+/g, ' ').trim()), '23,4 °C – %');
-    assert.equal(await page.evaluate(() => window.$('[data-issue]').textContent), 'Im Kinderzimmer ist es zu warm.');
+    assert.equal(await page.evaluate(() => window.$('[data-issue]').textContent), 'Im Raum ist es zu warm.');
     const lamps = () => page.evaluate(() => window.sent.filter((m) => m.action === 'lamp').map(({ on, minutes }) => [on, minutes]));
     const click = (key) => page.evaluate((k) => window.$(k).click(), key);
     await click('[data-lamp-minutes="15"]');

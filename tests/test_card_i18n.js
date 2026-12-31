@@ -298,6 +298,7 @@ test('chat info reads and switches automatic translation in German and English',
   card.shadowRoot = { querySelector: () => pane };
   card._chatAvatar = () => '';
   card._modules = [];
+  card._archivedChats = new Set();
   const info = card._chatInfo = { chat: { module: 'telegram', id: 42 }, kind: 'info' };
   const requests = [];
   card._hass = {

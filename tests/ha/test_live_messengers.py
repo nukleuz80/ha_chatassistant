@@ -21,6 +21,7 @@ from aiohttp.test_utils import TestServer
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.chatassistant.archived_chats import ArchivedChats
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -86,12 +87,13 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"contact_send", "delete_for_all", "edit", "forward", "media_send",
+            {"any_reaction", "contact_send", "delete_for_all", "edit", "forward", "media_send",
              "mentions", "presence", "reactions", "typing", "voice_send"},
         ),
         (
             MatrixModule,
             {
+                "any_reaction",
                 "contact_send",
                 "delete_for_all",
                 "edit",
@@ -109,8 +111,8 @@ NOW = 1764680000
         ),
         (
             SignalModule,
-            {"contact_send", "media_send", "mentions", "reactions", "read_receipts",
-             "typing", "voice_send"},
+            {"any_reaction", "contact_send", "media_send", "mentions", "reactions",
+             "read_receipts", "typing", "voice_send"},
         ),
         (
             TelegramUserModule,
@@ -139,6 +141,7 @@ NOW = 1764680000
         (
             WahaWhatsAppModule,
             {
+                "any_reaction",
                 "contact_send",
                 "delete_for_all",
                 "edit",
@@ -488,7 +491,7 @@ async def test_signal_message_edit(hass: HomeAssistant) -> None:
         with pytest.raises(MessageEditNotAllowed):
             await module.async_edit_message(chat_id, str(now_ms), "Text")
         gateway.assert_not_awaited()
-        gateway.return_value = {"timestamp": now_ms + 1000}
+        gateway.return_value = [{"timestamp": str(now_ms + 1000)}]
         await module.async_edit_message(chat_id, str(sent_ms), "Erste Fassung")
         assert gateway.await_args.kwargs["json_body"]["edit_timestamp"] == sent_ms
         assert original["edit_count"] == 1
@@ -556,7 +559,7 @@ async def test_signal_edits_reply_when_quoted_source_is_missing(
             module._client,
             "request",
             AsyncMock(
-                return_value={"timestamp": stamp + 1000},
+                return_value=[{"timestamp": str(stamp + 1000)}],
             ),
         ) as gateway,
         patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
@@ -1439,6 +1442,35 @@ async def test_matrix_context_uses_later_reactions(hass: HomeAssistant) -> None:
     assert message["own_reactions"] == []
 
 
+async def test_react_with_any_emoji(hass: HomeAssistant, hass_ws_client: Any) -> None:
+    """Free emoji only where the messenger takes them, and never plain text."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    module = Mock(spec=WahaWhatsAppModule)
+    module.key = "whatsapp"
+    hub.modules["whatsapp"] = module
+    _attach_runtime_data(hass, messenger_hub=hub)
+    async_setup_messenger_websocket(hass)
+    client = await hass_ws_client(hass)
+
+    async def react(emoji: str) -> bool:
+        await client.send_json_auto_id({
+            "type": "chatassistant/messenger/react", "module": "whatsapp",
+            "chat_id": "example@c.us", "message_id": "demo", "emoji": emoji,
+        })
+        return bool((await client.receive_json())["success"])
+
+    module.capabilities = frozenset({"reactions"})
+    assert await react("👍")
+    assert not await react("🦊")
+    module.capabilities = frozenset({"any_reaction", "reactions"})
+    for emoji in ("🦊", "👍🏽", "👩‍🚀", "🇩🇪", "❤️"):
+        assert await react(emoji), emoji
+    for text in ("a", "1", "🦊 ok", "party:42", "🦊" * 17, "\u200d"):
+        assert not await react(text), text
+    assert module.async_react.await_count == 6
+
+
 async def test_react_websocket_permissions(
     hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
 ) -> None:
@@ -1633,6 +1665,7 @@ async def test_waha_typing_and_presence(hass: HomeAssistant) -> None:
     module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
     module.status = STATUS_CONNECTED
     chat = "contact@lid"
+    module._listed.add(chat)
     payload = {
         "id": chat,
         "presences": [{"participant": chat, "lastKnownPresence": "online"}],
@@ -2100,7 +2133,7 @@ def _signal_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.App
     async def send(request: web.Request) -> web.Response:
         body = await request.json()
         log.append(("send", body))
-        return web.json_response({"timestamp": str(NOW * 1000 + 30)})
+        return web.json_response([{"timestamp": str(NOW * 1000 + 30)}], status=201)
 
     async def receive(request: web.Request) -> web.WebSocketResponse:
         sock = web.WebSocketResponse()
@@ -2165,7 +2198,7 @@ async def test_whatsapp_and_signal(
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
         expected_capabilities = [
-            "contact_send", "media_send", "mentions", "reactions", "read_receipts",
+            "any_reaction", "contact_send", "media_send", "mentions", "reactions", "read_receipts",
             "typing", "voice_send",
         ]
         whatsapp_capabilities = sorted([
@@ -2489,7 +2522,7 @@ async def test_messenger_forward_copy(
     with (
         patch.object(
             signal._client, "request",
-            AsyncMock(return_value={"timestamp": NOW * 1000 + 1}),
+            AsyncMock(return_value=[{"timestamp": str(NOW * 1000 + 1)}]),
         ) as sent,
         patch.object(matrix._client, "request", AsyncMock(return_value=event)),
         patch.object(
@@ -2515,7 +2548,9 @@ async def test_messenger_forward_copy(
             ]
         else:
             download.assert_not_awaited()
-        sent.assert_awaited_once_with("POST", "/v2/send", json_body=body, timeout=120)
+        sent.assert_awaited_once_with(
+            "POST", "/v2/send", json_body=body, timeout=120, send=True
+        )
         [copy] = await signal.async_get_messages(target_chat, 1, None)
         assert not copy.get("forwarded")
     await signal.async_stop()
@@ -3372,7 +3407,7 @@ async def test_copy_many_reports_missing_and_formats_media_placeholder(
 
 
 async def test_chats_websocket_keeps_working_module_when_others_fail(
-    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    hass: HomeAssistant, telegram_websocket: tuple[MessengerHub, Mock, Any],
 ) -> None:
     hub, telegram, client = telegram_websocket
     telegram.async_list_chats.return_value = [{"module": "telegram", "id": "200"}]
@@ -3382,8 +3417,13 @@ async def test_chats_websocket_keeps_working_module_when_others_fail(
     broken.async_list_chats.side_effect = OSError("test failure")
     hub.modules.update(whatsapp=timed_out, signal=broken)
 
-    await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
-    result = (await client.receive_json())["result"]
+    runtime = SimpleNamespace(session_manager=None, archived_chats=ArchivedChats(hass))
+    with patch(
+        "custom_components.chatassistant.websocket_messenger.get_runtime_data",
+        return_value=runtime,
+    ):
+        await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
+        result = (await client.receive_json())["result"]
     assert [chat["id"] for chat in result["chats"]] == ["200"]
     assert result["errors"] == {"whatsapp": "TimeoutError", "signal": "OSError"}
 

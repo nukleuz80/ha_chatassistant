@@ -17,22 +17,39 @@
     "child_push_limit_24h": "{child} hat das Sendelimit für {contact} erreicht ({limit} in 24 Stunden).",
     "child_unnamed_child": "Das Kind",
     "child_unnamed_contact": "einen Kontakt",
+    "share_log_on": "Einschalten",
+    "share_log_off": "Ausschalten",
+    "share_log_open": "Öffnen",
+    "share_log_close": "Schließen",
+    "share_log_stop": "Stoppen",
+    "share_log_invalid": "Unbekannter Befehl",
+    "share_log_ok": "{action} angefordert",
+    "share_log_failed": "{action} abgelehnt oder fehlgeschlagen",
+    "shared_unnamed": "Sensor",
     "family_title": "Großeltern-Netz (Beta)",
     "family_help": "Im verbundenen Haushalt wurde der Hilfe-Knopf gedrückt.",
     "family_smoke": "Der verbundene Haushalt meldet Rauchalarm.",
     "family_push_help": "{household} · Hilferuf um {time} Uhr",
     "family_push_smoke": "{household} · Rauchalarm um {time} Uhr",
     "family_anonymous": "Verbundener Haushalt",
+    "dream_post_title": "Traumglas-Post",
+    "dream_post_waiting": "Ein neues Traumglas wartet. Höre es an und gib es frei: in ChatAssistant unter Babyphone → Traumglas-Post.",
     "family_failed": "Der Empfang der Meldung wurde nicht bestätigt. Bitte kontaktiere den Haushalt direkt.",
     "babyphone_yes": "Stimmt",
+    "babyphone_view": "Ansehen",
+    "babyphone_lullaby": "Spieluhr starten",
+    "babyphone_quieter": "Leiser",
     "babyphone_no": "Fehlalarm",
     "babyphone_down": "Babyphone ausgefallen. Bitte sofort nachsehen.",
     "babyphone_up": "Das Babyphone ist wieder verbunden.",
+    "babyphone_stopped": "Das Babyphone wurde beendet. Die Ausfallwarnung ist damit erledigt.",
+    "babyphone_unheard": "{device} hört beim Babyphone nicht mehr mit. Alarme kommen weiter als Push. Tippe hier, um wieder zuzuhören.",
+    "babyphone_unheard_paused": "{device} hört beim Babyphone nicht mehr mit. Die Geräuscherkennung ist pausiert, deshalb kommen gerade auch keine Alarme. Tippe hier, um wieder zuzuhören.",
     "babyphone_unplugged": "Babyphone läuft auf Akku ({level} %). Bitte ans Ladegerät anschließen.",
     "babyphone_low": "Akku des Babyphones unter 20 % ({level} %). Bitte das Ladegerät prüfen.",
-    "babyphone_hot": "Im Kinderzimmer ist es zu warm ({value}).",
-    "babyphone_cold": "Im Kinderzimmer ist es zu kalt ({value}).",
-    "babyphone_dry": "Die Luft im Kinderzimmer ist zu trocken ({value}).",
+    "babyphone_hot": "Im Raum ist es zu warm ({value}).",
+    "babyphone_cold": "Im Raum ist es zu kalt ({value}).",
+    "babyphone_dry": "Die Luft im Raum ist zu trocken ({value}).",
     "babyphone_level": "Babyphone meldet ein Geräusch (Lautstärke)",
     "babyphone_yamnet": "Babyphone meldet Weinen (YAMNet)",
     "babyphone_frigate": "Babyphone meldet einen Audioalarm (Frigate)",
@@ -54,6 +71,8 @@
     "menu_signal": "Signal",
     "menu_whatsapp": "WhatsApp",
     "menu_matrix": "Matrix",
+    "menu_facebook": "Facebook",
+    "menu_playstation": "PlayStation",
     "menu_discord": "Discord",
     "menu_phone": "Festnetz",
     "menu_phone_guard": "An",
@@ -267,12 +286,22 @@
     "push_channel_silent": "ChatAssistant lautlos",
     "push_channel_calls": "ChatAssistant Anrufe",
     "push_channel_doorbell": "ChatAssistant Türklingel",
+    "messenger_push_channel": "ChatAssistant Nachrichten",
+    "messenger_push_private": "Neue Messenger-Nachricht",
+    "messenger_push_photo": "📷 Foto",
+    "messenger_push_video": "📹 Video",
+    "messenger_push_voice": "🎤 Sprachnachricht",
+    "messenger_push_document": "📄 Datei",
+    "messenger_push_other": "Neue Nachricht",
+    "messenger_push_failed_title": "Antwort nicht bestätigt",
+    "messenger_push_failed": "Prüfe in ChatAssistant, ob deine Antwort angekommen ist, und sende sie sonst dort noch einmal.",
     "push_simple_title": "📞 Eingehender Anruf: ChatAssistant",
     "push_simple_tap": "Eingehender Anruf · tippen zum Öffnen",
     "push_simple_calling": "{name} ruft an ({target})",
     "push_open_call": "📹 Anruf öffnen",
     "push_parcel": "📦 Paket ablegen",
     "doorbell_name": "Türklingel",
+    "ring_default": "{doorbell} – um {time} Uhr hat es geklingelt.",
     "doorbell_rang": "Es hat geklingelt.",
     "doorbell_view": "Ansehen",
     "doorbell_open": "Tür öffnen",
@@ -303,7 +332,10 @@
     "note_from_chat": "Aus dem Chat mit {name}",
     "note_message": "Nachricht",
     "note_from_call": "Aus dem Gespräch: „{quote}“",
-    "scheduled_failed": "Die geplante Nachricht an **{name}** ({module}) konnte nicht gesendet werden: {error}",
+    "scheduled_unclear": "Unklar, ob eine geplante {module}-Nachricht angekommen ist. Bitte erst im Chat nachsehen, bevor du sie aus den geplanten Nachrichten noch einmal sendest.",
+    "scheduled_failed": "Eine geplante {module}-Nachricht konnte nicht gesendet werden. Den Grund zeigen die geplanten Nachrichten im Chat.",
+    "once_text_label": "Einmal-Text",
+    "once_text_failed": "Ein Einmal-Text in {module} ließ sich nicht löschen. Bitte lösche ihn dort selbst.",
     "dashboard_overview": "Übersicht",
     "automation_note": "Von ChatAssistant vorbereitet. Bedingungen und Aktionen im Home-Assistant-Automation-Editor ergänzen.",
     "log_voice": "🎤 Sprachnachricht",
@@ -339,6 +371,7 @@
     "friend_error_friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
     "friend_error_not_found": "Freund nicht gefunden",
     "friend_error_edit": "Gemeinsame Kontakte ändern nur Administratoren",
+    "friend_error_share": "Dieser Kontakt lässt sich nicht sicher freigeben. Prüfe die Verbindung zum anderen Haushalt.",
     "friend_error_remove": "Gemeinsame Kontakte entfernen nur Administratoren",
     "privacy_remote": "Remote-Verbindungen & Freunde",
     "privacy_ai": "KI-Zusammenfassung (Conversation Agent)",
@@ -474,6 +507,22 @@
           "matrix_token": "Zugriffstoken"
         }
       },
+      "reauth_facebook": {
+        "title": "Erneut bei Facebook anmelden",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke.",
+        "data": {
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr"
+        }
+      },
+      "reauth_playstation": {
+        "title": "Erneut bei PlayStation anmelden",
+        "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
+        "data": {
+          "playstation_npsso": "NPSSO-Token"
+        }
+      },
       "reauth_discord": {
         "title": "Discord neu anmelden",
         "description": "Das gespeicherte Discord-Bot-Token wurde abgelehnt. Gib ein gültiges Bot-Token ein.",
@@ -491,10 +540,11 @@
       },
       "reauth_signal": {
         "title": "Signal neu anmelden",
-        "description": "Die hinterlegte Signal-Nummer gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Prüfe sonst die Adresse oder verknüpfe das Gerät per QR-Code in der ChatAssistant-Karte.",
+        "description": "Das hinterlegte Signal-Konto gibt es in der Signal-App nicht mehr, oder die App hat mehrere Konten. Prüfe die Adresse und wähle das Konto für ChatAssistant aus. ChatAssistant wechselt nie von selbst auf ein anderes. Oder wähle „Erneut mit Handy koppeln“: Die ChatAssistant-Karte zeigt dann einen neuen QR-Code, und das Konto, das das Handy koppelt, wird verwendet.",
         "data": {
           "signal_url": "Adresse der Signal-App",
-          "signal_number": "Telefonnummer (+49…)"
+          "signal_number": "Telefonnummer (+49…)",
+          "signal_relink": "Erneut mit Handy koppeln (neuer QR-Code in der Karte)"
         }
       },
       "reauth_phone": {
@@ -512,6 +562,7 @@
       "already_configured": "ChatAssistant ist bereits konfiguriert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "reauth_successful": "Neuanmeldung erfolgreich, das Modul wurde neu geladen.",
+      "facebook_disabled": "Facebook ist ausgeschaltet. Aktiviere es bei Bedarf in den Messenger-Optionen.",
       "reauth_unsupported": "Neuanmeldung wird für dieses Modul nicht unterstützt."
     },
     "error": {
@@ -529,7 +580,18 @@
       "matrix_no_server": "Homeserver-URL oder vollständige Matrix-ID wie @name:server eingeben.",
       "matrix_missing_login": "Passwort oder Zugriffstoken eingeben.",
       "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
+      "facebook_missing": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut.",
+      "facebook_fields": "Gib alle drei Cookie-Werte ein.",
+      "facebook_account": "Verwende das bisher verknüpfte Konto.",
+      "facebook_login": "Die Brücke hat die Anmeldung abgelehnt. Prüfe deine Sitzungswerte.",
+      "facebook_checkpoint": "Öffne Facebook und bestätige die Anmeldung. Versuche es danach erneut.",
+      "facebook_protocol": "Unerwartete Antwort der Brücke. Prüfe die App-Version.",
+      "playstation_missing_token": "Gib dein NPSSO-Token ein.",
+      "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
+      "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
+      "playstation_wrong_account": "Verwende das bisher verknüpfte PlayStation-Konto.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
       "discord_cannot_connect": "Discord nicht erreichbar.",
@@ -538,7 +600,7 @@
       "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App und stimmt die Adresse?",
       "signal_wrong_mode": "Die Signal-App muss im Modus json-rpc laufen.",
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie und stimmt die Adresse?",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert.",
       "phone_secret_short": "Das Secret muss mindestens 16 Zeichen lang sein.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht.",
@@ -582,6 +644,7 @@
           "screen_share": "🖥️ Bildschirmfreigabe",
           "babyphone": "👶 Babyphone (experimentell)",
           "family_alerts": "🛟 Großeltern-Netz (Beta)",
+          "shared_entities": "📡 Entitäten teilen",
           "cameras": "📷 Kameras",
           "tablet_wake": "🖼️ Wandtablets aufwecken (Browser Mod)",
           "init": "↩ Zurück"
@@ -613,8 +676,11 @@
           "signal": "💬 Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Discord (eigener Bot)",
+          "facebook": "📨 Facebook",
+          "playstation": "🕹️ PlayStation",
           "child_messenger": "🧒 Kinder-Messenger",
           "xplora_access": "⌚ Xplora-Freigaben",
+          "action_contacts": "🤖 Kontakte für Automationen",
           "init": "↩ Zurück"
         },
         "description": "Familiengruppe (experimentell) – Verbinde in der Karte mehrere Chats mit einer Brücke. Diese Funktion ist neu und kann sich noch ändern. Rückmeldungen über GitHub-Issues sind willkommen."
@@ -635,6 +701,29 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "statistics": "📊 Anrufbuch & Statistik",
           "init": "↩ Zurück"
+        }
+      },
+      "shared_entities": {
+        "title": "Entitäten teilen",
+        "description": "Beide Haushalte müssen die Freundschaft als gemeinsam speichern.",
+        "data": {
+          "friend": "Haushalt",
+          "back": "Zurück zum Menü"
+        }
+      },
+      "share_selection": {
+        "title": "Mit {friend} teilen",
+        "description": "Alle im anderen Haus sehen die Namen und Zustände von bis zu 50 Entitäten. Fenster und Bewegung können Anwesenheit verraten. Der Verlauf bleibt dort. Ohne Datum gilt die Freigabe unbefristet. Leere die erste Auswahl zum Widerrufen. Speichern beendet laufende Gespräche. Verlass dich bei Gefahr nie auf diese Werte.\n\n⚠️ Wer im anderen Haus Schaltrechte hat, kann die zusätzlich ausgewählten Geräte hier bedienen, auch während deiner Abwesenheit. Wähle nur ungefährliche Einzelgeräte. Manche Gruppen sind nicht als solche erkennbar. Türen, Garagen und Tore sind ausgeschlossen.",
+        "data": {
+          "entities": "Zustände teilen (nur ansehen)",
+          "controls": "Zusätzlich hier schalten lassen (aus der ersten Auswahl)",
+          "expose": "Empfangene Geräte für HA-Aktionen und Automationen freigeben",
+          "until": "Freigeben bis (Tagesende hier)",
+          "back": "Speichern und zurück zum Menü"
+        },
+        "data_description": {
+          "controls": "Lichter, Schalter, boolesche Helfer, Ventilatoren und Abdeckungen. Leer lassen für reines Anzeigen.",
+          "expose": "Ohne Auswahl ist die Bedienung nur im Chat möglich. Für Sprachsteuerung zusätzlich in Home Assistant freigeben."
         }
       },
       "family_alerts": {
@@ -719,18 +808,22 @@
       },
       "xplora_access": {
         "title": "Xplora-Freigaben",
-        "description": "Wähle die Xplora-Uhr und das Konto, deren Chat du freigeben möchtest.",
+        "description": "Wähle die Xplora-Uhr und das Konto, die du freigeben oder anrufen möchtest.",
         "data": {
           "watch": "Uhr und Xplora-Konto",
           "back": "↩ Zurück"
         }
       },
       "xplora_users": {
-        "title": "Benutzer für {watch}",
+        "title": "Benutzer und Telefonnummer für {watch}",
         "description": "Ausgewählte Benutzer sehen den Chat dieser Uhr. Der Xplora-Nachrichtensensor muss aktiv sein. Die Entitätsrechte von Home Assistant gelten weiterhin.",
         "data": {
           "users": "Home-Assistant-Benutzer",
+          "phone": "Telefonnummer der Uhr",
           "back": "↩ Zurück"
+        },
+        "data_description": {
+          "phone": "Wird beim Antippen von „Anrufen“ im Uhren-Chat verwendet. Leer lassen, wenn du die Uhr nicht anrufst."
         }
       },
       "cameras": {
@@ -748,11 +841,15 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
+          "talk_pipeline": "Stimme für getippte Sätze (optional)",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
+          "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten."
         }
       },
       "camera_choose": {
@@ -768,12 +865,16 @@
           "camera_entity": "Kamera",
           "name": "Name des Reiters (optional)",
           "stream": "go2rtc-Streamname (optional)",
+          "talk_entity": "Sprechen über (optional)",
+          "talk_pipeline": "Stimme für getippte Sätze (optional)",
           "delete": "Diesen Reiter entfernen",
           "back": "↩ Zurück"
         },
         "data_description": {
           "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
-          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
+          "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
+          "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten."
         }
       },
       "door_assistant": {
@@ -895,6 +996,7 @@
           "dialog_delivery": "Freigabesensor für Paketablage",
           "dialog_flow": "Gesprächsablauf (experimentell)",
           "dialog_transcript": "Um Zustimmung zum Protokoll bitten",
+          "dialog_translate": "An der Tür übersetzen (experimentell)",
           "enabled": "Profil aktiv",
           "name": "Name der Türklingel",
           "adapter": "Herstellerprofil",
@@ -913,6 +1015,14 @@
           "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
           "delete": "Dieses Profil löschen",
           "notify_targets": "Push aufs Handy (Companion-App)",
+          "ring_targets": "Messenger-Kontakte beim Klingeln",
+          "ring_text": "Klingelnachricht",
+          "ring_link": "Anmelde-Link zur Türansicht hinzufügen",
+          "ring_cooldown": "Pause zwischen Nachrichten in Sekunden",
+          "ring_away": "Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen",
+          "ring_start": "Nachrichten ab",
+          "ring_end": "Nachrichten bis",
+          "ring_picture": "Beim Klingeln ein Bild aufnehmen",
           "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht",
           "back": "↩ Zurück",
           "dialog_faces": "Bekannte Gesichter: Quelle",
@@ -928,6 +1038,7 @@
           "dialog_presence": "Leer lassen für den bisherigen Ablauf. Bei home, on oder einer belegten Zone gilt jemand als anwesend. Sonst kann der Besuch eine Nachricht hinterlassen. Bei Ja erhalten ausgewählte Companion-Apps den Text und einen geschützten Audiolink (24 Stunden). Ruhezeiten gelten. Mindestens ein Mobilziel wählen und genug Gesprächszeit einplanen.",
           "dialog_delivery": "Nur bei heute erwarteter Sendung den Dienstnamen als Zustand setzen (maximal 30 Minuten alt). Sonst wird kein Ablageort genannt.",
           "dialog_transcript": "Nur bei aktivierten Protokollen und ausdrücklichem Ja des Besuchs. Nur für Administratoren.",
+          "dialog_translate": "Nur Eufy, mit WS-URL, Seriennummer und Assist-Pipeline. In der Kameraansicht und beim Klingeln bekommen Administratoren „Übersetzen“: Sprache des Besuchs wählen, dann auf Deutsch lesen und antworten. Die fertigen Sätze brauchen keine KI. Freie Antworten und das Verstehen des Besuchs brauchen eine KI unter „Übersetzung“ und eine Spracherkennung, die die Sprache kann. 🌍 Cloud-Dienste erhalten Sprache und Text. ChatAssistant speichert davon nichts.",
           "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand. Bei „Nur der Knopf in der Karte“ leer lassen.",
           "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
           "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
@@ -939,6 +1050,11 @@
           "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
           "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
           "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
+          "ring_targets": "Leer lassen für keinen Versand. Text und ggf. Bild verlassen das Haus über den gewählten Messenger.",
+          "ring_text": "Platzhalter: {ring_fields}. Besucheraussage nur bei Zustimmung zur Abschrift.",
+          "ring_link": "Der Messenger erhält die externe Home-Assistant-Adresse. Ohne konfigurierte externe URL entfällt der Link. Zum Öffnen sind Anmeldung, Türberechtigung und Bestätigung erforderlich.",
+          "ring_end": "Gleiche Zeiten erlauben den ganzen Tag. Zeitfenster und Abwesenheit gelten nur für Chats.",
+          "ring_picture": "Nur den eigenen Eingang aufnehmen. Das Bild bleibt im privaten Speicher. Die Companion-App braucht zum Abruf Administratorrechte. Bei gewähltem Versand verlassen Text und Bild das Haus über Messenger oder Apple/Google.",
           "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten).",
           "dialog_flow": "Den eigenen Ablauf bearbeitest du unter „Autonom (Klingel): Gesprächsablauf“. Ohne gespeicherten Ablauf gilt der Standard.",
           "dialog_faces": "Entitäten einer vorhandenen Gesichtserkennung. Erkennt sie jemanden aus der Liste, begrüßt der autonome Türassistent die Person mit Namen und fragt nicht mehr, wer da ist. Die Tür öffnet das nie. Leer lassen zum Ausschalten.",
@@ -951,6 +1067,7 @@
         "title": "Fernverbindung & Raum-Code",
         "description": "Freunde mit eigenem Home Assistant lädst du am einfachsten in der Karte ein (Freunde → Hinzufügen). Hier stellst du nur Sonderfälle ein: eine feste Verbindung zu einem Partner, einen festen Raum-Code oder einen eigenen TURN-Server.\n\nErkannte eigene Nabu-Casa-Adresse: {detected_nabu_url}",
         "data": {
+          "friend_origins": "Freunde im Heimnetz erlauben",
           "remote_enabled": "Feste Partner-Verbindung einschalten",
           "remote_provider": "Verbindungsweg",
           "remote_name": "Name des Partners",
@@ -959,6 +1076,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
+          "friend_origins": "Standardmäßig leer. Trage einzelne HTTPS-Adressen mit Port ein, ohne Pfad. Für Anrufe müssen beide Seiten die Adresse der jeweils anderen freigeben. Entferne den Eintrag, um den Zugriff zu sperren.",
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
@@ -1115,7 +1233,7 @@
               "tg_logout": "Abmelden und Sitzung löschen"
             },
             "data_description": {
-              "tg_logout": "Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“."
+              "tg_logout": "Beendet diese Sitzung bei Telegram, löscht sie lokal und schaltet das Modul aus."
             }
           }
         }
@@ -1148,7 +1266,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "waha_url": "Lokale App: http://local-waha:3000",
+          "waha_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der WAHA-App (bei einer lokalen App local-waha; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "waha_subscribe_presence": "Ab Werk aus. WAHA fragt die Präsenz der zuletzt angezeigten Chats bei WhatsApp an. Dabei kann dein Konto als online angezeigt werden."
         }
       },
@@ -1163,7 +1281,7 @@
           "back": "↩ Zurück"
         },
         "data_description": {
-          "signal_url": "Lokale App: http://local-signal:8080",
+          "signal_url": "Vorschlag: {app_url}. Maßgeblich ist der Hostname auf der Infoseite der Signal-App (bei einer lokalen App local-signal; aus einem Repository installiert beginnt er mit dessen Kennung).",
           "signal_number": "Für die Registrierung nötig; beim Koppeln leer lassen. Hat die App nur ein Konto, trägt ChatAssistant es hier ein."
         }
       },
@@ -1188,6 +1306,18 @@
           "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
         }
       },
+      "signal_finish": {
+        "title": "Signal: Name und PIN",
+        "description": "**{number}** ist registriert. Etwas ließ sich nicht setzen – erneut versuchen oder das Feld leer lassen, um es zu überspringen.",
+        "data": {
+          "profile_name": "Profilname (für deine Kontakte sichtbar)",
+          "pin": "Signal-PIN (optional, 4–20 Zeichen)",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "pin": "Schützt die Nummer davor, dass andere sie neu registrieren. Ohne PIN kann jeder die Nummer übernehmen, der eine SMS für sie empfängt."
+        }
+      },
       "matrix": {
         "title": "Matrix-Modul",
         "description": "Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.\n\nAnmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.\n\n🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.",
@@ -1197,12 +1327,13 @@
           "matrix_user": "Matrix-ID oder Benutzername",
           "matrix_password": "Passwort (nur zum Anmelden)",
           "matrix_token": "Zugangstoken (statt Passwort)",
-          "mx_logout": "Abmelden (dieses Gerät aus dem Konto entfernen)",
+          "mx_logout": "Matrix in ChatAssistant abmelden",
           "back": "↩ Zurück"
         },
         "data_description": {
           "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
-          "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten."
+          "matrix_password": "Bei gleichem Konto und Homeserver leer lassen, um die Anmeldung zu behalten.",
+          "mx_logout": "Nur Sitzungen, die ChatAssistant per Passwort erstellt hat, werden auch beim Server abgemeldet. Importierte und ältere Tokens werden nur lokal gelöscht."
         }
       },
       "announce": {
@@ -1237,6 +1368,31 @@
               "announce_conference_text": "Wird gesagt, wenn jemand als Erster die Hauskonferenz startet."
             }
           }
+        }
+      },
+      "facebook": {
+        "title": "Facebook Messenger",
+        "description": "Inoffiziell. Meta kann dein Konto sperren oder einschränken. Für den ersten Test ist ein Zweitkonto am sichersten. Zwei-Faktor-Anmeldung senkt das Risiko. Starte die Messenger-Brücke und kopiere die drei Sitzungswerte wie im Wiki erklärt aus deinem eigenen Browser. Schütze sie wie ein Passwort. ChatAssistant übergibt die Werte an die lokale Brücke. Lass beim erneuten Einschalten alle drei Felder leer, um die gespeicherte Sitzung zu verwenden. Ausschalten allein meldet dich nicht ab.",
+        "data": {
+          "messenger_facebook_enabled": "Facebook einschalten",
+          "facebook_c_user": "Cookie c_user",
+          "facebook_xs": "Cookie xs",
+          "facebook_datr": "Cookie datr",
+          "facebook_forget": "Von der Brücke abmelden und Facebook ausschalten",
+          "back": "↩ Zurück"
+        }
+      },
+      "playstation": {
+        "title": "PlayStation",
+        "description": "Dieser Zugang ist inoffiziell. Sony kann ihn sperren oder dein Konto einschränken. Wir empfehlen ein separates Konto. Füge nur das NPSSO-Token deines eigenen Kontos ein. Gib niemals dein Passwort ein.",
+        "data": {
+          "messenger_playstation_enabled": "PlayStation-Chat aktivieren",
+          "playstation_npsso": "NPSSO-Token",
+          "playstation_forget": "Gespeicherte Anmeldung löschen und Chat deaktivieren",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "playstation_npsso": "Lass das Feld leer, um die gespeicherte Anmeldung zu behalten. Home Assistant speichert sie im privaten Speicher."
         }
       },
       "discord": {
@@ -1304,7 +1460,7 @@
           "snapshot_retention_days": "Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).",
           "transcript_retention_days": "Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).",
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
-          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.",
+          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen. Bei Babyphone-Meldungen per Push, Echo und Xplora entfallen die Gerätenamen.",
           "messenger_send_read_receipts": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.",
           "messenger_send_typing": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet sehen Chatpartner, wenn du in der Karte eine Nachricht tippst. Der Entwurf bleibt lokal.",
           "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
@@ -1328,6 +1484,9 @@
           "push_replies": "Antwort-Knöpfe (eine pro Zeile)",
           "xplora_notify": "Xplora-Nachrichten melden",
           "xplora_notify_targets": "Handys für Xplora-Nachrichten",
+          "messenger_push_targets": "Handys für Messenger-Nachrichten",
+          "messenger_push_modules": "Nachrichten aus",
+          "messenger_push_groups": "Auch Gruppen und Kanäle",
           "back": "↩ Zurück"
         },
         "data_description": {
@@ -1336,20 +1495,22 @@
           "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
           "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“.",
           "xplora_notify": "Meldet neue Nachrichten von Uhren, die der Benutzer des Handys lesen darf. Die Ruhezeit unter Echo-Ansagen gilt auch hier.",
-          "xplora_notify_targets": "Leer = keine Meldung. 🌍 Uhrenname und Nachrichtentext können über den Push-Dienst von Apple oder Google laufen. Unter Datenschutz lassen sich diese Inhalte ausblenden."
+          "xplora_notify_targets": "Leer = keine Meldung. 🌍 Uhrenname und Nachrichtentext können über den Push-Dienst von Apple oder Google laufen. Unter Datenschutz lassen sich diese Inhalte ausblenden.",
+          "messenger_push_targets": "Neue Nachrichten kommen als Push und lassen sich direkt dort beantworten. Die Antwort geht über denselben Messenger zurück. Nur für Handys von Administratoren. Leer = keine Push. 🌍 Name und Text gehen über den Push-Dienst von Apple oder Google. Unter Datenschutz lassen sie sich ausblenden, dann ohne Antwortfeld.",
+          "messenger_push_modules": "Lass die Messenger weg, deren App sich auf dem Handy schon selbst meldet.",
+          "messenger_push_groups": "Aus = in Gruppen nur, wenn dich jemand erwähnt."
         }
       },
       "phone": {
         "title": "Festnetz",
-        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Wähle deinen Eintrag „FRITZ!Box Tools“ oder ✏️ für einen eigenen FRITZ!Box-Zugang (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
+        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Trage unten Adresse und Zugang ein (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
         "data": {
           "phone_enabled": "Festnetz verwenden",
           "phone_host": "Adresse der App",
           "phone_secret": "Geheimnis (wie in der App)",
-          "phonebook_entry": "Telefonbuch aus",
-          "phonebook_host": "FRITZ!Box-Adresse (nur ✏️)",
-          "phonebook_user": "FRITZ!Box-Benutzer (nur ✏️)",
-          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)",
+          "phonebook_host": "FRITZ!Box-Adresse (Telefonbuch)",
+          "phonebook_user": "FRITZ!Box-Benutzer",
+          "phonebook_password": "FRITZ!Box-Kennwort",
           "carddav_url": "CardDAV-URL (ohne FRITZ!Box)",
           "carddav_user": "CardDAV-Benutzer / E-Mail",
           "carddav_password": "CardDAV-Passwort / App-Passwort",
@@ -1358,8 +1519,7 @@
         "data_description": {
           "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten). Der optionale Assist-Zugang (*44, Echo ohne Pipeline namens *44) braucht 127.0.0.1 und ein direkt an der Telefon-App angemeldetes SIP-Telefon. Über die FRITZ!Box bleibt er gesperrt, da interne und externe Rufe gleich aussehen können.",
           "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
-          "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
-          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
+          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box. Leer = kein FRITZ!Box-Telefonbuch. Alle 6 Stunden gelesen und gemerkt.",
           "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
           "carddav_url": "z. B. contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
           "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
@@ -1518,6 +1678,17 @@
           "restricted": "Aus: Der Benutzer kann wie bisher alles nutzen.",
           "areas": "Nichts ausgewählt: Es bleiben nur die Geräteeinstellungen."
         }
+      },
+      "action_contacts": {
+        "title": "Kontakte für Automationen",
+        "description": "Jede Freigabe gilt für den ausgewählten Chat und das verbundene Konto. Wähle die Chats nach einem Kontowechsel erneut aus. Ohne Auswahl ist der Versand gesperrt. Alle angemeldeten Benutzer können die gewählten Namen und Chat-IDs sehen.",
+        "data": {
+          "contacts": "Chats",
+          "back": "↩ Zurück"
+        },
+        "data_description": {
+          "contacts": "Wähle Chats verbundener Messenger aus. Gespeicherte Freigaben kannst du auch offline entfernen. Prüfe bei gleichen Namen die Chat-ID."
+        }
       }
     },
     "error": {
@@ -1539,22 +1710,42 @@
       "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie, stimmt die Adresse?",
       "signal_wrong_mode": "Das Signal-Gateway muss im json-rpc-Modus laufen.",
       "signal_number_required": "Für die Registrierung wird eine Telefonnummer benötigt.",
-      "signal_choose_account": "Die Signal-App hat mehrere Konten. Wähle das Konto für ChatAssistant aus.",
+      "signal_choose_account": "Die Signal-App hat mehrere Konten oder nur eines ohne Telefonnummer. Wähle das Konto für ChatAssistant aus.",
       "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert – „Neue Nummer registrieren“ oder „Mit Handy koppeln“ wählen.",
       "signal_captcha": "Captcha fehlt oder ist abgelaufen – bitte neu lösen und den signalcaptcha://-Link einfügen.",
       "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
       "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
       "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
+      "signal_pin_wrong": "Die Signal-PIN ist falsch. Signal erlaubt nur wenige Versuche, dann ist die Nummer für Tage gesperrt.",
+      "signal_pin_reset": "Die Nummer ist mit einer Signal-PIN gesperrt, aber Signal hat die PIN-Sicherung nicht mehr. Neu registrieren geht erst, wenn die Sperre abgelaufen ist.",
+      "signal_sms_unavailable": "Signal kann an diese Nummer keine SMS schicken. Eine Minute warten, dann „Neue Nummer registrieren (Code per Anruf)“ wählen.",
+      "signal_voice_needs_sms": "Ein Anruf geht erst, nachdem eine SMS angefordert wurde. Erst die SMS anfordern, eine Minute warten, dann den Anruf wählen.",
+      "signal_profile_failed": "Der Profilname ließ sich nicht setzen. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_not_set": "Die Signal-PIN ließ sich nicht setzen, die Nummer ist also noch nicht geschützt. Erneut versuchen oder das Feld leer lassen.",
+      "signal_pin_unclear": "Home Assistant hat keine Antwort erhalten, ob die Signal-PIN gesetzt wurde – sie schützt die Nummer vielleicht schon. Dieselbe PIN erneut setzen oder das Feld leer lassen und es in einer Signal-App prüfen.",
       "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
       "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log.",
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
       "matrix_missing_login": "Benutzername und Passwort oder ein Zugangstoken eintragen.",
       "matrix_invalid_login": "Der Server hat die Anmeldung abgelehnt.",
+      "matrix_discovery_failed": "Der Matrix-Homeserver ließ sich nicht bestätigen. Prüfe die Serveradresse und die Einstellungen für die automatische Erkennung.",
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
+      "telegram_logout_failed": "Telegram konnte die Abmeldung nicht bestätigen. Die Sitzung bleibt gespeichert. Versuche es erneut oder beende sie in Telegram unter Einstellungen → Geräte.",
+      "matrix_identity_changed": "Melde dich mit Passwort oder Zugangstoken neu an, um das Matrix-Konto oder den Homeserver zu wechseln.",
+      "facebook_missing": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut.",
+      "facebook_fields": "Gib alle drei Cookie-Werte ein.",
+      "facebook_account": "Verwende das bisher verknüpfte Konto.",
+      "facebook_login": "Die Brücke hat die Anmeldung abgelehnt. Prüfe deine Sitzungswerte.",
+      "facebook_checkpoint": "Öffne Facebook und bestätige die Anmeldung. Versuche es danach erneut.",
+      "facebook_protocol": "Unerwartete Antwort der Brücke. Prüfe die App-Version.",
+      "playstation_missing_token": "Gib dein NPSSO-Token ein.",
+      "playstation_invalid_token": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token.",
+      "playstation_cannot_connect": "PlayStation ist nicht erreichbar. Versuche es später erneut.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
+      "invalid_friend_origin": "Gib nur einzelne HTTPS-Adressen ohne Pfad, Platzhalter oder Netzbereich ein.",
       "remote_https_required": "Verwende für diesen Partner HTTPS. Neue HTTP-Adressen brauchen eine lokale IP-Adresse oder eine von Tailscale.",
       "turn_invalid_server": "Gib einen TURN-Server mit gültigem Host und optionalem Port ein, z. B. turn:relay.example:3478.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
@@ -1564,6 +1755,12 @@
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "share_control_invalid": "Wähle nur verfügbare, erlaubte Geräte aus der Zustandsfreigabe.",
+      "share_past": "Wähle heute oder einen späteren Tag.",
+      "share_invalid": "Wähle gültige Zahlen- oder Binärsensoren oder unterstützte Geräte.",
+      "share_limit": "Wähle höchstens 50 verschiedene Entitäten.",
+      "share_update": "Der Freund braucht ein Update von ChatAssistant.",
+      "share_no_friend": "Kein gemeinsamer Home-Assistant-Freund vorhanden. Öffne in der Karte „Freunde“ und wähle bei deinem eigenen Kontakt „Für alle freigeben“ oder füge einen gemeinsamen Kontakt hinzu. Nur Admins können eigene Kontakte freigeben. Raum-Codes reichen dafür nicht aus.",
       "family_friend_required": "Wähle einen gemeinsamen Home-Assistant-Freund.",
       "family_sensor_required": "Wähle mindestens einen Binärsensor zum Senden.",
       "family_duplicate": "Wähle unterschiedliche Sensoren für Hilfe und Rauch.",
@@ -1572,6 +1769,8 @@
       "door_pipeline_missing": "Bitte eine Assist-Pipeline auswählen.",
       "dialog_replies_invalid": "Bis zu vier Zeilen mit jeweils 1 bis 100 Zeichen eingeben.",
       "dialog_invalid": "Gültige WS-URL, Seriennummer und Assist-Pipeline mit STT und TTS angeben.",
+      "dialog_translate_invalid": "Zum Übersetzen fehlen das Herstellerprofil Eufy, eine gültige WS-URL, die Seriennummer oder eine Assist-Pipeline mit STT und TTS.",
+      "ring_placeholder": "Unbekannter Platzhalter oder fehlende Klammer.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
@@ -1601,19 +1800,27 @@
       "door_flow_keyword": "Prüfe die Stichwörter (1 bis 24 pro Regel, je bis zu 60 Zeichen).",
       "door_flow_rules": "Prüfe die Regeln (maximal 20, bei Auswahl mindestens eine).",
       "door_flow_seconds": "Wähle eine Wartezeit zwischen 1 und 30 Sekunden.",
-      "dialog_face_names_invalid": "Bis zu 30 Zeilen „Name = Anrede“ mit jeweils höchstens 60 Zeichen eingeben, ohne Links und Klammern."
+      "dialog_face_names_invalid": "Bis zu 30 Zeilen „Name = Anrede“ mit jeweils höchstens 60 Zeichen eingeben, ohne Links und Klammern.",
+      "xplora_phone_invalid": "Gib eine gültige Telefonnummer ein, zum Beispiel +49 30 1234567."
     },
     "abort": {
+      "friend_admin_only": "Nur Administratoren dürfen diese Verbindungen konfigurieren.",
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
       "browser_mod_missing": "Browser Mod ist nicht installiert oder nicht geladen.",
-      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles."
+      "no_restrictable_users": "Es gibt keinen Benutzer, den du einschränken kannst. Administratoren dürfen immer alles.",
+      "no_action_contacts": "Kein Messenger ist verbunden oder keiner zeigt einen Chat. Verbinde zuerst einen Messenger.",
+      "action_contacts_admin_only": "Nur Administratoren dürfen Kontakte für Automationen auswählen.",
+      "action_contacts_changed": "Die Kontakte oder die Verbindung haben sich geändert. Öffne die Auswahl erneut."
     }
   },
   "entity": {
     "sensor": {
+      "shared_reading": {
+        "name": "{name}"
+      },
       "online_stations": {
         "name": "Online Stationen"
       },
@@ -1670,6 +1877,9 @@
       "ringing": {
         "name": "Anruf klingelt"
       },
+      "shared_reading": {
+        "name": "{name}"
+      },
       "friend_online": {
         "name": "{name} online"
       },
@@ -1677,7 +1887,15 @@
         "name": "Festnetz verbunden"
       }
     },
+    "cover": {
+      "shared_control": {
+        "name": "{name}"
+      }
+    },
     "switch": {
+      "shared_control": {
+        "name": "{name}"
+      },
       "quiet": {
         "name": "{name} lautlos"
       }
@@ -1695,6 +1913,13 @@
     }
   },
   "selector": {
+    "babyphone_learned": {
+      "options": {
+        "all": "Alles",
+        "baby": "Weinen",
+        "dog": "Hund"
+      }
+    },
     "door_reply": {
       "options": {
         "coming": "Komme gleich",
@@ -1885,9 +2110,25 @@
         "history": "Anrufbuch, Protokolle und Statistik",
         "messenger": "Kinder-Messenger"
       }
+    },
+    "action_messenger": {
+      "options": {
+        "whatsapp": "WhatsApp",
+        "telegram": "Telegram",
+        "signal": "Signal",
+        "matrix": "Matrix",
+        "discord": "Discord",
+        "playstation": "PlayStation"
+      }
     }
   },
   "exceptions": {
+    "share_not_exposed": {
+      "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
+    },
+    "share_command_failed": {
+      "message": "Das andere Haus hat den Befehl nicht bestätigt. Prüfe den Zustand."
+    },
     "announcement_phone": {
       "message": "Wähle eindeutige, registrierte Companion-Apps aus."
     },
@@ -1902,6 +2143,15 @@
     },
     "talkback_failed": {
       "message": "Sprechtest fehlgeschlagen ({error}). Prüfe die Sprachpipeline und die Verbindung zur Klingel."
+    },
+    "camera_audio_unknown": {
+      "message": "Die gewählte Kamera ist nicht in ChatAssistant eingerichtet oder ihr Reolink-Lautsprecher ist nicht verfügbar."
+    },
+    "camera_audio_busy": {
+      "message": "Kamera oder Türklingel sind derzeit durch einen Besuch oder eine Sprachausgabe belegt."
+    },
+    "camera_audio_test_failed": {
+      "message": "Kameraton-Messung fehlgeschlagen ({error}). Prüfe die Sprachpipeline und den Kamerastream."
     },
     "invalid_door_decision": {
       "message": "Keine passende offene Frage oder verfügbare Schnellantwort."
@@ -1921,8 +2171,17 @@
     "own_code": {
       "message": "Das ist eine Einladung von diesem Home Assistant."
     },
+    "friend_dns": {
+      "message": "Der Name der Gegenstelle konnte nicht aufgelöst werden. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_private": {
+      "message": "Die private Adresse ist nicht freigegeben. Nutzt einen Raumcode oder richtet auf der einladenden Seite eine externe HTTPS-Adresse ein."
+    },
+    "friend_certificate": {
+      "message": "Das HTTPS-Zertifikat der Gegenstelle konnte nicht geprüft werden."
+    },
     "unreachable": {
-      "message": "Der andere Home Assistant ist gerade nicht erreichbar."
+      "message": "Keine Antwort von der Gegenstelle. Prüfe die Verbindung und versuche es erneut."
     },
     "invite_refused": {
       "message": "Die Einladung ist abgelaufen oder wurde schon benutzt."
@@ -2056,6 +2315,12 @@
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."
     },
+    "messenger_pairing_restart_failed": {
+      "message": "Das Gateway konnte keine neue Kopplung starten. Bitte das WhatsApp-Gateway prüfen und es erneut versuchen."
+    },
+    "messenger_pairing_not_expired": {
+      "message": "Für diesen Messenger gibt es keinen abgelaufenen QR-Code zu erneuern."
+    },
     "messenger_group_unsupported": {
       "message": "Gruppenverwaltung wird für diesen Chat oder Messenger nicht unterstützt."
     },
@@ -2092,6 +2357,18 @@
     "messenger_disappearing_invalid": {
       "message": "Bitte eine unterstützte Ablaufzeit wählen (Aus, 24 Std., 7 Tage, 90 Tage)."
     },
+    "messenger_once_text_minutes": {
+      "message": "Wähle 1, 5, 15 oder 60 Minuten bis zur Löschung."
+    },
+    "messenger_once_text_failed": {
+      "message": "Der Einmal-Text konnte nicht gesendet werden."
+    },
+    "messenger_once_text_backtick": {
+      "message": "Einmal-Texte mit dem Zeichen ` gehen bei diesem Messenger nicht."
+    },
+    "messenger_once_text_unconfirmed": {
+      "message": "Der Versand ist unbestätigt. Bitte prüfe den Chat und lösche den Text bei Bedarf selbst."
+    },
     "messenger_view_once_unsupported": {
       "message": "Einmal-Ansicht für Medien wird für diesen Messenger nicht unterstützt."
     },
@@ -2122,6 +2399,12 @@
     "messenger_sticker_format": {
       "message": "Wähle einen WebP- oder TGS-Sticker, den dieser Messenger unterstützt."
     },
+    "matrix_encryption_pending": {
+      "message": "Matrix hat die Verschlüsselung des Raums noch nicht bestätigt. Versuche es gleich noch einmal."
+    },
+    "discord_message_content": {
+      "message": "Öffne im Discord Developer Portal deine Anwendung und aktiviere unter Bot → Privileged Gateway Intents den Schalter Message Content Intent. Speichere die Änderungen und lade ChatAssistant in Home Assistant neu"
+    },
     "messenger_upload_too_large": {
       "message": "Die Datei überschreitet das Upload-Limit des Servers."
     },
@@ -2136,6 +2419,33 @@
     },
     "messenger_poll_vote_not_allowed": {
       "message": "Dieses Messenger-Konto darf bei Umfragen nicht abstimmen."
+    },
+    "facebook_missing": {
+      "message": "Starte die ChatAssistant-Messenger-Brücke und versuche es erneut."
+    },
+    "facebook_image": {
+      "message": "Facebook unterstützt nur Bilder als Anhänge."
+    },
+    "facebook_portal": {
+      "message": "Dieser Facebook-Chat ist nicht verfügbar."
+    },
+    "playstation_invalid_token": {
+      "message": "PlayStation hat die Anmeldung abgelehnt. Kopiere ein neues NPSSO-Token."
+    },
+    "playstation_unavailable": {
+      "message": "Der PlayStation-Chat ist nicht verfügbar. Versuche es später erneut."
+    },
+    "playstation_denied": {
+      "message": "PlayStation hat diese Aktion abgelehnt. Prüfe die Chatberechtigungen."
+    },
+    "playstation_image": {
+      "message": "Wähle ein JPEG oder PNG bis 1 MiB und sende die Bildunterschrift separat."
+    },
+    "messenger_send_unconfirmed": {
+      "message": "Der Messenger hat das Senden nicht bestätigt. Die Nachricht kann trotzdem angekommen sein: bitte erst im Chat nachsehen, bevor du sie noch einmal sendest."
+    },
+    "messenger_send_not_delivered": {
+      "message": "Der Messenger konnte die Nachricht an diesen Empfänger nicht zustellen."
     },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
@@ -2250,6 +2560,66 @@
     },
     "babyphone_unavailable": {
       "message": "Das Babyphone konnte seine gespeicherten Einstellungen nicht lesen. Bitte gleich noch einmal versuchen."
+    },
+    "dream_post_off": {
+      "message": "Die Traumglas-Post ist ausgeschaltet."
+    },
+    "dream_post_format": {
+      "message": "Nimm das Traumglas als Ton auf (Ogg, WebM, MP4, AAC, MP3 oder WAV)."
+    },
+    "dream_post_length": {
+      "message": "Ein Traumglas fasst eine Aufnahme bis 60 Sekunden und 3 MB."
+    },
+    "dream_post_dream": {
+      "message": "Wähle einen Traum für das Glas."
+    },
+    "dream_post_full": {
+      "message": "Es gibt schon 30 Traumgläser. Lösche zuerst eines."
+    },
+    "dream_post_store": {
+      "message": "Die Aufnahme konnte nicht gespeichert werden."
+    },
+    "dream_post_missing": {
+      "message": "Dieses Traumglas gibt es nicht (mehr)."
+    },
+    "dream_post_not_released": {
+      "message": "Ein Elternteil hat dieses Traumglas noch nicht freigegeben."
+    },
+    "dream_post_tap_only": {
+      "message": "Nachts öffnet sich ein Traumglas nur durch Antippen."
+    },
+    "messenger_action_empty": {
+      "message": "Gib eine Nachricht ein oder wähle ein Kamerabild."
+    },
+    "messenger_action_disabled": {
+      "message": "{messenger} ist in ChatAssistant nicht eingerichtet. Schalte es unter Einstellungen → ChatAssistant → Messenger ein."
+    },
+    "messenger_action_offline": {
+      "message": "{messenger} ist gerade nicht verbunden. Prüfe den Status in der Karte und versuche es später erneut."
+    },
+    "messenger_action_no_picture": {
+      "message": "{messenger} kann hier keine Bilder senden. Sende die Nachricht ohne Kamerabild."
+    },
+    "messenger_action_caption": {
+      "message": "Kürze die Discord-Bildunterschrift auf höchstens {limit} Zeichen."
+    },
+    "messenger_action_unknown": {
+      "message": "Wähle unter „Kontakte für Automationen“ einen freigegebenen Chat für {messenger}. Bei Matrix muss der Raum unverschlüsselt und dein Konto Mitglied sein."
+    },
+    "messenger_action_ambiguous": {
+      "message": "Der Name passt zu {count} freigegebenen Chats. Nutze eine Chat-ID."
+    },
+    "messenger_action_camera": {
+      "message": "Kein Bild empfangen. Prüfe, ob die Kamera erreichbar ist."
+    },
+    "messenger_action_picture": {
+      "message": "Das Kamerabild muss ein JPEG oder PNG innerhalb der Größengrenze sein."
+    },
+    "messenger_action_rate_limit": {
+      "message": "Aktionen können höchstens {limit} Nachrichten pro Minute senden. Prüfe die Automation auf eine Schleife und versuche es in einer Minute erneut."
+    },
+    "messenger_action_failed": {
+      "message": "Vollständig an {sent} Chats gesendet. Empfängerpositionen ab 1. Fehlgeschlagen {failed}. Teilweise gesendet {partial}. Unbestätigt {unclear}. Prüfe vor erneutem Versand den Verlauf."
     }
   },
   "services": {
@@ -2284,12 +2654,18 @@
       }
     },
     "babyphone_retrain": {
-      "name": "Weinerkennung nachtrainieren",
-      "description": "Trainiert und prüft das Modell mit lokalen Rückmeldungen. Nur für Administratoren."
+      "name": "Geräuscherkennung nachtrainieren",
+      "description": "Trainiert und prüft die Erkennung von Weinen und Hunden mit lokalen Bewertungen. Nur für Administratoren."
     },
     "babyphone_reset": {
       "name": "Gelerntes zurücksetzen",
-      "description": "Löscht alle Babyphone-Beispiele und persönlichen Gewichte. Nur für Administratoren."
+      "description": "Löscht Babyphone-Beispiele und persönliche Gewichte. Nur für Administratoren.",
+      "fields": {
+        "sound": {
+          "name": "Geräusch",
+          "description": "Nur das Gelernte zu diesem Geräusch vergessen."
+        }
+      }
     },
     "babyphone": {
       "name": "Babyphone (experimentell)",
@@ -2335,17 +2711,21 @@
           "name": "Dunkler Bildschirm",
           "description": "Status und Stopptaste bleiben auf schwarzem Grund sichtbar."
         },
+        "listener_warning": {
+          "name": "Warnen, wenn niemand mehr zuhört",
+          "description": "Reißt die Live-Ansicht am letzten Elterngerät ab, meldet Home Assistant das nach etwa einer Minute auf dem Handy, das dort für den Alarm gewählt ist, sonst am Sender."
+        },
         "phones": {
           "name": "Push-Dienste (mobile_app_… ohne notify.)",
-          "description": "Optionale externe Nachricht ohne Bild und Ton."
+          "description": "Optionale externe Nachricht ohne Bild und Ton. Ohne Anonymisierung steht der Sendername im Titel."
         },
         "echo": {
           "name": "Echo-Durchsagen",
-          "description": "Optionale Ansage über Alexa Media Player."
+          "description": "Optionale Ansage über Alexa Media Player. Ohne Anonymisierung nennt Echo zuerst den Sender."
         },
         "watch": {
           "name": "Xplora-Nachrichtensensor",
-          "description": "Optionale Textmeldung über Xplora."
+          "description": "Optionale Textmeldung über Xplora. Ohne Anonymisierung steht der Sendername vor dem Text."
         }
       }
     },
@@ -2633,6 +3013,24 @@
         }
       }
     },
+    "door_camera_audio_test": {
+      "name": "Kameraton für Türassistent messen",
+      "description": "Nur für Admins. Misst Sprechbeginn, Stream-Verzögerung und Echo-Nachlauf an einer eingerichteten Reolink-Kamera, ohne Aufnahmen zu speichern.",
+      "fields": {
+        "camera_entity": {
+          "name": "Kamera",
+          "description": "In ChatAssistant eingerichtete Kamera-Entität."
+        },
+        "text": {
+          "name": "Testsatz",
+          "description": "Optional, 1 bis 300 Zeichen. Standard ist ein kurzer Satz in der Sprache des Hauses."
+        },
+        "repeat": {
+          "name": "Wiederholungen",
+          "description": "Anzahl der Messungen (1 bis 5, Standard 3)."
+        }
+      }
+    },
     "test_doorbell": {
       "name": "Türklingel testen",
       "description": "Klingelt einmal ohne den echten Taster: zeigt die Klingel auf jeder offenen ChatAssistant-Seite und schickt den Handy-Push mit „(Test)“. Automationen auf das Klingel-Ereignis lösen nicht aus. Jedes Klingeln steht im Logbuch.",
@@ -2646,6 +3044,28 @@
           "description": "Auch die Handy-Benachrichtigung schicken."
         }
       }
+    },
+    "send_messenger_message": {
+      "name": "Messenger-Nachricht senden",
+      "description": "Sendet Text oder ein Kamerabild an freigegebene Chats. Erlaubt für Administratoren sowie Automationen und Skripte ohne Benutzerkontext.",
+      "fields": {
+        "messenger": {
+          "name": "Messenger",
+          "description": "Der Messenger, der die Nachricht sendet."
+        },
+        "contact": {
+          "name": "Kontakt",
+          "description": "Wähle bis zu 20 Chats desselben Messengers oder gib gespeicherte Namen oder Chat-IDs ein. Gib die Chats zuerst unter „Messenger → Kontakte für Automationen“ frei."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Text. Pflicht, außer es wird ein Kamerabild gesendet."
+        },
+        "camera_entity": {
+          "name": "Kamerabild",
+          "description": "Sendet ein aktuelles JPEG oder PNG mit dem Text als Bildunterschrift. PlayStation sendet den Text getrennt."
+        }
+      }
     }
   },
   "issues": {
@@ -2656,6 +3076,10 @@
     "telefon_ami_unreachable": {
       "title": "Telefon-App (AMI) nicht erreichbar",
       "description": "Home Assistant erreicht die Telefon-App nicht über AMI ({host}:{port}). Bitte prüfe den Zustand der App, aktiviere den Watchdog in den App-Einstellungen und starte die Telefon-App bei Bedarf neu."
+    },
+    "phonebook_login_needed": {
+      "title": "FRITZ!Box-Zugang für das Telefonbuch eingeben",
+      "description": "ChatAssistant übernimmt keine Zugangsdaten mehr von FRITZ!Box Tools. Trage in den ChatAssistant-Optionen unter Telefon einmal Adresse, Benutzer und Kennwort der FRITZ!Box ein."
     }
   }
 }

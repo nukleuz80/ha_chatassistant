@@ -19,6 +19,7 @@ function messenger(callWS) {
   const bubble = {
     dataset: { id: hit.id },
     focus() { this.focused = true; },
+    querySelector: () => null,
     scrollIntoView(options) { this.block = options.block; },
     classList: new Set(),
   };

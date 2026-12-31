@@ -40,11 +40,12 @@ from ..const import (
     STATUS_RINGING,
 )
 from ..family_alerts import FamilyAlerts
-from ..friend_manager import async_friend_post
+from ..friend_manager import async_friend_post, friend_failure
 from ..friends import Friend
 from ..models import StationInfo
 from ..privacy import mask_url, redact_sensitive_text
 from ..remote_payload import sanitize_remote_payload
+from ..shared_entities import CONTROL, SHARING, SharedEntities
 from ..texts import home_text
 from ..versioning import (
     CHAT_EDIT_KEYS,
@@ -73,6 +74,7 @@ class RemoteLink:
     def __init__(self, mgr: SessionManager) -> None:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
+        self.sharing: SharedEntities | None = None
         self.family_alerts: FamilyAlerts | None = None
         self._media_times: dict[str, list[float]] = {}
 
@@ -202,6 +204,8 @@ class RemoteLink:
             "remote_provider": self._mgr.remote_provider,
             **payload,
         }
+        if action in (SHARING, CONTROL):
+            body.pop("remote_provider")
         # Only legacy non-friend pairing ever falls back to sender_nabu_url on call_offer
         if (
             action == "call_offer"
@@ -210,7 +214,8 @@ class RemoteLink:
         ):
             body["sender_nabu_url"] = self._mgr.get_my_nabu_url()
 
-        masked_target = mask_url(url_base)
+        is_friend = action == "friend_removed" or self._mgr.friends.by_url(url_base) is not None
+        masked_target = mask_url(url_base)  # never the address itself
         session = async_get_clientsession(self._mgr.hass)
         try:
             request: AbstractAsyncContextManager[ClientResponse]
@@ -225,6 +230,7 @@ class RemoteLink:
                     self._mgr.hass,
                     session,
                     url_base,
+                    friend_request=is_friend,
                     json=body,
                     headers=headers,
                     timeout=ClientTimeout(total=timeout),
@@ -261,7 +267,12 @@ class RemoteLink:
                 if self._mgr.asymmetric_reverse and queueable:
                     self._mgr._queue_partner_signal(action, payload)
         except Exception as err:  # noqa: BLE001 - network errors of any kind
-            safe_err = redact_sensitive_text(str(err)) or type(err).__name__
+            if action == "ping" and "check_return" in payload:
+                log("Failed to send remote signal 'ping': %s", friend_failure(err))
+                return {"status": "offline", "failure": friend_failure(err)}
+            safe_err = friend_failure(err) if is_friend else (
+                redact_sensitive_text(str(err)) or type(err).__name__
+            )
             if action == "poll_signals":
                 # The poll loop retries every few seconds; log only on state change
                 if self._mgr._poll_partner_online:
@@ -720,6 +731,11 @@ class RemoteLink:
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
 
+        if action in (SHARING, CONTROL):
+            if self.sharing is None:
+                return {"error": "unsupported_action"}
+            return await self.sharing.receive(friend, data)
+
         if action == "family_alert":
             if self.family_alerts is None:
                 return {"error": "unsupported_action"}
@@ -755,7 +771,7 @@ class RemoteLink:
 
         if remote_station:
             remote_station.last_seen = time.time()
-            if not remote_station.online:
+            if friend is None and not remote_station.online:
                 remote_station.online = True
                 self._mgr.broadcast_station_list()
             if friend is None and sender_url and not remote_station.remote_url:
@@ -790,10 +806,19 @@ class RemoteLink:
         ext_presence = self._mgr._external_presence_for(friend)
 
         if action == "ping":
+            if (
+                friend and self.sharing
+                and (sender := self.sharing.senders.get(friend.friend_id))
+            ):
+                sender.ping()
             if ext_presence == PRESENCE_INVISIBLE:
                 return {"status": "offline", "availability": "hidden"}
             # Our version only goes to partners that may see us at all (v2.49.0)
             version = own_version_info(self._mgr.version)
+            if friend and data.get("check_return") is True:
+                # The callback never asks for another callback.
+                await self._mgr._async_ping_friends(callback_friend=friend)
+                version["return_ok"] = bool(remote_station and remote_station.online)
             if ext_presence == PRESENCE_AWAY:
                 return {"status": "ok", "availability": "away", "state": STATUS_AWAY, **version}
             if ext_presence == PRESENCE_DND:

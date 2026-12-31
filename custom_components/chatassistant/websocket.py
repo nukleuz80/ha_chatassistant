@@ -62,6 +62,8 @@ from .ws.calls import (
     ws_camera_history,
     ws_camera_prepare,
     ws_camera_ring,
+    ws_camera_talk,
+    ws_camera_talk_audio,
     ws_camera_unlock,
     ws_cameras,
     ws_chat_keys,
@@ -75,6 +77,7 @@ from .ws.calls import (
     ws_direct_chat_history,
     ws_direct_chat_meta,
     ws_direct_chat_save,
+    ws_door_translate,
     ws_get_conferences,
     ws_ice_candidate,
     ws_ice_servers,
@@ -91,6 +94,7 @@ from .ws.calls import (
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
 from .ws.door_sign import COMMANDS as DOOR_SIGN_COMMANDS
 from .ws.doorbell_setup import COMMANDS as DOORBELL_SETUP_COMMANDS
+from .ws.dream_post import COMMANDS as DREAM_POST_COMMANDS
 from .ws.error_report import ws_error_report
 from .ws.friends import (
     ws_conference_decline_friend,
@@ -98,6 +102,8 @@ from .ws.friends import (
     ws_conference_join_friend,
     ws_friends_accept,
     ws_friends_add_room,
+    ws_friends_control,
+    ws_friends_display,
     ws_friends_invite,
     ws_friends_list,
     ws_friends_remove,
@@ -174,7 +180,7 @@ __all__ = [
         vol.Required("action"): vol.In(
             [
                 "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
-                "answer", "leave", "weights", "feedback", "missed", "examples",
+                "answer", "leave", "weights", "feedback", "missed", "examples", "alarms", "review",
                 "music_command", "music_state", "battery", "talk", "talk_end",
                 "room", "lamp",
             ]
@@ -316,7 +322,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_prepare,
         ws_camera_unlock,
         ws_camera_ring,
+        ws_camera_talk,
+        ws_camera_talk_audio,
         ws_camera_history,
+        ws_door_translate,
         ws_babyphone,
         ws_babyphone_music,
         ws_babyphone_search,
@@ -324,6 +333,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
         *DOOR_SIGN_COMMANDS,
+        *DREAM_POST_COMMANDS,
         *TABLET_WAKE_COMMANDS,
         *DOORBELL_SETUP_COMMANDS,
         ws_call_offer,
@@ -380,6 +390,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_invite,
         ws_friends_accept,
         ws_friends_add_room,
+        ws_friends_control,
+        ws_friends_display,
         ws_conference_invite_friend,
         ws_conference_join_friend,
         ws_conference_decline_friend,
@@ -711,10 +723,9 @@ async def validate_door_settings(
         settings["account"] = previous["account"]
         return None
     if bot := settings.get("bot"):
-        service = door_bots(hass).get(f"{bot}/{chat_id}")
-        if not service:
+        if f"{bot}/{chat_id}" not in door_bots(hass):
             return "invalid_chat"
-        settings["account"] = service.bot.id
+        settings["account"] = 0  # the config entry identifies the bot
     elif chat_id:
         module = door_telegram(hass)
         account = getattr(module, "_user_id", None)
@@ -768,9 +779,7 @@ async def ws_door_settings(
         {
             **public,
             "available": bool(doors.pipeline),
-            "bots": {
-                key: service.bot.username for key, service in door_bots(hass).items()
-            },
+            "bots": door_bots(hass),
         },
     )
 

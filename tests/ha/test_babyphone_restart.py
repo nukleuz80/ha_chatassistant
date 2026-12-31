@@ -308,7 +308,8 @@ async def test_warning_in_flight(home: Home, ending: str) -> None:
         assert await command(home.cam, "stop", token=home.token)
     gate.set()
     await home.hass.async_block_till_done()
-    assert home.urgent == ([True, False] if ending == "back" else [True])
+    # A stop on purpose lifts the warning as well, with its own text.
+    assert home.urgent == [True, False]
     if ending == "back":
         await _end(home)
     assert not home.monitors._failed

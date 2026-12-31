@@ -4,7 +4,7 @@ const asset = name => new URL(name + location.search, location.href).href;
 const original = [20, 19, 21]; // Baby cry, Crying/sobbing, Whimper
 const yamnet = '4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf';
 
-let base, personal, dense, biases;
+let base, personal, dog, dense, biases;
 let selected = [];
 
 function validate({ model, bias, kernel }) {
@@ -14,6 +14,13 @@ function validate({ model, bias, kernel }) {
       !kernel.every(v => Number.isInteger(v) && Math.abs(v) <= 127)) throw Error();
 
   return { kernel, bias };
+}
+
+// What ratings taught about dogs, on top of the classes YAMNet already has.
+function validateDog({ model, bias, kernel, limit }) {
+  if (model !== yamnet || !Number.isFinite(bias) || !(limit >= 0) || kernel?.length !== 1024 ||
+      !kernel.every(v => Math.abs(v) <= 127)) throw Error();
+  return { bias, kernel, limit };
 }
 
 async function embeddingModel() {
@@ -53,7 +60,8 @@ function classify(categories) {
   for (const index of selected) {
     scores[index] = predict(features, dense, biases.getInt32(index * 4, true), index * 1024);
   }
-  return { score: predict(features, kernel, bias, 0), embedding, scores };
+  const shift = dog ? Math.min(dog.limit, dog.kernel.reduce((sum, v, i) => sum + v * embedding[i], dog.bias)) : 0;
+  return { score: predict(features, kernel, bias, 0), embedding, scores, dog: shift };
 }
 
 function predict(features, kernel, bias, offset) {
@@ -87,6 +95,8 @@ async function start() {
     if ('weights' in data) {
       try { personal = data.weights ? validate(data.weights) : null; }
       catch { personal = null; } // Incompatible personal head, keep the bundled one.
+      try { dog = data.dog ? validateDog(data.dog) : null; }
+      catch { dog = null; }
       return;
     }
     try {

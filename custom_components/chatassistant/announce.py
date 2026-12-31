@@ -73,10 +73,23 @@ async def async_announce(
     message: str,
     *,
     private_message: bool = False,
+    call: Callable[[str, str, dict[str, object]], Awaitable[None]] | None = None,
 ) -> int:
     """Speak the message on the given Echo media players; returns how many got it."""
     if not entities or not message:
         return 0
+
+    async def send(service: str, targets: list[str] | None = None) -> None:
+        payload: dict[str, object] = {"message": message, "data": {"type": "announce"}}
+        if targets:
+            payload["target"] = targets
+        if call is not None:
+            await call(ALEXA_NOTIFY_DOMAIN, service, payload)
+        else:
+            await hass.services.async_call(
+                ALEXA_NOTIFY_DOMAIN, service, payload, blocking=private_message
+            )
+
     done = 0
     generic: list[str] = []
     for entity_id in entities:
@@ -85,12 +98,7 @@ async def async_announce(
         service = f"alexa_media_{entity_id.split('.', 1)[1]}"
         if hass.services.has_service(ALEXA_NOTIFY_DOMAIN, service):
             try:
-                await hass.services.async_call(
-                    ALEXA_NOTIFY_DOMAIN,
-                    service,
-                    {"message": message, "data": {"type": "announce"}},
-                    blocking=private_message,
-                )
+                await send(service)
                 done += 1
             except Exception as err:  # noqa: BLE001 - a dead Echo must not break the call
                 _LOGGER.warning("Echo announcement failed (%s)", type(err).__name__)
@@ -100,12 +108,7 @@ async def async_announce(
         ALEXA_NOTIFY_DOMAIN, ALEXA_GENERIC_SERVICE
     ):
         try:
-            await hass.services.async_call(
-                ALEXA_NOTIFY_DOMAIN,
-                ALEXA_GENERIC_SERVICE,
-                {"message": message, "target": generic, "data": {"type": "announce"}},
-                blocking=private_message,
-            )
+            await send(ALEXA_GENERIC_SERVICE, generic)
             done += len(generic)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Echo announcement failed (%s)", type(err).__name__)

@@ -33,8 +33,10 @@ Schalte jedes Zeitfenster einzeln an oder aus.
 Zeiten in den Schulmodus. Über **Bearbeiten** änderst du Beginn, Ende und
 Wochentage eines vorhandenen Zeitfensters.
 
-Der Reiter verwendet die bestehende Xplora-Schulzeitenfunktion auch bei
-deaktiviertem Silents-Sensor. Ein Xplora-Verwaltungskonto und die
+Der Reiter liest den **Silents**-Sensor der Xplora-Integration. Ab Werk ist er
+ausgeschaltet. Administratoren schalten ihn im Reiter mit **Sensor einschalten**
+ein. Änderungen aus der Xplora-App erscheinen nach der nächsten Abfrage der
+Xplora-Integration. Ein Xplora-Verwaltungskonto und die
 ChatAssistant-Freigabe der Uhr sind erforderlich. Mit Home-Assistant-Leserechten
 kannst du die Zeitfenster sehen. Zum Anlegen, Umschalten und Bearbeiten
 brauchst du Steuerungsrechte.
@@ -47,10 +49,13 @@ optionalem Namen und Wochentagen an. Die Schaltfläche erscheint auch bei
 leerer Liste, sofern du die Uhr steuern darfst und die Xplora-Integration
 das Anlegen unterstützt. Über **Bearbeiten** änderst du einen vorhandenen Namen, die
 Uhrzeit und die Wochentage. Jeder Eintrag lässt sich einzeln ein- oder
-ausschalten. Auch bei deaktiviertem Alarms-Sensor gelten dieselben Lese- und
-Steuerungsrechte wie bei den Schulzeiten.
+ausschalten. Dafür muss der **Alarms**-Sensor eingeschaltet sein. Es gelten
+dieselben Lese- und Steuerungsrechte wie bei den Schulzeiten.
 
 ## Uhr anrufen
+
+Trage zuerst die Telefonnummer der Uhr ein: **Einstellungen → Geräte & Dienste →
+ChatAssistant → Konfigurieren → Messenger → Xplora-Freigaben**.
 
 Über **Anrufen** wählst du den Anrufweg zur SIM der ausgewählten Uhr. Die
 **Telefon-App auf diesem Gerät** öffnet die zum Telefonieren eingerichtete App.
@@ -68,7 +73,8 @@ der zuletzt gemeldete Standort. Die Uhrzeit steht über der Karte. Frühere Tage
 zeigen einen statischen Endpunkt. Die Linie verbindet gemeldete Positionen in
 zeitlicher Reihenfolge.
 
-Wähle einen der letzten drei Tage oder einen bereits archivierten Tag.
+Wähle einen der letzten drei Tage. Bereits archivierte Tage erscheinen, wenn der
+Sensor **Location History** der Xplora-Integration eingeschaltet ist.
 ChatAssistant ruft den Verlauf beim Öffnen, bei der Tagesauswahl und über
 **Aktualisieren** ab. Dafür braucht die Uhr einen aktiven Xplora-Tracker. Es
 gelten die ChatAssistant-Freigabe der Uhr sowie die Home-Assistant-Leserechte

@@ -146,3 +146,15 @@ test('closing during a check leaves no late alarm', async () => {
   room.advance(60000);
   assert.equal(room.alarms.length + room.dismissed.length, 0);
 });
+
+test('the voice from a dream jar counts as own sound: it pauses for a check, and crying still alarms', async () => {
+  const room = await nursery({ playing: false });
+  const jars = { active: true, quiet: false, pauses: 0, hush() { this.quiet = true; this.pauses++; }, release() { this.quiet = false; } };
+  room.check.session.saver.jars = jars;
+  delete room.music.hush; // an external speaker cannot pause
+  room.run(4, { cry: 0.9 });
+  assert.equal(jars.pauses, 1);
+  assert.equal(jars.quiet, false, 'the voice comes back');
+  assert.ok(room.alarms.length, 'crying in the pause alarms');
+  assert.ok(room.alarms[0].time <= 6500, String(room.alarms[0].time));
+});
