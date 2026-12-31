@@ -778,6 +778,7 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
     doors = entry.runtime_data.session_manager.doorbells
     speaker = MagicMock()
     speaker.async_get_tts_audio = AsyncMock(return_value=("wav", b"audio"))
+    speaker.default_options = {"audio_output": "mp3"}
     device = MagicMock(play=AsyncMock())
 
     async def call(**data: Any) -> None:
@@ -825,7 +826,9 @@ async def test_talkback_service(hass: HomeAssistant) -> None:
             doors.visit = None
             opened.assert_not_called()
             await call()
-            speaker.async_get_tts_audio.assert_awaited_once_with("Test", "de", {})
+            speaker.async_get_tts_audio.assert_awaited_once_with(
+                "Test", "de", {"audio_output": "mp3"}
+            )
             standard = door_audio.Talkback(
                 rate=16000, channels=2, kbps=16, prebuffer=6, pace_factor=0.8, frames=1
             )

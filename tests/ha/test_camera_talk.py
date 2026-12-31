@@ -353,7 +353,10 @@ async def test_speaker_needs_a_loaded_reolink_camera(hass: HomeAssistant) -> Non
 
 async def test_speech_output(hass: HomeAssistant) -> None:
     """The sentence uses the pipeline's voice; a missing voice is an error."""
-    engine = SimpleNamespace(async_get_tts_audio=AsyncMock(return_value=("wav", b"x")))
+    engine = SimpleNamespace(
+        async_get_tts_audio=AsyncMock(return_value=("wav", b"x")),
+        default_options={"audio_output": "mp3"},
+    )
     pipeline = SimpleNamespace(tts_engine="tts.demo", tts_language="de", tts_voice="a")
     with (
         patch.object(door_dialog, "get_pipeline", return_value=pipeline) as get,
@@ -364,7 +367,9 @@ async def test_speech_output(hass: HomeAssistant) -> None:
         for chosen, used in (("quiet", "quiet"), ("preferred", None)):
             await camera_talk.synthesize(hass, "Hallo", chosen)
             get.assert_called_with(hass, used)
-        engine.async_get_tts_audio.assert_awaited_with("Hallo", "de", {"voice": "a"})
+        engine.async_get_tts_audio.assert_awaited_with(
+            "Hallo", "de", {"audio_output": "mp3", "voice": "a"}
+        )
         engine.async_get_tts_audio.return_value = (None, None)
         with pytest.raises(ValueError, match="no speech"):
             await camera_talk.synthesize(hass, "Hallo", "")

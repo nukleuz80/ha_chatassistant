@@ -46,6 +46,7 @@ from .door_flow import (
 )
 from .notify_channels import xplora_phone_registrations
 from .privacy import redact_sensitive_text
+from .speech import voice_options
 from .transcription import EngineChoice, Transcriber, pick_language
 
 if TYPE_CHECKING:
@@ -414,7 +415,7 @@ class Dialog:
 
     async def synthesize(self, key: PromptKey) -> bytes:
         speaker = get_speaker(self.hass, key.engine)
-        options = {"voice": key.voice} if key.voice else {}
+        options = voice_options(speaker, key.voice)
         async with asyncio.timeout(10):
             _, data = await speaker.async_get_tts_audio(key.text, key.language, options)
         self.ensure_active()

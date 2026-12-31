@@ -29,6 +29,7 @@ from homeassistant.helpers.translation import async_get_translations
 
 from .assist_media import _frames, _send, local_pipeline, open_media
 from .const import DEFAULT_PHONE_GUARD_DELAY, DOMAIN
+from .speech import voice_options
 from .texts import home_text
 from .transcription import Transcriber, _ffmpeg_binary
 from .transcripts import (
@@ -509,7 +510,7 @@ class PhoneGuard:
             speaker = self._hass.data[DATA_COMPONENT].get_entity(key[0])
             if speaker is None:
                 raise ValueError
-            options = {"voice": key[2]} if key[2] else {}
+            options = voice_options(speaker, key[2])
             async with asyncio.timeout(20):
                 _, data = await speaker.async_get_tts_audio(message, key[1], options)
             if not data:

@@ -22,6 +22,7 @@ from .door_phrases import AGAIN, CHOICES, NOTICE, PHRASES
 from .doorbell import ADAPTER_EUFY, DoorbellManager, DoorbellProfile, DoorVisit
 from .privacy import redact_sensitive_text
 from .runtime_data import get_runtime_data
+from .speech import voice_options
 from .transcription import EngineChoice, Transcriber, TranscriptionError, pick_language
 from .translation import NAMES, TranslationError, Translator, normalize_language
 
@@ -271,7 +272,9 @@ class Interpreter(DoorVisit):
         if tag is None:
             raise ValueError
         async with asyncio.timeout(10):
-            _, data = await speaker.async_get_tts_audio(text, tag, {})
+            _, data = await speaker.async_get_tts_audio(
+                text, tag, voice_options(speaker)
+            )
         self.ensure_active()
         if not data:
             raise ValueError
