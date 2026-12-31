@@ -46,11 +46,18 @@ call sensors directly. You can leave the page open without refreshing it.
 | `binary_sensor.chatassistant_hub_alarm_detected`<br>`binary_sensor.chatassistant_hub_alarm_erkannt` | `sound` | Smoke or other alarm detected |
 | `binary_sensor.chatassistant_hub_custom_sound_detected`<br>`binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt` | `sound` | Your own trained sound detected |
 
+## Media player
+
+| Entity (EN / DE) | State | Attributes & Notes |
+| :--- | :--- | :--- |
+| `media_player.chatassistant_hub_baby_monitor_music`<br>`media_player.chatassistant_hub_babyphone_musik` | `playing`, `idle` or `unavailable` without a current music report | Disabled by default. Start or stop [sleep music](Baby-Monitor#control-the-music-from-home-assistant), set volume and skip tracks when supported. Reports `volume_level` and `media_title`. The recorder excludes the title. |
+
 ## Switches
 
 | Entity (EN / DE) | Purpose | Attributes & Notes |
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_quiet`<br>`switch.chatassistant_hub_<station>_lautlos` | Quiet mode per local station | `on` = calls arrive without ringtone, Echo announcement, or push sound (until turned off; set duration via `chatassistant.set_quiet`). Attributes: `station_id`, `until`, `connected`. Stations unseen for 30 days are cleaned up. |
+| `switch.chatassistant_hub_baby_monitor_music`<br>`switch.chatassistant_hub_babyphone_musik` | Start and stop [sleep music](Baby-Monitor#control-the-music-from-home-assistant) | Disabled by default. `on` during playback, otherwise `off`. Without a current music report, `unavailable`. |
 
 ## Incoming switches and covers
 

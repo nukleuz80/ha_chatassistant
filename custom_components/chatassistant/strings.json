@@ -1898,6 +1898,14 @@
       },
       "quiet": {
         "name": "{name} quiet"
+      },
+      "babyphone_music": {
+        "name": "Baby monitor music"
+      }
+    },
+    "media_player": {
+      "babyphone_music": {
+        "name": "Baby monitor music"
       }
     },
     "select": {
@@ -2123,6 +2131,9 @@
     }
   },
   "exceptions": {
+    "babyphone_music_unavailable": {
+      "message": "Sleep music is unavailable. Check that the baby monitor is running and connected on the device in the nursery."
+    },
     "share_not_exposed": {
       "message": "An administrator must first allow HA actions for this device under Share entities."
     },

@@ -1898,6 +1898,14 @@
       },
       "quiet": {
         "name": "{name} lautlos"
+      },
+      "babyphone_music": {
+        "name": "Babyphone-Musik"
+      }
+    },
+    "media_player": {
+      "babyphone_music": {
+        "name": "Babyphone-Musik"
       }
     },
     "select": {
@@ -2123,6 +2131,9 @@
     }
   },
   "exceptions": {
+    "babyphone_music_unavailable": {
+      "message": "Die Einschlafmusik ist nicht verfügbar. Prüfe, ob das Babyphone auf dem Gerät im Kinderzimmer läuft und verbunden ist."
+    },
     "share_not_exposed": {
       "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
     },

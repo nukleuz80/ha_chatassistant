@@ -236,6 +236,17 @@ On the device in the nursery, **Minimum volume** and **Maximum volume** limit wh
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_babyphone_remote_mobile.png" alt="Music bar on the parent device with title, time left, volume, timer and source" width="300">
 
+### Control the music from Home Assistant
+
+Under **Settings → Devices & services → ChatAssistant → ChatAssistant Hub**, look for two entities named **Baby monitor music**. Both are disabled by default. Enable just the [entity](Entities-and-Storage#media-player) you need for an automation, a widget or the HomeKit bridge.
+
+- The **media player** shows the title and controls playback and volume within the limits set in the nursery. With multiple tracks, you can skip forward or back if the device supports it.
+- The **switch** starts and stops the same music.
+
+Both show the state reported by the nursery device. They are unavailable until the first report and whenever the connection drops. The [baby monitor app](#without-a-tablet-the-baby-monitor-app) provides no music status. If several monitors report music status, one playing music takes priority. Ties go to the monitor started first. If the browser blocks audio, tap the screen in the nursery once.
+
+**Access and privacy.** Anyone with permission to control the entity and access to the baby monitor area can control playback, even without a designated receiver. Anyone who can see the media player can see the title. The recorder excludes the title.
+
 ### Your own music from a media folder
 
 1. In the start dialog, select **My music** as the source.

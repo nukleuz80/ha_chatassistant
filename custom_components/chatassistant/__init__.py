@@ -92,6 +92,7 @@ PLATFORMS: list[Platform] = [
     Platform.SWITCH,
     Platform.COVER,
     Platform.SELECT,
+    Platform.MEDIA_PLAYER,
 ]
 
 

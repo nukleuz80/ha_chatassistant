@@ -19,6 +19,7 @@ from custom_components.chatassistant.const import (
 )
 from custom_components.chatassistant.entity import ChatAssistantEntity
 from custom_components.chatassistant.friends import Friend
+from custom_components.chatassistant.media_player import BabyphoneMusicPlayer
 from custom_components.chatassistant.select import ChatAssistantHubPresenceSelect
 from custom_components.chatassistant.sensor import (
     ChatAssistantActiveCallsSensor,
@@ -27,7 +28,7 @@ from custom_components.chatassistant.sensor import (
     ChatAssistantOnlineStationsSensor,
     ChatAssistantStatsSensor,
 )
-from custom_components.chatassistant.switch import QuietSwitch
+from custom_components.chatassistant.switch import BabyphoneMusicSwitch, QuietSwitch
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -48,6 +49,8 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         FriendOnlineBinarySensor,
         PhoneConnectedBinarySensor,
         ChatAssistantHubPresenceSelect,
+        BabyphoneMusicPlayer,
+        BabyphoneMusicSwitch,
         QuietSwitch,
     )
     for cls in entity_classes:
@@ -68,6 +71,8 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         FriendOnlineBinarySensor(mgr, "e1", friend),
         PhoneConnectedBinarySensor(mgr, "e1"),
         ChatAssistantHubPresenceSelect(mgr, "e1"),
+        BabyphoneMusicPlayer(mgr, "e1"),
+        BabyphoneMusicSwitch(mgr, "e1"),
         QuietSwitch(mgr, "e1", "st_1", "Flur"),
     ]
     for ent in samples:
@@ -149,6 +154,12 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline_connected",
         f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice_online",
         f"{entry.entry_id}_hub_presence": "select.chatassistant_hub_presence_mode",
+        f"{entry.entry_id}_babyphone_music": (
+            "media_player.chatassistant_hub_baby_monitor_music"
+        ),
+        f"{entry.entry_id}_babyphone_music_switch": (
+            "switch.chatassistant_hub_baby_monitor_music"
+        ),
         f"{entry.entry_id}_quiet_tablet_flur": "switch.chatassistant_hub_flur_quiet",
     }
     assert by_unique_id == expected_unique_to_entity
@@ -164,7 +175,8 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
         assert by_key[key].original_device_class == "duration"
     assert by_key["night_light_off"].original_device_class == "timestamp"
     assert {key for key, reg in by_key.items() if reg.disabled} == {
-        "last_call_summary", "babyphone_active", "babyphone_noise", "night_light_off"
+        "last_call_summary", "babyphone_active", "babyphone_noise", "night_light_off",
+        "babyphone_music",
     }
 
     dev_reg = dr.async_get(hass)

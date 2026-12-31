@@ -46,11 +46,18 @@ Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
 | `binary_sensor.chatassistant_hub_alarm_erkannt`<br>`binary_sensor.chatassistant_hub_alarm_detected` | `sound` | Rauch- oder anderer Alarm erkannt |
 | `binary_sensor.chatassistant_hub_eigenes_gerausch_erkannt`<br>`binary_sensor.chatassistant_hub_custom_sound_detected` | `sound` | Eigenes, angelerntes Geräusch erkannt |
 
+## Media Player
+
+| Entität (DE / EN) | Zustand | Attribute & Hinweise |
+| :--- | :--- | :--- |
+| `media_player.chatassistant_hub_babyphone_musik`<br>`media_player.chatassistant_hub_baby_monitor_music` | `playing`, `idle` oder ohne aktuellen Musikstatus `unavailable` | Ab Werk deaktiviert. [Einschlafmusik](Babyphone#musik-über-home-assistant-steuern) starten, stoppen, Lautstärke ändern und bei Bedarf Titel wechseln. `volume_level` und `media_title`, letzterer ohne Aufzeichnung im Recorder. |
+
 ## Schalter (`switch`)
 
 | Entität (DE / EN) | Funktion | Attribute & Hinweise |
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_lautlos`<br>`switch.chatassistant_hub_<station>_quiet` | Lautlos-Modus pro lokaler Station | `on` = Klingelt ohne Ton, ohne Echo-Ansage und mit stiller Push (bis zum Ausschalten; Dauer über `chatassistant.set_quiet`). Attribute: `station_id`, `until`, `connected`. Stationen, die 30 Tage nicht aktiv waren, werden bereinigt. |
+| `switch.chatassistant_hub_babyphone_musik`<br>`switch.chatassistant_hub_baby_monitor_music` | [Einschlafmusik](Babyphone#musik-über-home-assistant-steuern) starten und stoppen | Ab Werk deaktiviert. `on` bei Wiedergabe, sonst `off`. Ohne aktuellen Musikstatus `unavailable`. |
 
 ## Empfangene Schalter und Abdeckungen
 
