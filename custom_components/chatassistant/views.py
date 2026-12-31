@@ -328,6 +328,16 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
             return reject(None, status_code=404)
         if not request.content_type.startswith("multipart/"):
             return reject("Expected multipart/form-data", status_code=400)
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.messenger_hub is None:
+            return reject("ChatAssistant is not loaded", status_code=503)
+        hub = runtime_data.messenger_hub
+        # Taken before the upload is read: an account swapped meanwhile
+        # (Signal) must not send it, its old instance refuses instead
+        try:
+            target = hub.get(module)
+        except MessengerError as err:
+            return reject(redact_sensitive_text(str(err)), status_code=400)
         fields: dict[str, str] = {}
         filename = "file"
         try:
@@ -363,12 +373,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         reply_to = fields.get("reply_to") or None
         if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
             return reject("Invalid reply", status_code=400)
-        runtime_data = get_runtime_data(self.hass)
-        if runtime_data is None or runtime_data.messenger_hub is None:
-            return reject("ChatAssistant is not loaded", status_code=503)
-        hub = runtime_data.messenger_hub
         try:
-            target = hub.get(module)
             if fields.get("status") == "1":
                 # A status goes to all contacts, never into the chat of the URL.
                 if "status_photo" not in target.capabilities or mime not in (

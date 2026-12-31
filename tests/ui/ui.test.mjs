@@ -5353,6 +5353,43 @@ test('friend QR image without BarcodeDetector and prefilled invitation link', as
   }
 });
 
+test('friend invitation scrolls on a phone and copying keeps code and PIN open', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setViewport({ ...viewports.mobile, height: 560 });
+    await page.goto(origin);
+    await waitForStart(page);
+    await page.$eval(card, (el) => {
+      const real = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => (msg.type === 'chatassistant/friends/invite'
+        ? { code: `CAF2.${'a1B2'.repeat(120)}`, pin: '123456789012', qr: 'data:image/svg+xml,'
+          + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"/>') }
+        : real(msg));
+      window.copied = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: async (text) => { window.copied.push(text); } } });
+      el._addFriend();
+    });
+    const ok = inCard('.ca-dialog [data-act="ok"]');
+    await page.click(ok);
+    await waitForCard(page, '.ca-dialog select option[value="shared"]');
+    await page.click(ok);
+    await waitForCard(page, '.ca-invite-share');
+    const box = await (await page.$(inCard('.ca-dialog'))).evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, scrolls: el.scrollHeight > el.clientHeight, height: window.innerHeight };
+    });
+    assert.ok(box.top >= 0 && box.bottom <= box.height, JSON.stringify(box));
+    assert.ok(box.scrolls, JSON.stringify(box));
+    for (const button of await page.$$(inCard('.ca-invite-share button'))) await button.click();
+    assert.deepEqual(await page.evaluate(() => window.copied.map((text) => text.slice(0, 5))), ['CAF2.', '12345']);
+    await page.click(ok); // scrolled into view by the click itself
+    await page.waitForFunction((host) => !document.querySelector(host).shadowRoot.querySelector('.ca-dialog'), {}, card);
+  } finally {
+    await page.close();
+  }
+});
+
 test('friend QR link on page load and local camera fallback', async () => {
   const page = await browser.newPage();
   try {

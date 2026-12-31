@@ -52,3 +52,5 @@ ChatAssistant is a video intercom, doorbell console, baby monitor and messenger 
 | 🧩 [Entitäten & Speicher](Entitäten-und-Speicher) | 🧩 [Entities & Storage](Entities-and-Storage) |
 | **Hilfe** | **Help** |
 | 🩺 [Fehlerbehebung & FAQ](Fehlerbehebung-und-FAQ) | 🩺 [Troubleshooting & FAQ](Troubleshooting-and-FAQ) |
+| [Fragen auf Discord](https://discord.gg/DEp8PMKRex) | [Ask on Discord](https://discord.gg/DEp8PMKRex) |
+| [Fragen auf Matrix](https://matrix.to/#/#chatassistant:matrix.org) | [Ask on Matrix](https://matrix.to/#/#chatassistant:matrix.org) |
