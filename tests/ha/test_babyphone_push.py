@@ -687,3 +687,37 @@ async def test_push_quieter_uses_live_volume(
     assert result["command"] == "speaker_volume" and result["volume"] == 5
     assert (await home.cam.cmd(MUSIC, action="stop", **params))["result"]
     assert levels[-1] == 0.1
+
+
+async def test_music_press_during_two_deliveries(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    home = await _home(hass, hass_ws_client)
+    first, second, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def delayed(*_args: object, **_kwargs: object) -> None:
+        (second if first.is_set() else first).set()
+        await finish.wait()
+
+    home.send.side_effect = delayed
+    night = home.monitors.night
+    night.start(home.owner)
+    delivery = asyncio.create_task(_cry(hass, home))
+    await asyncio.wait_for(first.wait(), 3)
+    action = home.send.await_args.kwargs["data"]["actions"][1]["action"]
+    event = Event(
+        "mobile_app_notification_action",
+        {"action": action},
+        context=Context(user_id=home.owner),
+    )
+    press = asyncio.create_task(home.monitors.push_action(event))
+    try:
+        await asyncio.sleep(0)
+        assert not press.done()
+        assert night.end(home.owner, admin=False)
+        await asyncio.wait_for(second.wait(), 3)
+    finally:
+        finish.set()
+        await asyncio.wait_for(asyncio.gather(delivery, press), 3)
+    await home.cam.drain()
+    assert len(music_events(home.cam, "music_command")) == 1

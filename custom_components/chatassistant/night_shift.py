@@ -29,6 +29,8 @@ import re
 from typing import Any
 from uuid import uuid4
 
+from homeassistant.auth.models import User
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.start import async_at_started
@@ -98,6 +100,8 @@ def _entry(raw: object) -> dict[str, Any] | None:
         "since": float(raw["since"]),
         "users": list(users),
         "extended": bool(raw.get("extended")),
+        "woken": raw.get("woken") is True,
+        **({"routes": raw["routes"]} if isinstance(raw.get("routes"), dict) else {}),
     }
 
 
@@ -109,16 +113,21 @@ class NightShift:
         hass: HomeAssistant,
         escalate: Escalate,
         release: Callable[[str], None] | None = None,
+        camera: Callable[[str, str], str | None] | None = None,
     ) -> None:
         """Nothing is held back until somebody takes the shift."""
         self._hass = hass
         self._escalate = escalate
         self._release = release
+        self._camera = camera
         self._store = FlushableStore(
             hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True
         )
         self._duty: dict[str, Any] | None = None
-        # alarm ID -> {"source", "bind", "trigger", "due", "since", "users", "extended"}
+        # Rating buttons are valid only while the incident remains in memory.
+        self._ratings: dict[str, str] = {}
+        # A push link was resolved but the live view hasn't connected yet.
+        self._opening: dict[str, set[tuple[str, str]]] = {}
         self._pending: dict[str, dict[str, Any]] = {}
         self._timers: dict[str, CALLBACK_TYPE] = {}
         # Escalations being sent: never started twice
@@ -126,7 +135,7 @@ class NightShift:
         self._tries: dict[str, int] = {}
         # Recently confirmed alarms and their recipients: a silent card closes
         # only for these, any other alarm that vanished it rings for.
-        self._settled: dict[str, tuple[float, frozenset[str]]] = {}
+        self._settled: dict[str, tuple[float, frozenset[str], str]] = {}
         self._running = False
         self._starting: CALLBACK_TYPE | None = None
         self._reread: CALLBACK_TYPE | None = None
@@ -235,7 +244,16 @@ class NightShift:
             return None
         return str(duty["user"])
 
-    def status(self, user_id: str) -> dict[str, Any]:
+    def _allowed(self, user: User, entry: dict[str, Any]) -> str | None:
+        """Return the permitted camera, an empty string for none, or deny."""
+        if user.id not in entry["users"] or not self._camera:
+            return None
+        camera = self._camera(entry["source"], entry["bind"])
+        if camera and not user.permissions.check_entity(camera, POLICY_READ):
+            return None
+        return camera
+
+    def status(self, user: User) -> dict[str, Any]:
         """What a card may show: only the alarms this account may confirm.
 
         Who is on duty is no secret in the house: everybody with the baby
@@ -246,7 +264,7 @@ class NightShift:
         alarms = [
             {"id": alarm, "source": entry["source"], "trigger": entry["trigger"]}
             for alarm, entry in self._pending.items()
-            if user_id in entry["users"]
+            if self._allowed(user, entry) is not None
         ]
         cutoff = _now() - SETTLED_S
         self._settled = {
@@ -254,12 +272,15 @@ class NightShift:
         }
         return {
             "on_duty": duty,
-            "mine": duty is not None and duty == user_id,
+            "mine": duty is not None and duty == user.id,
             "since": dt_util.utc_from_timestamp(since).isoformat() if since else None,
             "waiting": len(alarms),
             "alarms": alarms,
             "settled": [
-                alarm for alarm, (_, users) in self._settled.items() if user_id in users
+                alarm
+                for alarm, (_, users, camera) in self._settled.items()
+                if user.id in users
+                and (not camera or user.permissions.check_entity(camera, POLICY_READ))
             ],
             # Saved state unreadable: every alarm goes to everybody
             "lost": self.lost,
@@ -291,7 +312,14 @@ class NightShift:
         return True
 
     # ----------------------------------------------------------- alarms
-    def hold(self, source: str, bind: str, trigger: str, users: set[str]) -> str:
+    def hold(
+        self,
+        source: str,
+        bind: str,
+        trigger: str,
+        users: set[str],
+        rating: str | None = None,
+    ) -> str:
         """Before the push to the phone on duty: everybody follows unless confirmed.
 
         A repeated alarm of the same session keeps the first deadline and
@@ -307,9 +335,13 @@ class NightShift:
                 if STRENGTH.get(trigger, 0) > STRENGTH.get(entry["trigger"], 0):
                     entry["trigger"] = trigger
                 entry["users"] = sorted(set(entry["users"]) | users)
+                if rating:
+                    self._ratings[alarm] = rating
                 self._save()
                 return alarm
         alarm = uuid4().hex
+        if rating:
+            self._ratings[alarm] = rating
         now = _now()
         self._pending[alarm] = {
             "source": source,
@@ -336,21 +368,67 @@ class NightShift:
         """An alarm of this session still waits."""
         return any(entry["bind"] == bind for entry in self._pending.values())
 
-    def acknowledge(self, user_id: str, source: str, alarm: str) -> bool:
+    def detach(self, bind: str, routes: dict[str, object]) -> None:
+        """Keep only delivery information when a monitor will not be restored."""
+        for entry in self._pending.values():
+            if entry["bind"] == bind:
+                entry["routes"] = routes
+        self._save()
+
+    def routes(self, bind: str) -> dict[str, object] | None:
+        """Delivery information of an ended session, if still needed."""
+        for entry in self._pending.values():
+            if entry["bind"] == bind and isinstance(
+                routes := entry.get("routes"), dict
+            ):
+                return routes
+        return None
+
+    def pending(self, alarm: str) -> bool:
+        """Check again after asynchronous preparation and before sending."""
+        return alarm in self._pending
+
+    def wake_once(self, alarm: str) -> bool:
+        """Only the external providers need retries."""
+        entry = self._pending[alarm]
+        if entry.get("woken"):
+            return False
+        entry["woken"] = True
+        self._save()
+        return True
+
+    def rating(self, alarm: str) -> str | None:
+        """The incident that belongs to this alarm."""
+        return self._ratings.get(alarm)
+
+    def acknowledge(self, user: User, source: str, alarm: str) -> bool:
         """Somebody goes: nobody else is woken for this alarm.
 
         Only an account the alarm was sent to confirms it, and only this one.
         """
         entry = self._pending.get(alarm)
-        if entry is None or entry["source"] != source or user_id not in entry["users"]:
+        if entry is None or entry["source"] != source:
             return False
-        self._settled[alarm] = (_now(), frozenset(entry["users"]))
+        camera = self._allowed(user, entry)
+        if camera is None:
+            return False
+        self._settled[alarm] = (_now(), frozenset(entry["users"]), camera)
         self._forget(alarm)
         _LOGGER.debug("Night shift alarm confirmed")
         self._save()
         return True
 
-    def viewed(self, user_id: str, source: str, bind: str) -> None:
+    def opening(self, user_id: str, station: str, bind: str) -> None:
+        """Associate the next resume from this card with the current alarm only."""
+        if user_id != self.on_duty():
+            return
+        for alarm, entry in self._pending.items():
+            if entry["bind"] == bind and user_id in entry["users"]:
+                self._opening.setdefault(alarm, set()).add((user_id, station))
+
+    def viewed(
+        self, user_id: str, source: str, bind: str, *, resume_from: str | None = None
+    ) -> None:
         """The parent on duty opened the live view: one extension, no more."""
         if user_id != self.on_duty():
             return
@@ -361,8 +439,13 @@ class NightShift:
                 or entry["extended"]
                 or user_id not in entry["users"]
                 or alarm in self._sending
+                or (
+                    resume_from is not None
+                    and (user_id, resume_from) not in self._opening.get(alarm, ())
+                )
             ):
                 continue
+            self._opening.pop(alarm, None)
             entry["extended"] = True
             entry["due"] = max(entry["due"], _now()) + GRACE_S
             self._save()
@@ -371,6 +454,8 @@ class NightShift:
     def _forget(self, alarm: str) -> None:
         self._cancel(alarm)
         self._tries.pop(alarm, None)
+        self._ratings.pop(alarm, None)
+        self._opening.pop(alarm, None)
         bind = self._pending.pop(alarm)["bind"]
         if self._release and not self.bound(bind):
             self._release(bind)
@@ -380,6 +465,7 @@ class NightShift:
     def pause(self) -> None:
         """Entry unload: deadlines wait, nothing is sent without a monitor."""
         self._running = False
+        self._opening.clear()
         if self._starting:
             self._starting()
             self._starting = None
@@ -455,8 +541,16 @@ class NightShift:
             self._pending[alarm]["due"] = min(self._pending[alarm]["due"], _now())
             self._save()
             return
+        entry = self._pending[alarm]
+        if _now() - entry["since"] >= DUTY_MAX_S:
+            _LOGGER.warning(
+                "Night shift alarm given up after %s hours", DUTY_MAX_S // 3600
+            )
+            self._forget(alarm)
+            self._save()
+            return
         task = self._hass.async_create_task(
-            self._send(alarm, self._pending[alarm]), name="chatassistant_night_shift"
+            self._send(alarm, entry), name="chatassistant_night_shift"
         )
         # Tasks start eagerly: one that is done already is not on its way
         if not task.done():
@@ -476,13 +570,6 @@ class NightShift:
         if self._pending.get(alarm) is not entry:
             return  # confirmed in the meantime
         if delivered:
-            self._forget(alarm)
-            self._save()
-            return
-        if _now() - entry["since"] > DUTY_MAX_S:
-            _LOGGER.warning(
-                "Night shift alarm given up after %s hours", DUTY_MAX_S // 3600
-            )
             self._forget(alarm)
             self._save()
             return

@@ -311,6 +311,10 @@ rules:
       laufende Frist Neuladen, Entladen mitten im Ablauf, einen Lesefehler
       und den HA-Start ohne Verlust und ohne Doppelversand übersteht und
       eine fehlgeschlagene Weiterleitung wiederholt wird.
+      test_restore_cannot_restart_deadlines_during_unload prüft, dass ein
+      verspäteter Leseabschluss beim Entladen keine Fristen neu startet.
+      test_stopped_monitor_survives_restart und test_server_change_keeps_old_routes
+      prüfen die ursprünglichen Ziele nach Senderstopp und Neuregistrierung.
       family_alerts.py bindet Sensor-Listener und Empfangsfreigabe an den
       Eintrag und entfernt beide beim Entladen (test_family_alerts.py).
       Die Listener für Frigate und Babyphone-Push-Aktionen sind an den
@@ -672,16 +676,26 @@ rules:
       fristen ein Neuladen überstehen, beim Entladen ruhen und überfällige
       Fristen gleich nach dem Einrichten enden (session/deadline.py 97 %).
       test_night_shift.py und test_night_shift_safety.py decken night_shift.py
-      zu 96 % und ws/night_shift.py zu 100 % ab. Nur Empfänger quittieren
-      ihren eigenen Alarm. Ohne Dienst bleibt alles wie bisher, sonst erhält
+      zu 97 % und ws/night_shift.py zu 100 % ab. Nur Empfänger quittieren
+      ihren eigenen Alarm. Bei zugeordneter Kamera prüfen Status und Bestätigung
+      das aktuelle Leserecht. Die Tests prüfen auch eine Bestätigung während der
+      Versandvorbereitung, einen Echo-Rückgabewert von null, einmaliges Klingeln
+      bei Wiederholungen und die Altersgrenze vor dem Versand.
+      Ohne Dienst bleibt alles wie bisher, sonst erhält
       zuerst die Person im Dienst den Alarm. Ohne Bestätigung folgen nach
       zwei Minuten alle. Bei fehlendem Handy, Versandfehler, abgelaufenem
       Dienst oder unlesbarem Zustand werden sofort alle benachrichtigt.
       Warnungen zu Akku, Raumklima und Ausfall behalten ihre Empfänger.
       test_selected_phone_keeps_cry_settings prüft Push-Tasten und
-      Dringlichkeit bei der Weiterleitung. babyphone-night-shift.test.mjs
-      prüft Übergabe, Tastaturbedienung, DE/EN, mehrere Sender, stumme
-      Karten, verpasste Weiterleitungen und Bewertungen.
+      Dringlichkeit bei der Weiterleitung.
+      test_escalation_keeps_rating_for_same_incident prüft die Bewertungstasten,
+      test_music_press_during_two_deliveries in test_babyphone_push.py die
+      Musiktaste bei parallelem Versand. test_push_link_extends_once und
+      test_interrupted_link_does_not_extend_next_alarm prüfen, dass nur
+      der zugehörige Alarm beim Öffnen über den Push mehr Zeit erhält.
+      babyphone-night-shift.test.mjs prüft Übergabe, Tastaturbedienung,
+      DE/EN, mehrere Sender, stumme Karten, verpasste Weiterleitungen
+      und Bewertungen.
       test_dream_post.py deckt dream_post.py zu 99 %, dream_post_view.py und
       ws/dream_post.py zu 100 % ab: aus bis zum Einschalten, ohne Freigabe im
       Kinderzimmer weder sichtbar noch abrufbar, nachts nur durch Antippen,

@@ -247,6 +247,21 @@ SERVICE_SCHEMA = vol.Schema(
 )
 
 
+# Delivery only. Ended sessions never regain a token or a live view.
+ALARM_ROUTES = vol.Schema(
+    {
+        vol.Required("owners"): {str: str},
+        vol.Required("users"): [str],
+        vol.Required("server_owner"): str,
+        vol.Required("options"): {
+            **EXTERNAL,
+            vol.Optional("camera"): cv.entity_domain("camera"),
+            vol.Required("targets"): [str],
+        },
+    }
+)
+
+
 RECOVERY_SESSION = vol.Schema(
     {
         vol.Required("token"): vol.All(str, vol.Length(min=1, max=64)),
@@ -455,7 +470,7 @@ class Button:
     choice: str
     key: str = field(default_factory=lambda: uuid4().hex)
     owners: dict[str, PhoneChoice] = field(default_factory=dict, repr=False)
-    pending: dict[str, asyncio.Event] = field(default_factory=dict, repr=False)
+    pending: dict[str, set[asyncio.Event]] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -1001,7 +1016,9 @@ class Babyphones:
         self._choices_lost = False
         # Keep a stopped session only until its last held alarm is resolved.
         self._parting: dict[str, Monitor] = {}
-        self.night = NightShift(manager.hass, self._escalate, self._release_monitor)
+        self.night = NightShift(
+            manager.hass, self._escalate, self._release_monitor, self._alarm_camera
+        )
         self._at_started: Callable[[], None] | None = None
         # Given up, but the same tab and account may still continue them.
         self._lapsed: dict[str, Monitor] = {}
@@ -1664,6 +1681,8 @@ class Babyphones:
             await self._read_sessions()
         except Exception as err:  # noqa: BLE001 - keep both command paths usable
             _LOGGER.warning("Baby monitor recovery failed (%s)", type(err).__name__)
+        if get_runtime_data(self.manager.hass) is None:
+            return  # Unload may already have stopped the deadlines.
         self._restored.set()
         # After the sessions: an overdue alarm finds its monitor again
         self.night.resume()
@@ -1708,8 +1727,9 @@ class Babyphones:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="babyphone_unavailable"
             )
-        self._unread = False
-        self._restore_sessions(saved)
+        if get_runtime_data(self.manager.hass) is not None:
+            self._unread = False
+            self._restore_sessions(saved)
 
     async def _read_again(self) -> None:
         """An unknown session would make the card forget its token: fail instead."""
@@ -1845,6 +1865,7 @@ class Babyphones:
         """Drop the grants. Only a failure may still report its outage."""
         session = self._lapsed.pop(source, None)
         if session:
+            self._retain_alarm(session)
             self._heard(source, session, *session.unheard)
         if not session or failed:
             return
@@ -2714,11 +2735,14 @@ class Babyphones:
                 }
                 registered.sleeping = True
                 registered.unheard = previous.unheard
-                registered.link = previous.link
+                if self._alarm_routes(previous) == self._alarm_routes(registered):
+                    registered.link = previous.link
                 registered.restored = previous.restored
                 registered.warned = previous.warned
                 registered.warning = previous.warning
                 registered.notifications = previous.notifications
+            if previous and registered.link != previous.link:
+                self._retain_alarm(previous)
             if previous and previous.outage:
                 previous.outage.cancel()
                 if not registered.warned:
@@ -3224,13 +3248,8 @@ class Babyphones:
                     token=session.token,
                     failed=expired or failed,
                 )
-            if (
-                not unloading
-                and self._current(source) is not session
-                and self.night.bound(bind := self._bind(session))
-            ):
-                # The deadline goes on: nobody confirmed this alarm yet
-                self._parting[bind] = session
+            if not unloading and self._current(source) is not session:
+                self._retain_alarm(session)
             if not self.sessions and self.noise:
                 self.noise.cancel()
                 self.noise = None
@@ -3441,10 +3460,14 @@ class Babyphones:
         if not viewer:
             session.late.discard(sender)
             viewer = session.viewers[sender] = Viewer(owner)
-        # Looking is not going: the deadline grows once, never for good,
-        # and an automatic reconnect does not count
-        if msg["action"] == "watch":
-            self.night.viewed(owner, source, self._bind(session))
+        # Cards resolve the push link first and use resume even on an
+        # explicit tap. Consume that intent only on a successful connection.
+        self.night.viewed(
+            owner,
+            source,
+            self._bind(session),
+            resume_from=sender if msg["action"] == "resume" else None,
+        )
         # A new connection always starts silent.
         self._end_talk(session, source, sender)
         heard = viewer.hears
@@ -3568,6 +3591,11 @@ class Babyphones:
                     or (link == s.link and self._can_open_link(key, s, sender, owner))
                 )
             }
+            if link:
+                for key in sources:
+                    monitor = self.sessions[key]
+                    if owner := self._owner(monitor, sender):
+                        self.night.opening(owner, sender, self._bind(monitor))
             return self._menu(sender, sources) if view == "menu" else sources
         if action == "alarms":
             return {
@@ -3973,6 +4001,7 @@ class Babyphones:
                 self._bind(session),
                 trigger,
                 self._alarm_users(session, recipients, opts),
+                rating=alert_id,
             )
         for key in recipients:
             self.send(
@@ -3997,7 +4026,26 @@ class Babyphones:
         message, data, strings = await self._compose(source, session, profile, trigger)
         if self.sessions.get(source) is not session:
             return
-        actions = (
+        delivered = await self._deliver(
+            source,
+            session,
+            recipients,
+            opts,
+            message,
+            data,
+            self._rating_actions(alert_id, strings),
+            cry_strings=strings if cry else None,
+            button=button,
+            only=duty,
+        )
+        if night_id is not None and not delivered:
+            self.night.now(night_id)
+
+    @staticmethod
+    def _rating_actions(
+        alert_id: str | None, strings: dict[str, str]
+    ) -> list[dict[str, str]]:
+        return (
             [
                 {
                     "action": f"{PUSH_PREFIX}{choice}_{alert_id}",
@@ -4008,20 +4056,6 @@ class Babyphones:
             if alert_id
             else []
         )
-        delivered = await self._deliver(
-            source,
-            session,
-            recipients,
-            opts,
-            message,
-            data,
-            actions,
-            cry_strings=strings if cry else None,
-            button=button,
-            only=duty,
-        )
-        if night_id is not None and not delivered:
-            self.night.now(night_id)
 
     def _held(self, key: str, duty: str) -> bool:
         """Only a card that clearly belongs to somebody off duty stays silent.
@@ -4044,6 +4078,68 @@ class Babyphones:
         # The card can reuse a token. The monitor link is generated here and
         # restored with the session, even when the server app reconnects.
         return sha256(session.link.encode()).hexdigest()[:32]
+
+    @staticmethod
+    def _alarm_routes(session: Monitor) -> dict[str, object]:
+        """Only the recipients and grants needed to deliver a pending alarm."""
+        opts = session.settings("baby")
+        targets = sorted(session.targets.intersection(opts["targets"]))
+        source = session.usage.source
+        owners = {key: session.owners.get(key, "") for key in targets}
+        owners[source] = session.sender_account(source)
+        options: dict[str, object] = {"targets": targets}
+        for key in ("phones", "echo", "watch", "camera"):
+            if key in opts:
+                options[key] = (
+                    sorted(opts[key]) if key in ("phones", "echo") else opts[key]
+                )
+        return {
+            "owners": owners,
+            "users": sorted(session.users),
+            "server_owner": session.server_owner,
+            "options": options,
+        }
+
+    def _retain_alarm(self, session: Monitor) -> None:
+        """A stop or changed app registration must not redirect a pending alarm."""
+        bind = self._bind(session)
+        if self.night.bound(bind):
+            self._parting[bind] = session
+            self.night.detach(bind, self._alarm_routes(session))
+
+    def _alarm_monitor(self, source: str, bind: str) -> Monitor | None:
+        session = self._current(source)
+        if session and self._bind(session) == bind:
+            return session
+        if bind in self._parting:
+            return self._parting[bind]
+        if not (routes := self.night.routes(bind)):
+            return None
+        try:
+            data = ALARM_ROUTES(routes)
+        except vol.Invalid:
+            return None
+        if source not in data["owners"]:
+            return None
+        server = data["server_owner"]
+        session = Monitor(
+            "",
+            set(data["options"]["targets"]),
+            {**data["options"], "profiles": {}},
+            data["owners"],
+            MonitorUsage(source, source),
+            users=set(data["users"]),
+            server_owner=server,
+            server_source=source if server else "",
+            link="",
+        )
+        self._parting[bind] = session
+        return session
+
+    def _alarm_camera(self, source: str, bind: str) -> str | None:
+        """None denies access when the original session cannot be verified."""
+        session = self._alarm_monitor(source, bind)
+        return str(session.options.get("camera", "")) if session else None
 
     def _release_monitor(self, bind: str) -> None:
         self._parting.pop(bind, None)
@@ -4092,7 +4188,7 @@ class Babyphones:
                 source=source,
                 token=session.token,
                 trigger=trigger,
-                live=session.ready,
+                live=session.ready and self.sessions.get(source) is session,
                 held=False,
                 escalated=True,
                 night_id=night_id,
@@ -4122,7 +4218,9 @@ class Babyphones:
             and trigger == "yamnet"
             else {"push": {"interruption-level": "time-sensitive"}}
         )
-        if opts.get("phones") or self._phone_choices.get(source):
+        if self._current(source) is session and (
+            opts.get("phones") or self._phone_choices.get(source)
+        ):
             link = await self._link(session)
             data.update(url=link, clickAction=link)
         return message, data, strings
@@ -4135,9 +4233,7 @@ class Babyphones:
         Only the session the alarm came from, never a later one of the same
         sender. False keeps the alarm: it is tried again.
         """
-        session = self._current(source)
-        if session is None or self._bind(session) != bind:
-            session = self._parting.get(bind)
+        session = self._alarm_monitor(source, bind)
         if session is None:
             _LOGGER.warning("Night shift alarm without its monitor")
             return False
@@ -4148,8 +4244,17 @@ class Babyphones:
             if session.server_owner
             else session.targets.intersection(opts["targets"])
         )
-        self._wake(source, session, recipients, trigger, night_id)
         message, data, strings = await self._compose(source, session, "baby", trigger)
+        if not self.night.pending(night_id):
+            return False
+        if self.night.wake_once(night_id):
+            self._wake(source, session, recipients, trigger, night_id)
+        rating = self.night.rating(night_id)
+        if rating and (
+            rating not in session.incidents
+            or self._reviewed(source, session.token) is not session
+        ):
+            rating = None
         return await self._deliver(
             source,
             session,
@@ -4157,6 +4262,7 @@ class Babyphones:
             opts,
             message,
             data,
+            self._rating_actions(rating, strings),
             cry_strings=strings if trigger == "yamnet" else None,
             button=session.button,
         )
@@ -4221,8 +4327,9 @@ class Babyphones:
                 continue
             if not owner or choice != button.choice:
                 return
-            if pending := button.pending.get(owner):
-                await pending.wait()
+            # A shift can end while the first push is still in flight.
+            while owner not in button.owners and (pending := button.pending.get(owner)):
+                await asyncio.gather(*(event.wait() for event in pending))
             if (
                 owner not in button.owners
                 or not await self._push_allowed(
@@ -4310,7 +4417,7 @@ class Babyphones:
             try:
                 async with asyncio.timeout(10):
                     if domain == "echo":
-                        await async_announce(hass, opts["echo"], message)
+                        return bool(await async_announce(hass, opts["echo"], message))
                     elif domain == "mobile_app":
                         return await viewer_push(service)
                     else:
@@ -4346,17 +4453,22 @@ class Babyphones:
                     own["actions"] = self._buttons(button, cry_strings, data["url"])
                     if camera := session.options.get("camera"):
                         own["image"] = f"/api/camera_proxy/{camera}"
+                pending = None
                 if button and "actions" in own:
-                    button.pending[owner] = asyncio.Event()
+                    pending = asyncio.Event()
+                    button.pending.setdefault(owner, set()).add(pending)
                 try:
                     await hass.data["mobile_app"]["notify"].async_send_message(
                         message, target=[key], data=own
                     )
-                    if button and owner in button.pending:
+                    if button and pending:
                         button.owners[owner] = choice
                 finally:
-                    if button and owner in button.pending:
-                        button.pending.pop(owner).set()
+                    if button and pending:
+                        button.pending[owner].remove(pending)
+                        if not button.pending[owner]:
+                            del button.pending[owner]
+                        pending.set()
                 return True
             return False
 

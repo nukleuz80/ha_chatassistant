@@ -100,8 +100,9 @@ async def _home(
     monkeypatch.setattr(babyphone, "phone_targets", lambda _hass: targets)
     echoes: list[str] = []
 
-    async def announce(_hass: HomeAssistant, players: Any, message: str) -> None:
+    async def announce(_hass: HomeAssistant, players: list[str], message: str) -> int:
         echoes.append(message)
+        return len(players)
 
     monkeypatch.setattr(babyphone, "async_announce", announce)
     result = Shift(hass, hass_ws_client)

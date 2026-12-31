@@ -41,8 +41,8 @@ async def ws_night_shift(
         raise Unauthorized
     confirmed = False
     if action == "go" and "source" in msg and "alarm" in msg:
-        confirmed = night.acknowledge(user.id, msg["source"], msg["alarm"])
-    connection.send_result(msg["id"], {**night.status(user.id), "confirmed": confirmed})
+        confirmed = night.acknowledge(user, msg["source"], msg["alarm"])
+    connection.send_result(msg["id"], {**night.status(user), "confirmed": confirmed})
 
 
 COMMANDS = (ws_night_shift,)

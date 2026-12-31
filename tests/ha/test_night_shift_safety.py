@@ -447,3 +447,231 @@ async def test_restricted_account_cannot_take_shift(
         )
         assert not (await client.receive_json())["success"]
     assert home.monitors.night.on_duty() is None
+
+
+async def test_no_echo_service_retries_without_ringing_again(home: Shift) -> None:
+    """An Echo count of zero leaves the external delivery pending."""
+    from custom_components.chatassistant.announce import async_announce
+
+    await _dad_on_duty(home)
+    home.refuse.update([MOM, DAD, "send_message"])
+    with patch.object(babyphone, "async_announce", async_announce):
+        await home.cry()
+        assert home.monitors.night.waiting("cam")
+        await tick(home, 20)
+        await tick(home, 35)
+        assert not home.calls
+        assert home.monitors.night.waiting("cam")
+        home.refuse.clear()
+        await tick(home, 65)
+    assert MOM in home.got() and not home.monitors.night.waiting("cam")
+    assert len([a for a in await home.alerts() if a.get("escalated")]) == 1
+
+
+async def test_camera_permission_checked_on_status_and_go(
+    home: Shift, hass_admin_user: Any
+) -> None:
+    from test_babyphone_server import HIT, REGISTER, SOURCE, UP, Card, send
+
+    await _dad_on_duty(home)
+    app = Card(await home.client(), "")
+    target = {"station_id": "viewer", "user_id": home.mom}
+    config = {
+        **REGISTER,
+        "targets": [target],
+        "camera": "camera.test",
+        "phones": [DAD, MOM],
+    }
+    assert await send(app, config)
+    assert await send(app, UP)
+    assert await send(app, HIT)
+    [alarm] = (await shift(home, "status"))["alarms"]
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert not (await shift(home, "status"))["alarms"]
+        result = await shift(home, "go", source=SOURCE, alarm=alarm["id"])
+        assert not result["confirmed"] and not result["waiting"]
+        await tick(home, GRACE_S + 5)
+    assert MOM in home.got()
+    await app.ws.close()
+
+
+async def test_confirmed_id_hidden_after_camera_access_lost(
+    home: Shift, hass_admin_user: Any
+) -> None:
+    from test_babyphone_server import HIT, REGISTER, UP, Card, send
+
+    await _dad_on_duty(home)
+    app = Card(await home.client(), "")
+    config = {**REGISTER, "camera": "camera.test", "phones": [DAD, MOM]}
+    assert await send(app, config)
+    assert await send(app, UP)
+    assert await send(app, HIT)
+    result = await go(home)
+    assert result["confirmed"] and result["settled"]
+    with patch.object(hass_admin_user.permissions, "check_entity", return_value=False):
+        assert not (await shift(home, "status"))["settled"]
+    await app.ws.close()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_server_change_keeps_old_routes(home: Shift, restart: bool) -> None:
+    from test_babyphone_server import HIT, REGISTER, SOURCE, UP, Card, send
+
+    await _dad_on_duty(home)
+    app = Card(await home.client(), "")
+    assert await send(app, {**REGISTER, "phones": [DAD, MOM]})
+    assert await send(app, UP)
+    assert await send(app, HIT)
+    await app.ws.close()
+    await home.hass.async_block_till_done()
+    assert SOURCE in home.monitors._detached
+    home.hass.services.async_register("notify", "mobile_app_other", home.phone)
+    other = Card(await home.client(), "")
+    assert await send(other, {**REGISTER, "phones": ["mobile_app_other"]})
+    assert await send(other, UP)
+    if restart:
+        await other.ws.close()
+        await home.restart()
+        await home.started()
+    await tick(home, GRACE_S + 5)
+    assert MOM in home.got(alarms=True)
+    assert "mobile_app_other" not in home.got(alarms=True)
+    assert not home.monitors.night.waiting(SOURCE)
+    if not restart:
+        await other.ws.close()
+
+
+async def test_stopped_monitor_survives_restart(
+    home: Shift, hass_storage: dict[str, Any]
+) -> None:
+    await shift(home, "start")
+    await home.cry()
+    assert await command(home.cam, "stop", token=home.token)
+    await home.restart()
+    await home.started()
+    assert home.monitors._current("cam") is None
+    [alarm] = stored(hass_storage)
+    assert home.token not in str(alarm)
+    assert (await shift(home, "status"))["waiting"] == 1
+    await tick(home, GRACE_S + 5)
+    assert DAD in home.got(alarms=True) and "watch" in home.got(alarms=True)
+    forwarded = next(call for call in home.calls if call.service == DAD)
+    assert "url" not in forwarded.data["data"]
+    assert not home.monitors.night.waiting("cam")
+    assert not home.monitors._parting
+    assert not stored(hass_storage)
+
+
+async def test_restore_cannot_restart_deadlines_during_unload(home: Shift) -> None:
+    await shift(home, "start")
+    await home.cry()
+    hass = home.hass
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    manager = hass.data["chatassistant"]["session_manager"]
+    manager.babyphones = monitors = babyphone.Babyphones(manager)
+    read, resume, stopped, finish = (asyncio.Event() for _ in range(4))
+    load = monitors.recovery.async_load
+
+    async def delayed() -> object:
+        read.set()
+        await resume.wait()
+        return await load()
+
+    async def slow() -> None:
+        stopped.set()
+        await finish.wait()
+
+    with (
+        patch.object(monitors.recovery, "async_load", delayed),
+        patch.object(monitors, "stop_music", slow),
+    ):
+        assert await hass.config_entries.async_setup(home.entry.entry_id)
+        await asyncio.wait_for(read.wait(), 3)
+        unload = asyncio.create_task(
+            hass.config_entries.async_unload(home.entry.entry_id)
+        )
+        try:
+            await asyncio.wait_for(stopped.wait(), 3)
+            resume.set()
+            assert monitors._restoring
+            await asyncio.wait_for(monitors._restoring, 3)
+            assert not monitors.night._running and not monitors.night._timers
+        finally:
+            finish.set()
+            assert await unload
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+    await tick(home, GRACE_S + 5)
+    assert home.got(alarms=True).count(DAD) == 1
+
+
+async def test_confirm_during_link_lookup(home: Shift) -> None:
+    await _dad_on_duty(home)
+    await home.cry()
+    entered, finish = asyncio.Event(), asyncio.Event()
+
+    async def delayed(_session: babyphone.Monitor) -> str:
+        entered.set()
+        await finish.wait()
+        return "/test"
+
+    with patch.object(home.monitors, "_link", delayed):
+        assert home.monitors.night.end("dad-user", admin=False)
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+            assert (await go(home))["confirmed"]
+        finally:
+            finish.set()
+        await home.hass.async_block_till_done()
+    assert home.got() == [DAD] and not home.echoes
+    assert len(await home.alerts()) == 1
+
+
+async def test_stale_retry_after_restart_never_sends(home: Shift) -> None:
+    await _dad_on_duty(home)
+    home.refuse.update([MOM, DAD, "send_message"])
+    with patch.object(babyphone, "async_announce", _down):
+        await home.cry()
+        assert home.monitors.night.waiting("cam")
+        await home.restart()
+    home.now += timedelta(days=1)
+    home.refuse.clear()
+    await home.started()
+    await tick(home, 1)
+    assert not home.got(alarms=True) and not home.echoes
+    assert not home.monitors.night.waiting("cam")
+
+
+async def test_push_link_extends_once(home: Shift) -> None:
+    """The card resolves its push link before resuming the live view."""
+    await shift(home, "start")
+    await home.cry()
+    link = home.calls[0].data["data"]["url"].split("ca_babyphone=")[1]
+    for _ in range(2):
+        assert await command(home.viewer, "list", link=link) == {"cam": home.token}
+        assert await command(home.viewer, "resume", source="cam", token=home.token)
+    await tick(home, GRACE_S + 5)
+    assert home.got() == [MOM]
+    await tick(home, GRACE_S)
+    assert DAD in home.got()
+
+
+async def test_interrupted_link_does_not_extend_next_alarm(home: Shift) -> None:
+    await shift(home, "start")
+    await home.cry()
+    link = home.calls[0].data["data"]["url"].split("ca_babyphone=")[1]
+    assert await command(home.viewer, "list", link=link) == {"cam": home.token}
+    assert (await go(home))["confirmed"]
+    await home.cry()
+    assert await command(home.viewer, "resume", source="cam", token=home.token)
+    await tick(home, GRACE_S + 5)
+    assert DAD in home.got()
+
+
+async def test_escalation_keeps_rating_for_same_incident(home: Shift) -> None:
+    await shift(home, "start")
+    await home.cry()
+    first = home.calls[0].data["data"]["actions"]
+    assert len(first) == 2
+    await tick(home, GRACE_S + 5)
+    other = next(call for call in home.calls if call.service == DAD)
+    assert other.data["data"]["actions"] == first
