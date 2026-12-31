@@ -1,6 +1,7 @@
 """Unit tests for the Matrix messenger module without network access."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -23,6 +24,7 @@ from custom_components.chatassistant.messenger.matrix import (
     EVENT_CACHE,
     MatrixApiError,
     MatrixClient,
+    MatrixDiscoveryError,
     MatrixModule,
     _caption,
     _edit_order,
@@ -43,6 +45,7 @@ from custom_components.chatassistant.messenger.matrix import (
     async_save_session,
     normalize_homeserver,
 )
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 pytestmark = pytest.mark.usefixtures("german_texts")
@@ -461,14 +464,16 @@ async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
     ):
         await client.request("GET", "/down")
 
-    # .well-known discovery: valid and fallback on MessengerError
+    # Delegation and a direct homeserver without discovery.
     with patch.object(
         MatrixClient,
         "request",
         AsyncMock(
             side_effect=[
                 {"m.homeserver": {"base_url": "https://api.example.org/"}},
-                MessengerError("no well-known"),
+                {"versions": ["v1.13"]},
+                MatrixApiError(404, "M_NOT_FOUND", "no well-known"),
+                {"versions": ["v1.13"]},
             ]
         ),
     ):
@@ -491,20 +496,32 @@ async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
                         "access_token": "pw-tok",
                         "well_known": {"m.homeserver": {"base_url": "https://hs2.example.org/"}},
                     },
+                    {"versions": ["v1.13"]},
                     {"user_id": "@alice:hs2.example.org", "device_id": "DEV2"},
                 ]
             ),
         ),
     ):
         tok_res = await async_login(hass, "https://matrix.example.org", "@alice:example.org", "", "tok-1")
+        assert tok_res["owns_session"] is False
         assert tok_res["device_id"] == "DEV1"
         pw_res = await async_login(hass, "", "alice:example.org", "secret", "")
+        assert pw_res["owns_session"] is True
         assert pw_res["homeserver"] == "https://hs2.example.org"
         assert pw_res["access_token"] == "pw-tok"
 
     # Session store helpers and async_logout
     store = MagicMock(
-        async_load=AsyncMock(side_effect=[None, {"homeserver": "https://matrix.example.org", "access_token": "t"}]),
+        async_load=AsyncMock(
+            side_effect=[
+                None,
+                {
+                    "homeserver": "https://matrix.example.org",
+                    "access_token": "t",
+                    "owns_session": True,
+                },
+            ]
+        ),
         async_save=AsyncMock(),
         async_remove=AsyncMock(),
     )
@@ -1055,3 +1072,252 @@ async def test_matrix_upload_limit(responses: list[Any], limit: int) -> None:
     assert [c.args for c in request.await_args_list] == [
         ("GET", path) for path in paths[: len(responses)]
     ]
+
+
+@pytest.mark.parametrize("owned", [True, False, None])
+async def test_matrix_log_out_only_owned_devices(
+    hass: HomeAssistant, owned: bool | None
+) -> None:
+    session: dict[str, Any] = {
+        "homeserver": "https://example.org",
+        "access_token": "fixture",
+    }
+    if owned is not None:
+        session["owns_session"] = owned
+    await async_save_session(hass, session)
+    with patch.object(MatrixClient, "request", return_value={}) as request:
+        await async_remove_session(hass)
+        if owned:
+            request.assert_awaited_once_with(
+                "POST", "/_matrix/client/v3/logout", json_body={}, timeout=10
+            )
+        else:
+            request.assert_not_awaited()
+    assert await async_load_session(hass) is None
+
+
+@pytest.mark.parametrize("valid", [True, False])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _FakeMatrixResp(json_error=ValueError(), content_type="text/html"),
+        _FakeMatrixResp(json_data=[]),
+        _FakeMatrixResp(json_data={"m.homeserver": "invalid"}),
+        _FakeMatrixResp(json_data={"m.homeserver": {"base_url": "https://"}}),
+        _FakeMatrixResp(json_data={"m.homeserver": {"base_url": "http://example.org"}}),
+        _FakeMatrixResp(
+            json_data={"m.homeserver": {"base_url": "https://example.org"}}
+        ),
+        _FakeMatrixResp(403),
+        _FakeMatrixResp(404),
+        _FakeMatrixResp(502),
+        TimeoutError(),
+    ],
+)
+async def test_matrix_discovery_checks_input(
+    reply: _FakeMatrixResp | TimeoutError, valid: bool
+) -> None:
+    """Only a verified API can receive the token after discovery fails."""
+    base = "https://example.org"
+    session = MagicMock()
+    session.request.side_effect = [
+        reply,
+        _FakeMatrixResp(json_data={"versions": ["v1.13"] if valid else []}),
+        _FakeMatrixResp(json_data={"user_id": "@me:example.org"}),
+    ]
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=session,
+    ):
+        if valid:
+            login = await async_login(MagicMock(), base, "", "", "fixture")
+            assert login["homeserver"] == base
+        else:
+            with pytest.raises(MatrixDiscoveryError):
+                await async_login(MagicMock(), base, "", "", "fixture")
+    calls = session.request.call_args_list
+    assert len(calls) == (3 if valid else 2)
+    assert calls[0].args == ("GET", f"{base}/.well-known/matrix/client")
+    assert calls[1].args == ("GET", f"{base}/_matrix/client/versions")
+    assert all("Authorization" not in c.kwargs["headers"] for c in calls[:2])
+
+
+async def test_matrix_invalid_delegate_uses_verified_input() -> None:
+    """Keep the supplied path prefix when the delegated API is invalid."""
+    base = "https://example.org/chat"
+    session = MagicMock()
+    session.request.side_effect = [
+        _FakeMatrixResp(
+            json_data={"m.homeserver": {"base_url": "https://api.example.org"}}
+        ),
+        _FakeMatrixResp(json_data={"versions": []}),
+        _FakeMatrixResp(json_data={"versions": ["v1.13"]}),
+    ]
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=session,
+    ):
+        assert await async_discover_homeserver(MagicMock(), base) == base
+    assert [c.args[1] for c in session.request.call_args_list] == [
+        "https://example.org/.well-known/matrix/client",
+        "https://api.example.org/_matrix/client/versions",
+        f"{base}/_matrix/client/versions",
+    ]
+
+
+@pytest.mark.parametrize("kind", ["invite", "direct", "group"])
+@pytest.mark.parametrize("encrypted", [False, True])
+async def test_matrix_waits_for_joined_state(kind: str, encrypted: bool) -> None:
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._refresh_upload_limit = AsyncMock()
+    request = mod._client.request = AsyncMock(return_value={"room_id": room_id})
+    if kind == "invite":
+        invite = {"invite_state": {"events": []}}
+        mod._apply_sync({"rooms": {"invite": {room_id: invite}}}, emit=False)
+        await mod._ensure_joined(room_id)
+    elif kind == "direct":
+        await mod.async_open_chat("@peer:example.org")
+    else:
+        await mod.async_group_create("Group", ["@peer:example.org"])
+
+    request.reset_mock()
+    request.side_effect = MatrixApiError(503, "M_UNKNOWN", "Unavailable")
+    with pytest.raises(HomeAssistantError) as pending:
+        await mod.async_send_text(room_id, "test")
+    assert pending.value.translation_key == "matrix_encryption_pending"
+    request.assert_awaited_once_with(
+        "GET", "/_matrix/client/v3/rooms/%21new%3Aexample.org/state/m.room.encryption"
+    )
+    request.reset_mock(side_effect=True)
+    mod._apply_joined(room_id, {"timeline": {"events": []}}, False, set())
+    with pytest.raises(PollUnsupportedError):
+        await mod.async_create_poll(room_id, "Question", ["A", "B"])
+    with pytest.raises(MessengerError):
+        await mod.async_send_typing(room_id)
+    request.assert_not_awaited()
+    state = [
+        {"type": "m.room.create", "state_key": "", "content": {"room_version": "11"}}
+    ]
+    if encrypted:
+        state.append(
+            {
+                "type": "m.room.encryption",
+                "state_key": "",
+                "content": {"algorithm": "m.megolm.v1.aes-sha2"},
+            }
+        )
+    mod._apply_joined(room_id, {"state": {"events": state}}, False, set())
+    if encrypted:
+        with pytest.raises(MessengerError, match="encrypted"):
+            await mod.async_send_text(room_id, "test")
+        request.assert_not_awaited()
+    else:
+        request.return_value = {"event_id": "$sent"}
+        assert (await mod.async_send_text(room_id, "test"))["id"] == "$sent"
+
+
+@pytest.mark.parametrize("encrypted", [False, True])
+async def test_matrix_partial_join_checks_encryption_once(encrypted: bool) -> None:
+    """Concurrent sends share the lookup when sync lacks the creation event."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._apply_sync({"rooms": {"invite": {room_id: {}}}}, emit=False)
+    mod._client.request = AsyncMock(return_value={"room_id": room_id})
+    await mod._ensure_joined(room_id)
+    partial = {"timeline": {"limited": True, "events": []}}
+    mod._apply_sync({"rooms": {"join": {room_id: partial}}}, emit=False)
+
+    async def request(method: str, path: str, **kwargs: Any) -> dict[str, str]:
+        if method == "GET":
+            assert path == (
+                "/_matrix/client/v3/rooms/%21new%3Aexample.org/state/m.room.encryption"
+            )
+            await asyncio.sleep(0)
+            if encrypted:
+                return {"algorithm": "m.megolm.v1.aes-sha2"}
+            raise MatrixApiError(404, "M_NOT_FOUND", "State event not found")
+        assert method == "PUT" and "/send/m.room.message/" in path
+        return {"event_id": "$sent"}
+
+    client = mod._client.request = AsyncMock(side_effect=request)
+
+    async def send() -> None:
+        if encrypted:
+            with pytest.raises(MessengerError, match="encrypted"):
+                await mod.async_send_text(room_id, "test")
+        else:
+            assert (await mod.async_send_text(room_id, "test"))["id"] == "$sent"
+
+    await asyncio.gather(send(), send())
+    assert [c.args[0] for c in client.await_args_list] == (
+        ["GET"] if encrypted else ["GET", "PUT", "PUT"]
+    )
+
+
+async def test_matrix_encryption_sync_during_lookup() -> None:
+    """A late response must preserve encryption learned from sync."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._room(room_id, pending=True)
+
+    async def lookup(method: str, path: str) -> None:
+        event = {"type": "m.room.encryption", "state_key": "", "content": {}}
+        mod._apply_joined(room_id, {"state": {"events": [event]}}, False, set())
+        raise MatrixApiError(404, "M_NOT_FOUND", "State event not found")
+
+    mod._client.request = AsyncMock(side_effect=lookup)
+    media = OutgoingMedia(b"data", "x", "image/png", "photo")
+    with pytest.raises(MessengerError, match="encrypted"):
+        await mod.async_send_media(room_id, media, "")
+    assert mod._client.request.await_count == 1
+
+
+async def test_matrix_unconfirmed_encryption_retries_on_send() -> None:
+    """A non-Matrix 404 leaves the room pending until a conclusive answer."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    room_id = "!new:example.org"
+    mod._room(room_id, pending=True)
+    request = mod._client.request = AsyncMock(
+        side_effect=[
+            MatrixApiError(404, "", "HTTP 404"),
+            MatrixApiError(404, "M_NOT_FOUND", "State event not found"),
+            {"event_id": "$sent"},
+        ]
+    )
+    with pytest.raises(HomeAssistantError) as pending:
+        await mod.async_send_location(room_id, 0, 0)
+    assert pending.value.translation_key == "matrix_encryption_pending"
+    assert (await mod.async_send_location(room_id, 0, 0))["id"] == "$sent"
+    assert [c.args[0] for c in request.await_args_list] == ["GET", "GET", "PUT"]
+
+
+@pytest.mark.parametrize(
+    "responses",
+    [
+        [MatrixApiError(404, "M_NOT_FOUND", "Missing"), {"versions": ["v1.13"]}, {}],
+        [
+            MatrixApiError(404, "M_NOT_FOUND", "Missing"),
+            {"versions": ["v1.13"]},
+            {"access_token": "fixture"},
+            [],
+        ],
+        [
+            {"m.homeserver": {"base_url": "https://api.example.org"}},
+            MatrixApiError(503, "M_UNKNOWN", "Unavailable"),
+            MatrixApiError(503, "M_UNKNOWN", "Unavailable"),
+        ],
+        [{"m.homeserver": {"base_url": "https://example.org:invalid"}}, {}],
+        [{"m.homeserver": {}}, {}],
+    ],
+)
+async def test_matrix_unverified_login(responses: list[Any]) -> None:
+    with (
+        patch.object(MatrixClient, "request", side_effect=responses),
+        pytest.raises(MatrixDiscoveryError),
+    ):
+        await async_login(MagicMock(), "example.org", "test", "password", "")

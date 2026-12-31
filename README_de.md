@@ -38,7 +38,7 @@ ChatAssistant ist Video-Gegensprechanlage, Türklingelzentrale, Babyphone und Me
 | [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, 🧪 Bildschirm teilen im Video-Anruf (Desktop-Browser, Ansehen auch am Handy), Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
 | [Türklingel & Kameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel) | Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen. |
 | [Babyphone](https://github.com/nukleuz80/ha_chatassistant/wiki/Babyphone) | 🧪 Tablet, Handy oder Kamera als Babyphone mit lokaler Weinerkennung, Alarm und Einschlafmusik. Achtet auf Wunsch auch auf Hund, Katze oder Rauchmelder. |
-| [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
+| [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Ausgewählte [Messwerte und Melder teilen](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen#entitäten-teilen), auf Wunsch mit Enddatum. Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
 | [Festnetz & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) | Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln. |
 | [Messenger-Konten](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten, Vorlesen und 🧪 Messenger per Sprache über Assist („Schick eine Nachricht an Anna …“, „Was hat Anna geschrieben?“, „Antworte …“; einschaltbar unter Vorlesen; getippt nur für Admins, am Sprachsatelliten für alle im Raum). |
 | [Messenger-Unterhaltungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen. Die Verfügbarkeit hängt vom Dienst und Chat ab. |
@@ -61,6 +61,14 @@ Linkvorschauen in den Messenger-Chats holt Home Assistant direkt von der verlink
 Ein Tablet, Handy oder eine Kamera im Kinderzimmer wird zum Babyphone. Du siehst und hörst auf einem anderen Gerät zu und bekommst einen Alarm, wenn dein Kind weint. Die Erkennung läuft lokal, Tonaufnahmen speichert ChatAssistant nicht. Bildschirmschoner und Einschlafmusik sind dabei.
 
 Die Erkennung kann Weinen überhören oder andere Geräusche verwechseln. Verlasse dich zur Aufsicht nicht allein darauf. [Babyphone einrichten](https://github.com/nukleuz80/ha_chatassistant/wiki/Babyphone)
+
+## Über eine Reolink-Kamera sprechen
+
+Für eine Reolink-Kamera mit Lautsprecher brauchst du die Reolink-Integration von Home Assistant. Öffne in den ChatAssistant-Optionen **Hausfunk & Karte → Kameras**. Ist die Reolink-Kamera schon als Bildquelle gewählt, lass **Sprechen über** leer. Kommt das Bild zum Beispiel von Frigate, wähle dort die passende Reolink-Kamera. Unter **Stimme für getippte Sätze** legst du fest, wessen Sprachausgabe vorliest. Du brauchst Steuerrechte für beide Kameras.
+
+Tippe im Kamera-Reiter auf **Sprechen**, erlaube den Mikrofonzugriff und beende die Übertragung mit **Stoppen**. Mit **Halb-Duplex** bleibt der Kameraton beim Sprechen stumm. Pro Kameralautsprecher kann immer nur eine Person sprechen. Wenn du die Ansicht pausierst, endet die Übertragung.
+
+Unter **Text sprechen lassen** kannst du bis zu 300 Zeichen eingeben und mit **Senden** vorlesen lassen. Dafür braucht Home Assistant FFmpeg und die Sprachausgabe der gewählten Tür-Pipeline oder der Standard-Pipeline. Bei einer Cloud-Stimme erhält der Anbieter den gesendeten Text. Wähle eine lokale Stimme, wenn der Text im Haus bleiben soll.
 
 ## Autonomer Türassistent
 
@@ -158,7 +166,12 @@ ChatAssistant nutzt die Spracherkennung (STT) von Home Assistant. Die gewählte 
 
 ## Hilfe und Community
 
-Im öffentlichen Matrix-Raum [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org) kannst du Fragen stellen und Tipps austauschen.
+Fragen stellen und Tipps austauschen kannst du hier:
+
+- **Discord:** [ChatAssistant-Server](https://discord.gg/DEp8PMKRex)
+- **Matrix:** [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org)
+
+Beide sind öffentlich. Teile dort keine Zugangsdaten, Telefonnummern oder privaten Nachrichten.
 
 ## Mehr im Wiki
 

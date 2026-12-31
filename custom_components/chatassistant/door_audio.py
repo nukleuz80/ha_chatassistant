@@ -26,6 +26,8 @@ from .transcription import _ffmpeg_binary
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 16000
+# Waking the camera for the livestream; talkback keeps its short window.
+LIVESTREAM_START_S = 15.0
 PIPE = asyncio.subprocess.PIPE
 
 
@@ -132,11 +134,39 @@ async def encode(
     return frames
 
 
+@dataclass
+class Turn:
+    """Monotonic seconds. Zero means the phase was never reached."""
+
+    ring: float
+    stream_ready: float
+    tts_ready: float = 0
+    encoded: float = 0
+    talkback_open: float = 0
+    first_frame: float = 0
+    last_frame: float = 0
+    listening: float = 0
+    speech_end: float = 0
+    transcript: float = 0
+    decision: float = 0
+
+
+def pcm_frame(chunk: bytes) -> bytes:
+    """Convert one 64 ms float frame to signed little-endian PCM for live STT."""
+    samples = array("f", chunk)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    pcm = array("h", (max(-32768, min(32767, int(x * 32768))) for x in samples))
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    return pcm.tobytes()
+
+
 class Vad:
     """Track the last active frame and normalize only after speech ends."""
 
     def __init__(self) -> None:
-        self.end = 0.0
+        self.end = self.monotonic_end = self.peak = 0.0
         self.quiet = 0
         self.audio = bytearray()
 
@@ -146,10 +176,14 @@ class Vad:
         if sys.byteorder != "little":
             samples.byteswap()
         if sum(x * x for x in samples) >= len(samples) * 0.01**2:
+            self.peak = max(self.peak, max(map(abs, samples)))
+            self.monotonic_end = time.monotonic()
             self.end = time.time()
             self.quiet = 0
         else:
             self.quiet += len(samples)
+        # Energy cannot distinguish "yes" from "yes ... but" or a parcel
+        # from "parcel ... with customs". Keep the full pause on every path.
         return bool(self.end and self.quiet >= 700 * RATE // 1000)
 
     def normalized(self) -> bytes:
@@ -280,24 +314,55 @@ class Eufy:
         }.issubset(commands):
             raise ValueError
 
+    async def joined(self, deadline: float) -> bool:
+        """Whether another client's livestream came up before the deadline."""
+        try:
+            async with asyncio.timeout_at(deadline):
+                while True:
+                    state = await self.request("device.is_livestreaming")
+                    if state["livestreaming"] is True:
+                        return True
+                    await asyncio.sleep(0.5)
+        except TimeoutError:
+            return False
+
     @asynccontextmanager
-    async def stream(self, kind: str, shared: bool = False) -> AsyncIterator[None]:
+    async def stream(
+        self, kind: str, shared: bool = False, start_s: float = 3
+    ) -> AsyncIterator[None]:
         # Both the result and the device event must confirm ownership.
         # A failed P2P start triggers an automatic stop in eufy-security-client.
         # Retry only before playback, leaving any shared livestream intact.
+        # Waking the camera takes longer than talkback, more so while another
+        # client's start is still preparing.
+        loop = asyncio.get_running_loop()
         for attempt in range(2):
+            deadline = loop.time() + start_s
             try:
-                async with asyncio.timeout(3):
+                async with asyncio.timeout_at(deadline):
                     await self.request(f"device.start_{kind}", f"{kind} started")
+                break
+            except (CommandRejected, TimeoutError):
+                # Another client may be starting the same livestream: join it
+                # once it runs, and leave stopping it to that client.
+                if kind != "livestream" or shared:
+                    raise
+                if not await self.joined(max(deadline, loop.time() + 2)):
+                    raise
+                _LOGGER.debug("Eufy joined a livestream started elsewhere")
+                shared = True
                 break
             except TalkbackStoppedBeforeStart:
                 if attempt:
                     _LOGGER.warning("Eufy talkback stopped before start twice")
                     raise
                 _LOGGER.debug("Eufy talkback stopped before start, retrying in 1 s")
+                # The stop already arrived. There is no subsequent P2P
+                # recovery event, and an immediate retry can hit busy again.
                 await asyncio.sleep(1)
         if kind == "livestream":
-            # Let P2P settle while TTS and encoding run, including on a fresh join.
+            # Stream confirmation precedes P2P speaker readiness. No event
+            # signals that the first syllable can safely be sent yet.
             self.talkback_ready_at = time.monotonic() + 0.5
         completed = False
         try:
@@ -310,7 +375,9 @@ class Eufy:
                         if state["talkbackOngoing"] is False:
                             break
                         _LOGGER.debug("Eufy shared livestream talkback still active")
-                        await asyncio.sleep(0.5)
+                        # Wake on release. Poll only if this subscriber missed
+                        # the event, and re-check ownership before proceeding.
+                        await self.wait_for_release()
             yield
             completed = True
         finally:
@@ -329,7 +396,23 @@ class Eufy:
                         redact_sensitive_text(type(err).__name__),
                     )
 
-    async def send_frames(self, frames: list[bytes], variant: Talkback) -> None:
+    async def wait_for_release(self) -> None:
+        poll = asyncio.timeout(0.5)
+        try:
+            async with poll:
+                while True:
+                    event = (await self.receive()).get("event", {}).get("event")
+                    if event == "talkback stopped":
+                        return
+                    if event == "livestream stopped":
+                        raise ConnectionError
+        except TimeoutError:
+            if not poll.expired():
+                raise
+
+    async def send_frames(
+        self, frames: list[bytes], variant: Talkback, turn: Turn | None = None
+    ) -> None:
         """Pace from the sample clock, accounting for WS round trips."""
         period = 1024 / variant.rate
         interval = period * (variant.pace_factor or 1.0)
@@ -361,6 +444,10 @@ class Eufy:
                     await self.request(
                         "device.talkback_audio_data", buffer=list(b"".join(chunk))
                     )
+                if turn:
+                    if not index:
+                        turn.first_frame = now
+                    turn.last_frame = now
                 sent += len(chunk)
         finally:
             _LOGGER.debug(
@@ -382,6 +469,8 @@ class Eufy:
                 late * 1000,
                 gaps,
             )
+        # ACKs confirm transport, not playback. Preserve the hardware drain
+        # margin after the sample clock to avoid chopping off the final word.
         await asyncio.sleep(max(0, playback_end - time.monotonic()) + 0.3)
 
     async def live(
@@ -448,13 +537,24 @@ class Eufy:
     async def play(
         self, audio: bytes, started: Callable[[], None], *, variant: Talkback = DEFAULT
     ) -> None:
-        frames = await encode(self.hass, audio, variant)
+        await self.play_frames(
+            await encode(self.hass, audio, variant), started, variant
+        )
+
+    async def play_frames(
+        self,
+        frames: list[bytes],
+        started: Callable[[], None],
+        variant: Talkback = DEFAULT,
+        turn: Turn | None = None,
+    ) -> None:
         if (delay := self.talkback_ready_at - time.monotonic()) > 0:
             await asyncio.sleep(delay)
         async with self.stream("talkback"):
             started()
-            await self.send_frames(frames, variant)
-        # Discard both buffered frames and the acoustic tail before listening.
+            await self.send_frames(frames, variant, turn)
+        # Stop confirms ownership release, not acoustic silence. Discard
+        # buffered microphone frames and echo before listening.
         pause = asyncio.timeout(0.3)
         try:
             async with pause:
@@ -525,15 +625,29 @@ class Eufy:
                     packet = await reader.readexactly(RATE * 2 // 16)
                 send(packet)
 
-    async def listen(self, seconds: int) -> tuple[bytes, float]:
+    async def capture(
+        self, seconds: int, feed: Callable[[bytes], None] | None = None
+    ) -> Vad:
+        """Keep the original samples even when the recognizer stops reading."""
         vad = Vad()
+        sent = 0
         try:
             async with asyncio.timeout(seconds), self.decoded_audio("f32le") as reader:
                 while len(vad.audio) < seconds * RATE * 4:
-                    if vad.feed(await reader.readexactly(4096)):
+                    done = vad.feed(await reader.readexactly(4096))
+                    if feed and vad.end:
+                        # Start only with actual speech, including all pre-roll.
+                        while sent < len(vad.audio):
+                            feed(bytes(vad.audio[sent : sent + 4096]))
+                            sent += 4096
+                    if done:
                         break
         except TimeoutError:
             pass  # Return any speech captured before the window closed.
+        return vad
+
+    async def listen(self, seconds: int) -> tuple[bytes, float]:
+        vad = await self.capture(seconds)
         return await self.hass.async_add_executor_job(vad.normalized), vad.end
 
 
@@ -612,7 +726,7 @@ async def watch_rings(
 
 @asynccontextmanager
 async def open_audio(
-    hass: HomeAssistant, settings: dict[str, Any]
+    hass: HomeAssistant, settings: dict[str, Any], start_s: float = LIVESTREAM_START_S
 ) -> AsyncIterator[Eufy]:
     async with connection(hass, settings) as audio:
         async with asyncio.timeout(3):
@@ -621,5 +735,5 @@ async def open_audio(
                 raise ValueError
         # start_livestream also subscribes this socket to an existing stream.
         _LOGGER.debug("Eufy livestream shared=%s", shared)
-        async with audio.stream("livestream", shared):
+        async with audio.stream("livestream", shared, start_s):
             yield audio

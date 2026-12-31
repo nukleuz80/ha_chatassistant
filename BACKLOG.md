@@ -407,7 +407,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Done (v2.7.0) |
 | **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Done (v2.7.0) |
 | **P2 – Security** | **Compare safety numbers** | Show the key fingerprint (direct-chat ECDH + call DTLS fingerprint) as digits/QR on both devices to compare; warn when a contact's key changes. Protects against key swapping via the HA server | – | 🆕 New (13.12.) |
-| **P2 – Security** | **Backup platform (`backup.py`)** | `async_pre_backup`: checkpoint the archive SQLite (WAL) and pause writes briefly, save stores; `async_post_backup` resumes. Otherwise an HA backup can contain a half-written archive. Test: backup during a running import | – | 🆕 New (13.12.) |
+| **P2 – Security** | **Backup platform (`backup.py`)** | `async_pre_backup`: checkpoint the archive SQLite (WAL) and pause writes briefly, save stores; `async_post_backup` resumes. Otherwise an HA backup can contain a half-written archive. Test: backup during a running import | – | ✅ Done (12/13) |
 | **P2 – Security** | **Back up/transfer device key** | The private chat key lives only in the browser; with strict E2EE the history is unreadable after a browser reset/new phone, even with an HA backup. Export as a password-encrypted file (like the HA emergency kit), import on a new device; hint when enabling strict E2EE | – | 🆕 New (13.12.) |
 | **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Done (v2.7.0; `cards/` was already excluded) |
 | **P2 – Feature** | Xplora: watch actions, delete messages, emoticons/videos, zones/XCoins, schedule bulk actions, automation triggers (built live in HA, saved in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Done `v2.66.0` |
@@ -720,7 +720,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Fix** | Landline: a reload while it rings removes the call notification from the phone and sends the one for the missed call (12/25) | Integration | ✅ Done `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: large photos are reduced before publishing instead of failing with "HTTP 413" (12/25) | Card | ✅ Done `v1.1.0-rc.10` |
 | **P2 – Fix** | View once: own entry in the paperclip menu, labeled button, also for HEIC photos; photos the server refuses as too large are reduced (12/25) | Card | ✅ Done `v1.1.0-rc.11` |
-| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months; after 1.3.0 at the earliest (Jan 12/25) | Integration | 💡 Idea |
+| **P4 – Idea** | PlayStation chat as a messenger module (text and images); unofficial interface, polling, sign-in about every 2 months (12/25, #766), test with a real account pending | – | Card + integration | ✅ Done `v1.1.0-rc.29` |
 | **P1 – Fix** | The baby monitor survives a Home Assistant restart: deadlines start once HA is fully up, an undelivered outage warning is repeated, and a nursery device that reports back later keeps monitoring (Jan 12/25) | Integration + card | ✅ Done `v1.1.0-rc.12` |
 | **P2 – Fix** | Baby monitor: battery and room climate warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P1 – Fix** | Baby monitor on the parent device: the "Mobile app alert for this sender" field was empty, no phone could be chosen; the phone list ended up in the scene selection (Jan 12/26) | Card | ✅ Done `v1.1.0-rc.13` |
@@ -734,3 +734,101 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Fix** | Night light: reloading during a lamp command and damaged lamp data no longer disturb the baby monitor (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P2 – Security** | Phone book, connected homes and phone app: login data only to the entered address, new external addresses only with HTTPS, time limit for signing in (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
 | **P2 – Fix** | Reloading the integration: ring and reconnect deadlines, do not disturb, quiet time and starred messages are kept (12/26) | Integration | ✅ Done `v1.1.0-rc.14` |
+| **P2 – Usability** | **Reload stations remotely** | Idea Jan (12/26): after a card update, reload all or single stations with a button or action instead of walking to each device. Never during a call, a baby monitor session or ringing, but right afterwards; also show the loaded card version per station | – | 💡 Idea |
+| **P2 – Chat** | **Automatic reply while away** | Idea Jan (12/26): whoever writes while you are away gets a message of your choice back. Messengers and chat selectable, text and period configurable, once per contact and absence, groups off by default, no reply to automatic replies, optionally only for chosen contacts | – | 💡 Idea |
+| **P3 – Bug** | Card compares pre-release versions as text: `rc.9` counts as newer than `rc.14`, so the outdated page notice is the wrong way round and has no button (12/26, beta only) | – | Card | ✅ Done `v1.1.0-rc.15` |
+| **P2 – Bug** | Messenger chat: a read receipt removes the star and "edited" (12/26) | – | Card | ✅ Done `v1.1.0-rc.15` |
+| **P3 – Bug** | Direct chat shows no line breaks (12/26) | – | Card | ✅ Done `v1.1.0-rc.15` |
+| **P1 – Bug** | Baby monitor on the iPhone: no sound right after the start, message "Noise detection failed" although the model runs; now repairs itself (Jan 12/26) | – | Card | ✅ Done `v1.1.0-rc.15` |
+| **P3 – Bug** | Room chat: mark photos and voice messages that could not be sent as failed (12/26) | – | Card | ✅ Done `v1.1.0-rc.15` |
+| **P3 – Bug** | Phone book: recognise numbers with "+49 (0)30" (12/26) | – | Integration | ✅ Done `v1.1.0-rc.15` |
+| **P3 – Chat** | Message info: show when a message was delivered, not only sent and read (12/26) | – | Card + Integration | 💡 Idea |
+| **P2 – Chat** | Polish of the messenger chats: attachment menu with round icons, message field with camera button, "Read more", any emoji as reaction, forward button, message info, bubbles with a point (Jan 12/26) | – | Card + Integration | ✅ Done `v1.1.0-rc.16` |
+| **P2 – Baby monitor** | Running baby monitor as a tile on the start page, one tap opens picture and sound (Jan 12/27, #704) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
+| **P2 – Baby monitor** | Remembered devices show their name while they sleep, not the internal ID (Jan 12/27) | – | Card + Integration | ✅ Done `v1.1.0-rc.17` |
+| **P2 – Baby monitor** | Watch several baby monitors and sound monitors at once: shared view for up to four rooms, room name in push and announcement (Jan 12/27, planned for 1.2.0) | – | Card + Integration | 🧪 Testing `1.1.0-rc.44` |
+| **P1 – Privacy** | Writing along in a conference of three or more people starts on each device only after its own consent (12/27, #707, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.18` |
+| **P2 – Calls** | Ringing card after a short connection loss: if the caller has hung up meanwhile, it keeps ringing (12/27, #709, also 1.0.x) | – | Card + Integration | ✅ Done `v1.1.0-rc.18` |
+| **P2 – Baby monitor** | Room climate: show the current value in the selection and mark sensors without a value, so nobody picks a dead one (12/27) | – | Card | 💡 Idea |
+| **P1 – Baby monitor** | A microphone muted in the system no longer counts as "Active", clear cases are reported to the parents (Jan 12/27, #710, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.19` |
+| **P1 – Sound** | After a popup the microphone in AI Sessions no longer works: the card releases its idle audio output (Jan 12/27, #711, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.19` |
+| **P3 – Baby monitor** | Adjustable volume of the parent's voice in the nursery (Jan 12/27) | – | Card | ✅ Done `v1.1.0-rc.19` |
+| **P2 – Door** | Door assistant gives up when the doorbell streams slowly; the failure is now shown (Jan 12/27, #715, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.19` |
+| **P2 – Baby monitor** | Five 3D screensavers: dream islands, dream jars, Stone Age night, night reef, snow globe (Jan 12/26, brought forward 12/27, #660, #693) | – | Card | ✅ Done `v1.1.0-rc.19` |
+| **P3 – Security** | Per-user switch “Hide settings”, for example for children's accounts (Jan 12/27, target 1.2.0) | – | Integration, card | 💡 Idea |
+| **P3 – Security** | Allowed areas: nothing is ticked when restricting a user for the first time, and the Xplora watch can be shared in the same step (12/27) | – | Integration | 💡 Idea |
+| **P2 – Fix** | Users without the “Landline” area still see landline calls in the call log (Jan 12/27) | – | Integration | ✅ Done `v1.1.0-rc.20` |
+| **P3 – Fix** | The card queries the children's messenger for users without shared contacts and causes “Unauthorized” in the log (12/27) | – | Integration, card | ✅ Done `v1.1.0-rc.20` |
+| **P2 – Baby monitor** | A newly registered device of the same user does not see a running baby monitor and gets no hint why (Jan 12/27) | – | Integration, card | ❌ Rejected (Jan 12/28: selected devices only) |
+| **P2 – Baby monitor** | Stop without a connection gets lost and counts as an outage (Jan 12/27, #720, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.20` |
+| **P2 – Baby monitor** | The outage warning stays without an all-clear after Stop (Jan 12/27, #718, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.20` |
+| **P3 – Fix** | Discord tab without an icon (Jan 12/27, #719, also 1.0.x) | – | Card | ✅ Done `v1.1.0-rc.20` |
+| **P2 – Baby monitor** | After saving the options the sender restarts its capture. If the camera hangs or fails, it needs a time limit and new attempts instead of giving up (12/27) | – | Integration, card | ⏳ Open |
+| **P1 – Fix** | Linking WhatsApp: the QR code stays empty (Jan 12/27, #725, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
+| **P1 – Fix** | Proposed address of the WAHA and Signal apps is wrong when installed from the repository (Jan 12/27, #724, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.21` |
+| **P2 – Fix** | WhatsApp: button for a new QR code once the old one has expired (Jan 12/27, #726, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
+| **P2 – Design** | Uniform icons for all ChatAssistant apps (Jan 12/27, #727) | – | Apps | ✅ Done `v1.1.0-rc.22` |
+| **P4 – Idea** | PlayStation party: voice chat from ChatAssistant, as a separate app based on [chiaki-ng-core](https://github.com/chiaki-ng/chiaki-ng-core) (AGPL). According to its source it can join parties, receive voices and send the microphone without a running console; not tested by us. First a small trial with a second account. Risk: unofficial access, a ban is possible. After 1.3.0 at the earliest (Jan 12/27) | – | App, integration | 💡 Idea |
+| **P2 – Chat** | Archived chats: archive and unarchive, own row above the list, per user (Jan 12/28, #732) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
+| **P2 – Chat** | WhatsApp profile pictures in the chat list and chat (Jan 12/27, #730) | – | Integration, card | ✅ Done `v1.1.0-rc.22` |
+| **P1 – Fix** | Matrix, Discord and Telegram: eleven setup and sign-in bugs (#731, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: read the send answer correctly (#729, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: the history belongs to the linked account, nothing mixes after an account change (#737, also 1.0.x) | – | Integration | 🔎 In review |
+| **P2 – Fix** | Signal app: messages wait at the server while Home Assistant is not listening (#734, also 1.0.x) | – | App | 🔎 In review |
+| **P2 – Fix** | Scheduled messages: an unknown result is not sent again, the card shows it (#735, #736, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | Signal: linking, several accounts, PIN and SMS errors (#738, #739, #740, #750, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Baby monitor: time limit, retries and another camera when the camera hangs (#741, #748) | – | Card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | WhatsApp: setup names passkey, wrong address and QR loading errors (#742, #749, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Fix** | Discord: large attachments arrive complete (#733, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.23` |
+| **P3 – Fix** | Messenger: send errors translated (#743), the first chat list is loaded again (#744) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: the open chat closes when the account changes (#745, also 1.0.x) | – | Integration, card | ✅ Done `v1.1.0-rc.23` |
+| **P2 – Baby monitor** | Push “No longer listening” when the live view ends unintentionally and no other device is listening (#751) | – | Card, integration | ✅ Done `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: the message archive does not separate accounts after an account change (found in #737) | – | Integration | ⏳ Open |
+| **P3 – Usability** | Messenger: on a PC an error message covers the paperclip for up to 4 seconds (found in #744) | – | Card | ⏳ Open |
+| **P1 – Fix** | Baby monitor: if a phone returns under a new ID, tapping the push still opens the live view, and the tile appears again (12/28) | – | Integration | ✅ Done `v1.1.0-rc.24` |
+| **P1 – Baby monitor** | Show a running baby monitor on all devices of the receiver accounts, alarms only on the selected ones; can be changed under Fine-tuning (12/28) | – | Integration, Card | ✅ Done `v1.1.0-rc.25` |
+| **P2 – Baby monitor** | Rate alarms later: list on the start page (request 12/28, #754) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Bark detection learns from the ratings (request 12/28, #755) | – | Card + integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Noise filter for listening, switchable in the live view (request 12/28, #753) | – | Card | ✅ Done `v1.1.0-rc.26` |
+| **P1 – Fix** | WhatsApp: one conversation shows up as several chats, one called "None" (#756, also 1.0.x) | – | Integration | ✅ Done `v1.1.0-rc.26` |
+| **P2 – Baby monitor** | Dream jar post: spoken greeting in a golden jar (#688), device test pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Doorbell** | Live translation at the door, e.g. for couriers (request 12/28, #759), test at the doorbell pending | – | Card + integration | ✅ Done `v1.1.0-rc.27` |
+| **P2 – Chat** | One-time text for all messengers (request 12/28, #757) | – | Card + integration | 🔎 In review |
+| **P2 – Chat** | "Invite to video call" button: invitation link to the chat partner (12/28, for 1.2.0) | – | Card + integration | ⏳ Open |
+| **P3 – Fix** | WhatsApp, rare case: a message deleted right after a restart stays readable in the archive (found in #756) | – | Integration | ⏳ Open |
+| **P3 – Friends** | Neighbourhood network: report a smoke alarm or parcel to chosen neighbours | – | Integration | 💡 Idea |
+| **P3 – Phone** | Phone screening: take over a running call in the card | – | Card + integration | 💡 Idea |
+| **P2 – Chat** | Answer messenger messages right from the push (request 12/29, #760), iPhone test pending | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
+| **P2 – Chat** | Optional shared inbox (request 12/29, #761) | – | Card | ✅ Done `v1.1.0-rc.28` |
+| **P4 – Idea** | Receive and answer messages of one messenger in your favourite messenger (12/29); WhatsApp does not notify about own messages, needs a second number | – | Integration | 💡 Idea |
+| **P1 – Architecture** | Only public interfaces of Xplora and the Telegram bot, no automatic reload (12/29, #762, #765) | – | Card + integration | ✅ Done `v1.1.0-rc.28` |
+| **P1 – Bug** | PlayStation chat: the chat list did not load because the language was missing; failure reason in card and log (12/29, #767). History, sending and pictures with a real account still open | – | Integration + card | ✅ Done `v1.1.0-rc.30` |
+| **P1 – Bug** | PlayStation chat: direct chats were missing because their ID contains `~` and a dot (12/29, #768). List and history checked with a real account, sending and pictures still open | – | Integration | ✅ Done `v1.1.0-rc.31` |
+| **P2 – Fix** | Baby monitor: battery warnings count as sent before delivery. If the push fails, they are not repeated (12/26) | Integration | ⏳ Open |
+| **P2 – Calls** | Cancelled calls release the camera, late refusals and stale ringing no longer disturb (12/27, #709) | Card + integration | ✅ Done `v1.0.5` |
+| **P3 – Baby monitor** | Remembered devices show their name while they sleep (12/27, #706) | Card + integration | ✅ Done `v1.0.5` |
+| **P2 – Messenger** | WhatsApp: one chat per person, request a new QR code (12/29, #725, #726, #742, #756) | Card + integration | ✅ Done `v1.0.6` |
+| **P2 – Messenger** | Signal: own history per account, clear PIN and SMS errors (12/29, #729, #737–#739) | Integration | ✅ Done `v1.0.6` |
+| **P2 – Baby monitor** | Camera hanging at the start, stop after a connection loss (12/29, #721, #722, #741) | Card + integration | ✅ Done `v1.0.6` |
+| **P1 – Chat** | Chat images as a bounded preview instead of original size (30.12., #789) | Card | ✅ Done `v1.0.8` |
+| **P1 – Marketplace** | Own FRITZ!Box login, no phone numbers in sensor attributes (30 Dec, #782) | Integration | ✅ Done `v1.0.7` |
+| **P2 – Baby monitor** | Wait out short connection gaps (30 Dec, #777) | Card | ✅ Done `v1.0.7` |
+| **P2 – Friends** | Invitation dialog scrolls on phones, code and PIN can be copied (30 Dec, #779) | Card | ✅ Done `v1.0.7` |
+| **P2 – Messenger** | Facebook Messenger as an experiment through a separate bridge app, test with a real account open (30 Dec, #770) | – | Integration, card, app | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Automation** | Action "Send messenger message" with text and camera picture (30 Dec, #772) | – | Integration | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Messenger** | One-time text for passwords in all messengers (31 Dec, #757) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Doorbell** | Store the doorbell picture privately and send it with a message to chosen chats (30 Dec, #775) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Friends** | Share entities, optionally with control, tiles in the chat, share a personal friend with everyone (30 Dec, #781, #784, #787, #790) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Friends** | Allow home network addresses one by one, check both directions (30 Dec, #778) | – | Integration, card | ✅ Done `v1.1.0-rc.41` |
+| **P3 – Baby monitor** | The nursery device shows "Paused" while a parent talks (30 Dec, #793) | – | Card | ✅ Done `v1.1.0-rc.41` |
+| **P2 – Camera** | Speak through Reolink cameras, live or as a typed sentence; test on the camera open (31 Dec, #799) | – | Integration, card | ✅ Done `v1.1.0-rc.42` |
+| **P2 – Baby monitor** | Crying alert with buttons and camera picture, urgency per account (31 Dec, #696) | – | Integration, card | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Baby monitor** | Messages name the room, first part of watching several rooms (31 Dec, #705) | – | Integration | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Camera** | Typed sentences slower, larger audio buffer; listening test on the camera open (31 Dec, #801) | – | Integration | ✅ Done `v1.1.0-rc.43` |
+| **P3 – Baby monitor** | Settings below the live view as one consistent list (31 Dec, #802) | – | Card | ✅ Done `v1.1.0-rc.43` |
+| **P2 – Doorbell** | Ring button and door opener in the camera tab, then the autonomous mode through Reolink (31 Dec, #803) | – | Integration, card | 🔵 In progress |
+| **P3 – Baby monitor** | Idea: announce the crying alert on HomePod, Google Nest and other speakers too; Echo sound detection as an extra detector (31 Dec) | – | Integration | 📋 Planned |
+| **P1 – Doorbell** | Autonomous door assistant for every camera that can speak, as its own module (31 Dec, plan #809) | – | Integration, card | 🔵 In progress |
+| **P2 – Doorbell** | Measure sound and echo of Reolink cameras (31 Dec, #807, #808) | – | Integration | 🧪 Testing `1.1.0-rc.44` |
+| **P2 – Doorbell** | Door assistant: follow, take over or end a visit live, simpler setup, faster answers (31 Dec, #658, #702) | – | Integration, card | 🧪 Testing `1.1.0-rc.45` |
+| **P1 – Bug** | Doorbell and camera stayed silent with Nabu Casa voices (31 Dec, #811, #812, also 1.0.x) | – | Integration | 🧪 Testing `1.1.0-rc.45` |

@@ -280,6 +280,7 @@ async def ws_call_log_list(
         connection.user.is_admin,
         msg.get("since"),
         msg["limit"],
+        _get_manager(hass).access.areas(connection.user.id),
     ) if log.enabled else []
     connection.send_result(
         msg["id"],

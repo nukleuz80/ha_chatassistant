@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 import re
 from typing import TYPE_CHECKING, Any
 import uuid
@@ -21,6 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .access import async_register_command
@@ -32,6 +34,7 @@ from .door_flow import (
     flow_language,
     simulate,
     valid_assistant,
+    valid_url,
     validate,
     vocabulary,
 )
@@ -59,6 +62,8 @@ from .ws.calls import (
     ws_camera_history,
     ws_camera_prepare,
     ws_camera_ring,
+    ws_camera_talk,
+    ws_camera_talk_audio,
     ws_camera_unlock,
     ws_cameras,
     ws_chat_keys,
@@ -72,6 +77,7 @@ from .ws.calls import (
     ws_direct_chat_history,
     ws_direct_chat_meta,
     ws_direct_chat_save,
+    ws_door_translate,
     ws_get_conferences,
     ws_ice_candidate,
     ws_ice_servers,
@@ -88,6 +94,7 @@ from .ws.calls import (
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
 from .ws.door_sign import COMMANDS as DOOR_SIGN_COMMANDS
 from .ws.doorbell_setup import COMMANDS as DOORBELL_SETUP_COMMANDS
+from .ws.dream_post import COMMANDS as DREAM_POST_COMMANDS
 from .ws.error_report import ws_error_report
 from .ws.friends import (
     ws_conference_decline_friend,
@@ -95,6 +102,8 @@ from .ws.friends import (
     ws_conference_join_friend,
     ws_friends_accept,
     ws_friends_add_room,
+    ws_friends_control,
+    ws_friends_display,
     ws_friends_invite,
     ws_friends_list,
     ws_friends_remove,
@@ -171,7 +180,7 @@ __all__ = [
         vol.Required("action"): vol.In(
             [
                 "start", "resume", "stop", "ready", "list", "noise", "watch", "offer",
-                "answer", "leave", "weights", "feedback", "missed", "examples",
+                "answer", "leave", "weights", "feedback", "missed", "examples", "alarms", "review",
                 "music_command", "music_state", "battery", "talk", "talk_end",
                 "room", "lamp",
             ]
@@ -313,7 +322,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_prepare,
         ws_camera_unlock,
         ws_camera_ring,
+        ws_camera_talk,
+        ws_camera_talk_audio,
         ws_camera_history,
+        ws_door_translate,
         ws_babyphone,
         ws_babyphone_music,
         ws_babyphone_search,
@@ -321,6 +333,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_babyphone_stats_list,
         ws_babyphone_stats_clear,
         *DOOR_SIGN_COMMANDS,
+        *DREAM_POST_COMMANDS,
         *TABLET_WAKE_COMMANDS,
         *DOORBELL_SETUP_COMMANDS,
         ws_call_offer,
@@ -377,6 +390,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_invite,
         ws_friends_accept,
         ws_friends_add_room,
+        ws_friends_control,
+        ws_friends_display,
         ws_conference_invite_friend,
         ws_conference_join_friend,
         ws_conference_decline_friend,
@@ -401,53 +416,101 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         async_register_command(hass, cmd)
 
 
+_LOGGER = logging.getLogger(__name__)
+
+# The first of these that is missing goes into the single key that cards from
+# before the full list understand.
+_FIRST_MISSING = {
+    "storage": "storage",
+    "disabled": "disabled",
+    "no_pipeline": "pipeline",
+    "pipeline": "pipeline",
+    "own_pipeline": "pipeline",
+    "voice": "voice",
+    "speech": "speech",
+    "agent": "agent",
+    "local": "local",
+    "connection": "connection",
+    "serial": "connection",
+}
+
+
 async def _door_status(
     hass: HomeAssistant, doors: DoorbellManager
-) -> list[dict[str, str]]:
+) -> list[dict[str, str | list[str]]]:
     """Only expose the mode and missing prerequisites, never private settings."""
+    enabled: bool | None = False
+    if any(p.assistant.get("mode") != "autonomous" for p in doors.profiles):
+        try:
+            enabled = bool((await doors.settings.async_load() or {}).get("enabled"))
+        except (HomeAssistantError, OSError):
+            # Only the classic AI needs this file, so only its rows say so
+            _LOGGER.warning("Settings of the classic door AI cannot be read")
+            enabled = None
+    # Nothing waits from here on: what is shown belongs together
     pipelines = {}
     if "assist_pipeline" in hass.config.components:
         from homeassistant.components.assist_pipeline import async_get_pipelines
 
         pipelines = {p.id: p for p in async_get_pipelines(hass)}
-    enabled = (await doors.settings.async_load() or {}).get("enabled")
+    suitable = any(p.tts_engine and p.stt_engine for p in pipelines.values())
     registry = er.async_get(hass)
-    result = []
+    result: list[dict[str, str | list[str]]] = []
     for profile in doors.profiles:
         if not profile.enabled:
             continue
         config = profile.assistant
         mode = config.get("mode", "assisted" if doors.pipeline else "off")
         local = mode == "assisted"
-        key = doors.pipeline if local else config.get("pipeline", "")
-        pipeline = pipelines.get(key)
-        missing = ""
-        if mode == "off":
-            pass
-        elif local and (not enabled or not doors.pipeline):
-            missing = "disabled"
-        elif not pipeline:
-            missing = "pipeline"
-        elif not pipeline.tts_engine or not pipeline.tts_language:
-            missing = "voice"
-        elif not pipeline.stt_engine or not pipeline.stt_language:
-            missing = "speech"
-        elif local:
-            agent = pipeline.conversation_engine
-            if (
-                not agent
-                or getattr(registry.async_get(agent), "platform", None) != "ollama"
-                or not transcript_agent_supported(get_transcript_agent(hass, agent))
-            ):
-                missing = "agent"
-            elif any(
-                getattr(registry.async_get(engine), "platform", None) != "wyoming"
-                for engine in (pipeline.stt_engine, pipeline.tts_engine)
-            ):
-                missing = "local"
-        elif not valid_assistant(config, list(pipelines)):
-            missing = "connection"
-        result.append({"name": profile.name, "mode": mode, "missing": missing})
+        # Also while it is off: whoever switches it on should not find more missing
+        key = doors.options.get("door_pipeline") if local else config.get("pipeline")
+        pipeline = pipelines.get(str(key or ""))
+        missing: list[str] = []
+        if mode == "autonomous":
+            if not valid_url(config):
+                missing.append("connection")
+            if not config.get("serial"):
+                missing.append("serial")
+        off = local and (not enabled or not doors.pipeline)
+        if off:
+            missing.append("storage" if enabled is None else "disabled")
+        if mode != "off" and not pipeline:
+            # Without a suitable one the options have nothing to choose from
+            if not suitable:
+                missing.append("no_pipeline")
+            elif not off:
+                missing.append("pipeline" if local else "own_pipeline")
+        elif mode != "off" and pipeline:
+            if not pipeline.tts_engine or not pipeline.tts_language:
+                missing.append("voice")
+            if not pipeline.stt_engine or not pipeline.stt_language:
+                missing.append("speech")
+            if local:
+                agent = pipeline.conversation_engine
+                if (
+                    not agent
+                    or getattr(registry.async_get(agent), "platform", None) != "ollama"
+                    or not transcript_agent_supported(get_transcript_agent(hass, agent))
+                ):
+                    missing.append("agent")
+                if any(
+                    engine
+                    and getattr(registry.async_get(engine), "platform", None)
+                    != "wyoming"
+                    for engine in (pipeline.stt_engine, pipeline.tts_engine)
+                ):
+                    missing.append("local")
+        first = next((old for key, old in _FIRST_MISSING.items() if key in missing), "")
+        result.append(
+            {
+                # Stable, unlike the name, so the card never matches by name
+                "id": profile.id,
+                "name": profile.name,
+                "mode": mode,
+                "missing": first,
+                "missing_all": missing,
+            }
+        )
     return result
 
 
@@ -662,10 +725,9 @@ async def validate_door_settings(
         settings["account"] = previous["account"]
         return None
     if bot := settings.get("bot"):
-        service = door_bots(hass).get(f"{bot}/{chat_id}")
-        if not service:
+        if f"{bot}/{chat_id}" not in door_bots(hass):
             return "invalid_chat"
-        settings["account"] = service.bot.id
+        settings["account"] = 0  # the config entry identifies the bot
     elif chat_id:
         module = door_telegram(hass)
         account = getattr(module, "_user_id", None)
@@ -719,9 +781,7 @@ async def ws_door_settings(
         {
             **public,
             "available": bool(doors.pipeline),
-            "bots": {
-                key: service.bot.username for key, service in door_bots(hass).items()
-            },
+            "bots": door_bots(hass),
         },
     )
 

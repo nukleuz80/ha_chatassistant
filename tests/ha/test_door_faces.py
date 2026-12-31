@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from test_config_flow_coverage import _add_entry, _open_step
-from test_door_dialog import PIPELINE, PROFILE
+from test_door_dialog import PIPELINE, PROFILE, _visit
 
 from custom_components.chatassistant import door_dialog, door_flow
 from custom_components.chatassistant.door_faces import (
@@ -156,9 +156,9 @@ async def _talk(
         "config_entries": {"test": SimpleNamespace(data={"device_name": "Example"})},
     }
     manager.save = AsyncMock()
-    dialog = manager.dialog = door_dialog.Dialog(
-        SimpleNamespace(hass=hass, profile=profile, manager=manager, stop=MagicMock())
-    )
+    visit = _visit(manager, profile)
+    visit.stop = MagicMock()
+    dialog = manager.dialog = door_dialog.Dialog(visit)
     audio = AsyncMock()
 
     async def listen(seconds: int) -> tuple[bytes, float]:
@@ -274,30 +274,31 @@ async def test_options(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> 
         return await submit(page["flow_id"], {"profile_action": "front"})
 
     def fields(page: Any) -> set[str]:
-        return {str(key) for key in page["data_schema"].schema if "face" in str(key)}
+        advanced = page["data_schema"].schema["advanced"].schema.schema
+        return {str(key) for key in advanced if "face" in str(key)}
 
     def saved() -> dict[str, Any]:
         return entry.options["doorbell_profiles"][0]["assistant"]
 
-    # Without a face recognition there is only a hint
+    # Face recognition is offered only when a source exists.
     page = await open_form()
-    assert not fields(page) and "Frigate" in page["description_placeholders"]["faces"]
+    assert not fields(page)
 
     see(hass, "x")
     page = await open_form()
     assert len(fields(page)) == 3
-    assert page["description_placeholders"]["faces"] == ""
     values = {
         "trigger_entity": "binary_sensor.test_ring",
         "camera_entity": "camera.example",
-        "dialog_mode": "off",
         "dialog_faces": [FACE],
         "dialog_face_names": "erika = Oma",
         "dialog_face_seconds": 30,
     }
-    bad = await submit(page["flow_id"], {**values, "dialog_face_names": "a = <b>"})
+    bad = await submit(
+        page["flow_id"], {"advanced": {**values, "dialog_face_names": "a = <b>"}}
+    )
     assert bad["errors"] == {"dialog_face_names": "dialog_face_names_invalid"}
-    await submit(page["flow_id"], values)
+    await submit(page["flow_id"], {"advanced": values})
     expected = {"faces": [FACE], "face_names": {"erika": "Oma"}, "face_seconds": 30}
     assert expected.items() <= saved().items()
 
@@ -306,6 +307,6 @@ async def test_options(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> 
     page = await open_form()
     assert not fields(page)
     values = {k: v for k, v in values.items() if "face" not in k}
-    await submit(page["flow_id"], values)
+    await submit(page["flow_id"], {"advanced": values})
     assert expected.items() <= saved().items()
     hass.config.components.remove("assist_pipeline")

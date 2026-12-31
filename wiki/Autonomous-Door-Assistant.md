@@ -6,26 +6,37 @@ When someone presses the doorbell, ChatAssistant talks to them through the doorb
 
 Audio was tested on the Eufy T8200. The conversation flow has yet to be tested in everyday use. ChatAssistant tries to share an existing Eufy live stream and leaves it running afterwards. Uninterrupted video during a conversation has yet to be verified on the device.
 
+## Before you start
+
+You need a doorbell that can play speech and stream audio through `eufy-security-ws`, its serial number and the server address. Keep the server on a trusted network without port forwarding. Home Assistant needs FFmpeg and a voice assistant that can both listen and speak. Choose local speech services to keep audio and text in your home.
+
 ## Set up a door station
 
-1. Check that Home Assistant has access to FFmpeg and an Assist pipeline with speech-to-text (STT) and text-to-speech (TTS). The doorbell must support live streaming and talkback through `eufy-security-ws`. Use the WebSocket only on a trusted network without port forwarding.
-2. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells, operating mode and autonomous dialogue**. Create or edit a [doorbell profile](Doorbell). Name it, select a ring entity and camera, and enable the profile.
-3. Enter the WebSocket server address under **Eufy WS URL** using `ws://` or `wss://` without credentials. Enter the doorbell serial number and select the **Assist pipeline for autonomous mode**. Enabling **Listen for Eufy rings directly** replaces the entity trigger with the Eufy signal in autonomous mode.
-4. Under **Indoor alerts after each reply**, optionally select mobile push, Echo or a media player. Alerts report categories such as a parcel delivery. Quiet hours apply to all targets. Speakers only announce alerts when at least one person in Home Assistant is `home`.
-5. Leave **Parcel placement approval sensor** empty until you’ve reviewed the location below. Under **Conversation flow (experimental)**, select **Default**.
-6. Select the operating mode under **Door assistant (experimental)** and save. With **Off**, you can [test the flow](#edit-and-test-the-flow) first. ChatAssistant reloads after saving and active calls may end.
+1. Open **Settings → Devices & services → ChatAssistant → Configure → 🚪 Door assistant → 🔔 Doorbells and operating mode**. Choose a [doorbell](Doorbell) or add one. The first setup skips the profile list. If there is only one camera, the form uses it automatically. Select the doorbell button if Home Assistant could not find it.
+2. Under **Who answers the doorbell?**, choose **The doorbell answers**. The default is **Off**. **Classic AI (station)** uses a separate station at the door and has [its own settings](Settings#visit-types).
+3. Check the voice assistant. If only one can listen and speak, its name appears above the form. Otherwise select one. A previously saved choice stays available even if it is offline.
+4. Choose who gets notified after each reply. Leave the field empty to keep alerts off. Phones can receive replies and messages. Speakers only announce categories when someone is home. Quiet hours apply.
+5. Open **Advanced**. For the first connection, enter the **Eufy WS URL** starting with `ws://` or `wss://` without credentials and the doorbell serial number. Check that the provider profile is Eufy for intercom and quick replies. Leave the conversation flow on **Default** and parcel clearance empty until you have reviewed the location. Save. ChatAssistant reloads and may end active calls.
 
-| Operating mode | When someone rings |
-| --- | --- |
-| **Off** | The door assistant stays off. |
-| **Classic AI (station)** | A station handles the conversation with its microphone and speaker. Enable it under **🤖 [Classic AI assistant at the station](Settings#visit-types)**. |
-| **Autonomous (doorbell)** | The doorbell speaks and listens directly. Press the physical doorbell button to test the device. |
+You can change the camera, button, timeout, notification rules and other optional settings under **Advanced**. Listening for Eufy rings directly replaces the button signal in autonomous mode.
 
-In the card, administrators can see under **Settings → Doorbell** which mode applies to each doorbell and whether anything is missing. **Set up the door assistant in integration options** opens the settings.
+## Hear the greeting without ringing
+
+Open **Settings → Doorbell** in the card as an administrator. **Not ready** shows the next step. Follow the link and reopen the tab after saving. **Ready** means the settings are complete. It does not check the speaker.
+
+Tap **Play greeting at the doorbell** to play the standard greeting aloud in the card language. The test only runs on request and does not start a conversation. Check the result next to the button and listen at the door. If the button is missing, check that this station can see the doorbell, the profile name is unique and no conversation is running.
+
+## During a visit
+
+The ring window shows what the assistant is doing: **Assistant speaking**, **Assistant listening** or **Assistant thinking**. Tap **Take over** to speak through the doorbell when intercom is available. You may need to allow microphone access. Without intercom, taking over stops the assistant so you can answer in person. A **Quick reply** speaks the selected text. **End** stops the conversation. None of these actions opens the door.
+
+If the visitor agreed to the transcript, their last sentence appears below. Without consent the sentence never reaches the card. It is not written to the log or to the event bus.
+
+At the end the window briefly shows the result: **Parcel**, **Message** (a message when nobody is home was saved), **Visitor** or **Nobody answered**. If you take over, it shows **Conversation taken over**. A detected parcel or a message stays the result, otherwise it counts as a visitor. If the conversation is aborted or fails, the card shows what was detected until then, otherwise **Nobody answered**. Only administrators at the ringing station see this.
 
 ## Reply from your phone
 
-If you select a phone with the Companion app under **Indoor alerts after each reply**, the notification shows what the visitor said and up to four buttons:
+If you select a phone with the Companion app under **Who gets notified after each reply?**, the notification shows what the visitor said and up to four buttons:
 
 | Button | What happens |
 | --- | --- |
@@ -34,12 +45,12 @@ If you select a phone with the Companion app under **Indoor alerts after each re
 | **Please come back tomorrow** | The doorbell speaks the text. |
 | **I’ll take over** | The assistant stops without an announcement so you can speak yourself. |
 
-Each reply ends the conversation. Change the texts in the doorbell profile under **Quick replies (German)** and **Quick replies (English)**. If the visitor declines the transcript, the notification leaves out what they said. Speakers never read it aloud.
+Each reply ends the conversation. Change the texts in the doorbell profile under **Advanced** using **Quick replies (German)** and **Quick replies (English)**. If the visitor declines the transcript, the notification leaves out what they said. Speakers never read it aloud.
 
 ## Message when nobody is home
 
 1. In the doorbell profile, select people, switches or zones under **Presence entities**. `home`, `on` or an occupied zone means that someone is home. Without a selection, the flow stays as it is.
-2. Select at least one phone under **Indoor alerts after each reply**.
+2. Select at least one phone under **Who gets notified after each reply?**.
 3. Set **Close overlay after** long enough. This time limits the whole conversation.
 
 If nobody is home, the assistant tells the visitor so and asks whether they would like to leave a message. After a “Yes”, the visitor has 20 seconds. The selected phones receive the text and a protected link to the audio. The message is available for 24 hours. Home Assistant then deletes the file at the next cleanup, every 6 hours and at startup. Quiet hours apply here too.
@@ -70,7 +81,7 @@ Select a `sensor` entity in the profile. Have it report the carrier name, for ex
 
 ## Edit and test the flow
 
-Open **Configure → 🚪 Door assistant → 💬 Custom autonomous conversation** and select the doorbell. The form starts with the default flow.
+Open **Configure → 🚪 Door assistant → 💬 Autonomous (doorbell): conversation flow** and select the doorbell. The form starts with the default flow.
 
 1. Under **Conversation steps**, open a step or add one. Each step needs its own **Step ID** made of lowercase letters, digits and underscores, for example `parcel_question`. Enter the **Prompt** and, if you like, the **English prompt**, each up to 300 characters.
 2. Select the **Response type** and connect the steps using their IDs. **First step ID** sets the starting point.

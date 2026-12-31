@@ -38,6 +38,8 @@ class _DummyNotify(NotifyChannelsMixin):
             "rem1": SimpleNamespace(station_id="rem1", is_remote=True),
         }
         self._sessions = {"c1": SimpleNamespace(caller_id="c1")}
+        self.doorbells = MagicMock()
+        self.doorbells.owns_reply.return_value = False
         self.send_to_station = MagicMock()
         self.end_call = MagicMock()
 

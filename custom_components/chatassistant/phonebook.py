@@ -1,7 +1,7 @@
 """Names from the FRITZ!Box phone book for landline calls (v2.33.0).
 
-The phone book is read over TR-064 (tr064.py). Credentials either come from a
-chosen FRITZ!Box Tools entry or are entered in the landline options. The contacts
+The phone book is read over TR-064 (tr064.py). Credentials are only the ones entered
+in the landline options, never those of another integration. The contacts
 are kept in a Store, so names work right after a restart and while the
 FRITZ!Box does not answer. Smartphone contacts reach it through the FRITZ!Box's
 own Google/iCloud sync.
@@ -33,7 +33,6 @@ from .const import (
     CONF_CARDDAV_PASSWORD,
     CONF_CARDDAV_URL,
     CONF_CARDDAV_USER,
-    CONF_PHONEBOOK_ENTRY,
     CONF_PHONEBOOK_HOST,
     CONF_PHONEBOOK_PASSWORD,
     CONF_PHONEBOOK_USER,
@@ -52,9 +51,19 @@ MIN_SUFFIX = 6
 DEFAULT_COUNTRY = "49"
 
 
+def compact(number: str) -> str:
+    """The number without separators and without the trunk zero in brackets.
+
+    "+49 (0)30 123" is dialled as +4930123: after a country code the "(0)" is
+    only a hint for callers from inside the country.
+    """
+    text = re.sub(r"[\s\-/.]", "", str(number or ""))
+    return re.sub(r"^(\+|00)([1-9][0-9]{0,2})\(0\)", r"\1\2", text)
+
+
 def normalize(number: str, country: str = DEFAULT_COUNTRY) -> str:
     """Digits in national format: +49 30 123 / 0049-30-123 / 030 123 -> 030123."""
-    text = str(number or "").strip()
+    text = compact(number)
     plus = text.startswith("+")
     digits = re.sub(r"\D", "", text)
     if plus:
@@ -94,21 +103,8 @@ class FritzLogin:
     ssl: bool = False
 
 
-def login_from_options(hass: HomeAssistant, options: dict[str, Any]) -> FritzLogin | None:
-    """FRITZ!Box login from the landline options: a Tools entry or an own one."""
-    entry_id = str(options.get(CONF_PHONEBOOK_ENTRY) or "")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != "fritz":
-            return None
-        data = entry.data
-        return FritzLogin(
-            str(data.get("host") or ""),
-            int(data.get("port") or DEFAULT_TR064_PORT),
-            str(data.get("username") or ""),
-            str(data.get("password") or ""),
-            bool(data.get("ssl", False)),
-        )
+def login_from_options(options: dict[str, Any]) -> FritzLogin | None:
+    """FRITZ!Box login from the own fields of the landline options."""
     host = str(options.get(CONF_PHONEBOOK_HOST) or "").strip()
     if not host:
         return None
