@@ -46,6 +46,17 @@ def _silence_chunk(samples: int = 1024) -> bytes:
     return b"\x00" * (samples * 4)
 
 
+def _stream_source(**kwargs: Any) -> Any:
+    return patch.dict(
+        "sys.modules",
+        {
+            "homeassistant.components.camera": SimpleNamespace(
+                async_get_stream_source=AsyncMock(**kwargs)
+            )
+        },
+    )
+
+
 class FakeSubprocess:
     """In-memory subprocess stand-in for ffmpeg stream decoding."""
 
@@ -185,9 +196,7 @@ async def test_normal_play_and_listen_flow(hass: HomeAssistant) -> None:
 
     started_calls: list[bool] = []
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
         patch.object(camera_talk, "LEAD_S", 0.01),
@@ -227,9 +236,7 @@ async def test_listen_zero_seconds_and_silence(hass: HomeAssistant) -> None:
     silence = [_silence_chunk() for _ in range(4)]
 
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(
             asyncio,
             "create_subprocess_exec",
@@ -250,9 +257,7 @@ async def test_echo_window_discards_self_audio(hass: HomeAssistant) -> None:
     proc = FakeSubprocess(chunks, hang=True)
 
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
         patch.object(camera_talk, "LEAD_S", 0.01),
@@ -281,9 +286,7 @@ async def test_echo_window_keeps_visitor_after_tail(hass: HomeAssistant) -> None
     proc = FakeSubprocess(echo, hang=True, after_delay=(0.25, visitor))
 
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
         patch.object(camera_talk, "LEAD_S", 0.01),
@@ -305,9 +308,7 @@ async def test_measure_returns_numbers_without_saving(hass: HomeAssistant) -> No
     proc = FakeSubprocess([_f32_chunk(0.1)], delay_s=0.02)
 
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
         patch.object(camera_talk, "LEAD_S", 0.01),
@@ -338,9 +339,7 @@ async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> N
         return await FakeWire.send(wire, cmd_id, channel, body=body)
 
     wire.send = slow_send  # type: ignore[method-assign]
-    with patch.object(
-        door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-    ):
+    with _stream_source(return_value=STREAM_URL):
         async with open_camera_audio(hass, entity_id) as channel:
             play_task = asyncio.create_task(channel.play(b"tts-wav", lambda: None))
             await asyncio.sleep(0.02)
@@ -353,9 +352,7 @@ async def test_cancel_during_play_and_listen_cleans_up(hass: HomeAssistant) -> N
     wire2 = FakeWire()
     _, entity_id2 = await _register_camera(hass, wire2)
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(hass, entity_id2) as channel:
@@ -375,9 +372,7 @@ async def test_missing_audio_track_raises_and_cleans_up(hass: HomeAssistant) -> 
     proc = FakeSubprocess(chunks=[])
 
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -402,9 +397,7 @@ async def test_camera_failures_and_reload(
     entry.mock_state(hass, ConfigEntryState.LOADED)
     # Stream source errors never leak credentials into logs
     with (
-        patch.object(
-            door_camera_audio,
-            "async_get_stream_source",
+        _stream_source(
             side_effect=RuntimeError(STREAM_URL),
         ),
         pytest.raises(CameraUnavailableError),
@@ -417,9 +410,7 @@ async def test_camera_failures_and_reload(
     # Stream drop mid-listen cleans up ffmpeg
     proc = FakeSubprocess([_f32_chunk(0.2)])
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(
@@ -430,9 +421,7 @@ async def test_camera_failures_and_reload(
     assert proc.returncode == 0
 
     # Entry unload mid-dialog blocks further play/listen
-    with patch.object(
-        door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-    ):
+    with _stream_source(return_value=STREAM_URL):
         async with open_camera_audio(hass, entity_id) as channel:
             entry.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
             with pytest.raises(CameraUnavailableError):
@@ -444,9 +433,7 @@ async def test_camera_failures_and_reload(
     entry.mock_state(hass, ConfigEntryState.LOADED)
     wire.broken = True
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
     ):
         async with open_camera_audio(hass, entity_id) as channel:
@@ -478,16 +465,14 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
 
     # Empty stream source and TimeoutError from stream source
     with (
-        patch.object(door_camera_audio, "async_get_stream_source", return_value=""),
+        _stream_source(return_value=""),
         pytest.raises(CameraUnavailableError),
     ):
         async with open_camera_audio(hass, entity_id, talk_entity=entity_id):
             pass
 
     with (
-        patch.object(
-            door_camera_audio,
-            "async_get_stream_source",
+        _stream_source(
             side_effect=TimeoutError,
         ),
         pytest.raises(CameraUnavailableError),
@@ -497,9 +482,7 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
 
     # Missing pipes in ffmpeg subprocess
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(
             asyncio,
             "create_subprocess_exec",
@@ -513,9 +496,7 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
     # Broken stdin + timeout before first chunk
     broken_proc = FakeSubprocess(broken_stdin=True, hang=True)
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(door_camera_audio, "STREAM_CONNECT_TIMEOUT_S", 0.05),
         patch.object(asyncio, "create_subprocess_exec", return_value=broken_proc),
     ):
@@ -525,9 +506,7 @@ async def test_edge_cases_and_timeouts(hass: HomeAssistant) -> None:
 
     # Measure with missing audio track
     with (
-        patch.object(
-            door_camera_audio, "async_get_stream_source", return_value=STREAM_URL
-        ),
+        _stream_source(return_value=STREAM_URL),
         patch.object(camera_talk, "ffmpeg", side_effect=_fake_talk_ffmpeg),
         patch.object(camera_talk, "SENTENCE_LEAD_S", 0.01),
         patch.object(camera_talk, "LEAD_S", 0.01),

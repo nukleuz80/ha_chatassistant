@@ -10,7 +10,6 @@ import logging
 import math
 import time
 
-from homeassistant.components.camera import async_get_stream_source
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -75,6 +74,8 @@ async def _get_stream_url(hass: HomeAssistant, camera_entity: str) -> str:
     if "camera" not in hass.config.components:
         raise CameraUnavailableError("camera component is not loaded")
     try:
+        from homeassistant.components.camera import async_get_stream_source
+
         async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
             url = await async_get_stream_source(hass, camera_entity)
     except TimeoutError as err:
@@ -93,7 +94,7 @@ async def _get_stream_url(hass: HomeAssistant, camera_entity: str) -> str:
 @asynccontextmanager
 async def _open_stream_ffmpeg(
     hass: HomeAssistant, stream_url: str
-) -> AsyncIterator[asyncio.subprocess.Process]:
+) -> AsyncIterator[tuple[asyncio.subprocess.Process, asyncio.StreamReader]]:
     """Decode camera stream audio to 16 kHz mono f32le without credentials in argv."""
     manifest = _ffconcat_manifest(stream_url)
     proc = await asyncio.create_subprocess_exec(
@@ -133,7 +134,7 @@ async def _open_stream_ffmpeg(
             proc.stdin.close()
         except (BrokenPipeError, ConnectionResetError):
             pass
-        yield proc
+        yield proc, proc.stdout
     finally:
         await _terminate_process(proc)
 
@@ -214,11 +215,9 @@ class CameraDoorAudio:
             else 0.0
         )
         vad = Vad()
-        async with _open_stream_ffmpeg(self._hass, stream_url) as proc:
+        async with _open_stream_ffmpeg(self._hass, stream_url) as (proc, reader):
             self._active_proc = proc
             try:
-                assert proc.stdout is not None
-                reader = proc.stdout
                 open_at = time.monotonic()
                 try:
                     async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
@@ -282,14 +281,13 @@ class CameraDoorAudio:
         self._ensure_ready()
         await self.play(audio, lambda: None)
         stream_url = await _get_stream_url(self._hass, self._camera_entity)
-        async with _open_stream_ffmpeg(self._hass, stream_url) as proc:
+        async with _open_stream_ffmpeg(self._hass, stream_url) as (proc, reader):
             self._active_proc = proc
             try:
-                assert proc.stdout is not None
                 open_at = time.monotonic()
                 try:
                     async with asyncio.timeout(STREAM_CONNECT_TIMEOUT_S):
-                        await self._read_chunk(proc.stdout)
+                        await self._read_chunk(reader)
                 except asyncio.IncompleteReadError as err:
                     raise MissingAudioTrackError(
                         "camera stream has no audio track"
