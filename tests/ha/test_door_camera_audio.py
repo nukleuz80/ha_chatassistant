@@ -316,11 +316,11 @@ async def test_measure_finds_delay_and_echo_and_none_without_echo(
 
     async def delayed_echo(channel: CameraDoorAudio) -> CameraAudioMetrics:
         async def emit() -> None:
-            for _ in range(5):
+            for _ in range(8):
                 live_queue.put_nowait(_silence_chunk())
                 await asyncio.sleep(0.02)
-            # Wait until play() has started, then emit delayed echo.
-            await asyncio.sleep(0.22)
+            # Wait for the 0.5s ambient window + play() start, then emit delayed echo.
+            await asyncio.sleep(0.45)
             for _ in range(4):
                 live_queue.put_nowait(_f32_chunk(0.4))
                 await asyncio.sleep(0.02)
@@ -667,10 +667,10 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
 
     async def run_with_moderate_noise(channel: CameraDoorAudio) -> CameraAudioMetrics:
         async def emit() -> None:
-            for _ in range(5):
+            for _ in range(8):
                 q1.put_nowait(_f32_chunk(0.04))
                 await asyncio.sleep(0.02)
-            await asyncio.sleep(0.18)
+            await asyncio.sleep(0.45)
             for _ in range(4):
                 q1.put_nowait(_f32_chunk(0.5))
                 await asyncio.sleep(0.02)
@@ -715,7 +715,45 @@ async def test_measure_adaptive_ambient_noise_and_too_loud(
         assert metrics_loud.stream_delay_s is None
         assert metrics_loud.echo_tail_s is None
         assert metrics_loud.ambient_rms >= door_camera_audio.MAX_AMBIENT_RMS
-        assert metrics_loud.threshold_rms >= door_camera_audio.MAX_AMBIENT_RMS * 3.0
+        assert metrics_loud.threshold_rms == door_camera_audio.MAX_CAMERA_THRESHOLD
+
+
+async def test_loud_start_does_not_block_visitor(hass: HomeAssistant) -> None:
+    """A loud transient on the first chunk is smoothed out and capped."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    # First chunk is a loud passing car (0.5), followed by quiet baseline (0.0001).
+    proc = FakeSubprocess([_f32_chunk(0.5)], chunk_delay_s=0.0)
+    proc.live_queue = q
+    for _ in range(12):
+        q.put_nowait(_f32_chunk(0.0001))
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            # Wait for quiet baseline chunks to enter the rolling ambient window.
+            for _ in range(50):
+                if len(channel._ambient_window) >= 10:
+                    break
+                await asyncio.sleep(0.01)
+            assert (
+                channel._camera_threshold(channel._ambient_rms)
+                == door_camera_audio.MIN_CAMERA_THRESHOLD
+            )
+            # Even if ambient_rms were high, threshold is capped at MAX_CAMERA_THRESHOLD.
+            assert (
+                channel._camera_threshold(0.5) == door_camera_audio.MAX_CAMERA_THRESHOLD
+            )
+            for _ in range(4):
+                q.put_nowait(_f32_chunk(0.005))
+            for _ in range(12):
+                q.put_nowait(_f32_chunk(0.0001))
+            pcm, stamp = await channel.listen(2)
+            assert pcm
+            assert stamp > 0.0
 
 
 async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
