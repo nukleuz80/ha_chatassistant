@@ -18,6 +18,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+DOOR_MAX_FILES = 50
 _LEGACY_DIR = ("www", "chatassistant", "history")
 
 
@@ -33,6 +34,27 @@ def snapshot_path(hass: HomeAssistant, filename: str) -> Path | None:
     return snapshot_dir(hass) / filename
 
 
+def door_snapshot_url(hass: HomeAssistant, ring_id: str) -> str | None:
+    """Resolve existing pictures in the executor."""
+    for ext in ("jpg", "png"):
+        path = snapshot_path(hass, f"door_{ring_id}.{ext}")
+        if path and path.is_file():
+            return snapshot_url(path.name)
+    return None
+
+
+def save_door_snapshot(hass: HomeAssistant, ring_id: str, image: bytes) -> str:
+    """Use the random ring ID so no image URL goes on the bus."""
+    ext = "png" if image.startswith(b"\x89PNG") else "jpg"
+    path = snapshot_path(hass, f"door_{ring_id}.{ext}")
+    if path is None:
+        raise ValueError("Invalid ring ID")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(image)
+    _prune(path.parent, "door_*", DOOR_MAX_FILES, 0, None)
+    return snapshot_url(path.name)
+
+
 def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
     """Store a snapshot under a random name and prune old ones."""
     directory = snapshot_dir(hass)
@@ -41,12 +63,7 @@ def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
     path = directory / filename
     path.write_bytes(image)
 
-    files = sorted(directory.glob("snap_*.jpg"), key=lambda p: p.stat().st_mtime)
-    for old in files[:-SNAPSHOT_MAX_FILES]:
-        try:
-            old.unlink()
-        except OSError as err:
-            _LOGGER.warning("Could not prune snapshot %s: %s", old, err)
+    _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, 0, None)
     return filename, path
 
 
@@ -58,36 +75,46 @@ def delete_snapshot(hass: HomeAssistant, filename: str) -> bool:
     try:
         path.unlink()
     except OSError as err:
-        _LOGGER.warning("Could not delete snapshot %s: %s", path, err)
+        _LOGGER.warning("Could not delete snapshot (%s)", type(err).__name__)
         return False
     return True
 
 
-def prune_snapshots(hass: HomeAssistant, retention_days: int, now: float | None = None) -> int:
-    """Delete snapshots older than retention_days (and enforce SNAPSHOT_MAX_FILES)."""
+def prune_snapshots(
+    hass: HomeAssistant, retention_days: int, now: float | None = None
+) -> int:
+    """Apply one retention period and separate call and doorbell limits."""
     directory = snapshot_dir(hass)
     if not directory.is_dir():
         return 0
-    files = sorted(directory.glob("snap_*.jpg"), key=lambda p: p.stat().st_mtime)
-    removed = 0
-    cutoff = (now or time.time()) - max(0, int(retention_days)) * 86400
-    kept: list[Path] = []
-    for path in files:
-        if retention_days > 0:
-            try:
-                if path.stat().st_mtime < cutoff:
-                    path.unlink()
-                    removed += 1
-                    continue
-            except OSError as err:
-                _LOGGER.warning("Could not prune snapshot %s: %s", path.name, err)
-        kept.append(path)
-    for old in kept[:-SNAPSHOT_MAX_FILES]:
+    calls = _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, retention_days, now)
+    return calls + _prune(directory, "door_*", DOOR_MAX_FILES, retention_days, now)
+
+
+def _prune(
+    directory: Path, pattern: str, maximum: int, retention_days: int, now: float | None
+) -> int:
+    files: list[tuple[float, Path]] = []
+    for path in directory.glob(pattern):
+        if not re.fullmatch(SNAPSHOT_FILENAME_RE, path.name):
+            continue
         try:
-            old.unlink()
+            files.append((path.stat().st_mtime, path))
+        except FileNotFoundError:
+            # Another door or the history view already removed this picture.
+            continue
+    cutoff = (now or time.time()) - retention_days * 86400
+    removed = 0
+    for index, (modified, path) in enumerate(sorted(files, reverse=True)):
+        if index < maximum and (retention_days <= 0 or modified >= cutoff):
+            continue
+        try:
+            path.unlink()
             removed += 1
+        except FileNotFoundError:
+            continue
         except OSError as err:
-            _LOGGER.warning("Could not prune snapshot %s: %s", old.name, err)
+            _LOGGER.warning("Could not prune snapshot (%s)", type(err).__name__)
     return removed
 
 
@@ -97,12 +124,14 @@ def clear_snapshots(hass: HomeAssistant) -> int:
     if not directory.is_dir():
         return 0
     removed = 0
-    for path in directory.glob("snap_*.jpg"):
+    for path in directory.iterdir():
+        if not re.fullmatch(SNAPSHOT_FILENAME_RE, path.name):
+            continue
         try:
             path.unlink()
             removed += 1
         except OSError as err:
-            _LOGGER.warning("Could not delete snapshot %s: %s", path.name, err)
+            _LOGGER.warning("Could not delete snapshot (%s)", type(err).__name__)
     return removed
 
 

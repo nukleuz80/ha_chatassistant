@@ -2,6 +2,16 @@
 
 Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf Wunsch auf jeder Home-Assistant-Seite. Handys mit der Companion-App bekommen eine Push mit Bild, auch wenn die App zu ist. Die Tür öffnet nur ein Skript oder Schloss, das du auswählst.
 
+## Klingelbilder
+
+**Beim Klingeln ein Bild aufnehmen** ist pro Klingel ausgeschaltet. Aktiviere es nur für den eigenen Eingang. ChatAssistant wartet bis zu 15 Sekunden auf ein seit dem Klingeln aktualisiertes Ereignisbild oder eine Änderung des Kamerabilds. Home Assistant kann ein gespeichertes Bild ohne Zeitstempel liefern. Das erste Kamerabild dient daher nur zum Vergleich. Unveränderte Bilder werden verworfen. In der Klingelhistorie können nur Administratoren das Vorschaubild öffnen und löschen. Für alle Klingeln zusammen bleiben bis zu 50 Bilder im privaten Speicher. Die Aufbewahrungsdauer für Schnappschüsse gilt auch hier, das Limit für Anrufbilder bleibt getrennt.
+
+**Klingelnachricht** bleibt ohne Empfänger aus. Gib unter **Konfigurieren → Messenger → Kontakte für Automationen** die gewünschten Chats frei. Wähle sie dann im Klingelprofil unter **Messenger-Kontakte beim Klingeln** aus. Nach einem Kontowechsel wiederholst du beide Schritte. Im Text stehen `{doorbell}` für den Namen, `{time}` für die Ortszeit, `{person}` für die erkannte Anrede und `{visitor}` für die letzte bereits bekannte Aussage aus dem Türdialog mit Zustimmung zur Abschrift. Unbekannte Werte bleiben leer. Die Pause beginnt, sobald ein Klingeln die Versandbedingungen erfüllt. Sie beträgt anfangs 60 Sekunden pro Klingel und gilt auch nach einem Neuladen der Integration oder einem fehlgeschlagenen Versand. ChatAssistant prüft jede ausgewählte Person und jedes Gruppenmitglied beim Klingeln und erneut vor jedem Versand. Anwesenheit und unbekannter Status verhindern den Versand. Gleiche Start- und Endzeiten erlauben den ganzen Tag, auch Zeitfenster über Mitternacht sind möglich.
+
+**Anmelde-Link zur Türansicht hinzufügen** ist je Klingel ausgeschaltet. Speichere zuerst ein Schloss oder ein Öffnerskript und öffne das Profil erneut. Bei freigegebenen Messenger-Kontakten kannst du den Link aktivieren. Damit erhalten der Messenger und der Chat die externe Home-Assistant-Adresse sowie die Kennungen von Tür und Klingelereignis. Ohne externe URL bleibt die Nachricht ohne Link. Der Link enthält kein Token und erteilt keine Rechte. Nach der Anmeldung siehst du bei entsprechender Berechtigung das Livebild. Wenn der Eintrag noch verfügbar ist, öffnet sich die Tabelle mit dem markierten Klingeln. Auch nach Ablauf des Klingelns gelten die üblichen Regeln der Türansicht. Zum Öffnen brauchst du die Türberechtigung und musst „Tür öffnen“ bestätigen.
+
+Pro ausgewähltem Chat gibt es einen Sendeversuch. Bei aktivierter Aufnahme wird der Text zur Bildunterschrift. Fehlt das Bild nach 15 Sekunden oder unterstützt der Dienst keine Bildunterschriften, geht nur Text raus. Ein neues Klingeln an derselben Tür beendet das Warten auf das vorige Bild. Beim Testklingeln entfallen Aufnahme und Chatversand. Die Bedingungen für Chats ändern nichts an der Aufnahme und den Handy-Benachrichtigungen.
+
 ## Einrichten
 
 Jede Kamera in Home Assistant kann zur Türklingel werden, auch ohne eigene Klingeltaste. Öffne als Administrator in der Karte **Einstellungen → Türklingel → Türklingel mit Kamera → Einrichten**:
@@ -84,6 +94,7 @@ Wo deine Stimme herauskommt, hängt von der Klingel ab. **Sprechen** erscheint n
 
 * **Stationen** zählt die offenen ChatAssistant-Stationen, an die das Ereignis gesendet wurde. Passive Einträge im Geräteverzeichnis und Push-Ziele zählen nicht mit.
 * **Push** zeigt je Ziel die Übergabe an Home Assistant. Auch bei **0** Stationen kann dort **Übergeben** stehen. Ob das Handy die Nachricht angezeigt hat, erfährt die Karte nicht. Ein Strich bedeutet, dass kein zugehöriges Push-Ergebnis vorliegt.
+* **Push und Chats** zeigt zusätzlich das Ergebnis je Chat in der Reihenfolge im Profil. Tippe als Administrator auf das Vorschaubild, um es zu vergrößern oder zu löschen. Bereits versandte Kopien bleiben erhalten.
 
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_desktop.png" alt="Pop-up beim Klingeln mit Livebild der Haustür und Knopf zum Öffnen der Tür" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_doorbell_popup_mobile.png" alt="Pop-up beim Klingeln auf einem Handy" width="300">
@@ -91,11 +102,37 @@ Wo deine Stimme herauskommt, hängt von der Klingel ab. **Sprechen** erscheint n
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_desktop.png" alt="Türklingel-Reiter mit Kamera und letzten Klingelereignissen am Desktop" width="640">
 <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_camera_mobile.png" alt="Türklingelkamera und Bedienelemente auf einem Handy" width="300">
 
+## An der Tür übersetzen
+
+**🧪 Experimentell** · Ab Werk aus, nur für Eufy-Klingeln und Administratoren. Spricht zum Beispiel ein Paketbote kein Deutsch, liest du auf Deutsch, was er sagt, und antwortest auf Deutsch. Er hört die Antwort in seiner Sprache.
+
+**Einschalten:** Setze im Klingelprofil den Haken bei **An der Tür übersetzen**. Herstellerprofil Eufy, **Eufy-WS-URL**, Seriennummer und eine Assist-Pipeline müssen eingetragen sein.
+
+**Benutzen:** Tippe im Klingelfenster oder in der Kameraansicht auf **Übersetzen** und wähle die Sprache.
+
+1. Die Tür sagt dem Besuch in seiner Sprache, dass automatisch übersetzt wird. Erst danach hört sie zu.
+2. Was er sagt, steht groß auf Deutsch da, das Original klein darunter.
+3. Antworte mit einem fertigen Satz, tippe eine Antwort oder tippe auf **Deutsch sprechen** und danach auf **Fertig, übersetzen**. Eine Aufnahme ist höchstens 15 Sekunden lang.
+
+Es spricht immer nur eine Seite. Während die Tür spricht, hört sie nicht zu. Sagt der Besuch etwa eine Minute nichts, pausiert das Zuhören, bis du auf **Weiter zuhören** tippst. Nach fünf Minuten endet das Gespräch. Übersetzen kann immer nur ein Gerät.
+
+| Was du brauchst | Fertige Sätze | Frei antworten | Besuch verstehen |
+|---|---|---|---|
+| Stimme der Assist-Pipeline in dieser Sprache | ja | ja | ja |
+| KI unter **Übersetzung** | nein | ja | ja |
+| Spracherkennung der Pipeline in dieser Sprache | nein | nein | ja |
+
+Fertige Sätze liegen auf Deutsch, Englisch, Polnisch, Türkisch, Rumänisch, Ukrainisch und Russisch bei. Mit einer KI kommen weitere Sprachen dazu. Steht **(nur Ansagen)** neben einer Sprache, kann die Tür sie sprechen, aber nicht verstehen. Die Sprache wird nicht automatisch erkannt.
+
+> [!NOTE]
+> 🌍 Bei Cloud-Diensten verlassen Ton und Text das Haus: Spracherkennung und Stimme kommen aus der Assist-Pipeline, die Übersetzung von der gewählten KI. ChatAssistant speichert davon nichts. Automatische Übersetzungen können falsch sein. Der Besuch kann damit nichts auslösen, die Tür öffnest nur du.
+
 ## Push aufs Handy (Companion-App)
 
 Ein Profil kann Handys mit der Home-Assistant-App benachrichtigen. Die Push kommt auch an, wenn die App geschlossen oder keine Home-Assistant-Seite offen ist, also genau dann, wenn kein Overlay erscheinen kann.
 
-* Sie zeigt das Ereignisbild, beim langen Drücken die Live-Kamera, und kommt auf dem iPhone als zeitkritisch auch im Fokus-Modus durch.
+* Mit **Beim Klingeln ein Bild aufnehmen** geht die Meldung sofort ohne Bild direkt an die registrierte Companion-App. Jedes Handy braucht dafür einen eindeutigen Gerätenamen. Sobald das Bild bereit ist, fordert ChatAssistant eine lautlose Aktualisierung derselben Meldung an. Die App braucht zum Laden des Bildes Administratorrechte.
+* Ohne diese Option zeigt die Meldung das Ereignisbild, beim langen Drücken die Live-Kamera, und kommt auf dem iPhone als zeitkritisch auch im Fokus-Modus durch.
 * **Ansehen** öffnet Home Assistant, wo das Overlay noch läuft.
 * Optional gibt es einen Knopf **Tür öffnen**. Er braucht ein Türöffner-Skript im Profil, das Handy verlangt vorher Entsperren, und er wirkt nur, solange es klingelt (höchstens 3 Minuten). Ab Werk aus.
 * Einstellen im Profil: **Push aufs Handy (Companion-App)** und **Knopf „Tür öffnen“ in der Push-Nachricht**.

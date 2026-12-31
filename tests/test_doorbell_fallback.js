@@ -440,6 +440,7 @@ test("popup binds the discovered speaker and preserves the quick reply order", a
     _rt: { state: { _hass: { user: { is_admin: true } } }, cameras: [camera] },
     _doorbellVideoSession: { _syncSound() {} },
     _bindTalkback: context.Dock.prototype._bindTalkback,
+    _bindTranslate() {},
     _watchVisit: (_, live) => { selection = live.index; },
   };
   await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);

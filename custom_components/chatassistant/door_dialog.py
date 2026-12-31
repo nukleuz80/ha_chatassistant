@@ -21,7 +21,16 @@ from . import door_audio
 from .announce import async_announce, in_quiet_time
 from .call_media import save_media
 from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO, DOMAIN
-from .door_audio import DEFAULT, RATE, DoorAudio, Eufy, Talkback, Turn, open_audio
+from .door_audio import (
+    DEFAULT,
+    LIVESTREAM_START_S,
+    RATE,
+    DoorAudio,
+    Eufy,
+    Talkback,
+    Turn,
+    open_audio,
+)
 from .door_faces import recognized
 from .door_flow import (
     YES,
@@ -62,7 +71,7 @@ QUESTION_S = 15
 REPLIES = ("coming", "leave", "tomorrow", "takeover")
 
 
-def get_pipeline(hass: HomeAssistant, pipeline_id: str) -> Pipeline:
+def get_pipeline(hass: HomeAssistant, pipeline_id: str | None) -> Pipeline:
     from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 
     return async_get_pipeline(hass, pipeline_id)
@@ -925,6 +934,7 @@ class Dialog:
 
     async def run(self) -> None:
         self.event("K", self.started)
+        phase = "ended"
         try:
             async with asyncio.timeout(self.visit.profile.timeout_s):
                 if not self.settings.get("pipeline"):
@@ -947,7 +957,11 @@ class Dialog:
                 self.stage = "livestream"
                 self.flow = flow
                 self.prefetch(None)
-                async with open_audio(self.hass, self.settings) as audio:
+                # Leave at least half a minute of the visit for the conversation.
+                start_s = min(
+                    LIVESTREAM_START_S, max(3, self.visit.profile.timeout_s - 30)
+                )
+                async with open_audio(self.hass, self.settings, start_s) as audio:
                     self.ensure_active()
                     self.stream_ready = time.monotonic()
                     if not isinstance(audio, Eufy):
@@ -978,6 +992,8 @@ class Dialog:
                 redact_sensitive_text(type(err).__name__),
             )
             self.event("failed")
+            # The station shows that the assistant could not take the door.
+            phase = "failed"
         finally:
             await self.discard_prompts()
             if _TIMINGS.isEnabledFor(logging.DEBUG):
@@ -988,4 +1004,4 @@ class Dialog:
             self.entries.clear()
             self.last_pcm = b""
             self.event("ended")
-            self.visit.stop()
+            self.visit.stop(phase)

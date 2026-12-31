@@ -26,6 +26,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.selector import (
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     SelectOptionDict,
@@ -37,8 +38,10 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.util import dt as dt_util
 from homeassistant.util.network import is_host_valid, is_local
 
+from .app_address import APP_WAHA, async_app_url
 from .const import (
     CHILD_SEND_LIMITS,
     CONF_AI_SUMMARY_ENABLED,
@@ -55,7 +58,9 @@ from .const import (
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
     CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_FACEBOOK_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_PLAYSTATION_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
@@ -80,6 +85,7 @@ from .const import (
     CONF_SHARED_SECRET,
     CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
+    CONF_SIGNAL_LINK_KNOWN,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
@@ -104,7 +110,6 @@ from .const import (
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
-    DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
@@ -120,6 +125,8 @@ from .doorbell import (
     ring_event_type,
 )
 from .family_alerts import ALERTS, shared_friend
+from .friend_manager import CONF_FRIEND_ORIGINS, friend_origin
+from .messenger import facebook
 from .messenger.base import MessengerError
 from .messenger.discord import (
     DiscordApiError,
@@ -130,11 +137,13 @@ from .messenger.discord import (
 )
 from .messenger.matrix import (
     MatrixApiError,
+    MatrixDiscoveryError,
     async_load_session as async_load_matrix_session,
     async_login as async_matrix_login,
     async_remove_session as async_remove_matrix_session,
     async_save_session as async_save_matrix_session,
 )
+from .messenger.playstation import async_login as async_playstation_login
 from .messenger.signal_cli import (
     SignalClient,
     async_test_connection as async_test_signal,
@@ -148,10 +157,26 @@ from .messenger.telegram_user import (
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .phonebook import async_test_carddav, async_test_login
 from .push import phone_targets
+from .shared_entities import (
+    CONTROL_DOMAINS,
+    LIMIT,
+    SHARING,
+    ControlMirror,
+    controllable,
+    deadline,
+    offline_source,
+    selectable,
+    source_id,
+    source_key,
+)
 from .tablet_wake import browser_mod_loaded
 from .telephony import async_test_app
 from .translation import normalize_language
-from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
+from .websocket_xplora import (
+    async_xplora_message_entries,
+    async_xplora_thread_name,
+    clean_watch_number,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,6 +187,7 @@ PHONEBOOK_MANUAL = "manual"
 
 from .config_flow_steps import (
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     AnnounceOptionsMixin,
     CallsOptionsMixin,
     MessengerOptionsMixin,
@@ -210,6 +236,7 @@ __all__ = [
     "async_test_signal",
     "async_xplora_message_entries",
     "async_xplora_thread_name",
+    "clean_watch_number",
     "discovery_candidates",
 ]
 
@@ -353,6 +380,10 @@ class ChatAssistantConfigFlow(
             return await self._async_step_reauth_telegram(user_input)
         if self._reauth_module == "matrix":
             return await self.async_step_reauth_matrix(user_input)
+        if self._reauth_module == "facebook":
+            return await self.async_step_reauth_facebook(user_input)
+        if self._reauth_module == "playstation":
+            return await self.async_step_reauth_playstation(user_input)
         if self._reauth_module == "discord":
             return await self.async_step_reauth_discord(user_input)
         if self._reauth_module == "whatsapp":
@@ -370,9 +401,10 @@ class ChatAssistantConfigFlow(
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         current = {**entry.data, **entry.options}
+        app_url = await async_app_url(self.hass, APP_WAHA, current.get(CONF_WAHA_URL))
         if user_input is not None:
             url = (
-                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                str(user_input.get(CONF_WAHA_URL) or app_url)
                 .strip()
                 .rstrip("/")
             )
@@ -402,7 +434,7 @@ class ChatAssistantConfigFlow(
             {
                 vol.Required(
                     CONF_WAHA_URL,
-                    default=str(current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)),
+                    default=app_url,
                 ): str,
                 vol.Optional(
                     CONF_WAHA_API_KEY,
@@ -444,6 +476,18 @@ class ChatAssistantConfigFlow(
                         else "signal_cannot_connect"
                     )
                 else:
+                    if user_input.get("signal_relink"):
+                        # The card shows a new QR code; the account the phone
+                        # links is stored once it appears in the gateway.
+                        return self._reauth_done(
+                            entry,
+                            {
+                                **entry.options,
+                                CONF_SIGNAL_URL: url,
+                                CONF_SIGNAL_NUMBER: "",
+                                CONF_SIGNAL_LINK_KNOWN: sorted(accounts),
+                            },
+                        )
                     if not number and len(accounts) > 1:
                         errors[CONF_SIGNAL_NUMBER] = "signal_choose_account"
                     elif number not in accounts:
@@ -455,6 +499,7 @@ class ChatAssistantConfigFlow(
                                 **entry.options,
                                 CONF_SIGNAL_URL: url,
                                 CONF_SIGNAL_NUMBER: number,
+                                CONF_SIGNAL_LINK_KNOWN: None,
                             },
                         )
 
@@ -463,10 +508,11 @@ class ChatAssistantConfigFlow(
                 vol.Required(
                     CONF_SIGNAL_URL, default=str(current.get(CONF_SIGNAL_URL, ""))
                 ): str,
-                vol.Required(
+                vol.Optional(
                     CONF_SIGNAL_NUMBER,
                     default=str(current.get(CONF_SIGNAL_NUMBER, "")),
                 ): signal_number_field(accounts),
+                vol.Optional("signal_relink", default=False): bool,
             }
         )
         return self.async_show_form(
@@ -545,6 +591,8 @@ class ChatAssistantConfigFlow(
                     new_session = await async_matrix_login(
                         self.hass, homeserver, user, password, token
                     )
+                except MatrixDiscoveryError:
+                    errors["base"] = "matrix_discovery_failed"
                 except MatrixApiError as err:
                     errors["base"] = (
                         "matrix_invalid_login"
@@ -582,6 +630,53 @@ class ChatAssistantConfigFlow(
         )
         return self.async_show_form(
             step_id="reauth_matrix", data_schema=schema, errors=errors
+        )
+
+    async def async_step_reauth_facebook(
+        self, user_input: dict[str, object] | None = None
+    ) -> ConfigFlowResult:
+        """Renew the private bridge session."""
+        entry = self._get_reauth_entry()
+        if not entry.options.get(CONF_MSG_FACEBOOK_ENABLED):
+            return self.async_abort(reason="facebook_disabled")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not all(str(user_input.get(key, "")).strip() for key in facebook.FIELDS):
+                errors["base"] = "facebook_fields"
+            else:
+                error = await facebook.async_configure(
+                    self.hass, user_input, reauth=entry
+                )
+                if error == "facebook_disabled" or not entry.options.get(
+                    CONF_MSG_FACEBOOK_ENABLED
+                ):
+                    return self.async_abort(reason="facebook_disabled")
+                if not error:
+                    return self._reauth_done(entry, entry.options)
+                errors["base"] = error
+        return self.async_show_form(
+            step_id="reauth_facebook",
+            data_schema=vol.Schema(
+                {vol.Required(key): _PASSWORD_SELECTOR for key in facebook.FIELDS}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reauth_playstation(
+        self, user_input: dict[str, object] | None = None
+    ) -> ConfigFlowResult:
+        """Restore the same PlayStation account and reload once."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = str(user_input.pop("playstation_npsso", "")).strip()
+            if error := await async_playstation_login(self.hass, token, reauth=True):
+                errors["base"] = error
+            else:
+                return self._reauth_done(entry, entry.options)
+        schema = vol.Schema({vol.Required("playstation_npsso"): _PASSWORD_SELECTOR})
+        return self.async_show_form(
+            step_id="reauth_playstation", data_schema=schema, errors=errors
         )
 
     async def async_step_reauth_discord(
@@ -738,7 +833,7 @@ _MENUS = {
         "finish",
     ],
     "house": [
-        "card", "reachability", "screen_share", "babyphone", "family_alerts",
+        "card", "reachability", "screen_share", "babyphone", "family_alerts", SHARING,
         "cameras",
     ],
     "notifications": ["push", "announce", "read_aloud"],
@@ -749,8 +844,11 @@ _MENUS = {
         "signal",
         "matrix",
         "discord",
+        "facebook",
+        "playstation",
         "child_messenger",
         "xplora_access",
+        "action_contacts",
     ],
     "intelligence": ["transcription", "ai", "weekly_review"],
     "data_privacy": ["user_access", "privacy", "statistics"],
@@ -856,9 +954,18 @@ def _with_back(
     return vol.Schema(fields)
 
 
+def is_admin_request() -> bool:
+    """Check the requesting user before displaying or changing private grants."""
+    request = current_request.get()
+    return request is None or bool(
+        (user := request.get(KEY_HASS_USER)) and user.is_admin
+    )
+
+
 class ChatAssistantOptionsFlow(
     CallsOptionsMixin,
     AccessOptionsMixin,
+    ActionContactsOptionsMixin,
     PhoneOptionsMixin,
     AnnounceOptionsMixin,
     TranscriptionOptionsMixin,
@@ -880,6 +987,10 @@ class ChatAssistantOptionsFlow(
 
     def __init__(self) -> None:
         """Initialize the flow state."""
+        self._sharing_friend = ""
+        self._share_sources: dict[str, str] = {}
+        self._exposure_keys: dict[str, str] = {}
+        self._original_grant: Mapping[str, object] = {}
         self._parent = "init"
         self._menu_texts: dict[str, str] = {}
         self._tg_login: TelegramLogin | None = None
@@ -940,6 +1051,238 @@ class ChatAssistantOptionsFlow(
             data_schema = _with_back(step_id, data_schema, self.config_entry.options)
         return super().async_show_form(
             step_id=step_id, data_schema=data_schema, **kwargs
+        )
+
+    async def async_step_shared_entities(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the household before displaying any existing grant."""
+        if not is_admin_request():
+            return self.async_abort(reason="friend_admin_only")
+        runtime = self._runtime_data()
+        friends = runtime.session_manager.friends.friends if runtime else {}
+        choices = [
+            SelectOptionDict(value=f.friend_id, label=f.name)
+            for f in friends.values()
+            if shared_friend(f)
+        ]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            if self._back:
+                return self._menu("house")
+            self._sharing_friend = user_input.get("friend", "")
+            if shared_friend(friends.get(self._sharing_friend)):
+                return await self.async_step_share_selection()
+            errors["friend"] = "family_friend_required"
+        if not choices:
+            return self.async_show_form(
+                step_id=SHARING,
+                data_schema=vol.Schema({}),
+                errors={"base": "share_no_friend"},
+            )
+        return self.async_show_form(
+            step_id=SHARING,
+            data_schema=vol.Schema(
+                {
+                    vol.Optional("friend"): SelectSelector(
+                        SelectSelectorConfig(options=choices)
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_share_selection(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save one grant, or revoke it even if the peer is unreachable."""
+        if not is_admin_request():
+            return self.async_abort(reason="friend_admin_only")
+        runtime = self._runtime_data()
+        manager = runtime.session_manager if runtime else None
+        fid = self._sharing_friend
+        friend = manager.friends.friends.get(fid) if manager else None
+        if not manager or not friend or not shared_friend(friend):
+            return await self.async_step_shared_entities()
+        grants = dict(self.config_entry.options.get(SHARING, {}))
+        previous = grants.get(fid, {})
+        # A stale form must not undo another administrator's revocation.
+        if user_input is not None and previous != self._original_grant:
+            return await self.async_step_shared_entities()
+        self._original_grant = previous
+        sharing = manager.remote.sharing
+        retired = sharing.retired.get(fid, []) if sharing else []
+        selected = [
+            eid
+            for source in previous.get("sources", [])
+            if source not in retired and (eid := source_id(self.hass, source))
+        ]
+        day = previous.get("until")
+        available = {
+            state.entity_id: source_key(self.hass, state.entity_id)
+            for state in self.hass.states.async_all(list(CONTROL_DOMAINS))
+            if controllable(self.hass, state.entity_id)
+        }
+        controls = []
+        if not day or (deadline(day) or 0) > dt_util.utcnow().timestamp():
+            for eid in selected:
+                source = source_key(self.hass, eid)
+                if source not in previous.get("controls", []):
+                    continue
+                if eid in available or offline_source(self.hass, eid):
+                    available[eid] = source
+                    controls.append(eid)
+        incoming = {
+            key: mirror
+            for key, mirror in (sharing.mirrors.get(fid, {}) if sharing else {}).items()
+            if isinstance(mirror, ControlMirror)
+        }
+        expose = [
+            key
+            for key, mirror in incoming.items()
+            if mirror.exposure_key in previous.get("expose", [])
+        ]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._read_form(user_input)
+            ids = user_input.get("entities", [])
+            controls = user_input.get("controls", []) if ids else []
+            expose = user_input.get("expose", [])
+            day = user_input.get("until") if ids else None
+            if len(ids) > LIMIT or len(set(ids)) != len(ids):
+                errors["entities"] = "share_limit"
+            elif any(
+                self._share_sources.get(eid) != source_key(self.hass, eid)
+                or (eid not in selected and not selectable(self.hass, eid))
+                for eid in ids
+            ):
+                errors["entities"] = "share_invalid"
+            if len(set(controls)) != len(controls) or any(
+                eid not in ids
+                or eid not in available
+                or self._share_sources.get(eid) != available[eid]
+                for eid in controls
+            ):
+                errors["controls"] = "share_control_invalid"
+                controls = []
+            if any(
+                key not in incoming
+                or self._exposure_keys.get(key) != incoming[key].exposure_key
+                for key in expose
+            ):
+                errors["expose"] = "share_control_invalid"
+                expose = []
+            try:
+                end = deadline(day)
+                if end is not None and end <= dt_util.utcnow().timestamp():
+                    errors["until"] = "share_past"
+            except (ValueError, OverflowError):
+                errors["until"] = "share_past"
+            if not errors:
+                sources = [self._share_sources[eid] for eid in ids]
+                result = None
+                # Revoking access never depends on a working network connection.
+                if set(sources) - set(previous.get("sources", [])):
+                    result = await manager._async_post_remote(
+                        friend.url,
+                        friend.secret,
+                        SHARING,
+                        {"probe": True},
+                        8,
+                        queueable=False,
+                        quiet=True,
+                    )
+                if (
+                    manager.friends.friends.get(fid) is not friend
+                    or not shared_friend(friend)
+                    or self.config_entry.options.get(SHARING, {}) != grants
+                ):
+                    return await self.async_step_shared_entities()
+                if (
+                    isinstance(result, dict)
+                    and result.get("error") == "unsupported_action"
+                ):
+                    errors["base"] = "share_update"
+                elif isinstance(result, dict) and (
+                    result.get("error") == "forbidden"
+                    or result.get("status") == "unauthorized"
+                ):
+                    errors["base"] = "family_friend_required"
+                else:
+                    if sources or expose:
+                        grant: dict[str, object] = {"sources": sources, "until": day}
+                        if controls:
+                            grant["controls"] = [available[eid] for eid in controls]
+                        if expose:
+                            grant["expose"] = [
+                                self._exposure_keys[key] for key in expose
+                            ]
+                        if retired and grant == previous:
+                            grant["renewed"] = True
+                        grants[fid] = grant
+                    else:
+                        grants.pop(fid, None)
+                    if sharing and (grants.get(fid) != previous or retired):
+                        sharing.changing_grant(fid)
+                    return self._save({SHARING: grants})
+            selected = [
+                eid
+                for eid in ids
+                if self._share_sources.get(eid) == source_key(self.hass, eid)
+            ]
+        self._exposure_keys = {
+            key: mirror.exposure_key for key, mirror in incoming.items()
+        }
+        allowed = [
+            state.entity_id
+            for state in self.hass.states.async_all(["sensor", "binary_sensor"])
+            if selectable(self.hass, state.entity_id)
+        ]
+        self._share_sources = {
+            eid: source_key(self.hass, eid)
+            for eid in set(allowed) | set(selected) | available.keys()
+        }
+        return self.async_show_form(
+            step_id="share_selection",
+            description_placeholders={"friend": friend.name},
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        "entities", description={"suggested_value": selected}
+                    ): EntitySelector(
+                        EntitySelectorConfig(
+                            domain=["sensor", "binary_sensor", *CONTROL_DOMAINS],
+                            multiple=True,
+                            include_entities=sorted(self._share_sources),
+                        )
+                    ),
+                    vol.Optional(
+                        "controls", description={"suggested_value": controls}
+                    ): EntitySelector(
+                        EntitySelectorConfig(
+                            domain=list(CONTROL_DOMAINS),
+                            multiple=True,
+                            include_entities=sorted(available),
+                        )
+                    ),
+                    vol.Optional(
+                        "expose", description={"suggested_value": expose}
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            multiple=True,
+                            options=[
+                                SelectOptionDict(value=key, label=mirror.reading.name)
+                                for key, mirror in incoming.items()
+                            ],
+                        )
+                    ),
+                    vol.Optional(
+                        "until", description={"suggested_value": day}
+                    ): DateSelector(),
+                }
+            ),
+            errors=errors,
         )
 
     async def async_step_family_alerts(
@@ -1140,6 +1483,8 @@ class ChatAssistantOptionsFlow(
                 "whatsapp": current.get(CONF_MSG_WHATSAPP_ENABLED),
                 "matrix": current.get(CONF_MSG_MATRIX_ENABLED),
                 "discord": current.get(CONF_MSG_DISCORD_ENABLED),
+                "facebook": current.get(CONF_MSG_FACEBOOK_ENABLED),
+                "playstation": current.get(CONF_MSG_PLAYSTATION_ENABLED),
             },
             "phone": {
                 "phone": current.get(CONF_PHONE_ENABLED),
@@ -1505,6 +1850,13 @@ class ChatAssistantOptionsFlow(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Calls, remote pairing and notification bridges."""
+        request = current_request.get()
+        if (
+            request is not None
+            and (user := request.get(KEY_HASS_USER))
+            and not user.is_admin
+        ):
+            return self.async_abort(reason="friend_admin_only")
         current_options = {**self.config_entry.data, **self.config_entry.options}
         errors: dict[str, str] = {}
 
@@ -1517,6 +1869,14 @@ class ChatAssistantOptionsFlow(
                     flat.update(value)
                 else:
                     flat[key] = value
+            origins = flat.get(CONF_FRIEND_ORIGINS, [])
+            normalized = (
+                list(map(friend_origin, origins)) if isinstance(origins, list) else [None]
+            )
+            if None in normalized:
+                errors[CONF_FRIEND_ORIGINS] = "invalid_friend_origin"
+            else:
+                flat[CONF_FRIEND_ORIGINS] = list(dict.fromkeys(normalized))
             remote_url = str(flat.get(CONF_REMOTE_URL) or "").strip()
             previous = str(current_options.get(CONF_REMOTE_URL) or "").strip()
             if remote_url and (error := _remote_url_error(remote_url, previous)):
@@ -1551,6 +1911,10 @@ class ChatAssistantOptionsFlow(
 
         schema = vol.Schema(
             {
+                vol.Optional(
+                    CONF_FRIEND_ORIGINS,
+                    default=current_options.get(CONF_FRIEND_ORIGINS, []),
+                ): TextSelector(TextSelectorConfig(multiple=True)),
                 vol.Optional(
                     CONF_REMOTE_ENABLED,
                     default=current_options.get(CONF_REMOTE_ENABLED, False),

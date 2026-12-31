@@ -16,6 +16,7 @@ Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschle
 | Untertitel „Automatisch“ / „Browser“ | Mikrofonton kann an einen Spracherkennungsdienst gehen. Der Anbieter hängt vom Browser ab. | aus („Nur Home Assistant“) |
 | Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | abhängig von der gewählten Engine und möglichen Ersatzdiensten |
 | Push aufs Handy | Anrufer- und Gerätename über den eingerichteten Benachrichtigungsdienst | aus |
+| Push für Messenger-Nachrichten | Name, Nachrichtentext und Messenger über Apple oder Google. Einmal-Ansichten nur als „Neue Nachricht“ | aus |
 | Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
 | Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
 | Standort im Messenger teilen | Koordinaten und bei Zonen der Name gehen an den Messenger-Chat. Beim Öffnen der Standortkarte erhält OpenStreetMap die Koordinaten. | nur bei Nutzung |

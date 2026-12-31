@@ -216,6 +216,10 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         """Return the snapshot file."""
         if not re.match(SNAPSHOT_FILENAME_RE, filename):
             return web.Response(status=404)
+        door = filename.startswith("door_")
+        user = request.get("hass_user")
+        if door and (user is None or not user.is_admin):
+            return web.Response(status=403)
         if not _may_use(self.hass, request, CAMERAS, CALLS, HISTORY):
             return web.Response(status=403)
         path = Path(self.hass.config.path(*SNAPSHOT_DIR, filename))
@@ -225,8 +229,10 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         return web.FileResponse(
             path,
             headers={
-                "Cache-Control": "private, max-age=3600",
-                "Content-Type": "image/jpeg",
+                "Cache-Control": "no-store" if door else "private, max-age=3600",
+                "Content-Type": (
+                    "image/png" if filename.endswith(".png") else "image/jpeg"
+                ),
                 "X-Content-Type-Options": "nosniff",
             },
         )
@@ -291,6 +297,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         from .error_text import async_error_text
         from .messenger.base import (
             MessengerError,
+            MessengerSendUnconfirmedError,
             OutgoingMedia,
             media_kind_for_mime,
             messenger_action_error,
@@ -321,6 +328,16 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
             return reject(None, status_code=404)
         if not request.content_type.startswith("multipart/"):
             return reject("Expected multipart/form-data", status_code=400)
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.messenger_hub is None:
+            return reject("ChatAssistant is not loaded", status_code=503)
+        hub = runtime_data.messenger_hub
+        # Taken before the upload is read: an account swapped meanwhile
+        # (Signal) must not send it, its old instance refuses instead
+        try:
+            target = hub.get(module)
+        except MessengerError as err:
+            return reject(redact_sensitive_text(str(err)), status_code=400)
         fields: dict[str, str] = {}
         filename = "file"
         try:
@@ -356,12 +373,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         reply_to = fields.get("reply_to") or None
         if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
             return reject("Invalid reply", status_code=400)
-        runtime_data = get_runtime_data(self.hass)
-        if runtime_data is None or runtime_data.messenger_hub is None:
-            return reject("ChatAssistant is not loaded", status_code=503)
-        hub = runtime_data.messenger_hub
         try:
-            target = hub.get(module)
             if fields.get("status") == "1":
                 # A status goes to all contacts, never into the chat of the URL.
                 if "status_photo" not in target.capabilities or mime not in (
@@ -420,6 +432,14 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         except HomeAssistantError as err:
             return reject(
                 await async_error_text(self.hass, err), status_code=400
+            )
+        except MessengerSendUnconfirmedError as err:
+            # Maybe sent after all: the text says so instead of the gateway's
+            return reject(
+                await async_error_text(
+                    self.hass, messenger_action_error(err.translation_key)
+                ),
+                status_code=400,
             )
         except MessengerError as err:
             return reject(redact_sensitive_text(str(err)), status_code=400)
