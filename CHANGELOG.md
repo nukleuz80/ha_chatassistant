@@ -5,6 +5,16 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.44] - 2026-12-31
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- 🧪 **Several baby monitor rooms at once:** One device can watch and hear up to four rooms together. Each room has its own sound, status and failure warning. Add more rooms in the live view. This has not been widely tested on the iPhone yet.
+- **Measure camera sound:** The new action **Test camera door audio** shows administrators how quickly a Reolink camera speaks, how delayed its sound is and how long the echo lasts. Nothing is recorded. It prepares the autonomous door assistant for cameras.
+
+---
+
 ## [1.1.0-rc.43] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
