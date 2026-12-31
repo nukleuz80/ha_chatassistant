@@ -847,3 +847,150 @@ async def test_quiet_stream_and_muted_stream(hass: HomeAssistant) -> None:
             assert muted.speaking_chunks >= 1
             assert muted.speaking_peak_rms == 0.0
             assert muted.post_speak_peak_rms == 0.0
+
+
+async def test_pipelined_packets_and_end_before_close(hass: HomeAssistant) -> None:
+    """Slow packet ACKs pipeline up to MAX_IN_FLIGHT and end is recorded before _close."""
+    import time as _time
+
+    in_flight_now = 0
+    max_in_flight = 0
+    stop_finished_at = 0.0
+
+    class SlowWire(FakeWire):
+        def __init__(self) -> None:
+            super().__init__()
+            self._connection = SimpleNamespace(send=self._slow_send)
+
+        async def _slow_send(
+            self,
+            data: bytes,
+            cmd_id: int,
+            full_mess_id: int,
+            channel: int | None = None,
+        ) -> None:
+            nonlocal in_flight_now, max_in_flight
+            in_flight_now += 1
+            max_in_flight = max(max_in_flight, in_flight_now)
+            try:
+                await asyncio.sleep(0.25)
+            finally:
+                in_flight_now -= 1
+
+        async def send(
+            self, cmd_id: int, channel: int | None = None, *, body: str = ""
+        ) -> str:
+            nonlocal stop_finished_at
+            if cmd_id == reolink.STOP and self.commands:
+                await asyncio.sleep(0.2)
+                stop_finished_at = _time.monotonic()
+            return await super().send(cmd_id, channel, body=body)
+
+    wire = SlowWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+
+    @asynccontextmanager
+    async def long_pcm(_hass: HomeAssistant, *_args: object) -> Any:
+        # 12 blocks = 6 pipelined writes at 16 kHz (48960 bytes ~ 1.53 s)
+        yield SimpleNamespace(
+            communicate=AsyncMock(return_value=(b"\x01\x00" * 24480, b""))
+        )
+
+    async def run_measure(channel: CameraDoorAudio) -> CameraAudioMetrics:
+        async def emit() -> None:
+            for _ in range(12):
+                q.put_nowait(_silence_chunk())
+                await asyncio.sleep(0.02)
+
+        emitter = asyncio.create_task(emit())
+        try:
+            return await channel.measure(b"tts-wav")
+        finally:
+            emitter.cancel()
+            await asyncio.gather(emitter, return_exceptions=True)
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(reolink, "ffmpeg", side_effect=long_pcm),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            metrics = await run_measure(channel)
+            assert max_in_flight > 1
+            assert max_in_flight <= reolink.MAX_IN_FLIGHT
+            assert stop_finished_at > 0.0
+            assert channel._last_play_end < stop_finished_at
+            assert metrics.expected_duration_s > 1.0
+            assert metrics.packet_wait_median_s >= 0.2
+            assert metrics.packet_wait_max_s >= 0.2
+            assert metrics.ring_overflowed is False
+
+
+async def test_pipelined_send_error_and_cancel_cleanup(hass: HomeAssistant) -> None:
+    """In-flight send errors and cancellations clean up remaining tasks cleanly."""
+    calls = 0
+
+    class FailingWire(FakeWire):
+        def __init__(self) -> None:
+            super().__init__()
+            self._connection = SimpleNamespace(send=self._send_err)
+
+        async def _send_err(
+            self,
+            data: bytes,
+            cmd_id: int,
+            full_mess_id: int,
+            channel: int | None = None,
+        ) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise ConnectionError("lost")
+            await asyncio.sleep(0.05)
+
+    wire = FailingWire()
+    _, entity_id = await _register_camera(hass, wire)
+    proc = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = asyncio.Queue()
+
+    @asynccontextmanager
+    async def long_pcm(_hass: HomeAssistant, *_args: object) -> Any:
+        yield SimpleNamespace(
+            communicate=AsyncMock(return_value=(b"\x01\x00" * 16320, b""))
+        )
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(reolink, "ffmpeg", side_effect=long_pcm),
+        patch.object(reolink, "SENTENCE_LEAD_S", 0.01),
+        patch.object(reolink, "LEAD_S", 0.01),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            with pytest.raises(ConnectionError):
+                await channel.play(b"tts-wav", lambda: None)
+
+
+async def test_ring_buffer_overflow_reported(hass: HomeAssistant) -> None:
+    """Evicting unconsumed chunks from the ring buffer sets ring_overflowed."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_silence_chunk()], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(hass, entity_id) as channel:
+            for _ in range(MAX_BUFFER_CHUNKS + 10):
+                q.put_nowait(_silence_chunk())
+            await asyncio.sleep(0.05)
+            assert channel._listener.consume_ring_overflowed() is True
+            assert channel._listener.consume_ring_overflowed() is False

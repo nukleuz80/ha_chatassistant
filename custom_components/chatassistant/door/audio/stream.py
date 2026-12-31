@@ -34,7 +34,7 @@ STREAM_STALL_TIMEOUT_S = 5.0
 PCM_SAMPLE_BYTES = 4
 PCM_CHUNK_BYTES = 4096
 MAX_CONFIGURED_DELAY_S = 10.0
-MAX_BUFFER_CHUNKS = 250
+MAX_BUFFER_CHUNKS = 1000
 VAD_THRESHOLD = 0.01
 MIN_CAMERA_THRESHOLD = 0.0015
 MAX_CAMERA_THRESHOLD = 0.05
@@ -178,6 +178,7 @@ class StreamAudioListener:
         self._closed = False
         self._active_proc: asyncio.subprocess.Process | None = None
         self._ring: deque[tuple[int, float, bytes]] = deque(maxlen=MAX_BUFFER_CHUNKS)
+        self._ring_overflowed = False
         self._seq = 0
         self._consumed_seq = 0
         self._cond = asyncio.Condition()
@@ -193,6 +194,12 @@ class StreamAudioListener:
             self._ensure_active()
         if self._stream_error is not None:
             raise self._stream_error
+
+    def consume_ring_overflowed(self) -> bool:
+        """Return and clear whether unconsumed chunks were evicted from the ring."""
+        overflowed = self._ring_overflowed
+        self._ring_overflowed = False
+        return overflowed
 
     def set_playing(self, playing: bool, *, ended_at: float = 0.0) -> None:
         """Track playback state so ambient sampling pauses and echo window updates."""
@@ -285,6 +292,12 @@ class StreamAudioListener:
                                     self._ambient_window
                                 )
                             async with self._cond:
+                                if (
+                                    self._ring.maxlen is not None
+                                    and len(self._ring) >= self._ring.maxlen
+                                    and self._ring[0][0] > self._consumed_seq
+                                ):
+                                    self._ring_overflowed = True
                                 self._seq += 1
                                 self._ring.append((self._seq, time.monotonic(), chunk))
                                 self._cond.notify_all()

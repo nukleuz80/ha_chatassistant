@@ -56,6 +56,10 @@ class CameraAudioMetrics:
     post_speak_peak_rms: float = 0.0
     threshold_rms: float = MIN_CAMERA_THRESHOLD
     speaking_chunks: int = 0
+    expected_duration_s: float = 0.0
+    packet_wait_median_s: float = 0.0
+    packet_wait_max_s: float = 0.0
+    ring_overflowed: bool = False
 
 
 class CameraDoorAudio:
@@ -131,7 +135,9 @@ class CameraDoorAudio:
         try:
             await self._reolink.play(audio, on_started)
         finally:
-            ended_at = time.monotonic() if did_start else 0.0
+            ended_at = (
+                self._reolink.last_ended_at or time.monotonic() if did_start else 0.0
+            )
             if ended_at > 0.0:
                 self._last_play_end = ended_at
             self._listener.set_playing(False, ended_at=ended_at)
@@ -149,6 +155,7 @@ class CameraDoorAudio:
             nonlocal t_started
             t_started = time.monotonic()
 
+        self._listener.consume_ring_overflowed()
         await self.play(audio, on_started)
         if t_started is None:
             raise CameraAudioError("playback did not start")
@@ -206,6 +213,10 @@ class CameraDoorAudio:
             post_speak_peak_rms=post_speak_peak_rms,
             threshold_rms=threshold,
             speaking_chunks=speaking_chunks,
+            expected_duration_s=self._reolink.last_expected_duration_s,
+            packet_wait_median_s=self._reolink.last_packet_wait_median_s,
+            packet_wait_max_s=self._reolink.last_packet_wait_max_s,
+            ring_overflowed=self._listener.consume_ring_overflowed(),
         )
 
 

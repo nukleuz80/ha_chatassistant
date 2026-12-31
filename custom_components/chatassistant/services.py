@@ -890,6 +890,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     "post_speak_peak_rms": round(m.post_speak_peak_rms, 6),
                     "threshold_rms": round(m.threshold_rms, 6),
                     "speaking_chunks": m.speaking_chunks,
+                    "expected_duration_s": round(m.expected_duration_s, 2),
+                    "packet_wait_median_s": round(m.packet_wait_median_s, 3),
+                    "packet_wait_max_s": round(m.packet_wait_max_s, 3),
+                    "ring_overflowed": m.ring_overflowed,
                 }
                 for m in results
             ],
