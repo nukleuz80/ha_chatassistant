@@ -1017,6 +1017,8 @@
               "dialog_rings": "Listen for Eufy rings directly (replaces the entity trigger in autonomous mode)",
               "dialog_url": "Eufy WS URL",
               "dialog_serial": "Eufy doorbell serial number",
+              "dialog_speaker_entity": "Optional loudspeaker (media_player)",
+              "dialog_audio_check": "Check camera audio and echo now",
               "dialog_replies_de": "Quick replies (German)",
               "dialog_replies_en": "Quick replies (English)",
               "dialog_presence": "Presence entities",
@@ -1071,6 +1073,8 @@
               "dialog_face_seconds": "The face may have been recognized this many seconds before or after the ring.",
               "card_button": "Every signed-in user who may see the camera can ring. The camera view of this doorbell then shows no door opener.",
               "dialog_url": "Enter the Eufy server address starting with ws:// or wss:// without credentials. The doorbell needs talkback and FFmpeg.",
+              "dialog_speaker_entity": "Optional media_player to speak through instead of the camera speaker.",
+              "dialog_audio_check": "Tests audio track, speaker, latency, and echo so autonomous mode can be enabled for a camera.",
               "pulse_s": "Only for switches, 1–10 seconds. A pulse set on the device is safer. Home Assistant cannot turn it off after a crash."
             }
           }
@@ -1804,7 +1808,12 @@
       "camera_entity_invalid": "Select a camera entity.",
       "door_pipeline_missing": "Please select an Assist pipeline.",
       "dialog_replies_invalid": "Enter up to four lines of 1 to 100 characters each.",
-      "dialog_invalid": "Specify a valid WS URL, serial number and Assist pipeline with STT and TTS.",
+      "dialog_invalid": "Specify a valid WS URL, serial number and Assist pipeline with STT and TTS, or run the camera audio check.",
+      "dialog_no_audio_track": "The camera stream has no audio track for autonomous mode.",
+      "dialog_no_speaker": "No usable speaker or media_player was found for this door.",
+      "dialog_delay_too_high": "Camera stream delay is too high for autonomous mode.",
+      "dialog_stretch_too_high": "Camera speech stretching or buffer overflow is too high for autonomous mode.",
+      "dialog_audio_check_failed": "The camera audio check failed.",
       "dialog_translate_invalid": "Translating needs the provider profile Eufy, a valid WS URL, serial number and an Assist pipeline with STT and TTS.",
       "ring_placeholder": "Unknown placeholder or unmatched brace.",
       "doorbell_incomplete": "Select the doorbell button. If needed, check the name and camera under Advanced.",
