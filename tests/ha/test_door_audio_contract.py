@@ -41,6 +41,7 @@ from custom_components.chatassistant.door.audio.registry import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.network import NoURLAvailableError
 
 CAMERA_ENTITY = "camera.demo_door"
 MEDIA_ENTITY = "media_player.door_speaker"
@@ -192,11 +193,9 @@ async def test_speaker_contract(hass: HomeAssistant, kind: str) -> None:
                 )
 
         hass.services.async_register("media_player", "play_media", fake_play_media)
+        hass.config.internal_url = "http://127.0.0.1:8123"
         speaker = MediaPlayerAudioSpeaker(hass, MEDIA_ENTITY, reserve_s=0.02)
-        with patch.object(
-            media_player, "save_media", return_value=SimpleNamespace(media_id="m1")
-        ):
-            await speaker.play(audio_bytes, lambda: started_calls.append(True))
+        await speaker.play(audio_bytes, lambda: started_calls.append(True))
         assert bool(calls[0].get("announce")) is (kind == "media_player_announce")
 
     assert started_calls == [True]
@@ -273,35 +272,67 @@ async def test_media_player_edge_cases(hass: HomeAssistant) -> None:
     with pytest.raises(MediaPlayerUnavailableError):
         await speaker.play(_wav_bytes(), lambda: None)
 
-    # Non-WAV audio uses ffmpeg to measure duration
+    # Non-WAV audio uses ffmpeg to convert to WAV
+    hass.config.internal_url = "http://127.0.0.1:8123"
     hass.states.async_set(MEDIA_ENTITY, "idle", {"supported_features": 0})
     hass.services.async_register("media_player", "play_media", AsyncMock())
 
     @asynccontextmanager
     async def fake_ffmpeg(*_a: Any, **_k: Any) -> Any:
         yield SimpleNamespace(
-            communicate=AsyncMock(return_value=(bytes(RATE * 2 // 10), None))
+            communicate=AsyncMock(return_value=(_wav_bytes(0.1), None))
         )
 
-    with (
-        patch.object(media_player, "ffmpeg", side_effect=fake_ffmpeg),
-        patch.object(
-            media_player, "save_media", return_value=SimpleNamespace(media_id="m2")
-        ),
-    ):
+    with patch.object(media_player, "ffmpeg", side_effect=fake_ffmpeg):
         await speaker.play(b"ID3-mp3-data", lambda: None)
+
+    # NoURLAvailableError fails cleanly instead of returning a relative path
+    with (
+        patch.object(media_player, "get_url", side_effect=NoURLAvailableError),
+        pytest.raises(MediaPlayerUnavailableError),
+    ):
+        await speaker.play(_wav_bytes(), lambda: None)
 
     # play_media failure raises MediaPlayerUnavailableError
     hass.services.async_register(
         "media_player", "play_media", AsyncMock(side_effect=RuntimeError("boom"))
     )
-    with (
-        patch.object(
-            media_player, "save_media", return_value=SimpleNamespace(media_id="m3")
-        ),
-        pytest.raises(MediaPlayerUnavailableError),
-    ):
+    with pytest.raises(MediaPlayerUnavailableError):
         await speaker.play(_wav_bytes(), lambda: None)
+
+
+async def test_media_player_unauthenticated_clip_fetch_and_cleanup(
+    hass: HomeAssistant, hass_client_no_auth: Any
+) -> None:
+    """Speaker fetches temporary WAV without auth during play, and gets 404 after."""
+    hass.config.internal_url = "http://127.0.0.1:8123"
+    hass.states.async_set(MEDIA_ENTITY, "idle", {"supported_features": 0})
+    wav_data = _wav_bytes(0.05)
+    client = await hass_client_no_auth()
+    fetched_url = ""
+    fetched_body = b""
+    fetched_type = ""
+
+    async def fake_play_media(call: Any) -> None:
+        nonlocal fetched_url, fetched_body, fetched_type
+        fetched_url = str(call.data["media_content_id"])
+        assert fetched_url.startswith(
+            "http://127.0.0.1:8123/api/chatassistant/door_tts/"
+        )
+        path = "/" + fetched_url.split(":8123/", 1)[1]
+        resp = await client.get(path)
+        assert resp.status == 200
+        fetched_type = resp.content_type
+        fetched_body = await resp.read()
+
+    hass.services.async_register("media_player", "play_media", fake_play_media)
+    speaker = MediaPlayerAudioSpeaker(hass, MEDIA_ENTITY, reserve_s=0.0)
+    await speaker.play(wav_data, lambda: None)
+
+    assert fetched_type == "audio/wav"
+    assert fetched_body == wav_data
+    after = await client.get("/" + fetched_url.split(":8123/", 1)[1])
+    assert after.status == 404
 
 
 async def test_registry_capabilities_and_open_door_audio(hass: HomeAssistant) -> None:
@@ -348,6 +379,7 @@ async def test_registry_capabilities_and_open_door_audio(hass: HomeAssistant) ->
             reader,
         )
 
+    hass.config.internal_url = "http://127.0.0.1:8123"
     hass.services.async_register("media_player", "play_media", AsyncMock())
     with (
         patch.dict(
@@ -359,9 +391,6 @@ async def test_registry_capabilities_and_open_door_audio(hass: HomeAssistant) ->
             },
         ),
         patch.object(stream, "open_stream_ffmpeg", side_effect=fake_ffmpeg),
-        patch.object(
-            media_player, "save_media", return_value=SimpleNamespace(media_id="m4")
-        ),
     ):
         async with open_door_audio(
             hass,

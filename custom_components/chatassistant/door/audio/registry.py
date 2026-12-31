@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 import time
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .base import (
@@ -60,7 +61,11 @@ class DoorAudioPair:
 def capabilities_for(
     hass: HomeAssistant, settings: Mapping[str, object]
 ) -> AudioCapabilities:
-    """Report what a door configuration can hear and speak."""
+    """Report what a door configuration can hear and speak.
+
+    For non-Eufy cameras, ``can_hear`` is a fast structural guess (an audio
+    track is only verified when the stream is probed in setup).
+    """
     adapter = settings.get("adapter")
     if adapter == "eufy" or ("url" in settings and "serial" in settings):
         return AudioCapabilities(can_hear=True, can_speak=True, half_duplex=True)
@@ -134,7 +139,6 @@ async def open_door_audio(
         reolink_speaker = find_speaker(hass, spec)
         if reolink_speaker is None:
             raise CameraUnavailableError("camera speaker unavailable")
-        from homeassistant.config_entries import ConfigEntryState
 
         def _ensure_loaded() -> None:
             if reolink_speaker.entry.state is not ConfigEntryState.LOADED:
