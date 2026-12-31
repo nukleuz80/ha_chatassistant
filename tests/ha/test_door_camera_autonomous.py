@@ -228,6 +228,7 @@ async def test_dialog_run_through_real_open_door_audio(
         language="en",
         tts_engine="tts.test",
         tts_language="en",
+        tts_voice=None,
         stt_engine="stt.test",
         stt_language="en",
     )

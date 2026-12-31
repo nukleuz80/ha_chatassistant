@@ -42,9 +42,9 @@ _LOGGER = logging.getLogger(__name__)
 
 def is_eufy_settings(settings: Mapping[str, object]) -> bool:
     """Return whether settings configure a Eufy WS doorbell."""
-    return settings.get("adapter") == "eufy" or (
-        bool(str(settings.get("url") or "").strip())
-        and bool(str(settings.get("serial") or "").strip())
+    return settings.get("adapter") == "eufy" or bool(
+        str(settings.get("url") or "").strip()
+        or str(settings.get("serial") or "").strip()
     )
 
 
