@@ -47,6 +47,7 @@ from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..speech import voice_options
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
 
@@ -412,7 +413,7 @@ class _EufyVisit(DoorVisit):
                 if pipeline.tts_engine is None or pipeline.tts_language is None:
                     raise ValueError
                 speaker = door_dialog.get_speaker(self.hass, pipeline.tts_engine)
-                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                options = voice_options(speaker, pipeline.tts_voice)
                 async with asyncio.timeout(10):
                     _, data = await speaker.async_get_tts_audio(
                         reply, pipeline.tts_language, options

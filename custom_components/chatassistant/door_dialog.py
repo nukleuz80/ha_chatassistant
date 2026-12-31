@@ -31,6 +31,7 @@ from .door_flow import (
 )
 from .notify_channels import xplora_phone_registrations
 from .privacy import redact_sensitive_text
+from .speech import voice_options
 from .transcription import Transcriber, pick_language
 
 if TYPE_CHECKING:
@@ -330,12 +331,12 @@ class Dialog:
         if not p.tts_language or not p.tts_engine:
             raise ValueError
         speaker = get_speaker(self.hass, p.tts_engine)
-        options = {"voice": p.tts_voice} if p.tts_voice else {}
+        options = voice_options(speaker, p.tts_voice)
         language = p.tts_language
         if self.english is not None:
             tag = pick_language(list(speaker.supported_languages or []), ["en"])
             if tag:
-                language, options = tag, {}
+                language, options = tag, voice_options(speaker)
         async with asyncio.timeout(10):
             _, data = await speaker.async_get_tts_audio(message, language, options)
         if not data:

@@ -44,6 +44,7 @@ from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
 from .runtime_data import require_runtime_data
 from .session_manager import SessionManager
+from .speech import voice_options
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 from .transcripts import BUILTIN_AGENTS, read_transcript
 from .weekly_review import SERVICE_WEEKLY_REVIEW
@@ -738,7 +739,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 if not pipeline.tts_engine or not pipeline.tts_language:
                     raise ValueError
                 speaker = door_dialog.get_speaker(hass, pipeline.tts_engine)
-                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                options = voice_options(speaker, pipeline.tts_voice)
                 async with asyncio.timeout(10):
                     _, audio = await speaker.async_get_tts_audio(
                         call.data["text"], pipeline.tts_language, options
