@@ -64,6 +64,8 @@ rules:
       test_door_options.py prüft für #774 die Adminrechte, die leere
       Empfängerliste, die Platzhalterprüfung, die Standardpause und die
       Bindung der Linkoption an einen eingerichteten Türöffner.
+      test_camera_options_round_trip prüft für #798, dass sich die
+      Reolink-Kamera für die Sprachausgabe auswählen und entfernen lässt.
       test_messenger_action.py prüft für action_contacts die Adminrechte
       beim Öffnen und Speichern, Kontowechsel im selben Modul und nach
       einem Reload sowie den Widerruf trotz einer HTML-Antwort von WAHA.
@@ -274,6 +276,10 @@ rules:
       prüfen den Widerruf während eines Uploads. test_telegram_revoke_during_lookup
       prüft ihn bei der Empfängersuche für Text und Bild. test_setup_retry prüft den
       geleerten Selektor auch für einen WebSocket ohne Adminrechte.
+      Für #798 wartet SessionManager.async_unload auf das Ende der
+      Kameraübertragungen einschließlich laufender Sprachsynthese.
+      test_chatassistant_unload_waits_for_talk und test_same_speaker_and_reolink_reload
+      prüfen Abbruch, Freigabe und Wiederaufnahme mit der neuen Verbindung.
       SharedEntities.stop sperrt Befehle vor dem Entladen der Plattformen und
       beendet Versand, Fristen und Zustandsbeobachtung. test_control_unload_window
       und test_control_failed_unload_stays_closed prüfen die Sperre auch bei
@@ -342,6 +348,8 @@ rules:
       Standardwerten. Türklingel und Doorbell erklären die Kontofreigabe,
       die Bildaufbewahrung und die Bestätigung beim Öffnen. Beide
       Datenschutzhinweise beschreiben die Datenweitergabe.
+      README_de.md und README.md erklären für #798 die optionale Wahl
+      der Kamera, die Steuerrechte, Halb-Duplex und den Datenfluss bei Cloud-Stimmen.
       Einstellungen und Settings erläutern die anfangs leere Kontaktliste
       für Automationen, Sichtbarkeit der Chat-IDs und Widerruf.
       Einstellungen und Settings erklären die Auswahl je Haushalt und die
@@ -474,6 +482,10 @@ rules:
       Ablauf sowie neun Push-Ergebnisse und ein Chat-Ergebnis pro Klingeln.
       ui.test.mjs prüft Vorschau, Löschen, den Linkwechsel bei geöffneter
       Kamera und den Abbruch vor dem Öffnen bei 360 px in beiden Farbschemata.
+      test_camera_talk.py prüft für #798 Steuerrechte, Audiopakete,
+      Kanalbelegung, Zeitgrenzen und Fehler der Sprachausgabe. test_camera_talk.js
+      prüft den Mikrofonzugriff bei Tür- und Hausgesprächen. ui.test.mjs prüft
+      Halb-Duplex, Abbruch und Texteingabe bei 360 px in Hell und Dunkel.
       test_action_in_script_reaches_subscribed_card prüft für #771 den Weg
       von der Kontaktfreigabe über ein HA-Skript mit Vorlage bis zum
       WebSocket der Karte. test_parallel_slow_batch und
@@ -843,6 +855,8 @@ rules:
       Synapse und mautrix-meta laufen außerhalb des HA-Prozesses.
       Für #774 fragt doorbell.py Kamera und Bildentität asynchron ab.
       Bildprüfung und Dateizugriffe laufen im Executor.
+      camera_talk.py nutzt für #798 die bestehende asynchrone Verbindung
+      der Reolink-Integration und den asynchronen FFmpeg-Prozess aus door_audio.py.
       messenger_action.py verwendet die asynchronen Kamera- und
       Messenger-APIs. Die Bildprüfung mit Pillow läuft im Executor.
       Der PlayStation-Client nutzt aiohttp asynchron ohne zusätzliche Bibliothek.
@@ -883,6 +897,8 @@ rules:
       Sitzung. Die Prüfung umfasst beide Matrix-Module.
       RingMessage typisiert die optionalen Klingeleinstellungen in
       doorbell.py. Die gemeinsame Bildprüfung liefert OutgoingMedia.
+      Für #798 beschreiben die Protokolle _Wire und _Baichuan in
+      camera_talk.py die verwendeten Schnittstellen der Reolink-Integration.
       Die strikte Typprüfung erfasst auch messenger_action.py und
       config_flow_steps/action_contacts.py mit Chat und SelectOptionDict.
       messenger/playstation.py typisiert die Sitzung mit TypedDict und

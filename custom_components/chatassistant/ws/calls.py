@@ -29,7 +29,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
-from .. import door_audio, door_dialog, door_translate
+from .. import camera_talk, door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
@@ -538,6 +538,21 @@ async def live_door_station(
     return ""
 
 
+def _camera_speaker(
+    hass: HomeAssistant, connection: ActiveConnection, camera: dict[str, str]
+) -> camera_talk.Speaker | None:
+    """Speaking needs control of the camera, not only its picture."""
+    speaker = camera_talk.find_speaker(hass, camera)
+    allowed = connection.user.permissions.check_entity
+    if (
+        speaker
+        and allowed(speaker.entity_id, POLICY_CONTROL)
+        and allowed(camera["camera_entity"], POLICY_CONTROL)
+    ):
+        return speaker
+    return None
+
+
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
 )
@@ -594,8 +609,10 @@ async def ws_cameras(
         if not can_access(entity_id, POLICY_READ):
             continue
         state = hass.states.get(entity_id)
+        speaker = _camera_speaker(hass, connection, camera)
         cameras.append(
             {
+                **({"can_talk": True} if speaker else {}),
                 "id": camera["id"],
                 "kind": "camera",
                 "name": camera.get("name") or (state.name if state else entity_id),
@@ -606,6 +623,108 @@ async def ws_cameras(
             }
         )
     connection.send_result(msg["id"], {"cameras": cameras})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_talk",
+        vol.Required("station_id"): str,
+        vol.Required("camera_id"): str,
+        vol.Optional("text"): vol.All(
+            str, vol.Strip, vol.Length(min=1, max=camera_talk.MAX_TEXT)
+        ),
+    }
+)
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_talk(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Speak through a camera while the subscription lasts."""
+    manager = _get_manager(hass)
+    camera = next((c for c in manager.cameras if c["id"] == msg["camera_id"]), None)
+    speaker = camera and _camera_speaker(hass, connection, camera)
+    if not camera or not speaker:
+        raise Unauthorized
+    voice = camera.get("talk_pipeline") or manager.doorbells.pipeline
+    # Different stream entities can share one physical speaker.
+    key = (speaker.entry.entry_id, speaker.channel)
+    if key in manager.camera_talks:
+        connection.send_error(msg["id"], "busy", "Somebody already talks here")
+        return
+
+    def send(data: dict[str, Any]) -> None:
+        if msg["id"] in connection.subscriptions:
+            connection.send_message(event_message(msg["id"], data))
+
+    owner = None if "text" in msg else (connection, msg["station_id"], msg["camera_id"])
+    talk = camera_talk.CameraTalk(hass, speaker, send, owner)
+
+    async def speak() -> None:
+        try:
+            audio = None
+            if text := msg.get("text"):
+                audio = await camera_talk.synthesize(hass, text, voice)
+        except Exception as err:  # noqa: BLE001 - contain provider errors
+            _LOGGER.warning("Camera speech unavailable (%s)", type(err).__name__)
+            send({"phase": "failed"})
+            return
+        await talk.run(audio)
+
+    task = hass.async_create_background_task(speak(), "Camera talk", eager_start=False)
+    manager.camera_talks[key] = (talk, task)
+
+    @callback
+    def cancel() -> None:
+        if not task.cancelling():
+            task.cancel()
+
+    # The client belongs to this loaded Reolink entry, including while TTS runs.
+    unsubscribe = speaker.entry.async_on_state_change(cancel)
+
+    @callback
+    def finished(done: asyncio.Task[None]) -> None:
+        unsubscribe()
+        manager.camera_talks.pop(key)
+        if done.cancelled():
+            send({"phase": "failed"})
+
+    task.add_done_callback(finished)
+    connection.subscriptions[msg["id"]] = cancel
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_talk_audio",
+        vol.Required("station_id"): str,
+        vol.Required("camera_id"): str,
+        vol.Required("pcm"): vol.All(str, vol.Length(max=8192)),
+    }
+)
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_talk_audio(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take one microphone packet from the station that opened the talk."""
+    owner = (connection, msg["station_id"], msg["camera_id"])
+    for talk, task in _get_manager(hass).camera_talks.values():
+        if talk.owner == owner and not task.cancelling() and not task.done():
+            try:
+                pcm = base64.b64decode(msg["pcm"], validate=True)
+            except ValueError:
+                break
+            if len(pcm) != camera_talk.PACKET:
+                break
+            talk.feed(pcm)
+            connection.send_result(msg["id"])
+            return
+    connection.send_error(msg["id"], "rejected", "No open talk")
 
 
 def _camera_profile_command(

@@ -859,3 +859,4 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Freunde** | Entitäten freigeben, auf Wunsch schaltbar, Kacheln im Chat, persönlichen Freund für alle freigeben (30.12., #781, #784, #787, #790) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P2 – Freunde** | Heimnetz-Adressen einzeln erlauben, beide Richtungen prüfen (30.12., #778) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
 | **P3 – Babyphone** | Kindergerät zeigt „Pausiert“, solange ein Elternteil spricht (30.12., #793) | – | Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Kamera** | Durch Reolink-Kameras sprechen, live oder als getippter Satz; Test an der Kamera offen (31.12., #799) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.42` |

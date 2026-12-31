@@ -101,6 +101,7 @@ def _commands() -> dict[str, frozenset[str]]:
         (
             frozenset({CAMERAS}),
             ("cameras camera_prepare camera_unlock camera_ring camera_history"
+            " camera_talk camera_talk_audio"
             " door_sign/call door_sign/messages"),
         ),
         (frozenset({CAMERAS, CALLS}), "save_snapshot"),
