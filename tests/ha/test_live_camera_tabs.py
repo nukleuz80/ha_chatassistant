@@ -408,6 +408,8 @@ async def test_camera_history_snapshot_reasons_admin_only(
             ("snapshot", "o" * 32, {"status": "timeout"}),
             ("ring", "r" * 32, {"ring_picture": True}),
             ("snapshot", "r" * 32, {"status": "saved"}),
+            ("ring", "f" * 32, {"ring_picture": True}),
+            ("snapshot", "f" * 32, {"status": "save_failed"}),
         ]
     ):
         hass.bus.async_fire(
@@ -425,6 +427,7 @@ async def test_camera_history_snapshot_reasons_admin_only(
         "l" * 32: "unavailable",
         "o" * 32: "timeout",
         "r" * 32: "removed",
+        "f" * 32: "save_failed",
     }
     assert all(row["action"] != "snapshot" for row in admin_rows)
 

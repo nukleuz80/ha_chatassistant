@@ -26373,7 +26373,7 @@ class ChatAssistantCard extends HTMLElement {
     } catch {
       if (!active()) return;
       status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
-      if (view.pendingRefreshCount) retryPending();
+      retryPending();
     }
   }
 

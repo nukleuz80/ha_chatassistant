@@ -223,7 +223,7 @@ test("a forgotten microphone at a doorbell closes after five minutes", () => {
   assert.equal(timers.size, 0, "stopping by hand clears the limit");
 });
 
-test("pending history retries after a connection error and stops on completion", async () => {
+test("history retries initial and pending requests and stops on completion", async () => {
   const timers = new Set();
   const table = { querySelectorAll: () => [] };
   const view = { root: { querySelector: s => s === ".ca-camera-events" ? table : {} } };
@@ -238,11 +238,14 @@ test("pending history retries after a connection error and stops on completion",
   card._cameraView = view;
   let calls = 0;
   card._cameraCommand = async () => {
-    if (++calls === 2) throw Error();
-    return { events: [{ action: "ring", timestamp: 1, snapshot_reason: calls === 1 ? "pending" : "timeout" }] };
+    if (++calls === 1 || calls === 3) throw Error();
+    return { events: [
+      { action: "ring", timestamp: 1, snapshot_reason: calls === 2 ? "pending" : "timeout" },
+      { action: "ring", timestamp: 2, snapshot_reason: "save_failed" },
+    ] };
   };
   await card._loadCameraHistory(view);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     assert.equal(timers.size, 1);
     const [retry] = timers;
     timers.delete(retry);
@@ -250,6 +253,7 @@ test("pending history retries after a connection error and stops on completion",
   }
   assert.equal(timers.size, 0);
   assert.match(table.innerHTML, /Kein neues Bild rechtzeitig/);
+  assert.match(table.innerHTML, /Bild konnte nicht gespeichert werden/);
 
   // An older request must not restore a pending row after a newer response.
   let finish;

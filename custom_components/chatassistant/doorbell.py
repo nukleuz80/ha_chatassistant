@@ -1749,13 +1749,14 @@ _RING_SENT: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_ring_sent")
 RING_TIMEOUT = 15
 RING_LATE_TIMEOUT = 30
 RING_FRAME_INTERVAL = 1.0
-RING_CAMERA_RETRIES = 3
 RING_TEXT_LIMIT = 1000
 
 
-# Providers may swallow cancellation. Keep their tasks alive until they exit,
-# without making unload or the winning source wait for them.
-_retiring_reads: set[asyncio.Task[OutgoingMedia | None]] = set()
+# Hold one provider call per source across reloads. A provider may swallow
+# cancellation, so only the reader itself releases its slot on return.
+_RING_READS: HassKey[dict[str, asyncio.Future[object]]] = HassKey(
+    f"{DOMAIN}_ring_reads"
+)
 
 
 def _image_timestamp(state: State | None) -> float | None:
@@ -1784,9 +1785,22 @@ async def _ring_picture(
     event_interval = min(0.25, max(0.005, limit / 4))
     fetch_timeout = max(1, int(limit))
 
+    active = hass.data.setdefault(_RING_READS, {})
     stopped = False
 
     async def read(entity: str, event: bool) -> OutgoingMedia | None:
+        try:
+            return await poll(entity, event)
+        except asyncio.CancelledError:
+            # A provider may itself cancel a request. Keep the other source alive.
+            return None
+        except Exception as err:  # noqa: BLE001 - optional provider initialization
+            _LOGGER.debug("Ring source unavailable (%s)", type(err).__name__)
+            return None
+
+    async def poll(entity: str, event: bool) -> OutgoingMedia | None:
+        reader = asyncio.current_task()
+        assert reader is not None
         if event:
             from homeassistant.components.image import async_get_image as event_image
 
@@ -1798,13 +1812,20 @@ async def _ring_picture(
                 stamp = _image_timestamp(state)
                 if (
                     state
+                    and entity not in active
                     and state.last_changed.timestamp() > started
                     and stamp is not None
                     and (baseline_stamp is None or stamp > baseline_stamp)
                     and (stamp > started or stamp == int(started))
                 ):
                     try:
-                        picture = await event_image(hass, entity, timeout=fetch_timeout)
+                        active[entity] = reader
+                        try:
+                            picture = await event_image(
+                                hass, entity, timeout=fetch_timeout
+                            )
+                        finally:
+                            del active[entity]
                         if stopped or superseded.is_set():
                             return None
                         if _image_timestamp(hass.states.get(entity)) == stamp:
@@ -1825,15 +1846,22 @@ async def _ring_picture(
         # successful frame on cache hits and connection errors. Never send
         # the first sample or a repeat of it, even on a camera-only door.
         baseline = None
-        errors = 0
-        attempt_timeout = max(1, min(int(limit), 5))
+        attempt_timeout = min(fetch_timeout, RING_TIMEOUT)
         while not stopped and not superseded.is_set():
             state = hass.states.get(entity)
-            if state and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            if (
+                not state
+                or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                or entity in active
+            ):
                 await asyncio.sleep(RING_FRAME_INTERVAL)
                 continue
             try:
-                frame = await async_get_image(hass, entity, timeout=attempt_timeout)
+                active[entity] = reader
+                try:
+                    frame = await async_get_image(hass, entity, timeout=attempt_timeout)
+                finally:
+                    del active[entity]
                 if stopped or superseded.is_set():
                     return None
                 if baseline is None:
@@ -1844,12 +1872,8 @@ async def _ring_picture(
                     )
                     if media is not None:
                         return media
-                errors = 0
             except Exception as err:  # noqa: BLE001 - third-party camera providers
-                errors += 1
                 _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
-                if state is None and errors >= RING_CAMERA_RETRIES:
-                    return None
             if not stopped:
                 await asyncio.sleep(RING_FRAME_INTERVAL)
         return None
@@ -1879,8 +1903,6 @@ async def _ring_picture(
         cancel.cancel()
         for task in tasks:
             if not task.done():
-                _retiring_reads.add(task)
-                task.add_done_callback(_retiring_reads.discard)
                 task.cancel()
     return None
 
@@ -2374,13 +2396,13 @@ class DoorbellManager:
             if prior_capture := self._captures.get(profile.id):
                 prior_capture.set()
             current = self._captures[profile.id] = asyncio.Event()
-            # Snapshot the timestamp before yielding. An image published before
-            # the reader starts must still count as a new image.
+            # HA can publish both states before dispatching the ring listener.
+            # Only a state already present at ring time is a baseline.
             initial_stamp = 0.0
             if profile.ring_picture and profile.image_entity:
-                initial_stamp = (
-                    _image_timestamp(self.hass.states.get(profile.image_entity)) or 0.0
-                )
+                state = self.hass.states.get(profile.image_entity)
+                if state and state.last_changed.timestamp() <= started:
+                    initial_stamp = _image_timestamp(state) or 0.0
             task = self.hass.async_create_background_task(
                 self._capture(
                     profile,
@@ -2553,18 +2575,13 @@ class DoorbellManager:
                 if profile.ring_picture and (
                     profile.camera_entity or profile.image_entity
                 ):
-                    limit = RING_TIMEOUT
-                    if profile.image_entity or self.hass.states.get(
-                        profile.camera_entity
-                    ):
-                        limit += RING_LATE_TIMEOUT
                     pic_task = group.create_task(
                         _ring_picture(
                             self.hass,
                             profile,
                             started,
                             current,
-                            timeout=limit,
+                            timeout=RING_TIMEOUT + RING_LATE_TIMEOUT,
                             initial_stamp=initial_stamp,
                         )
                     )

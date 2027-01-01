@@ -534,12 +534,14 @@ rules:
       im Gateway und in Synapse sowie den Neustart ohne Netzwerk.
       test_ring_picture.py prüft für #774 Bildalter, Zeitlimit, Einwilligung,
       Kontobindung, Sperrzeit, Abwesenheit, Sendelimit und Push-Aktualisierung.
-      Für #848 prüft test_ring_picture.py außerdem das Entladen bei
-      blockierten Bildquellen, ungültige und veraltete Zeitstempel sowie
-      die Speicherung während des Chatversands. test_live_camera_tabs.py
-      prüft die Beschränkung der Bildgründe auf Administratoren.
-      test_camera_view_duration.js prüft die erneute Historienabfrage
-      nach einem Verbindungsfehler.
+      Für #848 prüft test_ring_picture.py außerdem höchstens einen laufenden
+      Abruf je Quelle über erneutes Laden hinweg, gemeinsame Zustandswechsel,
+      ungültige und veraltete Zeitstempel, langsame oder erst später verfügbare
+      Kameras, den Ausfall einer Quelle und Schreibfehler sowie die Speicherung
+      während des Chatversands. test_live_camera_tabs.py prüft die Beschränkung
+      der Bildgründe auf Administratoren. test_camera_view_duration.js prüft
+      die erneute Abfrage nach Verbindungsfehlern beim ersten und bei späteren
+      Historienabrufen.
       test_snapshot_storage.py prüft getrennte Speichergrenzen und das
       Löschen während der Bereinigung. test_ring_picture.py prüft außerdem
       zwischengespeicherte Kamerabilder, Gruppenmitglieder, Heimkehr während
