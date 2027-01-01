@@ -905,21 +905,22 @@ async def test_revocations_and_leaves_applied_before_throttled_join(
 async def test_429_switches_from_error_app_missing_to_loading_chats(
     hass: HomeAssistant,
 ) -> None:
-    """Initial import switches from an earlier error/app_missing to loading_chats."""
+    """Initial and subsequent imports switch from error/app_missing to loading_chats."""
     from custom_components.chatassistant.messenger.base import STATUS_ERROR
 
     module = await connected_portal(hass)
-    module._since = None
-    module._set_status(STATUS_ERROR, "app_missing")
-    await module._prepare_sync({"rooms": {"invite": {}, "join": {}, "leave": {}}})
-    assert module.status == STATUS_STARTING
-    assert module.error == "loading_chats"
+    for cursor in (None, "s_later"):
+        module._since = cursor
+        module._set_status(STATUS_ERROR, "app_missing")
+        await module._prepare_sync({"rooms": {"invite": {}, "join": {}, "leave": {}}})
+        assert module.status == STATUS_STARTING
+        assert module.error == "loading_chats"
 
 
 async def test_429_retries_log_debug_only_and_final_failure_warns_once(
     hass: HomeAssistant, caplog
 ) -> None:
-    """Handled 429 retries log at debug; final failure warns once."""
+    """Handled 429 retries log at debug; permanent throttling warns once."""
     import logging
 
     module = await connected_portal(hass)
@@ -929,9 +930,10 @@ async def test_429_retries_log_debug_only_and_final_failure_warns_once(
     with (
         caplog.at_level(logging.WARNING, logger="custom_components.chatassistant.messenger"),
         patch.object(fb.asyncio, "sleep", new_callable=AsyncMock),
-        pytest.raises(matrix.MatrixApiError),
     ):
-        await module._join_invite_with_retry("!inv0:meta.local")
+        for _ in range(2):
+            with pytest.raises(matrix.MatrixApiError):
+                await module._join_invite_with_retry("!inv0:meta.local")
 
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
@@ -959,3 +961,75 @@ async def test_non_finite_retry_after_ms_does_not_hide_401(hass: HomeAssistant) 
     assert err_info.value.status == 401
     assert err_info.value.errcode == "M_UNKNOWN_TOKEN"
     assert err_info.value.retry_after_ms is None
+
+
+async def test_failed_first_import_does_not_keep_gone_rooms(
+    hass: HomeAssistant,
+) -> None:
+    """A failed first import must not retain rooms that disappear before retry."""
+    module = fb.FacebookModule(hass, MagicMock(), SESSION)
+    module._since = None
+    module._client.request = AsyncMock(
+        side_effect=matrix.MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
+    )
+    invite = {
+        "state_key": fb.USER,
+        "sender": fb.BOT,
+        "content": {"membership": "invite"},
+    }
+    data = {
+        "rooms": {
+            "join": {"!gone:meta.local": portal("dm")},
+            "invite": {"!inv:meta.local": {"invite_state": {"events": [invite]}}},
+            "leave": {},
+        }
+    }
+    with (
+        patch.object(fb.asyncio, "sleep", new_callable=AsyncMock),
+        pytest.raises(matrix.MatrixApiError),
+    ):
+        await module._prepare_sync(data)
+
+    assert "!gone:meta.local" not in module._rooms
+
+
+async def test_mark_read_waits_for_room_processing(hass: HomeAssistant) -> None:
+    """read_event_id is updated only when the room is processed, not while throttled."""
+    module = await connected_portal(hass)
+    module._rooms[ROOM].read_event_id = "$old"
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_join(*_args, **_kwargs):
+        entered.set()
+        await release.wait()
+        return {}
+
+    module._client.request = AsyncMock(side_effect=slow_join)
+    invite = {
+        "state_key": fb.USER,
+        "sender": fb.BOT,
+        "content": {"membership": "invite"},
+    }
+    msg = {
+        "type": "m.room.message",
+        "sender": GHOST,
+        "event_id": "$new",
+        "origin_server_ts": 200,
+        "content": {"msgtype": "m.text", "body": "hello"},
+    }
+    data = {
+        "rooms": {
+            "join": {ROOM: {"timeline": {"events": [msg]}}},
+            "invite": {"!inv:meta.local": {"invite_state": {"events": [invite]}}},
+            "leave": {},
+        }
+    }
+    task = asyncio.create_task(module._prepare_sync(data))
+    await asyncio.wait_for(entered.wait(), 2)
+    assert module._rooms[ROOM].read_event_id == "$old"
+    release.set()
+    await task
+    assert module._rooms[ROOM].read_event_id == "$old"
+    module._apply_sync(data, True)
+    assert module._rooms[ROOM].read_event_id == "$new"

@@ -4,7 +4,7 @@ import asyncio
 import logging
 import re
 import secrets
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -244,6 +244,8 @@ class FacebookModule(MatrixModule):
         self.account_ids = (session.get("account", ""),)
         self._management = ""
         self._skipped: set[str] = set()
+        self._pending_reads: dict[str, str] = {}
+        self._throttle_warned = False
 
     @property
     def can_new_chat(self) -> bool:
@@ -303,10 +305,12 @@ class FacebookModule(MatrixModule):
                     f"/_matrix/client/v3/join/{self._r(room_id)}",
                     json_body={},
                 )
+                self._throttle_warned = False
                 return
             except MatrixApiError as err:
                 # An expired invitation must not block all other chats.
                 if err.status in (403, 404):
+                    self._throttle_warned = False
                     return
                 if err.status != 429:
                     raise
@@ -315,14 +319,14 @@ class FacebookModule(MatrixModule):
                 raw_ms = err.retry_after_ms
                 delay = 2.0 if raw_ms is None else max(0.2, min(raw_ms / 1000.0, 30.0))
                 await asyncio.sleep(delay)
-        _LOGGER.warning("Local bridge join failed after retries (HTTP 429)")
+        if not self._throttle_warned:
+            self._throttle_warned = True
+            _LOGGER.warning("Local bridge join failed after retries (HTTP 429)")
         raise MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
 
     async def _prepare_sync(self, data: dict[str, object]) -> None:
-        if (
-            self._since is None
-            and self.status != STATUS_CONNECTED
-            and not (self.status == STATUS_STARTING and self.error == "loading_chats")
+        if self.status != STATUS_CONNECTED and not (
+            self.status == STATUS_STARTING and self.error == "loading_chats"
         ):
             self._set_status(STATUS_STARTING, "loading_chats")
         rooms = data.get("rooms", {})
@@ -333,34 +337,54 @@ class FacebookModule(MatrixModule):
         leave = rooms.get("leave", {})
         if not all(isinstance(group, dict) for group in (invites, joined, leave)):
             raise TypeError("Invalid bridge room list")
+        initial = self._since is None
+        before_rooms = set(self._rooms)
         # Process leaves and portal revocations before any throttled invite
         # joins so moved or removed chats cannot be read/written while waiting.
         for room_id in leave:
             self._rooms.pop(room_id, None)
+            self._pending_reads.pop(room_id, None)
             self._hub.emit_typing(self.key, room_id, {}, replace=True)
             self._hub.emit_presence(self.key, room_id, None)
+        if initial:
+            for room_id in list(self._rooms):
+                if room_id not in joined:
+                    self._rooms.pop(room_id, None)
+                    self._pending_reads.pop(room_id, None)
         self._prepare_joined_rooms(joined)
         data.pop("presence", None)
         data.pop("account_data", None)
         # Stripped invite state often lacks m.bridge. Join only local bridge
         # invitations, then require the full portal state before publishing.
-        for room_id, invite in invites.items():
-            events = _sync_events(invite, "invite_state")
-            if room_id != self._management and any(
-                e.get("state_key") == USER
-                and isinstance(content := e.get("content"), dict)
-                and content.get("membership") == "invite"
-                and (
-                    e.get("sender") == BOT
-                    or str(e.get("sender")).startswith("@facebook_")
-                )
-                for e in events
-            ):
-                await self._join_invite_with_retry(room_id)
+        try:
+            for room_id, invite in invites.items():
+                events = _sync_events(invite, "invite_state")
+                if room_id != self._management and any(
+                    e.get("state_key") == USER
+                    and isinstance(content := e.get("content"), dict)
+                    and content.get("membership") == "invite"
+                    and (
+                        e.get("sender") == BOT
+                        or str(e.get("sender")).startswith("@facebook_")
+                    )
+                    for e in events
+                ):
+                    await self._join_invite_with_retry(str(room_id))
+        except BaseException:
+            self._pending_reads.clear()
+            if initial:
+                for room_id in list(self._rooms):
+                    if room_id not in before_rooms:
+                        self._rooms.pop(room_id, None)
+            raise
+        self._throttle_warned = False
 
-    def _prepare_joined_rooms(self, joined: dict[str, Any]) -> None:
+    def _prepare_joined_rooms(self, joined: dict[object, object]) -> None:
         """Validate joined portal rooms and drop revoked or hidden entries."""
         for room_id, batch in list(joined.items()):
+            if not isinstance(room_id, str):
+                del joined[room_id]
+                continue
             state = _sync_events(batch, "state")
             timeline = _sync_events(batch, "timeline")
             state.extend(e for e in timeline if "state_key" in e)
@@ -406,6 +430,7 @@ class FacebookModule(MatrixModule):
                     _LOGGER.warning("Facebook chat skipped (%s)", reason)
                 del joined[room_id]
                 self._rooms.pop(room_id, None)
+                self._pending_reads.pop(room_id, None)
                 continue
             visible = []
             for event in timeline:
@@ -418,10 +443,11 @@ class FacebookModule(MatrixModule):
                 ):
                     # Even unsupported media can be the only event in initial sync.
                     if isinstance(event_id := event.get("event_id"), str) and event_id:
-                        self._rooms[room_id].read_event_id = event_id
+                        self._pending_reads[room_id] = event_id
                     visible.append(event)
-            batch["timeline"] = {"events": visible}
-            batch.pop("ephemeral", None)
+            if isinstance(batch, dict):
+                batch["timeline"] = {"events": visible}
+                batch.pop("ephemeral", None)
 
     def _sender_name(self, room: _Room | None, user_id: str) -> str:
         return (room.members.get(user_id) if room else None) or self.name
@@ -443,6 +469,11 @@ class FacebookModule(MatrixModule):
         )
 
     def _usable(self, events: list[object], room_id: str) -> list[dict[str, object]]:
+        if (
+            (read_id := self._pending_reads.pop(room_id, None))
+            and (room := self._rooms.get(room_id)) is not None
+        ):
+            room.read_event_id = read_id
         return [
             e
             for e in super()._usable(events, room_id)
