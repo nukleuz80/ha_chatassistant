@@ -8,7 +8,8 @@ All layout modes, YAML options, tabs, audio/video settings, and call controls of
 | :--- | :--- | :--- | :--- |
 | `type` | String | *(required)* | `custom:chatassistant-card` |
 | `title` | String | `ChatAssistant` | Header title shown next to the version badge |
-| `layout` | String | `detail` | `tile`, `detail`, or `panel` |
+| `layout` | String | `detail` | `tile`, `detail`, `panel` or `kids` |
+| `contacts` | List | empty | Up to 24 entries for the children's phone, in the order given |
 | `station_name` | String | Device name | Default station name for devices without a manual name (`✏️`) |
 | `station_id` | String | auto | Fixed station ID for this card |
 | `door_entity` | String | – | Door opener entity (`lock.*`, `button.*`, `switch.*`) |
@@ -47,7 +48,48 @@ door_entity: switch.door_buzzer
 
 Maximized view for dedicated wall tablets with permanently visible video and control bars.
 
-### 4. Modal Pop-up with `custom:bubble-card`
+### 4. Children's phone (`layout: kids`)
+
+One tap on a photo starts a call. The card shows only the contacts you add. Tabs, settings, chat, screen sharing and the door opener stay hidden. During a landline call your child can mute the microphone and hang up.
+
+The children's phone dismisses doorbell pop-ups and declines transcription requests, even if automatic captions are enabled. These limits stay in place when you leave the dashboard during a call and expand the floating window.
+
+**Before handing over the tablet**, check that you see the photos or the empty contact list. Older cards ignore `kids` and show the regular tabs and other contacts. If you see tabs, update the card, clear the browser cache and reload the dashboard.
+
+1. Choose `layout: kids` in the card's YAML editor. The default layout stays active until you select a layout.
+2. Save the card without `contacts` first. Administrators can now copy a template listing known stations and friends. Other users see a prompt to ask a grown-up.
+3. Paste the entries you want into the card configuration. Specify either `station` or `number` for each person. Check the selection using the tablet's account.
+
+```yaml
+type: custom:chatassistant-card
+layout: kids
+station_name: Kids room
+contacts:
+  - station: station_ab12cd
+    name: Mum
+    photo: person.mum
+  - station: station_ef34gh
+    name: Dad
+    photo: /local/photos/dad.jpg
+    mode: audio
+  - number: "+1 202 555 0101"
+    name: Grandma
+```
+
+| Option | Meaning |
+| :--- | :--- |
+| `station` | Station ID from the template. Include the `remote_f_` prefix for friends. |
+| `number` | Phone number in quotes. The [landline](Landline-via-FRITZBox) must be set up and connected. |
+| `name` | Label under the photo. If omitted, the card shows the station name, ID or phone number. |
+| `photo` | Entity with a local `entity_picture` or an image path on this Home Assistant instance. Initials appear if the picture is missing, external or fails to load. |
+| `mode` | For stations and friends, use `video` (default) or `audio`. Landline calls always use audio. |
+
+Grey photos indicate unavailable contacts. Tapping one does not place a call. If someone is away, busy or does not answer, the screen says **… is not there right now**. The photos return after ten seconds or when you tap **Back**.
+
+> **Limits of this view**
+> The contact list only controls what this card displays. Other people can still call in. Use a separate non-administrator account and kiosk mode. In [Allowed areas per user](Settings#22--allowed-areas-per-user-user_access), grant only the areas needed, such as **Calls, video, conference, ring all and friends** or **Landline**. The children's phone is unsuitable for emergency calls.
+
+### 5. Modal Pop-up with `custom:bubble-card`
 
 ```yaml
 type: custom:bubble-card

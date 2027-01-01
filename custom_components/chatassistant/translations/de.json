@@ -342,6 +342,7 @@
     "log_video": "🎬 Video",
     "log_audio": "🎵 Audio",
     "log_file": "📎 Datei",
+    "away_reply_prefix": "Automatische Antwort:",
     "log_media_home_only": "📎 Video oder Sprachnachricht (nur im Haus abrufbar)",
     "transcript_call": "Gespräch {first} ↔ {second}",
     "transcript_phone": "Telefonat mit {name}",
@@ -2196,6 +2197,21 @@
     }
   },
   "exceptions": {
+    "away_reply_period": {
+      "message": "Der Zeitraum braucht einen Beginn vor dem Ende."
+    },
+    "away_reply_changed": {
+      "message": "Die Einstellung wurde geändert. Bitte öffne sie erneut."
+    },
+    "away_reply_account": {
+      "message": "Das Messenger-Konto ist noch nicht verfügbar."
+    },
+    "away_reply_invalid": {
+      "message": "Prüfe den Antworttext (1 bis 500 Zeichen), den Zeitraum und die Kontakte."
+    },
+    "away_reply_storage": {
+      "message": "Die automatische Antwort konnte nicht gespeichert werden. Prüfe den Speicher und versuche es erneut."
+    },
     "share_not_exposed": {
       "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
     },

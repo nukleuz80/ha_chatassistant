@@ -1563,6 +1563,21 @@ class MatrixModule(MessengerModule):
         chats.sort(key=lambda c: (c["invite"], c["last_ts"] or ""), reverse=True)
         return chats[:limit]
 
+    @property
+    def reply_scope(self) -> str:
+        """Keep approvals on the homeserver where they were granted."""
+        return self._hub.chat_reference(self.key, self._client.homeserver)
+
+    def can_auto_reply(self, room_id: str, kind: str) -> bool:
+        """Never auto-join or treat an expanded direct room as a private chat."""
+        room = self._rooms.get(room_id)
+        return (
+            room is not None
+            and self.can_send_automation(room_id)
+            and self._kind(room) == kind
+            and (kind == "group" or room.joined == 2)
+        )
+
     def can_send_automation(self, room_id: str) -> bool:
         """Allow only joined rooms known to be unencrypted."""
         room = self._rooms.get(room_id)
