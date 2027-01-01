@@ -179,6 +179,7 @@ When somebody writes to you on Telegram, WhatsApp, Signal, Matrix or Discord, yo
 Choose your phone under *Configure → 🔔 Notifications & announcements → 📱 Push to phones → Phones for messenger messages*. Under **Messages from**, leave out the messengers whose app you already have on the phone. Otherwise every message notifies you twice.
 
 * **Reply:** On an iPhone, press and hold the notification. On Android, tap **Reply …**. The chat then counts as read.
+* **Icon:** Each messenger (Telegram, WhatsApp, Signal, Matrix, Discord, Facebook, PlayStation) shows its own symbol in its colour (`icon_url`). With anonymised notifications, no messenger icon is sent so that the lock screen reveals nothing.
 * **Open:** Tapping the notification opens the chat in ChatAssistant.
 * **Silent:** Muted and archived chats do not notify you. If your device is set to **Quiet**, the notification makes no sound.
 * **Gone:** Once you read the chat or answer elsewhere, the notification disappears.

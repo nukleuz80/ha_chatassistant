@@ -374,6 +374,7 @@ async def test_anonymous_and_quiet(hass: HomeAssistant, phones: Phones) -> None:
     assert call.kwargs["title"] == "New messenger message"
     assert "Anna" not in str(call) and "Kommst" not in str(call)
     assert "actions" not in call.kwargs["data"]
+    assert "icon_url" not in call.kwargs["data"]
     assert call.kwargs["data"]["push"]["sound"] == "none"
     del manager._stations["s"]
 
@@ -413,6 +414,39 @@ async def test_unload_and_off(hass: HomeAssistant, phones: Phones) -> None:
     await phones.settle()
     phones.send.assert_not_awaited()
     off = MessengerHub(hass)
+
+
+async def test_push_icon_per_module_and_static_route(
+    hass: HomeAssistant, phones: Phones, aiohttp_client
+) -> None:
+    """Every messenger module sends its own versioned icon_url served publicly."""
+    from custom_components.chatassistant.const import (
+        MESSENGER_PUSH_MODULES,
+        PUSH_ICONS_URL_BASE,
+        PUSH_ICONS_VERSION,
+    )
+
+    _, hub, _ = await _start(hass)
+    client = await aiohttp_client(hass.http.app)
+
+    for idx, mod_key in enumerate(MESSENGER_PUSH_MODULES):
+        mod = SimpleNamespace(
+            key=mod_key,
+            name=mod_key.capitalize(),
+            status=STATUS_CONNECTED,
+            async_list_chats=AsyncMock(return_value=[]),
+        )
+        hub.modules[mod_key] = mod
+        _emit(hub, text=f"Hi {mod_key}", module=mod_key, mid=f"m{idx}", chat_id=f"c{idx}")
+        await phones.settle()
+        call = phones.send.await_args
+        expected = f"{PUSH_ICONS_URL_BASE}/{mod_key}.png?v={PUSH_ICONS_VERSION}"
+        assert call.kwargs["data"]["icon_url"] == expected
+
+        resp = await client.get(f"{PUSH_ICONS_URL_BASE}/{mod_key}.png")
+        assert resp.status == 200
+        body = await resp.read()
+        assert body.startswith(b"\x89PNG\r\n\x1a\n")
     off.push.start({})
     assert not off.push._listeners
 

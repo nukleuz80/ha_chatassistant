@@ -46,6 +46,7 @@ from .const import (
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
+    PUSH_ICONS_URL_BASE,
 )
 from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
@@ -141,7 +142,12 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     """
     integration = await async_get_integration(hass, DOMAIN)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL_BASE, str(Path(__file__).parent / "cards"), False)]
+        [
+            StaticPathConfig(CARD_URL_BASE, str(Path(__file__).parent / "cards"), False),
+            StaticPathConfig(
+                PUSH_ICONS_URL_BASE, str(Path(__file__).parent / "push_icons"), False
+            ),
+        ]
     )
     card_url = f"{CARD_URL_BASE}/chatassistant-card.js?v={integration.version}"
     add_extra_js_url(hass, card_url)

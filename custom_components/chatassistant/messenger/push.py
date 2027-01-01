@@ -28,6 +28,8 @@ from ..const import (
     CONF_MESSENGER_PUSH_MODULES,
     CONF_MESSENGER_PUSH_TARGETS,
     MESSENGER_PUSH_MODULES,
+    PUSH_ICONS_URL_BASE,
+    PUSH_ICONS_VERSION,
     SIGNAL_MESSENGER_EVENT,
 )
 from ..dashboard_setup import async_card_path
@@ -304,6 +306,10 @@ class MessengerPush:
                 "ttl": 0,
                 "priority": "high",
             }
+            if not hidden and module.key in MESSENGER_PUSH_MODULES:
+                payload["icon_url"] = (
+                    f"{PUSH_ICONS_URL_BASE}/{module.key}.png?v={PUSH_ICONS_VERSION}"
+                )
             if manager.quiet.all_quiet(
                 {
                     station.station_id

@@ -14,6 +14,8 @@ CONF_USER_AREAS = "user_areas"
 DOOR_BUTTON = "ca-door/"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
+PUSH_ICONS_URL_BASE = "/chatassistant_push_icons"
+PUSH_ICONS_VERSION = "1"
 
 # Call Statuses
 STATUS_IDLE = "idle"

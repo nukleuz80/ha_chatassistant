@@ -179,6 +179,7 @@ Schreibt dir jemand über Telegram, WhatsApp, Signal, Matrix oder Discord, melde
 Wähle dein Handy unter *Konfigurieren → 🔔 Benachrichtigungen & Ansagen → 📱 Push aufs Handy → Handys für Messenger-Nachrichten*. Unter **Nachrichten aus** lässt du die Messenger weg, deren App du schon auf dem Handy hast. Sonst meldet sich jede Nachricht doppelt.
 
 * **Antworten:** Auf dem iPhone die Meldung gedrückt halten, unter Android auf **Antworten …** tippen. Der Chat gilt danach als gelesen.
+* **Symbol:** Jeder Messenger (Telegram, WhatsApp, Signal, Matrix, Discord, Facebook, PlayStation) zeigt ein eigenes Symbol in seiner Farbe (`icon_url`). Bei anonymisierten Benachrichtigungen wird kein Messenger-Symbol mitgesendet, damit der Sperrbildschirm nichts verrät.
 * **Öffnen:** Ein Tipp auf die Meldung öffnet den Chat in ChatAssistant.
 * **Still:** Stummgeschaltete und archivierte Chats melden sich nicht. Ist dein Gerät auf **Lautlos** gestellt, kommt die Meldung ohne Ton.
 * **Weg:** Sobald du den Chat liest oder anderswo antwortest, verschwindet die Meldung.
