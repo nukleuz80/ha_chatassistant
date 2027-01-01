@@ -389,7 +389,8 @@ async function callWS(message) {
       }));
       return null;
     case 'chatassistant/away_reply/get':
-      if (!window.awayState) throw new Error('unknown_command');
+      if (window.awayState === null) throw new Error('unknown_command');
+      window.awayState ??= { chat: null, revisions: { chat: 'initial' }, people: [], active: [] };
       return structuredClone(window.awayState);
     case 'chatassistant/privacy/overview':
       return { global_reachability: globalReachability };

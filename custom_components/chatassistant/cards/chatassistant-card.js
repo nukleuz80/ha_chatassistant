@@ -74,7 +74,7 @@ function caLocalIso(value) {
 function caAwayChats(chats) {
   const out = { people: [], groups: [] };
   for (const c of Array.isArray(chats) ? chats : []) {
-    if (!c || c.id == null || !['user', 'direct', 'group'].includes(c.kind)) continue;
+    if (!c || c.invite || c.id == null || !['user', 'direct', 'group'].includes(c.kind)) continue;
     (c.kind === 'group' ? out.groups : out.people).push({ id: String(c.id), name: c.name || String(c.id) });
   }
   return out;
@@ -109,7 +109,7 @@ function caAwayForm(target, current, contacts) {
       <textarea data-away="text" maxlength="500" rows="3">${caEscape(current.text || caT('Ich bin gerade nicht zu Hause und melde mich später.'))}</textarea></label>
     <label class="ca-away-line"><input type="radio" name="ca-away-mode" value="away" ${period ? '' : 'checked'}> ${target === 'chat' ? caT('Solange ich abwesend bin') : caT('Solange das Zuhause abwesend ist')}</label>
     <label class="ca-away-line"><input type="radio" name="ca-away-mode" value="period" ${period ? 'checked' : ''}> ${caT('In einem Zeitraum')}</label>
-    <div class="ca-away-period">
+    <div class="ca-away-period" ${period ? '' : 'hidden'}>
       <label>${caT('Von')} <input type="datetime-local" data-away="start" value="${caLocalInput(current.start)}"></label>
       <label>${caT('Bis')} <input type="datetime-local" data-away="end" value="${caLocalInput(current.end)}"></label>
     </div>
@@ -124,6 +124,9 @@ function caAwayForm(target, current, contacts) {
     ${target === 'chat' ? '' : `<fieldset class="ca-away-contacts ca-away-groups" ${current.groups ? '' : 'hidden'}><legend>${caT('Gruppen')}</legend>
       ${contacts.groups.length ? caAwayChecks(contacts.groups, chosen) : (contacts.failed ? '' : `<small>${caT('Keine Gruppen gefunden.')}</small>`)}
     </fieldset>`}`;
+  for (const radio of box.querySelectorAll('[name="ca-away-mode"]')) {
+    radio.onchange = () => { box.querySelector('.ca-away-period').hidden = radio.value !== 'period'; };
+  }
   const everyone = box.querySelector('[data-away="everyone"]');
   const groups = box.querySelector('[data-away="groups"]');
   if (everyone && target !== 'chat') everyone.onchange = () => { box.querySelector('.ca-away-warn').hidden = !everyone.checked; };
@@ -1153,12 +1156,14 @@ const CA_UI_CSS = `
   .ca-away-form { display: grid; gap: 8px; margin: 0 0 12px; max-height: 50vh; overflow: auto; }
   .ca-away-form textarea, .ca-away-form input[type="datetime-local"] { width: 100%; box-sizing: border-box; font: inherit;
     color: var(--primary-text-color); background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px; }
-  .ca-away-line { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .ca-away-line { overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .ca-away-line input { width: 20px; height: 20px; margin: 0; }
   .ca-away-warn { color: var(--warning-color, #f57c00); }
-  .ca-away-contacts[hidden], .ca-away-warn[hidden] { display: none; }
+  .ca-away-period[hidden], .ca-away-contacts[hidden], .ca-away-warn[hidden] { display: none; }
   .ca-away-block, .ca-away-period { display: grid; gap: 6px; }
-  .ca-away-contacts { border: 1px solid var(--divider-color); border-radius: 8px; margin: 0; padding: 4px 10px; }
+  .ca-away-form input[type="datetime-local"], .ca-dialog:has(.ca-away-form) .ca-dialog-actions button,
+  .ca-dialog:has(option[value="chat"]) select, .ca-dialog:has(option[value="chat"]) .ca-dialog-actions button { min-height: 44px; }
+  .ca-away-contacts { min-width: 0; border: 1px solid var(--divider-color); border-radius: 8px; margin: 0; padding: 4px 10px; }
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
     font-weight: 600; font-size: var(--ca-fs-sm); }
@@ -7523,7 +7528,7 @@ const CA_SHARED_PROPS = [
   '_remoteName', '_remoteProvider', '_autoSnapshotOnCall', '_icePrivacyMode',
   '_activeConferenceParticipants', '_presence', '_presenceUntil',
   '_hubPresence', '_hubPresenceUntil', '_isDnd', '_dndUntil', '_away',
-  '_quiet', '_quietUntil',
+  '_awayRequest', '_quiet', '_quietUntil',
   '_roomId', '_roomName', '_roomPartnerName', '_roomPartnerOnline',
   '_roomRelayBroken', '_roomRingGuard',
   '_phoneContacts', '_phoneContactsAt', '_phoneBook', '_phoneIndex',
@@ -8427,7 +8432,10 @@ class ChatAssistantRuntime {
     if (!caMay(hass, 'phone')) engine._phoneStop();
     if (!caMay(hass, 'messenger')) engine._stopMessenger();
     if (!caMay(hass, 'cameras')) this.dock?.closeDoorbell();
-    if (!caMay(hass, 'chat')) this.broadcastUi('_leaveDirectChat');
+    if (!caMay(hass, 'chat')) {
+      this.state._away = this.state._awayRequest = null;
+      this.broadcastUi('_leaveDirectChat');
+    }
     if (!caMay(hass, 'chat', 'calls')) {
       this.state._friendsRequest = null;
       this.state._friends = [];
@@ -17726,12 +17734,16 @@ class ChatAssistantCard extends HTMLElement {
   // Automatic reply while away (#698): own chat for everyone, messengers for admins
   async _loadAwayReply() {
     if (!this._hass || !this._may('chat')) return;
+    const request = this._awayRequest = {};
+    let state;
     try {
-      const state = await this._hass.callWS({ type: 'chatassistant/away_reply/get' });
-      this._away = state?.revisions ? state : null;
-    } catch (err) {
-      this._away = null;
+      state = await this._hass.callWS({ type: 'chatassistant/away_reply/get' });
+    } catch {
+      // Older backends do not offer these settings.
+      state = null;
     }
+    if (this._awayRequest !== request || !this._may('chat')) return;
+    this._away = state?.revisions ? state : null;
     this._renderHeaderBadges();
     this._updateView();
   }
@@ -17743,7 +17755,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _awayTargets() {
     const away = this._away;
-    if (!away) return [];
+    if (!away || !this._may('chat')) return [];
     return ['chat', ...(away.modules || [])].filter((t) => this._awaySetting(t)?.enabled);
   }
 
@@ -17766,15 +17778,18 @@ class ChatAssistantCard extends HTMLElement {
   async _stopAwayReply() {
     const targets = this._awayTargets();
     if (!targets.length) return;
+    // Apply the revision the user saw, even when saving another target refreshes the form.
+    const changes = targets.map((target) => ({
+      target, setting: caAwayPick(this._awaySetting(target)), revision: this._away.revisions[target],
+    }));
     const ok = await caDialog(this.shadowRoot, {
       title: caT('Automatische Antwort ausschalten?'),
       message: caT('An: {0}', targets.map((t) => this._awayTargetLabel(t)).join(', ')),
       confirmText: caT('Ausschalten'),
     });
     if (!ok) return;
-    for (const target of targets) {
-      const current = this._awaySetting(target);
-      if (current?.enabled && !await this._saveAwayReply(target, { ...caAwayPick(current), enabled: false }, this._away.revisions[target])) return;
+    for (const { target, setting, revision } of changes) {
+      if (!this._may('chat') || !await this._saveAwayReply(target, { ...setting, enabled: false }, revision)) return;
     }
     caToast(this.shadowRoot, caT('Automatische Antwort ist aus.'), 'info');
   }
@@ -17808,9 +17823,11 @@ class ChatAssistantCard extends HTMLElement {
       });
       if (!target) return;
     }
+    if (!this._away || !this._may('chat')) return;
     const current = this._awaySetting(target) || {};
     const revision = this._away.revisions[target];
     const contacts = await this._awayContacts(target);
+    if (!this._may('chat')) return;
     const content = caAwayForm(target, current, contacts);
     const ok = await caDialog(this.shadowRoot, {
       title: caT('Automatische Antwort: {0}', this._awayTargetLabel(target)),
@@ -17821,7 +17838,7 @@ class ChatAssistantCard extends HTMLElement {
       wikiPage: caIsGerman() ? 'Messenger-Module#automatische-antwort-bei-abwesenheit' : 'Messenger-Modules#automatic-reply-while-away',
       confirmText: caT('Speichern'),
     });
-    if (!ok) return;
+    if (!ok || !this._may('chat')) return;
     const setting = caAwayFormValue(content, target);
     if (!setting.text) {
       caToast(this.shadowRoot, caT('Bitte einen Text eingeben.'), 'error');
@@ -18131,10 +18148,6 @@ class ChatAssistantCard extends HTMLElement {
         this._receiveChatMessage(event);
         break;
 
-      case 'chat_auto_reply':
-        this._receiveAutoReply(event);
-        break;
-
       case 'transcript_consent':
         this._onTranscriptConsent(event);
         break;
@@ -18207,6 +18220,8 @@ class ChatAssistantCard extends HTMLElement {
           safeSetStorage('chatassistant_room_id', this._roomId);
         }
         this._rt?.setAreas(event.areas);
+        if (this._may('chat')) this._loadAwayReply();
+        else this._renderHeaderBadges();
         if (this._roomId && !this._roomClient) this._initRoomClient();
         if (event.phone_enabled) this._phoneInit();
         break;
@@ -21987,7 +22002,8 @@ class ChatAssistantCard extends HTMLElement {
         return;
       }
       // Only a new message can accept a live reply. Keep encrypted controls private.
-      const canReply = target.direct && (payload.text || payload.image || payload.media);
+      const canReply = target.direct && (payload.text || payload.image || payload.media)
+        && !String(payload.text || '').trimStart().startsWith('🤖');
       const sendRes = await this._signaling.sendChatMessage(
         target.id,
         null,
@@ -22050,9 +22066,9 @@ class ChatAssistantCard extends HTMLElement {
 
   // The person written to is away: their home answered for them (#698, not end-to-end encrypted)
   _receiveAutoReply(event) {
-    if (!event.text) return;
+    if (!this._may('chat') || !event.text || !event.sender_id || !event.auto) return;
     if (!this._chat) this._initChat();
-    const threadId = String(event.sender_id || 'room_partner');
+    const threadId = String(event.sender_id);
     const senderName = event.sender_name || caT('Partner');
     const message = this._chat.addMessage(senderName, event.text, null, false, 'intercom', null, threadId,
       { from: threadId, auto: true, secure: false });
@@ -23335,6 +23351,8 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             justify-content: center;
           }
+          #btnAwayActive { width: 44px; height: 44px; }
+          #btnAwaySettings { min-height: 44px; }
           .header-actions .header-icon-btn[hidden] { display: none; }
           .header-actions .header-icon-btn ha-icon,
           .header-actions .station-badge ha-icon { --mdc-icon-size: 20px; }
@@ -28987,7 +29005,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-row">
             <ha-icon icon="mdi:robot-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Automatische Antwort')}</div><small>${this._awayTargets().length ? caT('An: {0}', this._escape(this._awayTargets().map((t) => this._awayTargetLabel(t)).join(', '))) : caT('Aus – antwortet für dich, solange niemand da ist')}</small></div>
-            <button class="chip-btn" id="btnAwaySettings">${caT('Einrichten')}</button>
+            <button class="chip-btn" id="btnAwaySettings" aria-label="${caT('Automatische Antwort einrichten')}">${caT('Einrichten')}</button>
           </div>` : ''}
         <div class="ca-set-row">
           <ha-icon icon="${this._isDnd ? 'mdi:bell-sleep' : 'mdi:bell-ring-outline'}"></ha-icon>
@@ -42327,6 +42345,7 @@ function caEnTexts() {
     '{0} (nicht gefunden)': '{0} (not found)',
     'Kontakte konnten nicht geladen werden. Gewählte Kontakte bleiben erhalten.': 'Contacts could not be loaded. Chosen contacts are kept.',
     'Automatische Antwort': 'Automatic reply',
+    'Automatische Antwort einrichten': 'Set up automatic reply',
     'automatisch': 'automatic',
     'Automatische Antwort ist an – antippen zum Ausschalten': 'Automatic reply is on – tap to turn it off',
     'An: {0}': 'On: {0}',
@@ -42337,7 +42356,7 @@ function caEnTexts() {
     'Automatische Antwort ist aus.': 'Automatic reply is off.',
     'Automatische Antwort ist an.': 'Automatic reply is on.',
     'Automatische Antwort konnte nicht geladen werden.': 'Could not load the automatic reply.',
-    'Wofür?': 'For what?',
+    'Wofür?': 'Which chat or account?',
     'Automatische Antwort: {0}': 'Automatic reply: {0}',
     'Antwortet einmal pro Abwesenheit, wenn dir jemand aus dem Haus schreibt. Diese Antwort ist nicht Ende-zu-Ende-verschlüsselt.': 'Answers once per absence when someone at home writes to you. This reply is not end-to-end encrypted.',
     'Antwortet einmal pro Abwesenheit auf Nachrichten an dieses Konto.': 'Answers messages to this account once per absence.',
@@ -42345,9 +42364,8 @@ function caEnTexts() {
     'Eingeschaltet': 'On',
     'Ich bin gerade nicht zu Hause und melde mich später.': "I'm not at home right now and will get back to you later.",
     'Solange ich abwesend bin': 'While I am away',
-    'Solange das Zuhause abwesend ist': 'While the home is away',
-    'In einem Zeitraum': 'In a period',
-    'Von': 'From',
+    'Solange das Zuhause abwesend ist': 'While the home is set to Away',
+    'In einem Zeitraum': 'During a set period',
     'Bis': 'Until',
     'Allen antworten, nicht nur ausgewählten Kontakten': 'Answer everyone, not only selected contacts',
     'Auch in Gruppen antworten': 'Also answer in groups',

@@ -68,7 +68,7 @@ const MODULE_CHATS = {
   telegram: [{ id: 1, kind: 'user', name: 'A' }, { id: 2, kind: 'bot' }, { id: 3, kind: 'channel' }, { id: 4, kind: 'group', name: 'G' }],
   whatsapp: [{ id: 'a@c.us', kind: 'user' }, { id: 'g@g.us', kind: 'group' }, { id: 'n@newsletter', kind: 'channel' }],
   signal: [{ id: '+1', kind: 'user' }, { id: '+2', kind: 'direct' }, { id: 'g:x', kind: 'group' }],
-  matrix: [{ id: '!a', kind: 'user' }, { id: '!b', kind: 'direct' }, { id: '!c', kind: 'group' }],
+  matrix: [{ id: '!a', kind: 'user' }, { id: '!b', kind: 'direct' }, { id: '!c', kind: 'group' }, { id: '!d', kind: 'user', invite: true }],
   discord: [{ id: '10', kind: 'user' }, { id: '11', kind: 'direct' }, { id: '12', kind: 'group' }, { id: '13', kind: 'channel' }],
 };
 

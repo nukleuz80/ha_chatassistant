@@ -321,20 +321,22 @@ When you read a chat, the card loads previews as messages come into view. Select
 
 ## Automatic reply while away
 
-Answers incoming messages once while nobody is home. It is off by default. Set it up under **Settings → Device → Automatic reply**. While it is on, the header shows 🤖; tap it to turn it off.
+Automatic replies are off by default. In the card, open **Settings → Device → Automatic reply → Set up**.
 
-- **Where:** for each messenger (WhatsApp, Telegram, Signal, Matrix, Discord) and for the own chat between the cards, each with its own text. Messengers are house accounts: only administrators set them up. Each user sets up the own chat for themselves.
-- **When:** in a fixed period, or as long as the status "Away" applies. For messengers the house status counts. For the own chat the house status or that of one of the user's stations counts.
-- **To whom:** only selected contacts, so strangers don't learn that nobody is home. For the own chat you can only pick people whose station you see in the chat. "Answer everyone" is off by default; when it is on, strangers also learn that nobody is home. Groups are off by default; with "Also answer in groups" you pick the groups one by one. Channels and bots never get a reply.
-- **Changing the text:** whoever already got a reply doesn't get a second one. Only a different period or mode ("Away" or period) starts over.
-- **How often:** once per contact and absence, also after a restart. At most 20 replies per hour and target.
-- **Never answered:** own messages, automatic replies (they start with 🤖, also those of another home), group events, and messages from before the absence began or older than 10 minutes.
-- **Marking:** the reply starts with "🤖 Automatic reply:" and is marked as automatic in the history.
-- **Errors:** a failed send is not repeated. The log only names the messenger and the type of error, never texts or contacts.
+1. Choose **Own chat** for direct messages between stations in this home. You need chat access. Administrators can also set a separate reply for each household account on WhatsApp, Telegram, Signal, Matrix and Discord. If you switch accounts, set up the reply separately for the new account.
+2. Select **On** and enter a message of 1 to 500 characters.
+3. Choose presence or **During a set period**. Enter the start and end in the device’s local time. Messengers use the home’s Away status. Own chat uses the effective status of the station receiving the message. Do not disturb and Invisible take priority over Away there.
+4. Select contacts and choose **Save**. With the default settings, an empty selection means nobody gets a reply. Own chat lists people with a chat station you can see. Temporarily unavailable contacts stay selected until you deselect them.
 
-> ⚠️ **Own chat:** Home Assistant sends this reply itself. Its text is therefore **not end-to-end encrypted**, unlike the messages between the cards. Only the station that wrote gets the reply.
+**Answer everyone** is off by default. Enabling it can tell strangers that you are away. To include messenger groups, enable **Also answer in groups** and select each group individually. Channels and identified bots never receive a reply. Matrix only replies in joined rooms known to be unencrypted.
 
-**Limit (stage 1):** friends from other homes don't get an automatic reply.
+The 🤖 icon in the header means at least one reply is enabled, even outside the selected period. Tap it and confirm to turn off all the replies listed. To turn off just one reply, open its settings.
+
+Each contact gets at most one reply per absence, even after a restart, a text edit or switching the reply off and back on. Each account and each user’s own chat allow up to 20 attempts per hour. ChatAssistant records the attempt before sending and never retries a failed delivery. Logs contain no message text or contacts.
+
+Replies start with “🤖 Automatic reply:” and are marked as automatic in the chat. Outgoing messages, messages starting with 🤖, group events and messages sent before the absence began or over ten minutes ago never trigger a reply.
+
+> **Own chat** · Home Assistant sends the chosen text as a separate notice without end-to-end encryption. Only the station that wrote the message sees it live. The notice is omitted from chat history. Older cards and friends from other homes receive no notice.
 
 ## Limits and troubleshooting
 
