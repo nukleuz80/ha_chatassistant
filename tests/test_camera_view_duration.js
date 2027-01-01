@@ -222,3 +222,43 @@ test("a forgotten microphone at a doorbell closes after five minutes", () => {
   assert.equal(view.live, null);
   assert.equal(timers.size, 0, "stopping by hand clears the limit");
 });
+
+test("pending history retries after a connection error and stops on completion", async () => {
+  const timers = new Set();
+  const table = { querySelectorAll: () => [] };
+  const view = { root: { querySelector: s => s === ".ca-camera-events" ? table : {} } };
+  const card = vm.runInNewContext(`({${section("  async _loadCameraHistory(view)", "  async _ringCamera(view, button)")}})`, {
+    caFmt: () => ({ format: () => "" }),
+    caEscape: x => x,
+    caT: x => x,
+    CA_SNAPSHOT_PREFIX: "/api/",
+    setTimeout: fn => { timers.add(fn); return fn; },
+    clearTimeout: fn => timers.delete(fn),
+  });
+  card._cameraView = view;
+  let calls = 0;
+  card._cameraCommand = async () => {
+    if (++calls === 2) throw Error();
+    return { events: [{ action: "ring", timestamp: 1, snapshot_reason: calls === 1 ? "pending" : "timeout" }] };
+  };
+  await card._loadCameraHistory(view);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(timers.size, 1);
+    const [retry] = timers;
+    timers.delete(retry);
+    await retry();
+  }
+  assert.equal(timers.size, 0);
+  assert.match(table.innerHTML, /Kein neues Bild rechtzeitig/);
+
+  // An older request must not restore a pending row after a newer response.
+  let finish;
+  card._cameraCommand = () => new Promise(resolve => { finish = resolve; });
+  const slow = card._loadCameraHistory(view);
+  card._cameraCommand = async () => ({ events: [] });
+  await card._loadCameraHistory(view);
+  finish({ events: [{ action: "ring", timestamp: 1, snapshot_reason: "pending" }] });
+  await slow;
+  assert.equal(table.innerHTML, "");
+  assert.equal(timers.size, 0);
+});

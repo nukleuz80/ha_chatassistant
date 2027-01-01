@@ -12,6 +12,7 @@ from PIL import Image
 import pytest
 
 from custom_components.chatassistant import doorbell, snapshots
+from homeassistant.components.image import _async_get_image
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import callback
 from homeassistant.setup import async_setup_component
@@ -616,7 +617,7 @@ async def test_eufy_whole_second_image_and_waking_camera(hass, monkeypatch):
     fetch = AsyncMock(return_value=picture("blue"))
     monkeypatch.setattr(image, "async_get_image", fetch)
     monkeypatch.setattr(camera, "async_get_image", AsyncMock(side_effect=OSError))
-    now = dt_util.utcnow().replace(microsecond=500_000)
+    now = (dt_util.utcnow() - timedelta(seconds=1)).replace(microsecond=500_000)
     started = now.timestamp()
     hass.states.async_set("image.demo", (now - timedelta(seconds=3)).isoformat())
     stop = asyncio.Event()
@@ -712,64 +713,195 @@ async def test_late_eufy_snapshot_backfill_and_missing_reasons(
     ] == "no_camera"
 
 
-async def test_ring_picture_regression_unload_invalid_and_quick_errors(
-    hass, monkeypatch, tmp_path
-):
-    from test_messenger_action import _ready, _wa
+@pytest.mark.parametrize("provider", ["camera", "ha_image"])
+async def test_blocked_capture_unload_and_reload(hass, monkeypatch, provider):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    finished = asyncio.Event()
+    calls = 0
 
-    # 1) Unload completes promptly even if a provider ignores cancellation.
-    async def stubborn(*_args, **_kwargs):
-        while True:
-            try:
-                await asyncio.sleep(10)
-            except asyncio.CancelledError:
-                await asyncio.sleep(10)
+    async def blocked(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        entered.set()
+        try:
+            while not release.is_set():
+                try:
+                    await release.wait()
+                except asyncio.CancelledError:
+                    if provider == "ha_image":
+                        raise
+            if provider == "camera":
+                raise asyncio.CancelledError
+            return picture().content
+        finally:
+            finished.set()
 
-    monkeypatch.setattr(camera, "async_get_image", stubborn)
-    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 5.0)
-    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 5.0)
-    hass.states.async_set("camera.demo", "idle")
+    async def fetch(*args, timeout):
+        entity = SimpleNamespace(async_image=blocked, content_type="image/png")
+        return await _async_get_image(entity, timeout)
+
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 0.03)
+    monkeypatch.setattr(camera, "async_get_image", blocked)
+    monkeypatch.setattr(image, "async_get_image", fetch)
     manager = doorbell.DoorbellManager(hass, lambda *_: 0)
     item = profile()
-    item.image_entity = ""
+    if provider == "ha_image":
+        item.camera_entity = ""
+    else:
+        item.image_entity = ""
+        hass.states.async_set("camera.demo", "idle")
     manager._ring(item, {}, test=False)
-    await asyncio.sleep(0.01)
-    await asyncio.wait_for(manager.unload(), timeout=2.5)
+    hass.states.async_set(
+        "image.demo", (dt_util.utcnow() + timedelta(seconds=1)).isoformat()
+    )
+    await asyncio.wait_for(entered.wait(), 2)
+    await asyncio.sleep(0.06)
+    unload = asyncio.create_task(manager.unload())
+    try:
+        done, _ = await asyncio.wait([unload], timeout=2.5)
+        assert unload in done
+        assert not manager.listeners and not manager._captures
+        manager.configure({"doorbell_profiles": [item.as_dict()]})
+    finally:
+        release.set()
+        await unload
+        await asyncio.wait_for(finished.wait(), 1)
+        await manager.unload()
+    assert calls == 1
 
-    # 2) Invalid camera image does not abort _capture (text + fallback + snapshot event).
+
+@pytest.mark.parametrize("attribute_only", [True, False])
+async def test_reject_stale_event_image(hass, monkeypatch, attribute_only):
+    item = profile()
+    item.camera_entity = ""
+    fetch = AsyncMock(return_value=picture())
+    monkeypatch.setattr(image, "async_get_image", fetch)
+    now = dt_util.utcnow()
+    stamp = (now + timedelta(seconds=1)).isoformat()
+    hass.states.async_set("image.demo", stamp if attribute_only else "unknown")
+    start = (
+        now
+        if attribute_only
+        else (now - timedelta(seconds=1)).replace(microsecond=800000)
+    )
+    task = asyncio.create_task(
+        doorbell._ring_picture(hass, item, start.timestamp(), asyncio.Event(), 0.15)
+    )
+    await asyncio.sleep(0.01)
+    if not attribute_only:
+        stamp = start.replace(microsecond=100000).isoformat()
+    hass.states.async_set("image.demo", stamp, {"changed": True})
+    assert await task is None
+    fetch.assert_not_called()
+
+
+async def test_invalid_event_timestamp_allows_camera(hass, monkeypatch):
+    hass.states.async_set("image.demo", "2026-02-31T12:00:00+00:00")
+    live_camera(monkeypatch, AsyncMock(return_value=picture()))
+    result = await doorbell._ring_picture(
+        hass, profile(), dt_util.utcnow().timestamp(), asyncio.Event(), 1
+    )
+    assert result.data == picture().content
+
+
+async def test_ring_records_disabled_capture(hass):
+    item = profile()
+    item.ring_picture = False
+    events = []
+    hass.bus.async_listen(
+        doorbell.EVENT_DOORBELL, callback(lambda e: events.append(e.data))
+    )
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    manager._ring(item, {}, test=False)
+    await hass.async_block_till_done()
+    assert events[0]["ring_picture"] is False
+
+
+async def test_late_picture_saved_during_slow_send(hass, monkeypatch, tmp_path):
+    from custom_components.chatassistant import messenger_action
+
+    sending = asyncio.Event()
+    release = asyncio.Event()
+    saved = asyncio.Event()
+
+    async def send(hass, targets, text, media, **kwargs):
+        assert media is None
+        sending.set()
+        await release.wait()
+        return ["sent"]
+
+    @callback
+    def observe(event):
+        if event.data.get("status") == "saved":
+            saved.set()
+
+    hass.bus.async_listen(doorbell.EVENT_DOORBELL, observe)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda _: tmp_path)
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 0.03)
+    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 1)
+    monkeypatch.setattr(messenger_action, "async_send_ring", send)
+    monkeypatch.setattr(image, "async_get_image", AsyncMock(return_value=picture()))
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.camera_entity = ""
+    item.ring_message = {"targets": ["demo"]}
+    manager._ring(item, {}, test=False)
+    try:
+        await asyncio.wait_for(sending.wait(), 1)
+        hass.states.async_set(
+            "image.demo", (dt_util.utcnow() + timedelta(seconds=1)).isoformat()
+        )
+        await asyncio.wait_for(saved.wait(), 2)
+    finally:
+        hass.states.async_set("image.demo", "unknown")
+        item.image_entity = ""
+        manager._ring(item, {}, test=False)
+        release.set()
+        await asyncio.gather(*manager.listeners)
+    assert len(list(tmp_path.glob("door_*"))) == 1
+
+
+async def test_invalid_camera_frame_allows_event_photo(hass, monkeypatch, tmp_path):
+    from test_messenger_action import JPEG, _ready, _wa
+
     wa = _wa()
     entry, _ = await _ready(hass, wa)
     account = entry.runtime_data.messenger_hub.action_account(wa)
     monkeypatch.setattr(snapshots, "snapshot_dir", lambda _hass: tmp_path)
-    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 0.05)
-    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 0.05)
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 2)
+    invalid = asyncio.Event()
     cam_calls = 0
 
-    async def bad_then_good_camera(*_args, **_kwargs):
+    async def invalid_after_baseline(*_args, **_kwargs):
         nonlocal cam_calls
         cam_calls += 1
         if cam_calls == 1:
             return picture("red")
+        if cam_calls >= 4:
+            invalid.set()
         return SimpleNamespace(content=b"not-an-image", content_type="image/jpeg")
 
-    monkeypatch.setattr(camera, "async_get_image", bad_then_good_camera)
+    monkeypatch.setattr(camera, "async_get_image", invalid_after_baseline)
     monkeypatch.setattr(
-        image, "async_get_image", AsyncMock(return_value=picture("green"))
+        image,
+        "async_get_image",
+        AsyncMock(
+            return_value=SimpleNamespace(content=JPEG, content_type="image/jpeg")
+        ),
     )
     now = dt_util.utcnow()
     hass.states.async_set("image.demo", "unknown")
-    manager2 = doorbell.DoorbellManager(hass, lambda *_: 0)
-    item2 = profile()
-    item2.ring_message = {"text": "ring", "targets": [f"{account}:whatsapp:c1"]}
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.ring_message = {"text": "ring", "targets": [f"{account}:whatsapp:c1"]}
     events = []
     hass.bus.async_listen(
         doorbell.EVENT_DOORBELL, callback(lambda e: events.append(dict(e.data)))
     )
-    manager2._ring(item2, {"ring_changed_at": now.timestamp()}, test=False)
-    await asyncio.sleep(0.03)
-    # Trigger image fallback after 4+ invalid/failed camera attempts.
-    assert cam_calls >= 4
+    manager._ring(item, {"ring_changed_at": now.timestamp()}, test=False)
+    await asyncio.wait_for(invalid.wait(), 1)
     hass.states.async_set("image.demo", (now + timedelta(seconds=1)).isoformat())
-    await asyncio.gather(*manager2.listeners)
-    assert wa.sent and wa.sent[-1][0] == "c1"
+    await asyncio.gather(*manager.listeners)
+    assert wa.sent == [("c1", "photo", "ring")]
     assert [e for e in events if e.get("action") == "snapshot"][-1]["status"] == "saved"

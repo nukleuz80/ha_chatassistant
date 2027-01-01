@@ -121,6 +121,7 @@ async def test_doorbell_broadcast_replay_and_deduplication(
             "profile_name": "Türklingel",
             "adapter": "eufy",
             "ring_entity": RING,
+            "ring_picture": False,
             "camera_entity": CAMERA,
             "stations": 2,
             "push_targets": [],

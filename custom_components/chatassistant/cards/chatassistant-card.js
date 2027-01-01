@@ -26242,6 +26242,7 @@ class ChatAssistantCard extends HTMLElement {
       this._refreshTabBar();
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
+    view.historyRequest = null;
     view.pendingRefreshCount = 0;
     // Allow the Recorder's regular commit to make the ring available.
     view.historyTimer = setTimeout(() => {
@@ -26255,9 +26256,17 @@ class ChatAssistantCard extends HTMLElement {
   async _loadCameraHistory(view) {
     const status = view.root.querySelector('.ca-camera-history-status');
     const table = view.root.querySelector('.ca-camera-events');
+    const request = view.historyRequest = {};
+    const active = () => view === this._cameraView && view.historyRequest === request;
+    const retryPending = () => {
+      clearTimeout(view.historyTimer);
+      if ((view.pendingRefreshCount || 0) >= 6) return;
+      view.pendingRefreshCount = (view.pendingRefreshCount || 0) + 1;
+      view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 10000);
+    };
     try {
       const { events = [] } = await this._cameraCommand('history', view);
-      if (view !== this._cameraView) return;
+      if (!active()) return;
       const today = new Date();
       const formatTime = caFmt({ timeStyle: 'short' });
       const formatDate = caFmt({ dateStyle: 'short', timeStyle: 'short' });
@@ -26355,15 +26364,16 @@ class ChatAssistantCard extends HTMLElement {
       if (rings.some(r => r.messages)) {
         status.textContent += ' ' + caT('Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.');
       }
-      if (rings.some(r => r.snapshot_reason === 'pending') && (view.pendingRefreshCount || 0) < 6) {
-        view.pendingRefreshCount = (view.pendingRefreshCount || 0) + 1;
-        clearTimeout(view.historyTimer);
-        view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 10000);
+      if (rings.some(r => r.snapshot_reason === 'pending')) {
+        retryPending();
       } else {
+        if (view.pendingRefreshCount) clearTimeout(view.historyTimer);
         view.pendingRefreshCount = 0;
       }
     } catch {
-      if (view === this._cameraView) status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
+      if (!active()) return;
+      status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
+      if (view.pendingRefreshCount) retryPending();
     }
   }
 
