@@ -100,7 +100,11 @@ async def test_passive_station(hass: HomeAssistant, hass_ws_client: Any) -> None
     await configure(True)
     assert await register(first)
     await browser.drain()
-    assert browser.of("stations_updated")[-1]["stations"] == manager.list_stations()
+    observer = manager.get_station(browser.station_id)
+    assert observer is not None
+    assert browser.of("stations_updated")[-1]["stations"] == manager.list_stations(
+        observer.user_id
+    )
     assert rows()[0]["name"] == "Tablet"
     assert rows()[0]["status"] == "offline"
     assert manager.get_station("tablet") is None
