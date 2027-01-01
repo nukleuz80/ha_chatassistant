@@ -36,8 +36,8 @@ MAX_TALK_S = 300
 SILENCE_S = 12
 SPOKEN_S = 60
 LEAD_S = 0.25
-# Stay one packet ahead of the speaker; larger leads burst into small buffers.
-SENTENCE_LEAD_S = 0.25
+# A sentence is known in advance: more in stock bridges gaps in the radio link.
+SENTENCE_LEAD_S = 1.0
 ACK_EVERY = 8
 
 ABILITY, STOP, CONFIG, AUDIO = 10, 11, 201, 202
