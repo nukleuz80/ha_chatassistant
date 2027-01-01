@@ -989,7 +989,7 @@ class Dialog:
                     await self.visit.manager.save(
                         self.entries, set(), "", self.t["title"], set(), notify=False
                     )
-            if ask:
+            if ask and self.visit.profile.opener:
                 self.ensure_active()
                 self.stage = "finish/decision"
                 await self.ask_inside()

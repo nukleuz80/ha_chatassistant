@@ -441,6 +441,7 @@ async def test_finish_after_conversation(
 ) -> None:
     manager = DoorbellManager(hass, lambda *_: 0)
     profile = manager.configure({"doorbell_profiles": [deepcopy(PROFILE)]})[0]
+    profile.unlock_script = "script.door_open"
     profile.timeout_s = 0.05
     steps = []
     hass.bus.async_listen(
@@ -483,6 +484,67 @@ async def test_finish_after_conversation(
     else:
         assert f"finish/{slow} (TimeoutError)" in caplog.text
         assert ("save_failed" if slow == "save" else "delivery_failed") in steps
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+@pytest.mark.parametrize("has_opener", [False, True])
+async def test_no_open_question_without_opener(
+    hass: HomeAssistant, language: str, has_opener: bool
+) -> None:
+    """Only profiles with a door opener ask whether to open the door."""
+    manager = DoorbellManager(hass, lambda *_: 0)
+    raw = deepcopy(PROFILE)
+    if has_opener:
+        raw["actions"] = {"unlock_script": "script.door_open"}
+    profile = manager.configure({"doorbell_profiles": [raw]})[0]
+    decisions: list[str] = []
+    hass.bus.async_listen(
+        "chatassistant_door_decision",
+        callback(lambda e: decisions.append(e.data["state"])),
+    )
+    pipeline = SimpleNamespace(
+        id="test",
+        language=language,
+        tts_engine="tts.test",
+        tts_language=language,
+        stt_engine="stt.test",
+        stt_language=language,
+    )
+    vocab = {
+        **Identity(),
+        "wait": (
+            "Bitte warten Sie einen Moment."
+            if language == "de"
+            else "Please wait a moment."
+        ),
+        "open": (
+            "Soll die Tür geöffnet werden?"
+            if language == "de"
+            else "Should the door be opened?"
+        ),
+    }
+
+    async def talk(*_: Any) -> bool:
+        return True
+
+    async def decide(self: door_dialog.Dialog) -> None:
+        self.hass.bus.async_fire(
+            "chatassistant_door_decision",
+            {"session": self.session, "state": "requested"},
+        )
+
+    with (
+        patch.object(_dialog, "get_pipeline", return_value=pipeline),
+        patch.object(_dialog, "vocabulary", return_value=vocab),
+        patch.object(_dialog, "open_audio"),
+        patch.object(_dialog.Dialog, "interactive", talk),
+        patch.object(_dialog.Dialog, "ask_inside", decide),
+    ):
+        manager._ring(profile, {"event_id": "ring"}, test=False)
+        await asyncio.gather(*manager.dialog_tasks)
+        await hass.async_block_till_done()
+
+    assert bool(decisions) is has_opener
     assert manager.visit is manager.dialog is None
     await manager.unload()
 
