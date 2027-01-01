@@ -688,7 +688,7 @@ async def test_late_eufy_snapshot_backfill_and_missing_reasons(
     hass.states.async_set("image.demo", (now + timedelta(seconds=1)).isoformat())
     await asyncio.gather(*manager.listeners)
     assert len(list(tmp_path.glob("door_*"))) == 1
-    assert len(pushes) == 2 and pushes[1].data["data"]["image"].endswith(".jpg")
+    assert len(pushes) == 2 and pushes[1].data["data"]["image"].endswith(".png")
     snap_events = [e for e in events if e.get("action") == "snapshot"]
     assert snap_events[-1]["status"] == "saved"
 
