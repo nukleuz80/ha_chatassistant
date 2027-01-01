@@ -1047,7 +1047,16 @@
               "dialog_faces": "Known faces: source",
               "dialog_face_names": "Known faces: names and form of address",
               "dialog_face_seconds": "Known faces: time window around the ring",
-              "pulse_s": "Pulse length for switches"
+              "pulse_s": "Pulse length for switches",
+              "dialog_translate": "Translate at the door (experimental)",
+              "ring_targets": "Messenger contacts for rings",
+              "ring_text": "Ring message",
+              "ring_link": "Add a sign-in link to the door view",
+              "ring_cooldown": "Seconds between messages",
+              "ring_away": "Only when all selected people or groups are away",
+              "ring_start": "Send from",
+              "ring_end": "Send until",
+              "ring_picture": "Take a picture when the doorbell rings"
             },
             "data_description": {
               "dialog_replies_de": "One line per action (max. 100 characters), in order: coming, leave parcel (only if allowed), come back tomorrow, take over (silent). Missing lines use defaults. Push sends these texts to selected phones. Each reply ends the conversation.",
@@ -1075,7 +1084,13 @@
               "dialog_url": "Enter the Eufy server address starting with ws:// or wss:// without credentials. The doorbell needs talkback and FFmpeg.",
               "dialog_speaker_entity": "Optional media_player to speak through instead of the camera speaker.",
               "dialog_audio_check": "Speaks a short test sentence aloud at the door to check audio track, speaker, latency, and echo before enabling autonomous mode.",
-              "pulse_s": "Only for switches, 1–10 seconds. A pulse set on the device is safer. Home Assistant cannot turn it off after a crash."
+              "pulse_s": "Only for switches, 1–10 seconds. A pulse set on the device is safer. Home Assistant cannot turn it off after a crash.",
+              "dialog_translate": "Eufy only, with WS URL, serial number and Assist pipeline. In the camera view and when it rings, administrators get “Translate”: choose the visitor’s language, then read and answer in your own. The ready-made sentences need no AI. Free answers and understanding the visitor need an AI under “Translation” and a speech recognition that knows the language. 🌍 Cloud services receive speech and text. ChatAssistant stores none of it.",
+              "ring_targets": "Leave empty to disable delivery. Text and any picture leave your home via the selected messenger.",
+              "ring_text": "Placeholders: {ring_fields}. Visitor speech requires consent to transcription.",
+              "ring_link": "The messenger receives your external Home Assistant address. Without a configured external URL, the link is omitted. Opening the door requires sign-in, door permission and confirmation.",
+              "ring_end": "Equal times allow all day. Time and presence conditions apply only to chats.",
+              "ring_picture": "Record only your own entrance. The picture is stored privately. The Companion app needs administrator access to fetch it. If delivery is selected, text and picture leave the house via messenger or Apple/Google."
             }
           }
         }
