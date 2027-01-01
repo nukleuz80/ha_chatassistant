@@ -466,10 +466,11 @@ async def test_capture_aborts_on_unload_and_cleanup_resilience(
     await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
     assert (await admin_client.receive_json())["success"]
     with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        before_unload = len(list(tmp_path.glob("cam_*")))
         await admin_client.send_json(
             {"id": 2, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "c_unload"}
         )
         await asyncio.wait_for(entered.wait(), 2)
         await hass.config_entries.async_unload(entry.entry_id)
         release.set()
-    assert len(list(tmp_path.glob("cam_*"))) == 1
+    assert len(list(tmp_path.glob("cam_*"))) == before_unload
