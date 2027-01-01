@@ -606,6 +606,13 @@ async def test_ring_message_options(hass: HomeAssistant) -> None:
     page = await _open_step(hass, entry.entry_id, "doorbell")
     submit = hass.config_entries.options.async_configure
     edit = await submit(page["flow_id"], {"profile_action": "front"})
+    # Without a label the form shows the bare field name.
+    fields = {str(key) for key in edit["data_schema"].schema["advanced"].schema.schema}
+    source = Path(__file__).parents[2] / "custom_components/chatassistant"
+    for name in ("strings.json", "translations/de.json", "translations/en.json"):
+        catalog = json.loads((source / name).read_text(encoding="utf-8"))
+        labels = catalog["options"]["step"]["doorbell_edit"]["sections"]["advanced"]
+        assert {"ring_picture", "ring_targets"} <= fields <= set(labels["data"])
     defaults = edit["data_schema"]({})["advanced"]
     assert not defaults["ring_picture"] and not defaults["ring_targets"]
     assert defaults["ring_cooldown"] == 60

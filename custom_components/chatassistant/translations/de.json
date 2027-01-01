@@ -1047,7 +1047,16 @@
               "dialog_faces": "Bekannte Gesichter: Quelle",
               "dialog_face_names": "Bekannte Gesichter: Namen und Anrede",
               "dialog_face_seconds": "Bekannte Gesichter: Zeitfenster um das Klingeln",
-              "pulse_s": "Impulsdauer für Schalter"
+              "pulse_s": "Impulsdauer für Schalter",
+              "dialog_translate": "An der Tür übersetzen (experimentell)",
+              "ring_targets": "Messenger-Kontakte beim Klingeln",
+              "ring_text": "Klingelnachricht",
+              "ring_link": "Anmelde-Link zur Türansicht hinzufügen",
+              "ring_cooldown": "Pause zwischen Nachrichten in Sekunden",
+              "ring_away": "Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen",
+              "ring_start": "Nachrichten ab",
+              "ring_end": "Nachrichten bis",
+              "ring_picture": "Beim Klingeln ein Bild aufnehmen"
             },
             "data_description": {
               "dialog_replies_de": "Eine Zeile je Aktion (max. 100 Zeichen). Reihenfolge: Komme gleich, Bitte abstellen (nur bei freigegebener Ablage), Bitte morgen wiederkommen, Ich übernehme (stumm). Fehlende Zeilen übernehmen den Standard. Push sendet die Texte an die gewählten Handys. Jede Antwort beendet den Dialog.",
@@ -1075,7 +1084,13 @@
               "dialog_url": "Adresse des Eufy-Servers mit ws:// oder wss:// ohne Zugangsdaten. Die Klingel braucht Gegensprechen und FFmpeg.",
               "dialog_speaker_entity": "Optionaler media_player, über den statt des Kameralautsprechers gesprochen wird.",
               "dialog_audio_check": "Spricht einen kurzen Testsatz laut an der Tür ab, um Tonspur, Lautsprecher, Verzögerung und Echo vor dem autonomen Betrieb zu prüfen.",
-              "pulse_s": "Nur für Schalter, 1–10 Sekunden. Ein Impuls direkt im Gerät ist sicherer. Nach einem Absturz kann Home Assistant nicht abschalten."
+              "pulse_s": "Nur für Schalter, 1–10 Sekunden. Ein Impuls direkt im Gerät ist sicherer. Nach einem Absturz kann Home Assistant nicht abschalten.",
+              "dialog_translate": "Nur Eufy, mit WS-URL, Seriennummer und Assist-Pipeline. In der Kameraansicht und beim Klingeln bekommen Administratoren „Übersetzen“: Sprache des Besuchs wählen, dann auf Deutsch lesen und antworten. Die fertigen Sätze brauchen keine KI. Freie Antworten und das Verstehen des Besuchs brauchen eine KI unter „Übersetzung“ und eine Spracherkennung, die die Sprache kann. 🌍 Cloud-Dienste erhalten Sprache und Text. ChatAssistant speichert davon nichts.",
+              "ring_targets": "Leer lassen für keinen Versand. Text und ggf. Bild verlassen das Haus über den gewählten Messenger.",
+              "ring_text": "Platzhalter: {ring_fields}. Besucheraussage nur bei Zustimmung zur Abschrift.",
+              "ring_link": "Der Messenger erhält die externe Home-Assistant-Adresse. Ohne konfigurierte externe URL entfällt der Link. Zum Öffnen sind Anmeldung, Türberechtigung und Bestätigung erforderlich.",
+              "ring_end": "Gleiche Zeiten erlauben den ganzen Tag. Zeitfenster und Abwesenheit gelten nur für Chats.",
+              "ring_picture": "Nur den eigenen Eingang aufnehmen. Das Bild bleibt im privaten Speicher. Die Companion-App braucht zum Abruf Administratorrechte. Bei gewähltem Versand verlassen Text und Bild das Haus über Messenger oder Apple/Google."
             }
           }
         }
