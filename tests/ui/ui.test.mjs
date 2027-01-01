@@ -309,13 +309,24 @@ const scenarios = [
     });
     await page.click(inCard('#setTab-door'));
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
-    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Seriennummer[^]*Spracherkennung[^]*Klassische KI[^]*Hintertür/);
-    assert.deepEqual(await page.$$eval(inCard('#doorStatus a'), links => links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44])),
-      [['/config/integrations/integration/chatassistant', true], ['/config/voice-assistants/assistants', true]]);
+    // The device settings scenario also checks the door tab. Show one repair at a time.
+    const doorStatus = () => page.$eval(inCard('#doorStatus'), el => el.textContent);
+    const repairLinks = () => page.$$eval(inCard('#doorStatus a'), links =>
+      links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44]));
+    assert.match(await doorStatus(), /Autonom[^]*Haustür[^]*Seriennummer[^]*Klassische KI[^]*Hintertür/);
+    assert.doesNotMatch(await doorStatus(), /Spracherkennung/);
+    assert.deepEqual(await repairLinks(), [['/config/integrations/integration/chatassistant', true]]);
     assert.equal(await page.$eval(inCard('#doorStatus'), el => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await page.$(inCard('#doorStatus input, #doorStatus button')), null);
     await scrollSettingsTabIntoView(page, 'door');
     await shot('einstellungen-tuerassistent-offen');
+    await page.click(inCard('#setTab-help'));
+    await page.evaluate(() => { window.uiMock.doorStatus[0].missing_all = ['speech']; });
+    await page.click(inCard('#setTab-door'));
+    await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
+    assert.match(await doorStatus(), /Spracherkennung/);
+    assert.doesNotMatch(await doorStatus(), /Seriennummer/);
+    assert.deepEqual(await repairLinks(), [['/config/voice-assistants/assistants', true]]);
   }],
   ['klingel-einrichten', async (page, shot) => {
     const setup = (selector) => `dialog[open] ${selector}`;
@@ -2760,7 +2771,7 @@ async function openMockCall(t, {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await openMock(page, 'light', viewports.desktop);
+  await openMock(page, 'light', variant === 'kids' ? viewports.mobile : viewports.desktop);
   if (captions) await enableMockCaptions(page);
   if (transcription) await page.$eval(card, (el, value) => {
     el.setConfig({ ...el._config, transcription: value });
@@ -2880,10 +2891,19 @@ async function openMockCall(t, {
       mock.addGuest = () => engine._initiateConferenceMeshPeer('guest_late_demo', 'Demo-Gast');
       await el._startConference('hauskonferenz', variant === 'Freunde-Gast'
         ? { friend_id: 'friend_demo', name: 'Demo-Gastgeber' } : null);
+    } else if (variant === 'kids') {
+      el.setConfig({ ...el._config, layout: 'kids', door_entity: 'switch.demo',
+        contacts: [{ station: 'ui_demo_workshop', name: 'Demo' }] });
+      el._canFlipCamera = () => true;
     } else {
       await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', mode);
     }
   }, { variant, mode, environment });
+  if (variant === 'kids') {
+    await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+    await page.focus(inCard('[data-kids="0"]'));
+    await page.keyboard.press('Enter');
+  }
   await page.waitForSelector(inCard('#btnHangup'), { visible: true });
   await page.waitForFunction(() => {
     const { rtc, remote } = window.screenShareMock;
@@ -2891,6 +2911,385 @@ async function openMockCall(t, {
   });
   return page;
 }
+
+async function mockKidsPhone(page) {
+  await page.$eval(card, (el) => {
+    window.dialed = [];
+    const phone = el._phone;
+    phone._ua = {
+      call() {
+        window.dialed.push(phone._dialing);
+        const listeners = {};
+        window.phoneEvent = (name, cause) => listeners[name]({ cause });
+        phone._newSession({ originator: 'local', session: {
+          on: (name, fn) => { listeners[name] = fn; },
+          terminate: () => window.phoneEvent('ended', 'Terminated'),
+          mute() {},
+        } });
+      },
+    };
+    phone.config = { enabled: true, connected: true, registered: true, fritz_reachable: true };
+    phone.registered = true;
+    phone._notifyState();
+  });
+  await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+}
+
+async function openKids(t, options = '') {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.goto(`${origin}/?kids${options}`);
+  await page.waitForFunction(() => window.uiMock?.connected);
+  return page;
+}
+
+test('Kindertelefon beendet Gegensprechen beim Layoutwechsel', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'kameras');
+  await page.waitForSelector(inCard('[id="cam:demo_front"]'), { visible: true });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      window.uiMic = stream.getAudioTracks()[0];
+      return stream;
+    };
+  });
+  await page.click(inCard('#cameraTalk'));
+  await page.waitForFunction(() => window.uiRelay?.size === 4096);
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [window.uiMic.readyState, el._cameraView, !!el.shadowRoot.querySelector('.ca-kids')];
+  }), ['ended', null, true]);
+});
+
+test('Kindertelefon verbirgt Klingelfenster und private Direktnachrichten', async (t) => {
+  const page = await openKids(t, '=empty&doorbell&xplora_viewer&areas=cameras,chat,calls');
+  await page.waitForSelector(inCard('.ca-kids-empty'));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Private demo', 'kids-private');
+  });
+  await page.waitForFunction(() => window.__caRuntime.engine._chatUnread > 0);
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Private demo/);
+  // The same account can still receive both in the regular layout.
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'detail' }));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Regular demo', 'kids-regular');
+  });
+  await page.waitForSelector(inDock('#doorbellOpen'), { visible: true });
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-toasts')?.textContent.includes('Regular demo'), {}, card);
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'kids' }));
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Regular demo/);
+});
+
+test('Kindertelefon lehnt Mitschrift ab und behält die Einschränkungen im Dock', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    const { engine } = el._rt;
+    engine._requestCaptions(0);
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'accept' });
+    return [engine._txAvailable(), !!engine._captionsTimer, engine._txState,
+      !!el.shadowRoot.querySelector('#txConsent, #btnTxLog, #btnTranscribe'), window.requests];
+  }), [false, false, 'off', false, [['decline', false]]]);
+  await page.$eval(card, el => el.remove());
+  await page.waitForSelector(inDock('#dockExpand'), { visible: true });
+  assert.equal(await page.$(inDock('#dockScreenShare')), null);
+  await page.click(inDock('#dockExpand'));
+  const expanded = inDock('#dockExpandedSlot chatassistant-card');
+  await page.waitForSelector(`${expanded} >>> #btnHangup`, { visible: true });
+  assert.deepEqual(await page.$eval(expanded, el => {
+    el._rt.engine._onTranscriptConsent({ action: 'request' });
+    return [el._layout, el._txState, [...el.shadowRoot.querySelectorAll(
+      '#btnMore, #btnDoorUnlock, #btnScreenShare, #btnTxLog, #btnTxYes'
+    )].some(button => button.offsetWidth > 0)];
+  }), ['kids', 'off', false]);
+});
+
+test('Kindertelefon beendet eine laufende Mitschrift beim Wechsel', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, el => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  await page.$eval(card, el => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
+  await page.waitForSelector(inCard('#btnTxLog'), { visible: true });
+  await page.click(inCard('#btnTxLog'));
+  await page.waitForSelector(inCard('.ca-tx-dialog'), { visible: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [el._txState, el._transcription._running, !!el.shadowRoot.querySelector('.ca-tx-dialog, #btnTxLog'),
+      window.requests.map(([action]) => action)];
+  }), ['off', false, false, ['request', 'stop']]);
+});
+
+test('Kindertelefon ignoriert die verspätete Ablehnung auf der Engine', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="1"]:not(.away)'));
+  assert.deepEqual(await page.$eval(card, async el => {
+    const { engine } = el._rt;
+    engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    engine._signaling.sendOffer = async () => {};
+    await el._kidsCall(0);
+    const first = el._call.peerId;
+    el.shadowRoot.querySelector('#btnCancelCall').click();
+    await el._kidsCall(1);
+    window.uiMock.emit({ event_type: 'call_rejected', callee_id: first, reason: 'declined' });
+    return [el._call?.peerId, !!el._unanswered];
+  }), ['remote_f_demo', false]);
+});
+
+test('Kindertelefon aktualisiert Personenbilder und verwirft alte Abwesenheitsmeldungen', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="2"]'));
+  assert.deepEqual(await page.$eval(card, el => {
+    const update = picture => {
+      const attributes = picture ? { entity_picture: picture } : {};
+      el.hass = { ...el._hass, states: { ...el._hass.states, 'person.unknown': { attributes } } };
+      return el.shadowRoot.querySelector('[data-kids="2"] img')?.getAttribute('src') || '';
+    };
+    const pics = [update('/assets/camera-poster.png'), update('/assets/camera-poster.png?v=2'), update('')];
+    el._noteUnanswered('ui_demo_studio');
+    const config = el._config;
+    el.setConfig({ ...config, layout: 'detail' });
+    el.setConfig(config);
+    return [...pics, !!el.shadowRoot.querySelector('.ca-kids-grid'), el._unanswered];
+  }), ['/assets/camera-poster.png', '/assets/camera-poster.png?v=2', '', true, null]);
+});
+
+test('Kindertelefon prüft die gewählte Amtsleitung und meldet Mikrofonfehler lokal', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    const phone = el._phone;
+    phone.config.fritz_reachable = false;
+    phone._notifyState();
+    const offline = !!el.shadowRoot.querySelector('[data-kids="3"].away');
+    await el._kidsCall(3);
+    el._noteUnanswered(null);
+    phone.config.lines = [{ id: 'line1', registered: false }, { id: 'line2', registered: true }];
+    el._phoneLine = 'line1';
+    const first = el._kidsPeople()[3].ready;
+    Object.assign(phone.config.lines[0], { registered: true, error: 'fritz_unreachable' });
+    const unreachable = el._kidsPeople()[3].ready;
+    el._phoneLine = 'line2';
+    const second = el._kidsPeople()[3].ready;
+    await el._kidsCall(3);
+    window.phoneEvent('failed', 'User Denied Media Access');
+    return [offline, first, unreachable, second, window.dialed.length, el._unanswered];
+  }), [true, false, false, true, 1, null]);
+  assert.match(await page.$eval(inCard('.ca-toasts'), node => node.textContent), /Mikrofon/);
+});
+
+test('Kindertelefon hält die Station während eines Festnetzanrufs besetzt', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    await el._kidsCall(3);
+    const rejected = [];
+    el._signaling.sendReject = async (...args) => { rejected.push(args); };
+    window.uiMock.ring({ caller_id: 'ui_other' });
+    return [el._call, el._phone.call.state, rejected];
+  }), [null, 'calling', [['ui_other', 'busy']]]);
+});
+
+for (const during of ['Stationsanruf', 'Entfernen der Karte']) {
+  test(`Kindertelefon bricht ausstehende Festnetzwahl ab bei ${during}`, async (t) => {
+    const page = await openKids(t, '=phone');
+    await mockKidsPhone(page);
+    assert.deepEqual(await page.$eval(card, async (el, incoming) => {
+      const original = el._hass.callWS.bind(el._hass);
+      let resume;
+      el._hass.callWS = msg => msg.type === 'chatassistant/phone/dialing'
+        ? new Promise(resolve => { resume = resolve; }) : original(msg);
+      const pending = el._kidsCall(3);
+      if (incoming) window.uiMock.ring();
+      else el.remove();
+      resume({});
+      await pending;
+      return [window.dialed.length, el._call?.state || null];
+    }, during === 'Stationsanruf'), [0, during === 'Stationsanruf' ? 'ringing' : null]);
+  });
+}
+
+for (const [size, viewport, theme] of [
+  ['tablet', { width: 1024, height: 768, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'light'],
+  ['mobile', viewports.mobile, 'dark'],
+]) {
+  test(`Kindertelefon zeigt nur freigegebene Personen und ruft mit einem Tipp an (${size}, ${theme})`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.setViewport(viewport);
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    const open = async (query) => {
+      await page.goto(`${origin}/?theme=${theme}&kids${query}`);
+      await page.waitForFunction(() => window.uiMock?.connected);
+    };
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `kids-${name}-${size}.png`) });
+    // Taps right after a change of the page are ignored.
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 700); });
+    await open('');
+    await page.waitForSelector(inCard('.ca-kids-person'), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('.ca-kids-name'), (items) => items.map((el) => el.textContent)), ['Mama', 'Papa', 'Oma']);
+    assert.equal(await page.$(inCard('.ca-tabs')), null);
+    assert.equal(await page.$eval(inCard('.header'), (el) => getComputedStyle(el).display), 'none');
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.scrollWidth <= el.clientWidth), true);
+    assert.ok(await page.$$eval(inCard('.ca-kids-person'), (items) => items.every((el) => el.offsetWidth >= 140 && el.offsetHeight >= 140)));
+    assert.equal(await page.$$eval(inCard('.ca-kids-face img'), (items) => items.length), 1);
+    await shot('people');
+
+    // Somebody who is away: a friendly page, no call.
+    await settle();
+    await page.tap(inCard('[data-kids="2"]'));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Oma ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._call), null);
+    await shot('away');
+    await settle();
+    // The second tap on "back" lands on a photo and must not call.
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('[data-kids-back]').click();
+      el.shadowRoot.querySelector('[data-kids="1"]').click();
+    });
+    assert.equal(await page.$eval(card, (el) => el._call), null);
+
+    // One tap calls; when nobody answers the same page appears.
+    await page.waitForSelector(inCard('[data-kids="1"]'), { visible: true });
+    await page.$eval(card, (el) => {
+      window.offers = [];
+      el._rt.engine._initCallModules();
+      el._webrtc.initialize = async () => {};
+      el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+      el._rt.engine._signaling.sendOffer = async (...args) => { window.offers.push(args.slice(0, 2)); };
+    });
+    await settle();
+    await page.tap(inCard('[data-kids="1"]'));
+    await page.waitForFunction(() => window.offers.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.offers), [['remote_f_demo', 'audio']]);
+    await page.waitForSelector(inCard('#btnCancelCall'), { visible: true });
+    await page.evaluate(() => window.uiMock.emit({ event_type: 'call_rejected', callee_id: 'remote_f_demo', reason: 'no_answer' }));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Papa ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._unanswered.reason), 'no_answer');
+
+    // A landline number dials once and shows the same page when nobody answers.
+    await open('=phone');
+    await page.waitForSelector(inCard('[data-kids="3"]'), { visible: true });
+    assert.ok(await page.$(inCard('[data-kids="3"].away')));
+    await mockKidsPhone(page);
+    await settle();
+    await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('failed', 'No Answer'));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Opa ist gerade nicht da/);
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101']);
+
+    await settle();
+    await page.tap(inCard('[data-kids-back]'));
+    await settle();
+    await page.tap(inCard('[data-kids="3"]'));
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('accepted'));
+    assert.deepEqual(await page.$$eval(inCard('.ph-actions button'), (buttons) => buttons.map(b => b.id)), ['phMute', 'phHangup']);
+    assert.ok(await page.$eval(inCard('.ca-kids'), (el) => el.inert));
+    await page.tap(inCard('#phMute'));
+    assert.equal(await page.$eval(inCard('#phMute'), (el) => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$eval(inCard('.ph-name'), el => el.textContent), 'Opa');
+    await shot('phone');
+    await settle();
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('#phHangup').click();
+      el.shadowRoot.querySelector('[data-kids="3"]').click();
+    });
+    await settle();
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101', '+12025550101']);
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.inert), false);
+
+    // Without contacts an admin gets a template with the known stations.
+    await open('=empty');
+    await page.waitForSelector(inCard('.ca-kids-empty pre'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty pre'), (el) => el.textContent), /contacts:\n {2}- station: "ui_demo_workshop"\n {4}name: "Demo-Werkstatt"/);
+    await shot('template');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
+    });
+    await settle();
+    await page.tap(inCard('[data-kids-copy]'));
+    assert.equal(await page.evaluate(() => window.copied), await page.$eval(inCard('.ca-kids-empty pre'), el => el.textContent));
+    await open('=empty&xplora_viewer&en');
+    await page.waitForSelector(inCard('.ca-kids-empty'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty'), (el) => el.textContent), /Ask a grown-up/);
+    assert.equal(await page.$(inCard('pre')), null);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('Kindertelefon zeigt große Videotasten und lässt eingehende Anrufe zu', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  const controls = await page.$$eval(inCard('.stage button'), buttons => buttons
+    .filter(button => button.offsetWidth)
+    .map(button => [button.id, button.offsetWidth, button.offsetHeight]));
+  assert.deepEqual(controls.map(([id]) => id), ['btnMute', 'btnCamera', 'btnFlipCamera', 'btnHangup']);
+  assert.ok(controls.every(([, w, h]) => w >= 56 && h >= 56), JSON.stringify(controls));
+  assert.ok(await page.$eval(inCard('.action-bar'), bar => bar.scrollWidth <= bar.clientWidth));
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'kids-video.png') });
+  await page.tap(inCard('#btnHangup'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  await page.evaluate(() => window.uiMock.ring({ caller_id: 'ui_other', source: 'doorbell' }));
+  await page.waitForSelector(inCard('#btnAcceptAudio'), { visible: true });
+  assert.equal(await page.$(inCard('[data-reply]')), null);
+  await page.tap(inCard('#btnReject'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  assert.equal(await page.$(inCard('.ca-kids-away')), null);
+});
+
+test('Kindertelefon prüft Rechte und Erreichbarkeit und zeigt nach zehn Sekunden wieder die Kontakte', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto(`${origin}/?kids&xplora_viewer&areas=chat&en`);
+  await page.waitForSelector(inCard('[data-kids="0"].away'));
+  assert.equal(await page.$(inCard('.ca-kids-person:not(.away)')), null);
+  await page.evaluate(() => window.uiMock.setAreas(['calls']));
+  await page.waitForSelector(inCard('[data-kids="0"]:not(.away)'));
+  const ready = await page.$eval(card, el => {
+    const station = el._stations.find(s => s.station_id === 'ui_demo_workshop');
+    const original = { ...station };
+    const results = [{ dnd: true }, { status: 'ringing' }, { accepts_calls: false },
+      { presence: 'invisible' }, { online: false }, { status: 'offline' }].map(change => {
+      Object.assign(station, original, { accepts_calls: true, dnd: false }, change);
+      return el._kidsPeople()[0].ready;
+    });
+    Object.assign(station, original);
+    el._rt.engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    el._signaling.sendOffer = async () => { throw new Error('offline'); };
+    return results;
+  });
+  assert.deepEqual(ready, [false, false, false, false, false, false]);
+  await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+  await page.click(inCard('[data-kids="0"]'));
+  await page.waitForSelector(inCard('.ca-kids-away'));
+  assert.match(await page.$eval(inCard('.ca-kids-away'), el => el.textContent), /Mama is not there right now/);
+  const started = await page.$eval(card, el => el._unanswered.at);
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true, timeout: 12500 });
+  assert.ok(await page.evaluate(at => Date.now() - at >= 9900, started));
+});
 
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });
@@ -7076,6 +7475,244 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
 
+test('Automatische Antwort: der Kartenstart zeigt den geladenen Zustand', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { chat: { enabled: true, mode: 'away', text: 'Weg.' }, revisions: { chat: 'initial' } };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.match(await page.$eval(inCard('#btnAwaySettings'), (el) => el.parentElement.innerText), /An: Eigener Chat/);
+});
+
+test('Automatische Antwort: Rechteentzug blendet den Status auch bei verspäteter Antwort aus', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { chat: { enabled: true }, revisions: { chat: 'initial' } };
+  });
+  await openMock(page, 'dark', viewports.mobile, 'bereiche');
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => {
+      if (msg.type !== 'chatassistant/away_reply/get') return callWS(msg);
+      el._hass.callWS = callWS;
+      return new Promise((resolve) => { window.finishRead = () => resolve(window.awayState); });
+    };
+    window.loading = el._loadAwayReply();
+    window.uiMock.setAreas(['calls']);
+  });
+  await waitForCard(page, '#btnAwayActive[hidden]');
+  await page.evaluate(async () => { window.finishRead(); await window.loading; });
+  assert.equal(await page.$eval(card, (el) => el._away), null);
+  await page.evaluate(() => window.uiMock.setAreas(['chat']));
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+});
+
+test('Automatische Antwort: Zeitraum und ausgewählte Gruppe im englischen Dialog', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { modules: ['telegram'], revisions: { chat: 'a', telegram: 'b' } };
+  });
+  await openMock(page, 'dark', viewports.mobile, 'messenger-suche-info-en');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats' && msg.module === 'telegram') {
+        return { chats: [{ id: 'group', name: 'Team', kind: 'group' }] };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.savedReply = msg;
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-dialog select');
+  await page.select('>>> .ca-dialog select', 'telegram');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForSelector('>>> .ca-away-form');
+  assert.match(await page.$eval('>>> .ca-dialog h3', (el) => el.innerText), /Automatic reply: Telegram/);
+  assert.equal(await page.$eval('>>> .ca-away-period', (el) => el.hidden), true);
+  for (const name of ['enabled', 'everyone', 'groups']) {
+    assert.equal(await page.$eval(`>>> [data-away="${name}"]`, (el) => el.checked), false);
+  }
+  await page.click('>>> [data-away="enabled"]');
+  await page.click('>>> [value="period"]');
+  await page.waitForSelector('>>> .ca-away-period', { visible: true });
+  await page.$eval('>>> [data-away="start"]', (el) => { el.value = '2027-01-02T08:30'; });
+  await page.$eval('>>> [data-away="end"]', (el) => { el.value = '2027-01-02T11:00'; });
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away-contact="group"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.savedReply);
+  const { target, revision, setting } = await page.evaluate(() => window.savedReply);
+  assert.deepEqual([target, revision, setting.groups, setting.everyone, setting.contacts],
+    ['telegram', 'b', true, false, ['group']]);
+  assert.deepEqual([setting.mode, setting.start, setting.end],
+    ['period', '2027-01-02T08:30:00+01:00', '2027-01-02T11:00:00+01:00']);
+});
+
+test('Automatische Antwort: keine Einrichtung mit altem Backend', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => { window.awayState = null; });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$(inCard('#btnAwaySettings')), null);
+});
+
+test('Automatische Antwort: nur neue Nachrichten erlauben eine Antwort', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  const flags = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const flags = [];
+    const send = el._hass.connection.sendMessagePromise;
+    el._hass.connection.sendMessagePromise = async (msg) => {
+      if (msg.type === 'chatassistant/chat_message') flags.push(Boolean(msg.meta?.away_reply));
+      return send(msg);
+    };
+    for (const payload of [{ act: 'typing' }, { edit: { mid: '1', text: 'changed' } }, { text: ' 🤖 Auto' }, { text: 'Hello' }]) {
+      await el._deliverChatPayload(payload, target);
+    }
+    return flags;
+  });
+  assert.deepEqual(flags, [false, false, false, true]);
+  await page.evaluate(() => window.uiMock.emit({
+    event_type: 'chat_auto_reply', sender_id: 'ui_demo_workshop', sender_name: 'Werkstatt',
+    text: '🤖 Automatische Antwort: Bis morgen.', auto: true,
+  }));
+  await page.waitForSelector(inCard('.chat-sender .msg-auto'), { visible: true });
+  assert.equal(await page.$$eval(inCard('.chat-sender .msg-auto'), (badges) => badges.length), 1);
+});
+
+for (const view of ['desktop', 'mobile']) {
+  test(`Automatische Antwort: einrichten, 🤖 in der Kopfzeile, per Tipp aus / ${view}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.awayState = { revisions: { chat: 'initial' }, chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
+    });
+    await openMock(page, 'light', viewports[view], '');
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      const fields = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+      window.awaySaved = [];
+      el._hass.callWS = async (msg) => {
+        if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.revisions.chat = 'changed';
+        // Same rule as the backend: unknown keys are refused
+        const extra = Object.keys(msg.setting).filter((k) => !fields.includes(k));
+        if (extra.length) throw new Error(`extra keys not allowed: ${extra}`);
+        window.awaySaved.push(msg);
+        window.awayState.chat = msg.setting;
+        window.awayState.active = msg.setting.enabled ? ['chat'] : [];
+        return { setting: msg.setting };
+      };
+    });
+    assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), true);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('[data-set-tab="device"]'));
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-away-form');
+    // Every line is a full touch target
+    const heights = await page.$$eval('>>> .ca-away-line', (lines) => lines.map((l) => l.getBoundingClientRect().height));
+    assert.ok(heights.length && heights.every((h) => h >= 44), String(heights));
+    await page.click('>>> [data-away="enabled"]');
+    await page.$eval('>>> [data-away="text"]', (el) => { el.value = 'Bin gleich zurück.'; });
+    await page.click('>>> [data-away-contact="u2"]');
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/away-${view}.png` });
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 1);
+    const [saved] = await page.evaluate(() => window.awaySaved);
+    assert.deepEqual([saved.target, saved.setting.enabled, saved.setting.text, saved.setting.contacts], ['chat', true, 'Bin gleich zurück.', ['u2']]);
+    await page.waitForSelector(inCard('#btnAwayActive:not([hidden])'), { visible: true });
+    await page.click(inCard('#btnAwayActive'));
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 2);
+    assert.equal((await page.evaluate(() => window.awaySaved))[1].setting.enabled, false);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.getElementById('btnAwayActive').hidden, {}, card);
+  });
+}
+
+test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewählt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    const base = { enabled: true, text: 'Weg.', mode: 'away', everyone: false };
+    window.awaySaved = [];
+    window.awayState = {
+      revisions: { chat: 'initial', telegram: 'initial' },
+      chat: { ...base, contacts: ['u2', 'gone'], groups: false },
+      messengers: { telegram: { ...base, contacts: ['c1', 'g1'], groups: true } },
+      modules: ['telegram'], people: [{ id: 'u2', name: 'Oma' }], active: ['chat', 'telegram'],
+    };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats') {
+        if (window.awayOffline) throw new Error('offline');
+        return { chats: [], errors: { telegram: 'offline' } };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.awaySaved.push(msg);
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  const open = async (target) => {
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-dialog select');
+    await page.select('>>> .ca-dialog select', target);
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForSelector('>>> .ca-away-form');
+  };
+  // Own chat: a person whose station is hidden right now stays chosen and can be removed
+  await open('chat');
+  assert.equal(await page.$eval('>>> [data-away-contact="gone"]', (el) => el.checked), true);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /gone \(nicht gefunden\)/);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 1);
+  assert.deepEqual((await page.evaluate(() => window.awaySaved))[0].setting.contacts, ['u2', 'gone']);
+  await page.evaluate(() => {
+    window.awayState.messengers.telegram.enabled = false;
+    window.awayState.revisions.telegram = 'changed';
+  });
+  // Messenger list fails: a notice, both saved contacts kept, also with groups off and on again
+  await open('telegram');
+  assert.equal(await page.$eval('>>> [data-away="enabled"]', (el) => el.checked), false);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 2);
+  const [, saved] = await page.evaluate(() => window.awaySaved);
+  assert.equal(saved.revision, 'changed');
+  assert.deepEqual([saved.target, saved.setting.contacts.sort(), saved.setting.groups], ['telegram', ['c1', 'g1'], true]);
+  await page.evaluate(() => { window.awayOffline = true; });
+  await open('telegram');
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+});
+
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');
@@ -8110,3 +8747,101 @@ for (const width of [320, 768]) {
     });
   }
 }
+
+test('Automatische Antwort: nach gespeichertem Einschalten darf eine Statusabfrage fehlschlagen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/away_reply/set') {
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.chat = msg.setting;
+        window.awayState.revisions.chat = msg.setting.enabled ? 'enabled' : 'disabled';
+        window.failRead = msg.setting.enabled;
+        return { setting: msg.setting, revision: window.awayState.revisions.chat };
+      }
+      if (msg.type === 'chatassistant/away_reply/get' && window.failRead) {
+        window.failRead = false;
+        window.failedRead = true;
+        throw new Error('temporary');
+      }
+      return callWS(msg);
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-away-form');
+  await page.click('>>> [data-away="enabled"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.failedRead);
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.ok(await page.$(inCard('#btnAwaySettings')));
+  await page.click(inCard('#btnAwayActive'));
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awayState.chat.enabled === false);
+  await waitForCard(page, '#btnAwayActive[hidden]');
+  await page.evaluate(() => {
+    window.awayState.chat.enabled = true;
+    window.uiMock.emit({ event_type: 'away_reply_updated' });
+  });
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+});
+
+test('Automatische Antwort: Matrix übernimmt Einzelkontakte nicht als Gruppen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = {
+      modules: ['matrix'], revisions: { chat: 'initial', matrix: 'initial' },
+      messengers: { matrix: {
+        enabled: true, mode: 'away', text: 'Away', groups: true,
+        contacts: ['expanded', 'team', 'unlisted'], group_contacts: ['team', 'unlisted'],
+      } },
+    };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats' && msg.module === 'matrix') {
+        return { chats: [{ id: 'expanded', kind: 'group' }, { id: 'team', kind: 'group' }] };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.savedReply = msg.setting;
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-dialog select');
+  await page.select('>>> .ca-dialog select', 'matrix');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForSelector('>>> .ca-away-form');
+  assert.equal(await page.$eval('>>> [data-away-contact="expanded"]', (el) => el.checked), false);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.savedReply);
+  const saved = await page.evaluate(() => window.savedReply);
+  assert.deepEqual(saved.contacts, ['team', 'unlisted']);
+  assert.deepEqual(saved.group_contacts, saved.contacts);
+});
+
+test('Automatische Antwort: Discord-Serverkanäle behalten Eingabe, Absender und Antworten', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  await page.waitForSelector(inMessenger('.composer textarea'), { visible: true });
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    chat._open = { ...chat._open, kind: 'group', server_channel: true };
+    chat._messages = [{
+      module: 'discord', chat_id: chat._open.id, id: 'post', out: false, sender: 'Guest', text: 'Hello',
+    }];
+    chat._renderMessages(true);
+  });
+  assert.equal(await page.$eval(inMessenger('.composer'), (el) => getComputedStyle(el).display), 'flex');
+  assert.equal(await page.$eval(inMessenger('.msg .sender'), (el) => el.innerText), 'Guest');
+  await page.$eval(inMessenger('.msg .msg-actions'), (el) => el.click());
+  await page.click(inMessenger('.msg-menu [data-act="reply"]'));
+  assert.equal(await page.$eval(inCard('chatassistant-messenger'), (chat) => chat._reply.id), 'post');
+});

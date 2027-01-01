@@ -65,12 +65,51 @@ for (const name of [
   'caMsgHighlight',
   'caMsgSearchSnippet',
   'caMsgInitials',
+  'caPhoneNumber',
+  'caLocalImagePath',
+  'caKidsContacts',
+  'caKidsPhoto',
   'caMsgLinksOf',
   'caMsgHost',
   'caMsgFileIcon',
 ]) {
   vm.runInContext(extractFn(name), sandbox);
 }
+
+vm.runInContext(src.match(/const CA_PHONE_NUMBER_RE = .*;/)[0], sandbox);
+
+test('Kids contacts keep only individual targets in the configured order', () => {
+  assert.equal(sandbox.caKidsContacts({ station: 'one' }).length, 0);
+  const items = sandbox.caKidsContacts([
+    null, {}, { station: '  ' }, { number: 'no' }, { number: ['42'] }, { station: 'all' },
+    { station: 'one', number: '42' }, { number: '1'.repeat(33) },
+    { station: ' one ', name: ' First ', photo: 'person.demo' },
+    { number: '+1 (202) 555-0101', mode: 'video' },
+    { station: 'remote_f_demo', mode: 'audio' },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items)), [
+    { station: 'one', number: '', name: 'First', photo: 'person.demo', mode: 'video' },
+    { station: '', number: '+12025550101', name: '', photo: '', mode: 'audio' },
+    { station: 'remote_f_demo', number: '', name: '', photo: '', mode: 'audio' },
+  ]);
+  assert.equal(sandbox.caKidsContacts(Array.from({ length: 25 }, (_, i) => ({ station: String(i) }))).length, 24);
+});
+
+test('Kids photos only use local paths, including pictures resolved from entities', () => {
+  const hass = {
+    hassUrl: (path) => '/base' + path,
+    states: {
+      'image.demo': { attributes: { entity_picture: '/api/image/demo' } },
+      'person.demo': { attributes: { entity_picture: 'https://example.invalid/photo' } },
+    },
+  };
+  assert.equal(sandbox.caKidsPhoto(hass, 'image.demo'), '/base/api/image/demo');
+  assert.equal(sandbox.caKidsPhoto(hass, '/local/photo.jpg'), '/base/local/photo.jpg');
+  for (const value of ['person.demo', 'person.missing', 'https://example.invalid', '//example.invalid',
+    '/\\example.invalid', '/\n/example.invalid', '/\t/example.invalid', 'data:image/png;base64,AA==']) {
+    assert.equal(sandbox.caKidsPhoto(hass, value), '');
+  }
+});
 
 test('caEscape handles HTML/script payloads, nullish values, and long texts', () => {
   assert.equal(sandbox.caEscape(null), '');

@@ -288,7 +288,7 @@ class _Channel:
     """A text channel or a direct message the bot can see."""
 
     name: str
-    kind: str  # group or user
+    kind: str  # channel, group or user
     guild: str = ""
     last_id: int = 0
     unread: int = 0
@@ -631,7 +631,7 @@ class DiscordModule(MessengerModule):
         if ctype in TEXT_CHANNEL_TYPES:
             gid = str(channel.get("guild_id") or (existing.guild if existing else ""))
             name = f"#{channel.get('name') or 'kanal'}"
-            entry = existing or _Channel(name=name, kind="group", guild=gid)
+            entry = existing or _Channel(name=name, kind="channel", guild=gid)
             entry.name, entry.guild = name, gid
         elif ctype in DM_TYPES:
             recipients = [
@@ -692,7 +692,10 @@ class DiscordModule(MessengerModule):
                 "type": "message",
                 "module": KEY,
                 "chat": self._chat_dict(cid, channel),
-                "message": message.to_dict(),
+                "message": {
+                    **message.to_dict(),
+                    "sender_bot": bool((data.get("author") or {}).get("bot")),
+                },
             }
         )
 
@@ -772,7 +775,10 @@ class DiscordModule(MessengerModule):
             "last_out": bool(last and str((last.get("author") or {}).get("id")) == self.bot_id),
             "last_ts": _iso_ms(snowflake_time(channel.last_id)) if channel.last_id else None,
             "last_message_id": str(channel.last_id) if channel.last_id else None,
-            "kind": channel.kind,
+            # Existing cards treat "channel" as read-only. Server text channels
+            # remain writable groups, with a separate automatic-reply exclusion.
+            "kind": "group" if channel.kind == "channel" else channel.kind,
+            **({"server_channel": True} if channel.kind == "channel" else {}),
             "pinned": False,
             "muted": False,
             **({"presence": presence} if presence is not None else {}),

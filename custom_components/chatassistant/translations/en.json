@@ -342,6 +342,7 @@
     "log_video": "🎬 Video",
     "log_audio": "🎵 Audio",
     "log_file": "📎 File",
+    "away_reply_prefix": "Automatic reply:",
     "log_media_home_only": "📎 Video or voice message (only available at home)",
     "transcript_call": "Call {first} ↔ {second}",
     "transcript_phone": "Phone call with {name}",
@@ -2202,6 +2203,21 @@
     }
   },
   "exceptions": {
+    "away_reply_period": {
+      "message": "The period needs a start before its end."
+    },
+    "away_reply_changed": {
+      "message": "The setting changed. Please open it again."
+    },
+    "away_reply_account": {
+      "message": "The messenger account is not available yet."
+    },
+    "away_reply_invalid": {
+      "message": "Check the reply text (1 to 500 characters), period and contacts."
+    },
+    "away_reply_storage": {
+      "message": "Could not save the automatic reply. Check storage and try again."
+    },
     "share_not_exposed": {
       "message": "An administrator must first allow HA actions for this device under Share entities."
     },

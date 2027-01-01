@@ -59,6 +59,7 @@ from ..doorbell import (
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..notify_channels import xplora_phone_registrations
 from ..privacy import redact_sensitive_text
+from ..runtime_data import get_runtime_data
 from ..session_manager import SessionManager
 from ..snapshots import (
     delete_snapshot,
@@ -85,10 +86,14 @@ def _screen_share_settings(
     settings = entry.options.get("screen_share", {}) if entry else {}
     access = settings.get("access", "all")
     user = connection.user
-    allowed = user is not None and get_access(hass).allows(user.id, CALLS) and (
-        access == "all"
-        or (access == "admins" and user.is_admin)
-        or (access == "selected" and user.id in settings.get("users", []))
+    allowed = (
+        user is not None
+        and get_access(hass).allows(user.id, CALLS)
+        and (
+            access == "all"
+            or (access == "admins" and user.is_admin)
+            or (access == "selected" and user.id in settings.get("users", []))
+        )
     )
     local = settings.get("local", True)
     external = settings.get("external", True)
@@ -883,8 +888,8 @@ async def ws_door_translate(
             return
         visit = door_translate.Interpreter(doors, profile, uuid.uuid4().hex, value)
         doors.visit = visit
-        visit.watchers[(connection, msg["station_id"])] = (
-            lambda data: connection.send_message(event_message(msg["id"], data))
+        visit.watchers[(connection, msg["station_id"])] = lambda data: (
+            connection.send_message(event_message(msg["id"], data))
         )
         connection.subscriptions[msg["id"]] = visit.stop
         connection.send_result(msg["id"])
@@ -1025,9 +1030,9 @@ def _camera_history(
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(
-                    ("ring", "test_ring", "push", "messenger")
-                ),
+                data["action"]
+                .as_string()
+                .in_(("ring", "test_ring", "push", "messenger")),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
         )
@@ -1061,8 +1066,10 @@ def _camera_history(
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
-                if admin and "ring_id" in row and (
-                    url := door_snapshot_url(hass, row["ring_id"])
+                if (
+                    admin
+                    and "ring_id" in row
+                    and (url := door_snapshot_url(hass, row["ring_id"]))
                 ):
                     row["snapshot"] = url
             events.append(row)
@@ -1127,7 +1134,9 @@ async def ws_call_offer(
         vol.Required("callee_id"): str,
         vol.Required("target_id"): str,
         vol.Required("sdp"): dict,
-        vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
+        vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In(
+            [MODE_VIDEO, MODE_AUDIO]
+        ),
     }
 )
 @ws_decorators.async_response
@@ -1259,7 +1268,9 @@ def ws_ice_servers(
 ) -> None:
     """Fresh STUN/TURN list; relay credentials expire (v2.34.1)."""
     user_id = connection.user.id if connection.user else None
-    connection.send_result(msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)})
+    connection.send_result(
+        msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)}
+    )
 
 
 @ws_decorators.websocket_command(
@@ -1447,7 +1458,9 @@ async def ws_direct_chat_clear(
                 vol.Required("id"): vol.All(str, vol.Match(MEDIA_ID_RE)),
                 vol.Required("kind"): vol.In(CALL_MEDIA_KINDS),
                 vol.Optional("name"): vol.All(str, vol.Length(max=100)),
-                vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=36000)),
+                vol.Optional("duration"): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=36000)
+                ),
             },
         ),
         vol.Required("timestamp"): vol.Coerce(float),
@@ -1507,6 +1520,17 @@ async def ws_chat_message(
         )
         return
     connection.send_result(msg["id"], {"success": True})
+    runtime = get_runtime_data(hass)
+    # Encrypted chat activity and legacy cards cannot receive a reply.
+    if (
+        msg["direct"]
+        and msg.get("meta") == {"away_reply": True}
+        and runtime is not None
+        and runtime.away_reply is not None
+    ):
+        runtime.away_reply.on_chat_message(
+            msg["sender_id"], msg["target_id"], msg["timestamp"] / 1000
+        )
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
@@ -1539,7 +1563,9 @@ async def ws_mute_state(
     msg: dict[str, Any],
 ) -> None:
     """Show the call partner(s) that this microphone is muted (v2.27.0)."""
-    _get_manager(hass).forward_mute_state(msg["sender_id"], msg["target_id"], msg["muted"])
+    _get_manager(hass).forward_mute_state(
+        msg["sender_id"], msg["target_id"], msg["muted"]
+    )
     connection.send_result(msg["id"], {"success": True})
 
 
@@ -1678,6 +1704,7 @@ async def ws_delete_snapshot(
 
 _CAMERA_PICTURE_TIMEOUT = 8.0
 _CAMERA_PICTURE_SECOND_RESERVE = 3.0
+_CAMERA_PICTURE_FRAME_INTERVAL = 0.5
 _CAMERA_PICTURE_COOLDOWN = 2.0
 _STALE_IMAGE_AGE_S = 300.0
 
@@ -1775,16 +1802,38 @@ async def _capture_camera_picture(
                         hass, entity_id, timeout=max(1, int(remaining))
                     )
                     content, content_type = img_pic.content, img_pic.content_type
-                else:
+                    media = await async_validate_picture(hass, content, content_type)
+                    if (
+                        last_hash is not None
+                        and sha256(media.data).digest() == last_hash
+                    ):
+                        saw_stale = True
+                        continue
+                    return media.data, False
+                baseline_pic = await async_get_image(
+                    hass, entity_id, timeout=max(1, int(remaining))
+                )
+                baseline_media = await async_validate_picture(
+                    hass, baseline_pic.content, baseline_pic.content_type
+                )
+                baseline_hash = sha256(baseline_media.data).digest()
+                while True:
+                    await asyncio.sleep(_CAMERA_PICTURE_FRAME_INTERVAL)
+                    step_remaining = deadline - time.monotonic()
                     cam_pic = await async_get_image(
-                        hass, entity_id, timeout=max(1, int(remaining))
+                        hass,
+                        entity_id,
+                        timeout=max(1, int(max(1.0, step_remaining))),
                     )
-                    content, content_type = cam_pic.content, cam_pic.content_type
-                media = await async_validate_picture(hass, content, content_type)
-                if last_hash is not None and sha256(media.data).digest() == last_hash:
+                    media = await async_validate_picture(
+                        hass, cam_pic.content, cam_pic.content_type
+                    )
+                    digest = sha256(media.data).digest()
+                    if digest != baseline_hash and (
+                        last_hash is None or digest != last_hash
+                    ):
+                        return media.data, False
                     saw_stale = True
-                    continue
-                return media.data, False
         except Exception as err:  # noqa: BLE001 - third-party camera/image providers
             _LOGGER.debug("Manual picture unavailable (%s)", type(err).__name__)
             continue
@@ -1856,9 +1905,7 @@ async def ws_camera_picture(
             return
         picture_id = uuid.uuid4().hex
         write = hass.async_add_executor_job(
-            lambda: save_cam_snapshot(
-                hass, picture_id, image_bytes, keep_names=kept
-            )
+            lambda: save_cam_snapshot(hass, picture_id, image_bytes, keep_names=kept)
         )
         try:
             filename, url, removed = await asyncio.shield(write)
@@ -2020,7 +2067,9 @@ async def ws_camera_picture_send(
             if manager._camera_picture_closing:
                 break
             if target.startswith("notify.mobile_app_"):
-                phones = xplora_phone_registrations(hass, [target])
+                phones = xplora_phone_registrations(
+                    hass, [target.removeprefix("notify.")]
+                )
                 notifier = hass.data.get("mobile_app", {}).get("notify")
                 if not phones or notifier is None:
                     results.append({"target": target, "status": "failed"})
@@ -2033,9 +2082,7 @@ async def ws_camera_picture_send(
                         data={"image": url},
                     )
                 except Exception as err:  # noqa: BLE001 - mobile_app notifier errors
-                    _LOGGER.warning(
-                        "Picture push failed (%s)", type(err).__name__
-                    )
+                    _LOGGER.warning("Picture push failed (%s)", type(err).__name__)
                     results.append({"target": target, "status": "failed"})
                 else:
                     results.append({"target": target, "status": "sent"})
@@ -2066,6 +2113,9 @@ async def ws_camera_picture_send(
     finally:
         if task is not None:
             manager._camera_picture_tasks.discard(task)
+    if manager._camera_picture_closing and not results:
+        connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+        return
     connection.send_result(msg["id"], {"results": results})
 
 
