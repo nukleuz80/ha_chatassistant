@@ -47,6 +47,7 @@ from .const import (
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
     PUSH_ICONS_URL_BASE,
+    PUSH_ICONS_VERSION,
 )
 from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
@@ -145,7 +146,9 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         [
             StaticPathConfig(CARD_URL_BASE, str(Path(__file__).parent / "cards"), False),
             StaticPathConfig(
-                PUSH_ICONS_URL_BASE, str(Path(__file__).parent / "push_icons"), False
+                f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}",
+                str(Path(__file__).parent / "push_icons"),
+                False,
             ),
         ]
     )

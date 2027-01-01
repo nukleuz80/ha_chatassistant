@@ -421,17 +421,41 @@ async def test_unload_and_off(hass: HomeAssistant, phones: Phones) -> None:
 async def test_push_icon_per_module_and_static_route(
     hass: HomeAssistant, phones: Phones, hass_client_no_auth: Any
 ) -> None:
-    """Every messenger module sends its own versioned icon_url served publicly."""
+    """Every messenger module sends its own versioned path icon_url served publicly."""
     from custom_components.chatassistant.const import (
+        CONF_MESSENGER_PUSH_MODULES,
+        DEFAULT_MESSENGER_PUSH_MODULES,
         MESSENGER_PUSH_MODULES,
         PUSH_ICONS_URL_BASE,
         PUSH_ICONS_VERSION,
     )
 
+    seven_keys = (
+        "telegram",
+        "whatsapp",
+        "signal",
+        "matrix",
+        "discord",
+        "facebook",
+        "playstation",
+    )
+    assert set(MESSENGER_PUSH_MODULES) == set(seven_keys)
+    assert "facebook" not in DEFAULT_MESSENGER_PUSH_MODULES
+    assert "playstation" not in DEFAULT_MESSENGER_PUSH_MODULES
+
     _, hub, _ = await _start(hass)
+    # Existing installation without CONF_MESSENGER_PUSH_MODULES does not push facebook
+    assert "facebook" not in hub.push._modules
+    # Opting into all seven enables them
+    hub.push.start(
+        {
+            "messenger_push_targets": [phones.service],
+            CONF_MESSENGER_PUSH_MODULES: list(seven_keys),
+        }
+    )
     client = await hass_client_no_auth()
 
-    for idx, mod_key in enumerate(MESSENGER_PUSH_MODULES):
+    for idx, mod_key in enumerate(seven_keys):
         mod = SimpleNamespace(
             key=mod_key,
             name=mod_key.capitalize(),
@@ -442,13 +466,37 @@ async def test_push_icon_per_module_and_static_route(
         _emit(hub, text=f"Hi {mod_key}", module=mod_key, mid=f"m{idx}", chat_id=f"c{idx}")
         await phones.settle()
         call = phones.send.await_args
-        expected = f"{PUSH_ICONS_URL_BASE}/{mod_key}.png?v={PUSH_ICONS_VERSION}"
+        expected = f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}/{mod_key}.png"
+        assert "?" not in expected
         assert call.kwargs["data"]["icon_url"] == expected
 
-        resp = await client.get(f"{PUSH_ICONS_URL_BASE}/{mod_key}.png")
+        resp = await client.get(expected)
         assert resp.status == 200
         body = await resp.read()
         assert body.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+async def test_in_flight_anonymize_switch_omits_content_and_icon(
+    hass: HomeAssistant, phones: Phones
+) -> None:
+    """Enabling anonymization mid-flight still strips title, text, and icon_url."""
+    await _start(hass)
+    data = require_runtime_data(hass)
+    manager = data.session_manager
+    orig_admin = data.messenger_hub.push._async_admin
+
+    async def flip_anonymize(user_id: str | None) -> Any:
+        manager.anonymize_notifications = True
+        return await orig_admin(user_id)
+
+    data.messenger_hub.push._async_admin = flip_anonymize  # type: ignore[method-assign]
+    _emit(data.messenger_hub)
+    await phones.settle()
+    call = phones.send.await_args
+    assert call.kwargs["title"] == "New messenger message"
+    assert "Anna" not in str(call) and "Kommst" not in str(call)
+    assert "actions" not in call.kwargs["data"]
+    assert "icon_url" not in call.kwargs["data"]
 
 
 async def test_chat_list_names_the_mark(

@@ -15,7 +15,7 @@ DOOR_BUTTON = "ca-door/"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
 PUSH_ICONS_URL_BASE = "/chatassistant_push_icons"
-PUSH_ICONS_VERSION = "1"
+PUSH_ICONS_VERSION = "v1"
 
 # Call Statuses
 STATUS_IDLE = "idle"
@@ -298,7 +298,18 @@ PUSH_EVENT_MISSED = "missed"
 CONF_MESSENGER_PUSH_TARGETS = "messenger_push_targets"
 CONF_MESSENGER_PUSH_MODULES = "messenger_push_modules"
 CONF_MESSENGER_PUSH_GROUPS = "messenger_push_groups"
-MESSENGER_PUSH_MODULES = ["whatsapp", "telegram", "signal", "matrix", "discord"]
+DEFAULT_MESSENGER_PUSH_MODULES = [
+    "whatsapp",
+    "telegram",
+    "signal",
+    "matrix",
+    "discord",
+]
+MESSENGER_PUSH_MODULES = [
+    *DEFAULT_MESSENGER_PUSH_MODULES,
+    "facebook",
+    "playstation",
+]
 
 # Landline through the Asterisk app "Telefon (ChatAssistant)" (v2.32.0)
 SIGNAL_PHONE_UPDATED = f"{DOMAIN}_phone_updated"

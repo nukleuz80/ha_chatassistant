@@ -65,6 +65,7 @@ from ..const import (
     CONF_SHOW_USER_NAME,
     CONF_VOICE_CONFIRM,
     CONF_VOICE_MESSAGES,
+    DEFAULT_MESSENGER_PUSH_MODULES,
     DEFAULT_READ_LONG,
     DOMAIN,
     MESSENGER_PUSH_MODULES,
@@ -570,14 +571,22 @@ class AnnounceOptionsMixin(_OptionsBase):
                 vol.Optional(
                     CONF_MESSENGER_PUSH_MODULES,
                     default=list(
-                        current.get(CONF_MESSENGER_PUSH_MODULES, MESSENGER_PUSH_MODULES)
+                        current.get(
+                            CONF_MESSENGER_PUSH_MODULES, DEFAULT_MESSENGER_PUSH_MODULES
+                        )
                     ),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=[
                             SelectOptionDict(
                                 value=key,
-                                label="WhatsApp" if key == "whatsapp" else key.title(),
+                                label=(
+                                    "WhatsApp"
+                                    if key == "whatsapp"
+                                    else "PlayStation"
+                                    if key == "playstation"
+                                    else key.title()
+                                ),
                             )
                             for key in MESSENGER_PUSH_MODULES
                         ],

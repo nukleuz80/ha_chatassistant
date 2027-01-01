@@ -27,6 +27,7 @@ from ..const import (
     CONF_MESSENGER_PUSH_GROUPS,
     CONF_MESSENGER_PUSH_MODULES,
     CONF_MESSENGER_PUSH_TARGETS,
+    DEFAULT_MESSENGER_PUSH_MODULES,
     MESSENGER_PUSH_MODULES,
     PUSH_ICONS_URL_BASE,
     PUSH_ICONS_VERSION,
@@ -107,7 +108,7 @@ class MessengerPush:
         """Apply the options and listen while at least one phone is chosen."""
         self._targets = list(options.get(CONF_MESSENGER_PUSH_TARGETS) or [])
         self._modules = frozenset(
-            options.get(CONF_MESSENGER_PUSH_MODULES, MESSENGER_PUSH_MODULES)
+            options.get(CONF_MESSENGER_PUSH_MODULES, DEFAULT_MESSENGER_PUSH_MODULES)
         )
         self._groups = bool(options.get(CONF_MESSENGER_PUSH_GROUPS, False))
         if not self._targets or self._listeners:
@@ -272,15 +273,6 @@ class MessengerPush:
         # Tapping a later push of the same chat has to open it once more
         query["ca_at"] = str(int(time()))
         link = f"{path}?{urlencode(query)}"
-        hidden = manager.anonymize_notifications
-        if hidden:
-            title = home_text(self._hass, "messenger_push_private")
-            message = home_text(self._hass, "push_tap")
-        else:
-            title = f"{pending.name or module.name} · {module.name}"
-            # The quotes also keep words like "clear_notification" from being
-            # read as a command by the Companion App.
-            message = "\n".join(f"„{text}“" for _, text in pending.lines)
         phones = xplora_phone_registrations(self._hass, self._targets)
         for webhook, registration in phones.items():
             user = await self._async_admin(registration.data.get("user_id"))
@@ -297,6 +289,15 @@ class MessengerPush:
                 continue
             if self._pending.get(key) is not pending:
                 return
+            hidden = manager.anonymize_notifications
+            if hidden:
+                title = home_text(self._hass, "messenger_push_private")
+                message = home_text(self._hass, "push_tap")
+            else:
+                title = f"{pending.name or module.name} · {module.name}"
+                # The quotes also keep words like "clear_notification" from being
+                # read as a command by the Companion App.
+                message = "\n".join(f"„{text}“" for _, text in pending.lines)
             payload: dict[str, Any] = {
                 "tag": self._tag(key),
                 "group": "chatassistant_messages",
@@ -308,7 +309,7 @@ class MessengerPush:
             }
             if not hidden and module.key in MESSENGER_PUSH_MODULES:
                 payload["icon_url"] = (
-                    f"{PUSH_ICONS_URL_BASE}/{module.key}.png?v={PUSH_ICONS_VERSION}"
+                    f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}/{module.key}.png"
                 )
             if manager.quiet.all_quiet(
                 {
