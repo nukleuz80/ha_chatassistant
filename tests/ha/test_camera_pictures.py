@@ -411,10 +411,14 @@ async def test_camera_picture_toggles_ws_options_and_refusal(
     assert stored_bell["take_pictures"] is False
     assert stored_bell["ring_picture"] is True
 
+    # Reload from async_update_entry resets stations: re-register st1
+    await admin_client.send_json({"id": 6, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+
     # Admin turns off manual pictures for standalone camera
     await admin_client.send_json(
         {
-            "id": 6,
+            "id": 7,
             "type": "chatassistant/camera_picture_settings",
             "station_id": "st1",
             "profile_id": "cam_toggle",
@@ -429,23 +433,26 @@ async def test_camera_picture_toggles_ws_options_and_refusal(
     stored_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_toggle")
     assert stored_cam["take_pictures"] is False
 
+    await admin_client.send_json({"id": 8, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+
     # Backend refuses camera_picture when take_pictures is off
     cam_mod = SimpleNamespace(
         async_get_image=AsyncMock(return_value=SimpleNamespace(content=_jpeg_bytes(), content_type="image/jpeg"))
     )
     monkeypatch.setitem(sys.modules, "homeassistant.components.camera", cam_mod)
     await admin_client.send_json(
-        {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_toggle"}
+        {"id": 9, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_toggle"}
     )
     assert (await admin_client.receive_json())["error"]["code"] == "disabled"
     await admin_client.send_json(
-        {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "cam_toggle"}
+        {"id": 10, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "cam_toggle"}
     )
     assert (await admin_client.receive_json())["error"]["code"] == "disabled"
     cam_mod.async_get_image.assert_not_awaited()
 
     # cameras list reflects stored flags
-    await admin_client.send_json({"id": 9, "type": "chatassistant/cameras", "station_id": "st1"})
+    await admin_client.send_json({"id": 11, "type": "chatassistant/cameras", "station_id": "st1"})
     cams_res = await admin_client.receive_json()
     assert cams_res["success"]
     by_id = {c["id"]: c for c in cams_res["result"]["cameras"]}
@@ -471,6 +478,9 @@ async def test_camera_picture_toggles_in_options_flow(hass: HomeAssistant) -> No
     await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "house"}
+    )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "cameras"}
     )
