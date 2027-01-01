@@ -2760,7 +2760,7 @@ async function openMockCall(t, {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await openMock(page, 'light', viewports.desktop);
+  await openMock(page, 'light', variant === 'kids' ? viewports.mobile : viewports.desktop);
   if (captions) await enableMockCaptions(page);
   if (transcription) await page.$eval(card, (el, value) => {
     el.setConfig({ ...el._config, transcription: value });
@@ -2880,10 +2880,19 @@ async function openMockCall(t, {
       mock.addGuest = () => engine._initiateConferenceMeshPeer('guest_late_demo', 'Demo-Gast');
       await el._startConference('hauskonferenz', variant === 'Freunde-Gast'
         ? { friend_id: 'friend_demo', name: 'Demo-Gastgeber' } : null);
+    } else if (variant === 'kids') {
+      el.setConfig({ ...el._config, layout: 'kids', door_entity: 'switch.demo',
+        contacts: [{ station: 'ui_demo_workshop', name: 'Demo' }] });
+      el._canFlipCamera = () => true;
     } else {
       await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', mode);
     }
   }, { variant, mode, environment });
+  if (variant === 'kids') {
+    await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+    await page.focus(inCard('[data-kids="0"]'));
+    await page.keyboard.press('Enter');
+  }
   await page.waitForSelector(inCard('#btnHangup'), { visible: true });
   await page.waitForFunction(() => {
     const { rtc, remote } = window.screenShareMock;
@@ -2891,6 +2900,385 @@ async function openMockCall(t, {
   });
   return page;
 }
+
+async function mockKidsPhone(page) {
+  await page.$eval(card, (el) => {
+    window.dialed = [];
+    const phone = el._phone;
+    phone._ua = {
+      call() {
+        window.dialed.push(phone._dialing);
+        const listeners = {};
+        window.phoneEvent = (name, cause) => listeners[name]({ cause });
+        phone._newSession({ originator: 'local', session: {
+          on: (name, fn) => { listeners[name] = fn; },
+          terminate: () => window.phoneEvent('ended', 'Terminated'),
+          mute() {},
+        } });
+      },
+    };
+    phone.config = { enabled: true, connected: true, registered: true, fritz_reachable: true };
+    phone.registered = true;
+    phone._notifyState();
+  });
+  await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+}
+
+async function openKids(t, options = '') {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.goto(`${origin}/?kids${options}`);
+  await page.waitForFunction(() => window.uiMock?.connected);
+  return page;
+}
+
+test('Kindertelefon beendet Gegensprechen beim Layoutwechsel', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'kameras');
+  await page.waitForSelector(inCard('[id="cam:demo_front"]'), { visible: true });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      window.uiMic = stream.getAudioTracks()[0];
+      return stream;
+    };
+  });
+  await page.click(inCard('#cameraTalk'));
+  await page.waitForFunction(() => window.uiRelay?.size === 4096);
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [window.uiMic.readyState, el._cameraView, !!el.shadowRoot.querySelector('.ca-kids')];
+  }), ['ended', null, true]);
+});
+
+test('Kindertelefon verbirgt Klingelfenster und private Direktnachrichten', async (t) => {
+  const page = await openKids(t, '=empty&doorbell&xplora_viewer&areas=cameras,chat,calls');
+  await page.waitForSelector(inCard('.ca-kids-empty'));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Private demo', 'kids-private');
+  });
+  await page.waitForFunction(() => window.__caRuntime.engine._chatUnread > 0);
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Private demo/);
+  // The same account can still receive both in the regular layout.
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'detail' }));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Regular demo', 'kids-regular');
+  });
+  await page.waitForSelector(inDock('#doorbellOpen'), { visible: true });
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-toasts')?.textContent.includes('Regular demo'), {}, card);
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'kids' }));
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Regular demo/);
+});
+
+test('Kindertelefon lehnt Mitschrift ab und behält die Einschränkungen im Dock', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    const { engine } = el._rt;
+    engine._requestCaptions(0);
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'accept' });
+    return [engine._txAvailable(), !!engine._captionsTimer, engine._txState,
+      !!el.shadowRoot.querySelector('#txConsent, #btnTxLog, #btnTranscribe'), window.requests];
+  }), [false, false, 'off', false, [['decline', false]]]);
+  await page.$eval(card, el => el.remove());
+  await page.waitForSelector(inDock('#dockExpand'), { visible: true });
+  assert.equal(await page.$(inDock('#dockScreenShare')), null);
+  await page.click(inDock('#dockExpand'));
+  const expanded = inDock('#dockExpandedSlot chatassistant-card');
+  await page.waitForSelector(`${expanded} >>> #btnHangup`, { visible: true });
+  assert.deepEqual(await page.$eval(expanded, el => {
+    el._rt.engine._onTranscriptConsent({ action: 'request' });
+    return [el._layout, el._txState, [...el.shadowRoot.querySelectorAll(
+      '#btnMore, #btnDoorUnlock, #btnScreenShare, #btnTxLog, #btnTxYes'
+    )].some(button => button.offsetWidth > 0)];
+  }), ['kids', 'off', false]);
+});
+
+test('Kindertelefon beendet eine laufende Mitschrift beim Wechsel', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, el => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  await page.$eval(card, el => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
+  await page.waitForSelector(inCard('#btnTxLog'), { visible: true });
+  await page.click(inCard('#btnTxLog'));
+  await page.waitForSelector(inCard('.ca-tx-dialog'), { visible: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [el._txState, el._transcription._running, !!el.shadowRoot.querySelector('.ca-tx-dialog, #btnTxLog'),
+      window.requests.map(([action]) => action)];
+  }), ['off', false, false, ['request', 'stop']]);
+});
+
+test('Kindertelefon ignoriert die verspätete Ablehnung auf der Engine', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="1"]:not(.away)'));
+  assert.deepEqual(await page.$eval(card, async el => {
+    const { engine } = el._rt;
+    engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    engine._signaling.sendOffer = async () => {};
+    await el._kidsCall(0);
+    const first = el._call.peerId;
+    el.shadowRoot.querySelector('#btnCancelCall').click();
+    await el._kidsCall(1);
+    window.uiMock.emit({ event_type: 'call_rejected', callee_id: first, reason: 'declined' });
+    return [el._call?.peerId, !!el._unanswered];
+  }), ['remote_f_demo', false]);
+});
+
+test('Kindertelefon aktualisiert Personenbilder und verwirft alte Abwesenheitsmeldungen', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="2"]'));
+  assert.deepEqual(await page.$eval(card, el => {
+    const update = picture => {
+      const attributes = picture ? { entity_picture: picture } : {};
+      el.hass = { ...el._hass, states: { ...el._hass.states, 'person.unknown': { attributes } } };
+      return el.shadowRoot.querySelector('[data-kids="2"] img')?.getAttribute('src') || '';
+    };
+    const pics = [update('/assets/camera-poster.png'), update('/assets/camera-poster.png?v=2'), update('')];
+    el._noteUnanswered('ui_demo_studio');
+    const config = el._config;
+    el.setConfig({ ...config, layout: 'detail' });
+    el.setConfig(config);
+    return [...pics, !!el.shadowRoot.querySelector('.ca-kids-grid'), el._unanswered];
+  }), ['/assets/camera-poster.png', '/assets/camera-poster.png?v=2', '', true, null]);
+});
+
+test('Kindertelefon prüft die gewählte Amtsleitung und meldet Mikrofonfehler lokal', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    const phone = el._phone;
+    phone.config.fritz_reachable = false;
+    phone._notifyState();
+    const offline = !!el.shadowRoot.querySelector('[data-kids="3"].away');
+    await el._kidsCall(3);
+    el._noteUnanswered(null);
+    phone.config.lines = [{ id: 'line1', registered: false }, { id: 'line2', registered: true }];
+    el._phoneLine = 'line1';
+    const first = el._kidsPeople()[3].ready;
+    Object.assign(phone.config.lines[0], { registered: true, error: 'fritz_unreachable' });
+    const unreachable = el._kidsPeople()[3].ready;
+    el._phoneLine = 'line2';
+    const second = el._kidsPeople()[3].ready;
+    await el._kidsCall(3);
+    window.phoneEvent('failed', 'User Denied Media Access');
+    return [offline, first, unreachable, second, window.dialed.length, el._unanswered];
+  }), [true, false, false, true, 1, null]);
+  assert.match(await page.$eval(inCard('.ca-toasts'), node => node.textContent), /Mikrofon/);
+});
+
+test('Kindertelefon hält die Station während eines Festnetzanrufs besetzt', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    await el._kidsCall(3);
+    const rejected = [];
+    el._signaling.sendReject = async (...args) => { rejected.push(args); };
+    window.uiMock.ring({ caller_id: 'ui_other' });
+    return [el._call, el._phone.call.state, rejected];
+  }), [null, 'calling', [['ui_other', 'busy']]]);
+});
+
+for (const during of ['Stationsanruf', 'Entfernen der Karte']) {
+  test(`Kindertelefon bricht ausstehende Festnetzwahl ab bei ${during}`, async (t) => {
+    const page = await openKids(t, '=phone');
+    await mockKidsPhone(page);
+    assert.deepEqual(await page.$eval(card, async (el, incoming) => {
+      const original = el._hass.callWS.bind(el._hass);
+      let resume;
+      el._hass.callWS = msg => msg.type === 'chatassistant/phone/dialing'
+        ? new Promise(resolve => { resume = resolve; }) : original(msg);
+      const pending = el._kidsCall(3);
+      if (incoming) window.uiMock.ring();
+      else el.remove();
+      resume({});
+      await pending;
+      return [window.dialed.length, el._call?.state || null];
+    }, during === 'Stationsanruf'), [0, during === 'Stationsanruf' ? 'ringing' : null]);
+  });
+}
+
+for (const [size, viewport, theme] of [
+  ['tablet', { width: 1024, height: 768, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'light'],
+  ['mobile', viewports.mobile, 'dark'],
+]) {
+  test(`Kindertelefon zeigt nur freigegebene Personen und ruft mit einem Tipp an (${size}, ${theme})`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.setViewport(viewport);
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    const open = async (query) => {
+      await page.goto(`${origin}/?theme=${theme}&kids${query}`);
+      await page.waitForFunction(() => window.uiMock?.connected);
+    };
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `kids-${name}-${size}.png`) });
+    // Taps right after a change of the page are ignored.
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 700); });
+    await open('');
+    await page.waitForSelector(inCard('.ca-kids-person'), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('.ca-kids-name'), (items) => items.map((el) => el.textContent)), ['Mama', 'Papa', 'Oma']);
+    assert.equal(await page.$(inCard('.ca-tabs')), null);
+    assert.equal(await page.$eval(inCard('.header'), (el) => getComputedStyle(el).display), 'none');
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.scrollWidth <= el.clientWidth), true);
+    assert.ok(await page.$$eval(inCard('.ca-kids-person'), (items) => items.every((el) => el.offsetWidth >= 140 && el.offsetHeight >= 140)));
+    assert.equal(await page.$$eval(inCard('.ca-kids-face img'), (items) => items.length), 1);
+    await shot('people');
+
+    // Somebody who is away: a friendly page, no call.
+    await settle();
+    await page.tap(inCard('[data-kids="2"]'));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Oma ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._call), null);
+    await shot('away');
+    await settle();
+    // The second tap on "back" lands on a photo and must not call.
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('[data-kids-back]').click();
+      el.shadowRoot.querySelector('[data-kids="1"]').click();
+    });
+    assert.equal(await page.$eval(card, (el) => el._call), null);
+
+    // One tap calls; when nobody answers the same page appears.
+    await page.waitForSelector(inCard('[data-kids="1"]'), { visible: true });
+    await page.$eval(card, (el) => {
+      window.offers = [];
+      el._rt.engine._initCallModules();
+      el._webrtc.initialize = async () => {};
+      el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+      el._rt.engine._signaling.sendOffer = async (...args) => { window.offers.push(args.slice(0, 2)); };
+    });
+    await settle();
+    await page.tap(inCard('[data-kids="1"]'));
+    await page.waitForFunction(() => window.offers.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.offers), [['remote_f_demo', 'audio']]);
+    await page.waitForSelector(inCard('#btnCancelCall'), { visible: true });
+    await page.evaluate(() => window.uiMock.emit({ event_type: 'call_rejected', callee_id: 'remote_f_demo', reason: 'no_answer' }));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Papa ist gerade nicht da/);
+    assert.equal(await page.$eval(card, (el) => el._unanswered.reason), 'no_answer');
+
+    // A landline number dials once and shows the same page when nobody answers.
+    await open('=phone');
+    await page.waitForSelector(inCard('[data-kids="3"]'), { visible: true });
+    assert.ok(await page.$(inCard('[data-kids="3"].away')));
+    await mockKidsPhone(page);
+    await settle();
+    await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('failed', 'No Answer'));
+    await page.waitForSelector(inCard('.ca-kids-away'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-away'), (el) => el.textContent), /Opa ist gerade nicht da/);
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101']);
+
+    await settle();
+    await page.tap(inCard('[data-kids-back]'));
+    await settle();
+    await page.tap(inCard('[data-kids="3"]'));
+    await page.waitForSelector(inCard('#phHangup'), { visible: true });
+    await page.evaluate(() => window.phoneEvent('accepted'));
+    assert.deepEqual(await page.$$eval(inCard('.ph-actions button'), (buttons) => buttons.map(b => b.id)), ['phMute', 'phHangup']);
+    assert.ok(await page.$eval(inCard('.ca-kids'), (el) => el.inert));
+    await page.tap(inCard('#phMute'));
+    assert.equal(await page.$eval(inCard('#phMute'), (el) => el.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$eval(inCard('.ph-name'), el => el.textContent), 'Opa');
+    await shot('phone');
+    await settle();
+    await page.$eval(card, (el) => {
+      el.shadowRoot.querySelector('#phHangup').click();
+      el.shadowRoot.querySelector('[data-kids="3"]').click();
+    });
+    await settle();
+    assert.deepEqual(await page.evaluate(() => window.dialed), ['+12025550101', '+12025550101']);
+    assert.equal(await page.$eval(inCard('.ca-kids'), (el) => el.inert), false);
+
+    // Without contacts an admin gets a template with the known stations.
+    await open('=empty');
+    await page.waitForSelector(inCard('.ca-kids-empty pre'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty pre'), (el) => el.textContent), /contacts:\n {2}- station: "ui_demo_workshop"\n {4}name: "Demo-Werkstatt"/);
+    await shot('template');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
+    });
+    await settle();
+    await page.tap(inCard('[data-kids-copy]'));
+    assert.equal(await page.evaluate(() => window.copied), await page.$eval(inCard('.ca-kids-empty pre'), el => el.textContent));
+    await open('=empty&xplora_viewer&en');
+    await page.waitForSelector(inCard('.ca-kids-empty'), { visible: true });
+    assert.match(await page.$eval(inCard('.ca-kids-empty'), (el) => el.textContent), /Ask a grown-up/);
+    assert.equal(await page.$(inCard('pre')), null);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('Kindertelefon zeigt große Videotasten und lässt eingehende Anrufe zu', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  const controls = await page.$$eval(inCard('.stage button'), buttons => buttons
+    .filter(button => button.offsetWidth)
+    .map(button => [button.id, button.offsetWidth, button.offsetHeight]));
+  assert.deepEqual(controls.map(([id]) => id), ['btnMute', 'btnCamera', 'btnFlipCamera', 'btnHangup']);
+  assert.ok(controls.every(([, w, h]) => w >= 56 && h >= 56), JSON.stringify(controls));
+  assert.ok(await page.$eval(inCard('.action-bar'), bar => bar.scrollWidth <= bar.clientWidth));
+  if (process.env.CA_UI_SHOTS) await page.screenshot({ path: join(process.env.CA_UI_SHOTS, 'kids-video.png') });
+  await page.tap(inCard('#btnHangup'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  await page.evaluate(() => window.uiMock.ring({ caller_id: 'ui_other', source: 'doorbell' }));
+  await page.waitForSelector(inCard('#btnAcceptAudio'), { visible: true });
+  assert.equal(await page.$(inCard('[data-reply]')), null);
+  await page.tap(inCard('#btnReject'));
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true });
+  assert.equal(await page.$(inCard('.ca-kids-away')), null);
+});
+
+test('Kindertelefon prüft Rechte und Erreichbarkeit und zeigt nach zehn Sekunden wieder die Kontakte', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto(`${origin}/?kids&xplora_viewer&areas=chat&en`);
+  await page.waitForSelector(inCard('[data-kids="0"].away'));
+  assert.equal(await page.$(inCard('.ca-kids-person:not(.away)')), null);
+  await page.evaluate(() => window.uiMock.setAreas(['calls']));
+  await page.waitForSelector(inCard('[data-kids="0"]:not(.away)'));
+  const ready = await page.$eval(card, el => {
+    const station = el._stations.find(s => s.station_id === 'ui_demo_workshop');
+    const original = { ...station };
+    const results = [{ dnd: true }, { status: 'ringing' }, { accepts_calls: false },
+      { presence: 'invisible' }, { online: false }, { status: 'offline' }].map(change => {
+      Object.assign(station, original, { accepts_calls: true, dnd: false }, change);
+      return el._kidsPeople()[0].ready;
+    });
+    Object.assign(station, original);
+    el._rt.engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    el._signaling.sendOffer = async () => { throw new Error('offline'); };
+    return results;
+  });
+  assert.deepEqual(ready, [false, false, false, false, false, false]);
+  await page.waitForFunction(host => performance.now() - document.querySelector(host)._kidsSince > 600, {}, card);
+  await page.click(inCard('[data-kids="0"]'));
+  await page.waitForSelector(inCard('.ca-kids-away'));
+  assert.match(await page.$eval(inCard('.ca-kids-away'), el => el.textContent), /Mama is not there right now/);
+  const started = await page.$eval(card, el => el._unanswered.at);
+  await page.waitForSelector(inCard('.ca-kids-grid'), { visible: true, timeout: 12500 });
+  assert.ok(await page.evaluate(at => Date.now() - at >= 9900, started));
+});
 
 const shareButton = inCard('#btnScreenShare');
 const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });

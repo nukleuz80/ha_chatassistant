@@ -358,6 +358,9 @@ rules:
       Profilverknüpfung und Impulsdauer für Schalter.
       Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
       ausgeschaltete Kartenoption für Mitlesen je HA-Konto und Browser.
+      PR #681 beschreibt in Dashboard-Karten-und-Bedienung.md und
+      Dashboard-Card-and-Usage.md die optionale Ansicht `layout: kids`,
+      die Kontaktvorlage und die Felder für Stationen, Freunde und Festnetz.
       Einstellungen und Settings erläutern für PR #705, wie die bestehende
       Anonymisierung auch Gerätenamen in Babyphone-Meldungen ausblendet.
       Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
@@ -479,6 +482,12 @@ rules:
       ausgehende RTP-Pakete bei der Ansage, Rechteentzug und die Erholung
       nach Verbindungsverlust. test_call_abort.js und test_transcript_consent.js
       prüfen Anrufabbruch, fehlende STT-Ergebnisse und Konferenzzustimmung.
+      PR #681 prüft in tests/test_card_pure_helpers.js gültige Ziele und
+      lokale Bildpfade. tests/test_call_abort.js prüft verspätete Fehler
+      und verweigerten Mikrofonzugriff. tests/ui/ui.test.mjs prüft im
+      Kindertelefon simulierte Anrufe, Rechte, Doppeltipps, Rückkehr,
+      Bildwechsel, Mikrofonfreigabe, Klingeldialog, Chat, Mitschrift,
+      Dock, Leitungsausfall und konkurrierende Anrufe.
       tests/ha/test_live_transcripts.py prüft die beidseitige Freigabe der
       KI-Zusammenfassung mit und ohne Protokollspeicherung.
       Für PR #708 prüft test_one_viewer_watches_two_monitors in
@@ -763,6 +772,8 @@ rules:
   docs-examples:
     status: done
     comment: >-
+      PR #681 zeigt in beiden Dashboard-Wikiseiten eine YAML-Karte mit
+      lokalen Bildern, Video- und Audioanruf sowie Festnetznummer.
       Die Beispiele 8 und 9 in beiden Sprachen zeigen send_messenger_message
       mit Textvorlage für die Waschmaschine und Kamerabild der Türklingel.
       Wiki Automationen und Beispiele / Automations and Examples, Nr. 1, 4 und 6
@@ -776,6 +787,10 @@ rules:
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
       Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der
       Festnetzansage und den Chat-Ersatz nur bei Einzelgesprächen.
+      Die Dashboard-Wikiseiten (DE/EN) erklären für PR #681 die reine
+      Anzeigefunktion der Kontaktliste, eingehende Anrufe anderer Personen,
+      Kontorechte, Kiosk-Modus, die fehlende Eignung für Notrufe und
+      die Prüfung auf eine veraltete Karte im Browser.
       Messenger-Module.md und Messenger-Modules.md unterscheiden
       Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
       beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
