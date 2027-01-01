@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 import logging
+import math
 import statistics
 import sys
 import time
@@ -152,6 +153,56 @@ def encode_block(samples: array[int], index: int) -> tuple[bytes, int]:
     return head + bytes(low | high << 4 for low, high in pairs), index
 
 
+def _soft_limit(value: float, threshold: float = 0.6, ceiling: float = 0.7) -> float:
+    """Softly compress peaks above threshold without amplifying quiet audio."""
+    mag = abs(value)
+    if mag <= threshold:
+        return value
+    headroom = ceiling - threshold
+    limited = threshold + headroom * math.tanh((mag - threshold) / headroom)
+    return limited if value >= 0.0 else -limited
+
+
+class _LiveAudioFilter:
+    """Lightweight streaming filter for live microphone audio (no look-ahead)."""
+
+    def __init__(self, rate: int = 16000) -> None:
+        dt = 1.0 / max(1, rate)
+        rc_hp = 1.0 / (2.0 * math.pi * 160.0)
+        rc_lp = 1.0 / (2.0 * math.pi * 4500.0)
+        self._alpha_hp = rc_hp / (rc_hp + dt)
+        self._alpha_lp = dt / (rc_lp + dt)
+        self._hp_x = 0.0
+        self._hp_y = 0.0
+        self._lp_y = 0.0
+
+    def process(self, pcm: bytes) -> bytes:
+        """Apply high-pass, treble roll-off, and soft peak limiting."""
+        if not pcm:
+            return pcm
+        samples = array("h", pcm)
+        if sys.byteorder == "big":
+            samples.byteswap()
+        alpha_hp = self._alpha_hp
+        alpha_lp = self._alpha_lp
+        hp_x = self._hp_x
+        hp_y = self._hp_y
+        lp_y = self._lp_y
+        for idx, raw in enumerate(samples):
+            x = raw / 32768.0
+            hp_y = alpha_hp * (hp_y + x - hp_x)
+            hp_x = x
+            lp_y += alpha_lp * (hp_y - lp_y)
+            out = _soft_limit(lp_y)
+            samples[idx] = max(-32768, min(32767, int(round(out * 32767.0))))
+        self._hp_x = hp_x
+        self._hp_y = hp_y
+        self._lp_y = lp_y
+        if sys.byteorder == "big":
+            samples.byteswap()
+        return samples.tobytes()
+
+
 class CameraTalk:
     """One voice at one camera, live from a microphone or a spoken sentence."""
 
@@ -181,6 +232,11 @@ class CameraTalk:
         self._pending = b""
         self.expected_duration_s = 0.0
         self._packet_waits_s: list[float] = []
+        self._live_packet_index = 0
+        self._live_filter = _LiveAudioFilter(16000)
+        self.sent_packets = 0
+        self.dropped_packets = 0
+        self.late_packets = 0
 
     @property
     def packet_wait_median_s(self) -> float:
@@ -199,7 +255,10 @@ class CameraTalk:
     @callback
     def feed(self, pcm: bytes) -> bool:
         """Queue one microphone packet; a full queue drops it."""
-        if len(pcm) != PACKET or self.packets.full():
+        if len(pcm) != PACKET:
+            return False
+        if self.packets.full():
+            self.dropped_packets += 1
             return False
         self.packets.put_nowait(pcm)
         return True
@@ -291,7 +350,9 @@ class CameraTalk:
 
     async def _write(self, pcm: bytes) -> None:
         """Send all whole blocks and keep the rest for the next call."""
-        await self._send_media(self._encode_media(pcm), wait_ack=True)
+        wait_ack = self._live_packet_index % ACK_EVERY == 0
+        self._live_packet_index += 1
+        await self._send_media(self._encode_media(pcm), wait_ack=wait_ack)
 
     async def _speak(self, audio: bytes) -> None:
         async with ffmpeg(
@@ -336,13 +397,20 @@ class CameraTalk:
             self._ended()
 
     async def _relay(self) -> None:
+        packet_interval_s = PACKET / 2 / self.rate if self.rate else 0.128
+        loop = self.hass.loop
         while True:
             try:
                 async with asyncio.timeout(SILENCE_S):
                     packet = await self.packets.get()
             except TimeoutError:
                 return
-            await self._write(packet)
+            filtered = self._live_filter.process(packet)
+            t0 = loop.time()
+            await self._write(filtered)
+            if loop.time() - t0 > packet_interval_s:
+                self.late_packets += 1
+            self.sent_packets += 1
 
     async def run(self, audio: bytes | None) -> None:
         """Hold the speaker for one sentence, or until the card lets go."""
@@ -370,6 +438,13 @@ class CameraTalk:
                 redact_sensitive_text(type(err).__name__),
             )
         finally:
+            if audio is None:
+                _LOGGER.debug(
+                    "Live camera talk packets: sent=%d dropped=%d late=%d",
+                    self.sent_packets,
+                    self.dropped_packets,
+                    self.late_packets,
+                )
             # Never reconnect an old Reolink client during its unload.
             if self.speaker.entry.state is ConfigEntryState.LOADED:
                 await self._close()
