@@ -28,7 +28,7 @@ from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
+from homeassistant.util import dt as dt_util
 
 from .. import camera_talk, door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
@@ -1640,6 +1640,7 @@ async def ws_delete_snapshot(
 
 
 _CAMERA_PICTURE_TIMEOUT = 8.0
+_CAMERA_PICTURE_SECOND_RESERVE = 3.0
 _CAMERA_PICTURE_COOLDOWN = 2.0
 
 
@@ -1659,8 +1660,10 @@ async def _capture_camera_picture(
         sources.append((profile.image_entity, True))
 
     deadline = time.monotonic() + _CAMERA_PICTURE_TIMEOUT
-    for entity_id, is_image in sources:
+    for idx, (entity_id, is_image) in enumerate(sources):
         remaining = deadline - time.monotonic()
+        if idx == 0 and len(sources) > 1:
+            remaining = min(remaining, _CAMERA_PICTURE_TIMEOUT - _CAMERA_PICTURE_SECOND_RESERVE)
         if remaining <= 0:
             break
         try:
@@ -1719,6 +1722,12 @@ async def ws_camera_picture(
                 msg["id"], "picture_failed", "Could not take a picture"
             )
             return
+        digest = sha256(image_bytes).digest()
+        if manager._camera_picture_hashes.get(profile.id) == digest:
+            connection.send_error(
+                msg["id"], "stale_picture", "Camera returned no current picture"
+            )
+            return
         kept = await manager.snapshot_index.async_kept()
         picture_id = uuid.uuid4().hex
         write = hass.async_add_executor_job(
@@ -1727,7 +1736,7 @@ async def ws_camera_picture(
             )
         )
         try:
-            filename, url = await asyncio.shield(write)
+            filename, url, removed = await asyncio.shield(write)
         except asyncio.CancelledError:
             await asyncio.gather(write, return_exceptions=True)
             raise
@@ -1735,6 +1744,9 @@ async def ws_camera_picture(
         await manager.snapshot_index.async_add(
             filename, profile.id, "manual", timestamp
         )
+        if removed:
+            await manager.snapshot_index.async_remove_many(removed)
+        manager._camera_picture_hashes[profile.id] = digest
         manager._camera_picture_locks[profile.id] = time.monotonic()
         connection.send_result(
             msg["id"],
@@ -1822,12 +1834,19 @@ async def ws_camera_picture_send(
         chosen_contacts,
     )
 
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
     filename = msg["filename"]
     if (
         not filename.startswith(("cam_", "door_"))
         or snapshot_path(hass, filename) is None
     ):
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+    entry_meta = await manager.snapshot_index.async_get(filename)
+    if entry_meta is None or entry_meta["profile_id"] != profile.id:
+        connection.send_error(msg["id"], "not_found", "Picture not available")
         return
     raw = await hass.async_add_executor_job(read_snapshot_bytes, hass, filename)
     if raw is None:
@@ -1840,12 +1859,9 @@ async def ws_camera_picture_send(
         connection.send_error(msg["id"], "picture_invalid", "Picture is not valid")
         return
 
-    manager = _get_manager(hass)
-    camera_name = "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
-    for profile in manager.doorbells.profiles:
-        if profile.id == msg["profile_id"]:
-            camera_name = profile.name or camera_name
-            break
+    camera_name = profile.name or (
+        "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
+    )
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     allowed_chats: set[str] = set()
     hub = entries[0].runtime_data.messenger_hub if entries else None
@@ -1856,7 +1872,13 @@ async def ws_camera_picture_send(
             if chat.account
         }
 
-    stamp = time.strftime("%H:%M")
+    pic_dt = dt_util.as_local(dt_util.utc_from_timestamp(entry_meta["timestamp"]))
+    today = dt_util.now().date()
+    stamp = (
+        pic_dt.strftime("%H:%M")
+        if pic_dt.date() == today
+        else pic_dt.strftime("%d.%m.%Y %H:%M")
+    )
     caption = f"{camera_name} · {stamp}"
     url = snapshot_url(filename)
     results: list[dict[str, str]] = []
@@ -1894,13 +1916,18 @@ async def ws_camera_picture_send(
             ):
                 results.append({"target": target, "status": "unsupported"})
                 continue
-            outcomes = await async_send_ring(hass, [target], caption, picture)
-            status = (
-                "sent"
-                if outcomes and outcomes[0] in ("sent", "duplicate")
-                else "failed"
-            )
-            results.append({"target": target, "status": status})
+            try:
+                outcomes = await async_send_ring(hass, [target], caption, picture)
+            except Exception as err:  # noqa: BLE001 - isolate per-target send failure
+                _LOGGER.warning("Picture chat send failed (%s)", type(err).__name__)
+                results.append({"target": target, "status": "failed"})
+            else:
+                status = (
+                    "sent"
+                    if outcomes and outcomes[0] in ("sent", "duplicate")
+                    else "failed"
+                )
+                results.append({"target": target, "status": status})
         else:
             results.append({"target": target, "status": "unsupported"})
     connection.send_result(msg["id"], {"results": results})

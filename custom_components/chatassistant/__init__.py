@@ -388,12 +388,8 @@ async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Delete local sharing metadata and message histories on removal."""
     from .messenger.signal_cli import async_remove_history
-    from .snapshot_index import snapshot_store
-    from .snapshots import clear_snapshots
 
     await sharing_store(hass, entry.entry_id).async_remove()
-    await snapshot_store(hass).async_remove()
-    await hass.async_add_executor_job(clear_snapshots, hass)
     await async_remove_history(hass)
 
 

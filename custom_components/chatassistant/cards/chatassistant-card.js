@@ -8906,11 +8906,18 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
       for (const item of res?.results || []) {
         const el = [...dialog.querySelectorAll('[data-target-status]')].find((n) => n.dataset.targetStatus === item.target);
         if (el) el.textContent = labels[item.status] || item.status;
+        if (item.status === 'sent') {
+          const box = boxes.find((b) => b.value === item.target);
+          if (box) {
+            box.checked = false;
+            box.disabled = true;
+          }
+        }
       }
     } catch {
       caToast(shadowRoot, caT('Senden fehlgeschlagen.'), 'error');
     } finally {
-      submit.disabled = !boxes.some((x) => x.checked);
+      submit.disabled = !boxes.some((x) => x.checked && !x.disabled);
     }
   };
   dialog.showModal?.();
@@ -8930,6 +8937,7 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
     const profileId = getProfileId();
     if (!hass || !stationId || !profileId) return;
     btn.disabled = true;
+    btn.innerHTML = `<ha-icon icon="mdi:camera"></ha-icon>${caT('Bild wird aufgenommen …')}`;
     try {
       const res = await hass.callWS({ type: 'chatassistant/camera_picture', station_id: stationId, profile_id: profileId });
       const signed = await caSignedUrls(hass).get(hass, res.url, 3600);
@@ -8937,8 +8945,14 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
       if (thumb) thumb.src = signed;
       box.hidden = false;
     } catch (err) {
-      caToast(shadowRoot, err?.code === 'too_soon' ? caT('Bitte kurz warten, bevor du das nächste Bild aufnimmst.') : caT('Bild konnte nicht aufgenommen werden.'), 'error');
+      const msg = err?.code === 'too_soon'
+        ? caT('Bitte kurz warten, bevor du das nächste Bild aufnimmst.')
+        : err?.code === 'stale_picture'
+          ? caT('Die Kamera liefert kein aktuelles Bild.')
+          : caT('Bild konnte nicht aufgenommen werden.');
+      caToast(shadowRoot, msg, 'error');
     } finally {
+      btn.innerHTML = `<ha-icon icon="mdi:camera"></ha-icon>${caT('Bild aufnehmen')}`;
       btn.disabled = false;
     }
   };
@@ -40483,6 +40497,8 @@ function caEnTexts() {
     '10 Minuten': '10 minutes',
     'Solange die Ansicht offen ist': 'While the view is open',
     'Bild aufnehmen': 'Take picture',
+    'Bild wird aufgenommen …': 'Taking picture …',
+    'Die Kamera liefert kein aktuelles Bild.': 'The camera gives no current picture.',
     'Kamerabild': 'Camera picture',
     'Bild aufgenommen': 'Picture taken',
     'Ansehen': 'View',

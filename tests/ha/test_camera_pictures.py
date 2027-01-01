@@ -11,7 +11,6 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant import (
-    async_remove_entry,
     doorbell,
     snapshots,
     views,
@@ -51,22 +50,34 @@ def test_cam_snapshot_storage_atomic_limits_and_kept(tmp_path, monkeypatch) -> N
     with pytest.raises(ValueError):
         snapshots.save_cam_snapshot(hass, "a" * 32, b"\xff\xd8\xff" + b"0" * SNAPSHOT_MAX_BYTES)
 
-    name1, url1 = snapshots.save_cam_snapshot(hass, "0" * 32, jpg)
+    name1, url1, rem1 = snapshots.save_cam_snapshot(hass, "0" * 32, jpg)
     assert name1 == f"cam_{'0' * 32}.jpg"
     assert url1.endswith(name1)
+    assert rem1 == []
     assert snapshots.read_snapshot_bytes(hass, name1) == jpg
 
-    name2, _ = snapshots.save_cam_snapshot(hass, "1" * 32, png)
+    name2, _, _ = snapshots.save_cam_snapshot(hass, "1" * 32, png)
     assert name2 == f"cam_{'1' * 32}.png"
 
     monkeypatch.setattr(snapshots, "CAM_MAX_FILES", 1)
-    # Kept file is protected from pruning; unkept older file is removed
-    name3, _ = snapshots.save_cam_snapshot(
+    # Kept file is protected from pruning; unkept older file is removed and returned
+    name3, _, rem3 = snapshots.save_cam_snapshot(
         hass, "2" * 32, jpg, keep_names={name1}
     )
+    assert name2 in rem3
     assert snapshots.snapshot_path(hass, name1).is_file()
     assert snapshots.snapshot_path(hass, name3).is_file()
     assert not snapshots.snapshot_path(hass, name2).is_file()
+
+    # Kept doorbell picture survives >50 subsequent rings
+    monkeypatch.setattr(snapshots, "DOOR_MAX_FILES", 1)
+    d1_url, _ = snapshots.save_door_snapshot_with_pruned(hass, "a" * 32, jpg)
+    d1_name = d1_url.rsplit("/", 1)[-1]
+    d2_url, _ = snapshots.save_door_snapshot_with_pruned(hass, "b" * 32, jpg, keep_names={d1_name})
+    d3_url, d3_rem = snapshots.save_door_snapshot_with_pruned(hass, "c" * 32, jpg, keep_names={d1_name})
+    assert snapshots.snapshot_path(hass, d1_name).is_file()
+    assert d2_url.rsplit("/", 1)[-1] in d3_rem
+    assert d3_url.rsplit("/", 1)[-1] not in d3_rem
 
     # Retention pruning returns removed names and still protects kept files
     removed = snapshots.prune_snapshots_removed(
@@ -78,7 +89,7 @@ def test_cam_snapshot_storage_atomic_limits_and_kept(tmp_path, monkeypatch) -> N
     assert snapshots.clear_snapshots(hass) >= 1
 
 
-async def test_snapshot_index_store_and_remove_entry(hass: HomeAssistant, tmp_path) -> None:
+async def test_snapshot_index_store_and_broken_timestamp(hass: HomeAssistant, tmp_path) -> None:
     index = SnapshotIndex(hass)
     await index.async_add("cam_1.jpg", "cam_a", "manual", 100.0)
     await index.async_add("door_2.jpg", "door_b", "ring", 200.0)
@@ -89,24 +100,27 @@ async def test_snapshot_index_store_and_remove_entry(hass: HomeAssistant, tmp_pa
     listed = await index.async_list()
     assert [item["filename"] for item in listed] == ["door_2.jpg", "cam_1.jpg"]
 
+    # Broken timestamp in store does not break loading
+    await index._store.async_save(
+        {
+            "entries": {
+                "cam_1.jpg": {"filename": "cam_1.jpg", "profile_id": "cam_a", "kind": "manual", "timestamp": "bad", "kept": True},
+            }
+        }
+    )
+    reloaded = SnapshotIndex(hass)
+    items = await reloaded.async_list()
+    assert len(items) == 1 and items[0]["timestamp"] == 0.0 and items[0]["kept"] is True
+
     # Index survives missing files on disk and removes entries explicitly
     assert await index.async_remove_many(["door_2.jpg"]) == 1
     assert [item["filename"] for item in await index.async_list()] == ["cam_1.jpg"]
 
-    entry = MockConfigEntry(domain=DOMAIN, data={})
-    entry.add_to_hass(hass)
-    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
-        snapshots.save_cam_snapshot(hass, "a" * 32, _jpeg_bytes())
-        await async_remove_entry(hass, entry)
-        assert snapshots.clear_snapshots(hass) == 0
-
 
 async def test_snapshot_view_protects_cam_pictures(hass: HomeAssistant, tmp_path) -> None:
     view = views.ChatAssistantSnapshotView(hass)
-    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
-        fname, _ = snapshots.save_cam_snapshot(hass, "b" * 32, _jpeg_bytes())
-        target = tmp_path / fname
-        target.write_bytes(_jpeg_bytes())
+    with patch.object(hass.config, "path", side_effect=tmp_path.joinpath):
+        fname, _, _ = snapshots.save_cam_snapshot(hass, "b" * 32, _jpeg_bytes())
 
     req_user = {"hass_user": SimpleNamespace(id="u1", is_admin=False)}
     req_admin = {"hass_user": SimpleNamespace(id="a1", is_admin=True)}
@@ -131,7 +145,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    manager = entry.runtime_data.manager
+    manager = entry.runtime_data.session_manager
     cam_profile = doorbell.DoorbellProfile.from_dict(
         {
             "id": "front_cam",
@@ -194,6 +208,13 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         filename = res["result"]["filename"]
         assert filename.startswith("cam_")
 
+        # Identical cached image rejected as stale_picture
+        manager._camera_picture_locks.clear()
+        await admin_client.send_json(
+            {"id": 60, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
+
         await admin_client.send_json(
             {"id": 6, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
@@ -245,7 +266,48 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
             {"target": "unknown:target", "status": "unsupported"},
         ]
 
+        # Sending under wrong profile_id rejected
+        await admin_client.send_json(
+            {
+                "id": 11,
+                "type": "chatassistant/camera_picture_send",
+                "station_id": "st1",
+                "profile_id": "bell_1",
+                "filename": filename,
+                "targets": ["notify.mobile_app_phone1"],
+            }
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "not_found"
+
     assert "FrontSecretCam" not in caplog.text
     assert "camera.secret_front" not in caplog.text
     assert filename not in caplog.text
     _ = Context
+
+
+async def test_ring_capture_ignores_index_failure(
+    hass: HomeAssistant, tmp_path, monkeypatch
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    prof = doorbell.DoorbellProfile.from_dict(
+        {"id": "bell_idx", "name": "Bell", "ring_picture": True, "enabled": True}
+    )
+    pic = SimpleNamespace(data=_jpeg_bytes())
+    monkeypatch.setattr(doorbell, "_ring_picture", AsyncMock(return_value=pic))
+    monkeypatch.setattr(manager.snapshot_index, "async_add", AsyncMock(side_effect=RuntimeError("disk")))
+    sent_calls = []
+    monkeypatch.setattr(
+        "custom_components.chatassistant.messenger_action.async_send_ring",
+        AsyncMock(side_effect=lambda *a, **kw: sent_calls.append(a) or ["sent"]),
+    )
+
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        await manager.doorbells._capture(
+            prof, "a" * 32, 100.0, AsyncMock(is_set=lambda: False), ["acct:tg:1"], {}, None, None
+        )
+    assert len(sent_calls) == 1

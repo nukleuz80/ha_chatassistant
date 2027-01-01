@@ -62,15 +62,37 @@ def _write_atomic(path: Path, image: bytes) -> None:
         raise
 
 
-def save_door_snapshot(hass: HomeAssistant, ring_id: str, image: bytes) -> str:
-    """Use the random ring ID so no image URL goes on the bus."""
+def save_door_snapshot_with_pruned(
+    hass: HomeAssistant,
+    ring_id: str,
+    image: bytes,
+    *,
+    keep_names: Collection[str] = (),
+) -> tuple[str, list[str]]:
+    """Store a doorbell picture atomically and return (url, pruned_filenames)."""
     ext = "png" if image.startswith(b"\x89PNG") else "jpg"
     path = snapshot_path(hass, f"door_{ring_id}.{ext}")
     if path is None:
         raise ValueError("Invalid ring ID")
     _write_atomic(path, image)
-    _prune(path.parent, "door_*", DOOR_MAX_FILES, 0, None)
-    return snapshot_url(path.name)
+    removed = _prune(
+        path.parent, "door_*", DOOR_MAX_FILES, 0, None, keep_names=keep_names
+    )
+    return snapshot_url(path.name), removed
+
+
+def save_door_snapshot(
+    hass: HomeAssistant,
+    ring_id: str,
+    image: bytes,
+    *,
+    keep_names: Collection[str] = (),
+) -> str:
+    """Use the random ring ID so no image URL goes on the bus."""
+    url, _ = save_door_snapshot_with_pruned(
+        hass, ring_id, image, keep_names=keep_names
+    )
+    return url
 
 
 def save_cam_snapshot(
@@ -79,7 +101,7 @@ def save_cam_snapshot(
     image: bytes,
     *,
     keep_names: Collection[str] = (),
-) -> tuple[str, str]:
+) -> tuple[str, str, list[str]]:
     """Store a manual camera snapshot atomically and prune old unkept cam_* files."""
     if len(image) > SNAPSHOT_MAX_BYTES:
         raise ValueError("Snapshot exceeds maximum size")
@@ -93,8 +115,10 @@ def save_cam_snapshot(
     if path is None:
         raise ValueError("Invalid picture ID")
     _write_atomic(path, image)
-    _prune(path.parent, "cam_*", CAM_MAX_FILES, 0, None, keep_names=keep_names)
-    return path.name, snapshot_url(path.name)
+    removed = _prune(
+        path.parent, "cam_*", CAM_MAX_FILES, 0, None, keep_names=keep_names
+    )
+    return path.name, snapshot_url(path.name), removed
 
 
 def read_snapshot_bytes(hass: HomeAssistant, filename: str) -> bytes | None:

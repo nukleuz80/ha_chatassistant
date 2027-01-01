@@ -303,6 +303,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.snapshot_index = SnapshotIndex(hass)
         self._camera_picture_locks: dict[str, float] = {}
         self._camera_picture_active: set[str] = set()
+        self._camera_picture_hashes: dict[str, bytes] = {}
         self.brainstorm_auto_suggestions = False
         self._brainstorm_tasks: set[asyncio.Task[None]] = set()
         self.call_log = CallLog(hass)

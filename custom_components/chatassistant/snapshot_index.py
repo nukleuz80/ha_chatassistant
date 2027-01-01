@@ -28,6 +28,18 @@ class _SnapshotStoreData(TypedDict):
     entries: dict[str, SnapshotEntry]
 
 
+def _safe_timestamp(value: object) -> float:
+    """Parse a stored timestamp without failing on corrupted entries."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
 def snapshot_store(hass: HomeAssistant) -> Store[_SnapshotStoreData]:
     """Return the HA Store handle for snapshot metadata."""
     return Store(hass, _STORE_VERSION, _STORE_KEY, atomic_writes=True)
@@ -57,7 +69,7 @@ class SnapshotIndex:
                             filename=str(item.get("filename") or key),
                             profile_id=str(item.get("profile_id") or ""),
                             kind="ring" if item.get("kind") == "ring" else "manual",
-                            timestamp=float(item.get("timestamp") or 0.0),
+                            timestamp=_safe_timestamp(item.get("timestamp")),
                             kept=bool(item.get("kept", False)),
                         )
         self._entries = entries
@@ -91,7 +103,12 @@ class SnapshotIndex:
             await self._save()
             return entry
 
-    async def async_kept(self) -> set[str]:
+    async def async_get(self, filename: str) -> SnapshotEntry | None:
+        """Return metadata for a single picture file, or None if unknown."""
+        async with self._lock:
+            entries = await self._load()
+            entry = entries.get(filename)
+            return dict(entry) if entry is not None else None  # type: ignore[return-value]
         """Return filenames currently protected by 'kept'."""
         async with self._lock:
             entries = await self._load()

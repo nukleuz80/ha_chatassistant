@@ -144,4 +144,7 @@ test("caBindCameraPicture takes a picture, shows thumbnail, and opens send dialo
   assert.equal(calls[2].type, "chatassistant/camera_picture_send");
   assert.deepEqual([...calls[2].targets], ["notify.mobile_app_pixel"]);
   assert.equal(statusNodes[0].textContent, "Gesendet");
+  assert.equal(phoneBox.checked, false, "sent recipient is unticked");
+  assert.equal(phoneBox.disabled, true, "sent recipient is locked");
+  assert.equal(submitBtn.disabled, true, "Send button locked when nothing else selected");
 });
