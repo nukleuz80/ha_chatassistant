@@ -52,6 +52,10 @@ Maximierte Ansicht für Kiosk-Tablets mit dauerhaft präsentem Video- und Steuer
 
 Ein Tipp auf ein Foto startet den Anruf. Die Karte zeigt nur die eingetragenen Kontakte. Reiter, Einstellungen, Chat, Bildschirmfreigabe und Türöffner bleiben ausgeblendet. Im Festnetzgespräch kann dein Kind das Mikrofon stummschalten und auflegen.
 
+Das Kindertelefon blendet Klingelfenster aus und lehnt Anfragen zur Mitschrift auch bei aktiviertem automatischem Mitlesen ab. Diese Einschränkungen gelten weiter, wenn du während des Gesprächs die Dashboard-Ansicht verlässt und das schwebende Fenster vergrößerst.
+
+**Prüfe vor der Übergabe des Tablets**, ob die Fotos oder die leere Kontaktliste erscheinen. Ältere Karten ignorieren `kids` und zeigen die normalen Reiter und weitere Kontakte. Sind Reiter sichtbar, aktualisiere die Karte, leere den Browsercache und lade das Dashboard neu.
+
 1. Wähle im YAML-Editor der Karte `layout: kids`. Ohne diese Angabe bleibt die Standardansicht aktiv.
 2. Speichere die Karte zunächst ohne `contacts`. Als Administrator kannst du jetzt die Vorlage mit den bekannten Stationen und Freunden kopieren. Andere Benutzer sehen nur den Hinweis, einen Erwachsenen zu fragen.
 3. Übernimm die gewünschten Einträge in die Kartenkonfiguration. Gib pro Person entweder `station` oder `number` an. Prüfe die Auswahl mit dem Konto des Tablets.

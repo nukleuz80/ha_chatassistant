@@ -2901,6 +2901,216 @@ async function openMockCall(t, {
   return page;
 }
 
+async function mockKidsPhone(page) {
+  await page.$eval(card, (el) => {
+    window.dialed = [];
+    const phone = el._phone;
+    phone._ua = {
+      call() {
+        window.dialed.push(phone._dialing);
+        const listeners = {};
+        window.phoneEvent = (name, cause) => listeners[name]({ cause });
+        phone._newSession({ originator: 'local', session: {
+          on: (name, fn) => { listeners[name] = fn; },
+          terminate: () => window.phoneEvent('ended', 'Terminated'),
+          mute() {},
+        } });
+      },
+    };
+    phone.config = { enabled: true, connected: true, registered: true, fritz_reachable: true };
+    phone.registered = true;
+    phone._notifyState();
+  });
+  await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+}
+
+async function openKids(t, options = '') {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.goto(`${origin}/?kids${options}`);
+  await page.waitForFunction(() => window.uiMock?.connected);
+  return page;
+}
+
+test('Kindertelefon beendet Gegensprechen beim Layoutwechsel', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'kameras');
+  await page.waitForSelector(inCard('[id="cam:demo_front"]'), { visible: true });
+  await page.click(inCard('[id="cam:demo_front"]'));
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = new AudioContext().createMediaStreamDestination().stream;
+      window.uiMic = stream.getAudioTracks()[0];
+      return stream;
+    };
+  });
+  await page.click(inCard('#cameraTalk'));
+  await page.waitForFunction(() => window.uiRelay?.size === 4096);
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [window.uiMic.readyState, el._cameraView, !!el.shadowRoot.querySelector('.ca-kids')];
+  }), ['ended', null, true]);
+});
+
+test('Kindertelefon verbirgt Klingelfenster und private Direktnachrichten', async (t) => {
+  const page = await openKids(t, '=empty&doorbell&xplora_viewer&areas=cameras,chat,calls');
+  await page.waitForSelector(inCard('.ca-kids-empty'));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Private demo', 'kids-private');
+  });
+  await page.waitForFunction(() => window.__caRuntime.engine._chatUnread > 0);
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Private demo/);
+  // The same account can still receive both in the regular layout.
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'detail' }));
+  await page.evaluate(() => {
+    window.uiMock.ringDoorbell();
+    window.uiMock.receiveChat('Regular demo', 'kids-regular');
+  });
+  await page.waitForSelector(inDock('#doorbellOpen'), { visible: true });
+  await page.waitForFunction(host => document.querySelector(host).shadowRoot
+    .querySelector('.ca-toasts')?.textContent.includes('Regular demo'), {}, card);
+  await page.$eval(card, el => el.setConfig({ ...el._config, layout: 'kids' }));
+  assert.equal(await page.$(inDock('#doorbellOpen')), null);
+  assert.doesNotMatch(await page.$eval(card, el => el.shadowRoot.textContent), /Regular demo/);
+});
+
+test('Kindertelefon lehnt Mitschrift ab und behält die Einschränkungen im Dock', async (t) => {
+  const page = await openMockCall(t, { variant: 'kids', captions: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    const { engine } = el._rt;
+    engine._requestCaptions(0);
+    engine._onTranscriptConsent({ action: 'request' });
+    engine._onTranscriptConsent({ action: 'accept' });
+    return [engine._txAvailable(), !!engine._captionsTimer, engine._txState,
+      !!el.shadowRoot.querySelector('#txConsent, #btnTxLog, #btnTranscribe'), window.requests];
+  }), [false, false, 'off', false, [['decline', false]]]);
+  await page.$eval(card, el => el.remove());
+  await page.waitForSelector(inDock('#dockExpand'), { visible: true });
+  assert.equal(await page.$(inDock('#dockScreenShare')), null);
+  await page.click(inDock('#dockExpand'));
+  const expanded = inDock('#dockExpandedSlot chatassistant-card');
+  await page.waitForSelector(`${expanded} >>> #btnHangup`, { visible: true });
+  assert.deepEqual(await page.$eval(expanded, el => {
+    el._rt.engine._onTranscriptConsent({ action: 'request' });
+    return [el._layout, el._txState, [...el.shadowRoot.querySelectorAll(
+      '#btnMore, #btnDoorUnlock, #btnScreenShare, #btnTxLog, #btnTxYes'
+    )].some(button => button.offsetWidth > 0)];
+  }), ['kids', 'off', false]);
+});
+
+test('Kindertelefon beendet eine laufende Mitschrift beim Wechsel', async (t) => {
+  const page = await openMockCall(t);
+  await enableMockCaptions(page);
+  await page.$eval(card, el => el._rt.engine._requestCaptions(0));
+  await page.waitForFunction(() => window.requests.length);
+  await page.$eval(card, el => el._rt.engine._onTranscriptConsent({ action: 'accept' }));
+  await page.waitForSelector(inCard('#btnTxLog'), { visible: true });
+  await page.click(inCard('#btnTxLog'));
+  await page.waitForSelector(inCard('.ca-tx-dialog'), { visible: true });
+  assert.deepEqual(await page.$eval(card, el => {
+    el.setConfig({ ...el._config, layout: 'kids' });
+    return [el._txState, el._transcription._running, !!el.shadowRoot.querySelector('.ca-tx-dialog, #btnTxLog'),
+      window.requests.map(([action]) => action)];
+  }), ['off', false, false, ['request', 'stop']]);
+});
+
+test('Kindertelefon ignoriert die verspätete Ablehnung auf der Engine', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="1"]:not(.away)'));
+  assert.deepEqual(await page.$eval(card, async el => {
+    const { engine } = el._rt;
+    engine._initCallModules();
+    el._webrtc.initialize = async () => {};
+    el._webrtc.createOffer = async () => ({ type: 'offer', sdp: '' });
+    engine._signaling.sendOffer = async () => {};
+    await el._kidsCall(0);
+    const first = el._call.peerId;
+    el.shadowRoot.querySelector('#btnCancelCall').click();
+    await el._kidsCall(1);
+    window.uiMock.emit({ event_type: 'call_rejected', callee_id: first, reason: 'declined' });
+    return [el._call?.peerId, !!el._unanswered];
+  }), ['remote_f_demo', false]);
+});
+
+test('Kindertelefon aktualisiert Personenbilder und verwirft alte Abwesenheitsmeldungen', async (t) => {
+  const page = await openKids(t);
+  await page.waitForSelector(inCard('[data-kids="2"]'));
+  assert.deepEqual(await page.$eval(card, el => {
+    const update = picture => {
+      const attributes = picture ? { entity_picture: picture } : {};
+      el.hass = { ...el._hass, states: { ...el._hass.states, 'person.unknown': { attributes } } };
+      return el.shadowRoot.querySelector('[data-kids="2"] img')?.getAttribute('src') || '';
+    };
+    const pics = [update('/assets/camera-poster.png'), update('/assets/camera-poster.png?v=2'), update('')];
+    el._noteUnanswered('ui_demo_studio');
+    const config = el._config;
+    el.setConfig({ ...config, layout: 'detail' });
+    el.setConfig(config);
+    return [...pics, !!el.shadowRoot.querySelector('.ca-kids-grid'), el._unanswered];
+  }), ['/assets/camera-poster.png', '/assets/camera-poster.png?v=2', '', true, null]);
+});
+
+test('Kindertelefon prüft die gewählte Amtsleitung und meldet Mikrofonfehler lokal', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    const phone = el._phone;
+    phone.config.fritz_reachable = false;
+    phone._notifyState();
+    const offline = !!el.shadowRoot.querySelector('[data-kids="3"].away');
+    await el._kidsCall(3);
+    el._noteUnanswered(null);
+    phone.config.lines = [{ id: 'line1', registered: false }, { id: 'line2', registered: true }];
+    el._phoneLine = 'line1';
+    const first = el._kidsPeople()[3].ready;
+    Object.assign(phone.config.lines[0], { registered: true, error: 'fritz_unreachable' });
+    const unreachable = el._kidsPeople()[3].ready;
+    el._phoneLine = 'line2';
+    const second = el._kidsPeople()[3].ready;
+    await el._kidsCall(3);
+    window.phoneEvent('failed', 'User Denied Media Access');
+    return [offline, first, unreachable, second, window.dialed.length, el._unanswered];
+  }), [true, false, false, true, 1, null]);
+  assert.match(await page.$eval(inCard('.ca-toasts'), node => node.textContent), /Mikrofon/);
+});
+
+test('Kindertelefon hält die Station während eines Festnetzanrufs besetzt', async (t) => {
+  const page = await openKids(t, '=phone');
+  await mockKidsPhone(page);
+  assert.deepEqual(await page.$eval(card, async el => {
+    await el._kidsCall(3);
+    const rejected = [];
+    el._signaling.sendReject = async (...args) => { rejected.push(args); };
+    window.uiMock.ring({ caller_id: 'ui_other' });
+    return [el._call, el._phone.call.state, rejected];
+  }), [null, 'calling', [['ui_other', 'busy']]]);
+});
+
+for (const during of ['Stationsanruf', 'Entfernen der Karte']) {
+  test(`Kindertelefon bricht ausstehende Festnetzwahl ab bei ${during}`, async (t) => {
+    const page = await openKids(t, '=phone');
+    await mockKidsPhone(page);
+    assert.deepEqual(await page.$eval(card, async (el, incoming) => {
+      const original = el._hass.callWS.bind(el._hass);
+      let resume;
+      el._hass.callWS = msg => msg.type === 'chatassistant/phone/dialing'
+        ? new Promise(resolve => { resume = resolve; }) : original(msg);
+      const pending = el._kidsCall(3);
+      if (incoming) window.uiMock.ring();
+      else el.remove();
+      resume({});
+      await pending;
+      return [window.dialed.length, el._call?.state || null];
+    }, during === 'Stationsanruf'), [0, during === 'Stationsanruf' ? 'ringing' : null]);
+  });
+}
+
 for (const [size, viewport, theme] of [
   ['tablet', { width: 1024, height: 768, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'light'],
   ['mobile', viewports.mobile, 'dark'],
@@ -2968,25 +3178,7 @@ for (const [size, viewport, theme] of [
     await open('=phone');
     await page.waitForSelector(inCard('[data-kids="3"]'), { visible: true });
     assert.ok(await page.$(inCard('[data-kids="3"].away')));
-    await page.$eval(card, (el) => {
-      window.dialed = [];
-      const phone = el._phone;
-      phone._ua = {
-        call() {
-          window.dialed.push(phone._dialing);
-          const listeners = {};
-          window.phoneEvent = (name, cause) => listeners[name]({ cause });
-          phone._newSession({ originator: 'local', session: {
-            on: (name, fn) => { listeners[name] = fn; },
-            terminate: () => window.phoneEvent('ended', 'Terminated'),
-            mute() {},
-          } });
-        },
-      };
-      phone.registered = true;
-      phone._notifyState();
-    });
-    await page.waitForSelector(inCard('[data-kids="3"]:not(.away)'), { visible: true });
+    await mockKidsPhone(page);
     await settle();
     await page.$eval(inCard('[data-kids="3"]'), (el) => { el.click(); el.click(); });
     await page.waitForSelector(inCard('#phHangup'), { visible: true });

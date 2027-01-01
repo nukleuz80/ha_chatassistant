@@ -52,6 +52,10 @@ Maximized view for dedicated wall tablets with permanently visible video and con
 
 One tap on a photo starts a call. The card shows only the contacts you add. Tabs, settings, chat, screen sharing and the door opener stay hidden. During a landline call your child can mute the microphone and hang up.
 
+The children's phone dismisses doorbell pop-ups and declines transcription requests, even if automatic captions are enabled. These limits stay in place when you leave the dashboard during a call and expand the floating window.
+
+**Before handing over the tablet**, check that you see the photos or the empty contact list. Older cards ignore `kids` and show the regular tabs and other contacts. If you see tabs, update the card, clear the browser cache and reload the dashboard.
+
 1. Choose `layout: kids` in the card's YAML editor. The default layout stays active until you select a layout.
 2. Save the card without `contacts` first. Administrators can now copy a template listing known stations and friends. Other users see a prompt to ask a grown-up.
 3. Paste the entries you want into the card configuration. Specify either `station` or `number` for each person. Check the selection using the tablet's account.
