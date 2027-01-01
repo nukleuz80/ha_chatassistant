@@ -736,27 +736,26 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
         nonlocal fake_clock
         fake_clock += delay
 
-    orig_send = wire.send
+    orig_send = wire._connection.send
 
     async def slow_first_ack(data, cmd_id, full_mess_id, channel=None):
         nonlocal fake_clock
-        if cmd_id == reolink.AUDIO and wire.commands.count(reolink.AUDIO) == 0:
+        if cmd_id == reolink.AUDIO and not wire.blocks:
             fake_clock += 0.4
         return await orig_send(data, cmd_id, full_mess_id, channel)
 
-    wire.send = slow_first_ack
-    talk = reolink.CameraTalk(
-        hass,
-        speaker,
-        ended=lambda: globals().__setitem__("_unused_end", fake_clock),
-        raise_errors=True,
-    )
+    wire._connection.send = slow_first_ack
 
     def mark_ended() -> None:
         nonlocal ended_at
         ended_at = fake_clock
 
-    talk._ended = mark_ended
+    talk = reolink.CameraTalk(
+        hass,
+        speaker,
+        ended=mark_ended,
+        raise_errors=True,
+    )
 
     with (
         caplog.at_level(
