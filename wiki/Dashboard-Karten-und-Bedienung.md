@@ -163,18 +163,19 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 ### Chat-Schlüssel sichern und übertragen
 
-Jedes Gerät hat einen eigenen privaten Chat-Schlüssel, der nur in seinem Browser liegt. Bei strikter Verschlüsselung kann ein neues Handy oder ein Browser mit gelöschten Daten den bisherigen Verlauf deshalb nicht lesen, auch nicht mit einem Home-Assistant-Backup. Eine Sicherung des Schlüssels löst das.
+Bei strikter Verschlüsselung brauchst du auf einem neuen Handy oder nach dem Löschen der Browserdaten den bisherigen Geräteschlüssel, um den Verlauf zu lesen. Ein Home-Assistant-Backup enthält keine Browserschlüssel. Erstelle die Schlüsseldatei selbst, solange du noch Zugriff auf das Gerät hast. Du brauchst dafür HTTPS und einen Browser mit Web Crypto.
 
-**Sichern:** Öffne auf dem bisherigen Gerät **Einstellungen → Datenschutz → Schlüssel sichern**. Vergib ein Passwort mit mindestens 12 Zeichen und speichere die Datei.
+1. Öffne auf dem bisherigen Gerät **Einstellungen → Datenschutz → Schlüssel sichern**. Gib zweimal ein starkes Passwort mit mindestens 12 Zeichen ein. Wähle **Datei speichern** und prüfe, ob die JSON-Datei in deinen Downloads liegt.
+2. Melde dich auf dem neuen Gerät mit demselben Home-Assistant-Konto an. Öffne **Einstellungen → Datenschutz → Sicherung einlesen**, wähle die Datei und gib das Passwort ein. Bei einem Tippfehler kannst du es im selben Dialog erneut versuchen.
+3. Öffne den Chat erneut. Die Karte liest mit den eingelesenen Schlüsseln den Verlauf, der in Home Assistant noch verfügbar ist. Für neue Nachrichten behält das neue Gerät seinen eigenen Schlüssel.
 
-**Einlesen:** Öffne auf dem neuen Gerät **Einstellungen → Datenschutz → Sicherung einlesen**, wähle die Datei und gib das Passwort ein. Öffne danach den Chat.
+> **Bewahre Datei und Passwort getrennt auf.** Ein vergessenes Passwort lässt sich nicht zurücksetzen. Wer beides hat, kann auch spätere Nachrichten lesen, die für die gesicherten Schlüssel verschlüsselt wurden. Kopien lassen sich nicht widerrufen.
 
-> **Wichtig:** Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen. Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen, **auch Nachrichten, die später an diesen Schlüssel gehen**. Bewahre beides getrennt auf. Ist die Datei in fremde Hände geraten, lösche unter **Einstellungen → Datenschutz** die lokalen Gerätedaten: Danach bekommt das Gerät einen neuen Schlüssel. Den bisherigen Verlauf liest es dann nur noch mit der Sicherung.
+Die Datei enthält den aktuellen und alle zuvor eingelesenen Schlüssel für dieses Konto und diese Station. Sie enthält keine Nachrichten. Pro Gerät sind einschließlich des eigenen Schlüssels 20 Schlüssel möglich. Würde das Einlesen diese Grenze überschreiten, kommt kein Schlüssel hinzu. Erneutes Einlesen desselben Schlüssels belegt keinen weiteren Platz.
 
-* Die Datei enthält nur Schlüssel, keine Nachrichten. Der Verlauf kommt weiter von deinem Home Assistant. Melde dich dort mit demselben Benutzer an.
-* Das neue Gerät behält für neue Nachrichten seinen eigenen Schlüssel. Der eingelesene dient nur zum Lesen.
-* Jedes Home-Assistant-Konto hat im selben Browser seinen eigenen Schlüssel und sichert nur diesen. Der bisher gemeinsame Schlüssel gehört nach dem Update dem Konto, das sich zuerst anmeldet. Andere Konten lesen damit weiter ihren eigenen älteren Verlauf, sichern können sie ihn nicht. Teilen sich mehrere Personen ein Gerät, trennt ein eigenes Browserprofil ihre Daten zuverlässiger.
-* Eine Sicherung hilft nur, solange du sie vor dem Verlust des Geräts erstellt hast.
+Jedes Konto hat im Browser einen eigenen Schlüssel. Nach dem Update übernimmt das erste Konto, das die Station nutzt, den bisher gemeinsamen Schlüssel. Andere Konten können damit weiter ihre eigenen älteren Nachrichten lesen, ihn aber nicht mitsichern. Nutzt auf gemeinsam verwendeten Geräten getrennte Browserprofile.
+
+Gerät eine Sicherung in fremde Hände, kannst du den aktiven Schlüssel am ursprünglichen Gerät unter **Einstellungen → Datenschutz → Datenschutz & Transparenz → Lokale Gerätedaten (Browser) löschen** ersetzen. Dabei werden die ChatAssistant-Daten **aller Konten in diesem Browser** einschließlich der eingelesenen Schlüssel gelöscht. Prüfe deshalb zuerst deine Sicherungen. Bereits für den alten Schlüssel verschlüsselte Nachrichten bleiben mit diesem lesbar.
 
 ### Bildschirm teilen
 

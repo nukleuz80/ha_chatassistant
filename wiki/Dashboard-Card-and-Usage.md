@@ -163,18 +163,19 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 ### Back up and transfer the chat key
 
-Each device has its own private chat key, which is stored only in its browser. With strict encryption, a new phone or a browser with cleared data therefore cannot read the existing history, not even with a Home Assistant backup. Backing up the key solves this.
+With strict encryption, you need the original device key to read the history on a new phone or after clearing browser data. Home Assistant backups do not include browser keys. Create the key file yourself while you still have access to the device. This requires HTTPS and a browser with Web Crypto.
 
-**Back up:** On the old device, open **Settings → Privacy → Back up key**. Choose a password with at least 12 characters and save the file.
+1. On the old device, open **Settings → Privacy → Back up key**. Enter a strong password of at least 12 characters twice. Choose **Save file** and check your downloads for the JSON file.
+2. On the new device, sign in to the same Home Assistant account. Open **Settings → Privacy → Import backup**, select the file and enter the password. If you mistype it, you can retry in the same dialog.
+3. Reopen the chat. The card uses imported keys to read history still available in Home Assistant. The new device keeps its own key for new messages.
 
-**Import:** On the new device, open **Settings → Privacy → Import backup**, pick the file and enter the password. Then open the chat.
+> **Keep the file and password separate.** A lost password cannot be reset. Anyone with both can read messages encrypted for the backed-up keys, including later messages. Copies cannot be revoked.
 
-> **Important:** If you forget the password, the backup is useless. Nobody can reset it. Anyone with the file and the password can read your encrypted chats, **including messages sent to this key later**. Keep them in separate places. If the file falls into the wrong hands, delete the local device data under **Settings → Privacy**: the device then gets a new key. It can read the existing history only with the backup from then on.
+The file contains the current key and all previously imported keys for this account and station. It contains no messages. A device can hold 20 keys including its own. If an import would exceed that limit, nothing is added. Reimporting the same key takes no extra space.
 
-* The file contains keys only, no messages. The history still comes from your Home Assistant. Sign in there with the same user.
-* The new device keeps its own key for new messages. The imported one is only used for reading.
-* Each Home Assistant account has its own key in the same browser and backs up only that one. After the update, the key shared until then belongs to the account that signs in first. Other accounts still read their own older history with it, but cannot back it up. If several people share a device, separate browser profiles keep their data apart more reliably.
-* A backup only helps if you made it before losing the device.
+Each account has a separate key in the browser. After the update, the first account to use the station takes over the previously shared key. Other accounts can still read their own older messages with it but cannot include it in a backup. Use separate browser profiles on shared devices.
+
+If a backup is exposed, you can replace the active key on the original device under **Settings → Privacy → Privacy & transparency → Delete local device data (browser)**. This clears ChatAssistant data for **all accounts in this browser**, including imported keys. Check your backups first. This operation cannot protect messages already encrypted for the old key.
 
 ### Share your screen
 

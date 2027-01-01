@@ -65,6 +65,24 @@ test('a device takes its known id over once, with its settings', async () => {
   assert.deepEqual(second.adopted, [], 'never a loop');
 });
 
+test('adoption moves only keys for the exact station and leaves account IDs intact', async () => {
+  const local = storage({
+    chatassistant_station_id: 'st_new',
+    'chatassistant_chatkey:st_new:st_new': 'own',
+    'chatassistant_chatkeys_former:demo:st_new': 'former',
+    'chatassistant_chatkey_claim:st_new': 'demo',
+    'chatassistant_chatkey:demo:st_new_other': 'other',
+  });
+  await open(local).client.init();
+  assert.deepEqual({ ...local }, {
+    chatassistant_station_id: 'st_old',
+    'chatassistant_chatkey:st_new:st_old': 'own',
+    'chatassistant_chatkeys_former:demo:st_old': 'former',
+    'chatassistant_chatkey_claim:st_old': 'demo',
+    'chatassistant_chatkey:demo:st_new_other': 'other',
+  });
+});
+
 test('a device that cannot store the known id keeps working under its own', async () => {
   const saved = storage({ chatassistant_station_id: 'st_new' });
   const local = { getItem: saved.getItem, setItem() { throw new Error('full'); }, removeItem() {} };
@@ -78,10 +96,10 @@ test('the runtime restarts the station under the known id without a reload', asy
   const runtime = source.slice(source.indexOf('  adoptStation(stationId) {'), source.indexOf('  stationTabsUnavailable('));
   const log = [];
   const context = { safeGetStorage: (key) => ({ chatassistant_dnd_st_old: 'true' })[key] ?? '',
-    CaChatE2ee: class { constructor(id) { this.id = id; } } };
+    CaChatE2ee: class { constructor(id, account) { this.id = id; this.account = account; } } };
   vm.runInNewContext(`this.Runtime = class { ${runtime} };`, context);
   const rt = Object.assign(new context.Runtime(), {
-    tabs: { stop: () => log.push('tabs') }, state: { _stationId: 'st_new' },
+    tabs: { stop: () => log.push('tabs') }, state: { _stationId: 'st_new', _hass: { user: { id: 'demo' } } },
     engine: { _armDndTimer() {}, async _stopStation() { log.push('stop'); throw new Error('offline'); } },
     updateStationTabs: () => log.push('start'), broadcastUi: () => log.push('view'),
   });
@@ -90,6 +108,7 @@ test('the runtime restarts the station under the known id without a reload', asy
   assert.equal(rt.state._stationId, 'st_old');
   assert.equal(rt.state._isDnd, true);
   assert.equal(rt.state._chatCrypto.id, 'st_old');
+  assert.equal(rt.state._chatCrypto.account, 'demo');
   assert.equal(rt.tabs, null);
 });
 

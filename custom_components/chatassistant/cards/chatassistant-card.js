@@ -1155,6 +1155,8 @@ const CA_UI_CSS = `
   .ca-dialog:has(.ca-dialog-img) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
   .ca-key-form { display: grid; gap: 10px; margin: 4px 0 8px; }
+  #btnKeyExport, #btnKeyImport, .ca-dialog .ca-key-form input,
+  .ca-dialog:has(.ca-key-form) .ca-dialog-actions button { min-height: 44px; }
   .ca-key-form label { display: grid; gap: 4px; font-size: .9rem; }
   .ca-key-form p { margin: 0; font-size: .85rem; }
   .ca-dialog .ca-key-error { color: var(--primary-text-color); font-weight: 600; min-height: 1.3em; }
@@ -1387,9 +1389,9 @@ class CaChatE2ee {
     if (!globalThis.crypto || !globalThis.crypto.subtle) {
       throw new Error(caT('Dieser Browser unterstützt keine Ende-zu-Ende-Verschlüsselung.'));
     }
-    // Two tabs starting together must end up with the same key.
+    // Serialize the legacy claim across accounts as well as key creation across tabs.
     const locks = globalThis.navigator?.locks;
-    const jwk = await (locks?.request ? locks.request(this.ownName, () => this._ownKey()) : this._ownKey());
+    const jwk = await (locks?.request ? locks.request(this._claimName, () => this._ownKey()) : this._ownKey());
     const { kty, crv, x, y } = jwk;
     return {
       privateKey: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']),
@@ -1403,8 +1405,8 @@ class CaChatE2ee {
     // The shared key goes to the account that comes first after the update.
     const shared = this._sharedStationKey();
     let jwk;
-    if (shared && [this._accountId, ''].includes(safeGetStorage(this._claimName, ''))) {
-      safeSetStorage(this._claimName, this._accountId);
+    if (shared && !safeGetStorage(this._claimName, '')) safeSetStorage(this._claimName, this._accountId);
+    if (shared && safeGetStorage(this._claimName, '') === this._accountId) {
       jwk = shared;
     } else {
       const { privateKey } = await crypto.subtle.generateKey(
@@ -1454,19 +1456,29 @@ class CaChatE2ee {
     const own = this._storedKey(this.ownName);
     // Without browser storage there is no key that could be saved.
     if (!own) throw new CaKeyBackupError('empty');
-    return caSealKeyBackup([{ id: this._stationId, jwk: own }, ...this.formerKeys()], password);
+    const keys = [{ id: this._stationId, jwk: own }, ...this.formerKeys()];
+    if (keys.length > CA_KEY_BACKUP.maxKeys) throw new CaKeyBackupError('full');
+    // Do not report a successful download for a file we cannot import.
+    const checked = await Promise.all(keys.map(caCheckChatKey)).catch(() => {
+      throw new CaKeyBackupError('invalidStoredKey');
+    });
+    return caSealKeyBackup(checked, password);
   }
 
   /** Returns how many keys were new; stores nothing once `wanted` says no. */
   async importKeys(text, password, wanted = () => true) {
     const keys = await caOpenKeyBackup(text, password);
+    if (!wanted()) return 0;
     const own = await this.publicKey();
     if (!wanted()) return 0;
     const former = this.formerKeys();
     const known = [{ id: this._stationId, jwk: own }, ...former];
-    const fresh = keys.filter((key) => !known.some((item) => (
-      item.id === key.id && item.jwk.x === key.jwk.x && item.jwk.y === key.jwk.y
-    )));
+    const fresh = [];
+    for (const key of keys) {
+      if (known.some(({ id, jwk }) => id === key.id && jwk.x === key.jwk.x && jwk.y === key.jwk.y)) continue;
+      known.push(key);
+      fresh.push(key);
+    }
     if (!fresh.length) return 0;
     // The next backup holds the device's own key as well.
     if (former.length + fresh.length >= CA_KEY_BACKUP.maxKeys) throw new CaKeyBackupError('full');
@@ -1601,7 +1613,7 @@ const CA_KEY_BACKUP = {
   minIterations: 600000, maxIterations: 10000000, minPassword: 12, maxKeys: 20, maxBytes: 100000,
 };
 
-/** reason: password | damaged | unsupported | empty | full | storage */
+/** reason: password | damaged | unsupported | empty | full | storage | invalidStoredKey */
 class CaKeyBackupError extends Error {
   constructor(reason) {
     super(`Key backup: ${reason}`);
@@ -1619,7 +1631,7 @@ function caImportChatKey({ x, y, d }) {
 async function caCheckChatKey(item) {
   const { id, jwk } = item || {};
   const valid = typeof id === 'string' && id.length > 0 && id.length <= 64 && jwk?.kty === 'EC' && jwk.crv === 'P-256'
-    && ['x', 'y', 'd'].every((part) => /^[A-Za-z0-9_-]{43}$/.test(jwk[part]));
+    && ['x', 'y', 'd'].every((part) => typeof jwk[part] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(jwk[part]));
   if (!valid) throw new CaKeyBackupError('damaged');
   try {
     const curve = { name: 'ECDH', namedCurve: 'P-256' };
@@ -1676,6 +1688,7 @@ async function caSealKeyBackup(keys, password) {
 
 /** Everything that can be checked before the password is needed. */
 async function caReadKeyBackup(text) {
+  if (text.length > CA_KEY_BACKUP.maxBytes) throw new CaKeyBackupError('damaged');
   let file;
   try {
     file = JSON.parse(text);
@@ -1686,9 +1699,13 @@ async function caReadKeyBackup(text) {
   if (file.version !== CA_KEY_BACKUP.version || file.kdf !== 'PBKDF2-SHA-256' || file.cipher !== 'AES-256-GCM') {
     throw new CaKeyBackupError('unsupported');
   }
-  const base64 = (value, length) => typeof value === 'string' && value.length === length && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+  const base64 = (value, size) => {
+    if (typeof value !== 'string' || value.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+    const bytes = atob(value);
+    return (size ? bytes.length === size : bytes.length > 16) && btoa(bytes) === value;
+  };
   if (!Number.isInteger(file.iterations) || file.iterations < CA_KEY_BACKUP.minIterations || file.iterations > CA_KEY_BACKUP.maxIterations
-    || !base64(file.salt, 24) || !base64(file.iv, 16) || !base64(file.data, file.data?.length)
+    || !base64(file.salt, 16) || !base64(file.iv, 12) || !base64(file.data)
     || file.checksum !== await caBackupChecksum(file)) {
     throw new CaKeyBackupError('damaged');
   }
@@ -1943,6 +1960,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         if (!passed) (content?.querySelector('[data-autofocus]') || confirm).focus();
         if (!passed || !back.isConnected) return;
       }
+      content?.querySelectorAll('input[type="password"]').forEach((el) => { el.value = ''; });
       back.remove();
       if (!ok) resolve(input || options || choices ? null : false);
       else if (choices) resolve(selected);
@@ -2310,7 +2328,10 @@ function caAdoptStation(oldId, newId) {
     const { localStorage, sessionStorage } = window;
     sessionStorage.setItem(CA_ADOPTED_KEY, newId); // at most once per tab
     for (const key of Object.keys(localStorage).filter(k => k.includes(oldId))) {
-      const target = key.replace(oldId, newId);
+      // A station ID may also occur inside another station or an account ID.
+      const chatKey = /^(chatassistant_chatkeys?(?:_former)?:[^:]+:|chatassistant_chatkey_claim:|chatassistant_e2ee_)/.exec(key);
+      if (chatKey && key !== chatKey[0] + oldId) continue;
+      const target = chatKey ? chatKey[0] + newId : key.replace(oldId, newId);
       if (localStorage.getItem(target) === null) localStorage.setItem(target, localStorage.getItem(key));
       localStorage.removeItem(key);
     }
@@ -6708,14 +6729,18 @@ class ChatOverlay {
   restoreMessages(threadId, items, pin = null) {
     const key = String(threadId || 'default');
     const existing = this._threadMessages(key);
-    const seenMids = new Set(existing.map((m) => m.mid).filter(Boolean));
-    const restored = [];
+    const byMid = new Map(existing.filter((m) => m.mid).map((m) => [m.mid, m]));
+    const stored = new Set();
+    let changed = false;
     for (const raw of (items || [])) {
       if (!raw || typeof raw !== 'object') continue;
-      if (raw.mid && seenMids.has(raw.mid)) continue;
+      if (raw.mid && byMid.has(raw.mid)) {
+        stored.add(byMid.get(raw.mid));
+        continue;
+      }
       this._seq = (this._seq || 0) + 1;
       const ts = Number(raw.ts) || Date.now();
-      restored.push({
+      const message = {
         key: this._seq,
         senderName: raw.senderName || (raw.isMe ? 'Ich' : 'Partner'),
         text: raw.text || null,
@@ -6736,13 +6761,15 @@ class ChatOverlay {
         failed: Boolean(raw.failed),
         time: raw.time || new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         ...(raw.contentKey ? { contentKey: raw.contentKey } : {}),
-      });
+      };
+      if (message.mid) byMid.set(message.mid, message);
+      stored.add(message);
+      changed = true;
     }
-    if (restored.length) {
-      // Home Assistant knows the order; what it does not have yet comes last.
-      const byMid = new Map([...existing, ...restored].filter((m) => m.mid).map((m) => [m.mid, m]));
-      const stored = new Set((items || []).map((raw) => byMid.get(raw?.mid)).filter(Boolean));
-      const merged = [...new Set([...restored.filter((m) => !m.mid), ...stored, ...existing])];
+    if (changed) {
+      // Keep the server order, including entries without an ID, then append live messages.
+      for (const message of existing) stored.add(message);
+      const merged = [...stored];
       this._threads.set(key, merged);
       if (key === this._activeThread) this._messages = merged;
     }
@@ -6750,7 +6777,7 @@ class ChatOverlay {
       if (!this._pins) this._pins = new Map();
       this._pins.set(key, pin);
     }
-    return restored.length > 0 || Boolean(pin);
+    return changed || Boolean(pin);
   }
 
   clearThread(threadId = this._activeThread) {
@@ -7755,7 +7782,7 @@ const CA_SHARED_PROPS = [
   '_hass', '_stationId', '_stationName', '_stationNameManual', '_stationNameAuto',
   '_originPath', '_originConfig',
   '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
-  '_chatCrypto', '_directChat',
+  '_chatCrypto', '_directChat', '_directChatLoaded', '_directChatE2ee',
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
   '_messengerTabs', '_openedMessengerLink', '_messengerUnread', '_messengerRetry', '_messengerFocus', '_bridges', '_bridgeEl',
   '_iceTimer', '_dndTimer', '_modulesReady',
@@ -7840,6 +7867,8 @@ function caMakeInitialState() {
     _chat: null,
     _chatCrypto: null,
     _directChat: null,
+    _directChatLoaded: new Set(),
+    _directChatE2ee: new Map(),
     _roomClient: null,
     _phone: null,
     _messengerEl: null,
@@ -8558,6 +8587,7 @@ class ChatAssistantRuntime {
       // account. Home Assistant reloads the page on logout, so this is rare.
       if (!this._reloadOffered) {
         this._reloadOffered = true;
+        if (this.state._chatCrypto) this.broadcastUi('_closeKeyDialogs');
         caOfferReload(caT('Es ist jetzt ein anderer Benutzer angemeldet. Lade die Seite neu, um ChatAssistant weiter zu nutzen.'));
       }
       return;
@@ -8636,7 +8666,7 @@ class ChatAssistantRuntime {
     state._stationId = stationId;
     state._isDnd = safeGetStorage(`chatassistant_dnd_${stationId}`, 'false') === 'true';
     state._dndUntil = Number(safeGetStorage(`chatassistant_dnd_until_${stationId}`, '0')) || null;
-    state._chatCrypto = new CaChatE2ee(stationId); // its key is stored per id
+    state._chatCrypto = new CaChatE2ee(stationId, state._hass.user.id);
     this.engine._armDndTimer();
     this._stationYield = Promise.resolve(this.engine._stopStation()).catch(() => {}).finally(() => {
       this._stationYield = null;
@@ -17553,7 +17583,7 @@ class ChatAssistantCard extends HTMLElement {
   disconnectedCallback() {
     if (this.shadowRoot.querySelector('.ca-sensor-list')) this._sensorDialog?.close();
     this._cancelNavDrag?.();
-    this.shadowRoot?.querySelectorAll('.ca-key-form input').forEach((input) => { input.value = ''; });
+    this._closeKeyDialogs();
     clearTimeout(this._txSearchTimer);
     clearTimeout(this._kidsTimer);
     this._unanswered = null;
@@ -17617,7 +17647,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _initModules() {
-    if (this._modulesReady) return;
+    // setHass retries initialization when the signed-in account becomes available.
+    if (this._modulesReady || !this._hass?.user?.id) return;
     this._modulesReady = true;
     if (!this._audioSynth) {
       this._audioSynth = new AudioSynthesizer();
@@ -17625,7 +17656,7 @@ class ChatAssistantCard extends HTMLElement {
       this._audioSynth.onRingUnlocked = () => this._rt?.dock?.updateRingAudioHint();
       this._audioSynth.armUnlock();
     }
-    if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId, this._hass?.user?.id);
+    if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId, this._hass.user.id);
     this._rt.updateStationTabs();
   }
 
@@ -17709,8 +17740,6 @@ class ChatAssistantCard extends HTMLElement {
     this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
     this._chat.canReply = () => Boolean(this._chatTarget());
     this._chat.extraActs = (m) => this._homeActs(m);
-    if (!this._directChatE2ee) this._directChatE2ee = new Map();
-    if (!this._directChatLoaded) this._directChatLoaded = new Set();
   }
 
   _startStation() {
@@ -17743,7 +17772,7 @@ class ChatAssistantCard extends HTMLElement {
     this._chatCrypto.forget();
     this._directChatLoaded?.clear();
     const publicKey = this._chatCrypto.publicKey().catch(() => null);
-    this._signaling?.renewKey(publicKey).catch((err) => console.warn('[ChatAssistant] New chat key not registered:', err));
+    this._signaling?.renewKey(publicKey).catch((err) => console.warn('[ChatAssistant] New chat key not registered:', err?.name));
     if (this._roomClient && !this._call?.is_room) this._initRoomClient();
   }
 
@@ -21872,9 +21901,7 @@ class ChatAssistantCard extends HTMLElement {
     try {
       const res = await this._signaling.getDirectChatHistory(key);
       if (!res) return;
-      if (!this._directChatE2ee) this._directChatE2ee = new Map();
       this._directChatE2ee.set(key, Boolean(res.e2ee_enabled));
-      if (!this._directChatLoaded) this._directChatLoaded = new Set();
       this._directChatLoaded.add(key);
       const restored = [];
       let locked = 0;
@@ -21938,6 +21965,12 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _closeKeyDialogs() {
+    this.shadowRoot.querySelectorAll('.ca-key-form').forEach((form) => {
+      form.closest('.ca-dialog').querySelector('[data-act="cancel"]').click();
+    });
+  }
+
   _bindKeyBackup() {
     const root = this.shadowRoot;
     const exportBtn = root.getElementById('btnKeyExport');
@@ -21974,13 +22007,14 @@ class ChatAssistantCard extends HTMLElement {
       damaged: caT('Die Datei ist beschädigt oder keine Schlüssel-Sicherung.'),
       unsupported: caT('Die Datei stammt aus einer neueren Version. Aktualisiere ChatAssistant.'),
       empty: caT('Dieser Browser hat keinen Schlüssel gespeichert.'),
+      invalidStoredKey: caT('Ein gespeicherter Schlüssel ist beschädigt. Die Sicherung wurde nicht erstellt.'),
       full: caT('Auf diesem Gerät sind schon zu viele Schlüssel eingelesen.'),
       storage: caT('Der Browser konnte den Schlüssel nicht speichern.'),
     }[err?.reason] || caT('Das hat nicht geklappt. Verschlüsselung braucht HTTPS und einen aktuellen Browser.');
   }
 
   async _exportChatKey() {
-    if (!this._chatCrypto) return;
+    if (!this._chatCrypto || this._rt?._reloadOffered) return;
     const form = this._passwordForm(
       [caT('Passwort (mindestens {0} Zeichen)', CA_KEY_BACKUP.minPassword), caT('Passwort wiederholen')],
       `<b>${caT('Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.')}</b>
@@ -21989,16 +22023,16 @@ class ChatAssistantCard extends HTMLElement {
     let text;
     const ok = await caDialog(this.shadowRoot, {
       title: caT('Chat-Schlüssel sichern'),
-      message: caT('Die Datei enthält den privaten Schlüssel dieses Geräts, geschützt mit deinem Passwort. Nachrichten sind nicht dabei.'),
+      message: caT('Dein Passwort schützt den Schlüssel dieses Geräts und alle eingelesenen Schlüssel. Die Datei enthält keine Nachrichten.'),
       content: form.content,
       confirmText: caT('Datei speichern'),
       check: async () => {
         const [password, again] = form.values();
-        if (password.length < CA_KEY_BACKUP.minPassword) {
+        if ([...password.normalize('NFC')].length < CA_KEY_BACKUP.minPassword) {
           form.say(caT('Das Passwort braucht mindestens {0} Zeichen.', CA_KEY_BACKUP.minPassword));
           return false;
         }
-        if (password !== again) {
+        if (password.normalize('NFC') !== again.normalize('NFC')) {
           form.say(caT('Die Passwörter sind verschieden.'));
           return false;
         }
@@ -22020,7 +22054,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _importChatKey(file) {
-    if (!this._chatCrypto) return;
+    if (!this._chatCrypto || this._rt?._reloadOffered) return;
     let text;
     try {
       if (file.size > CA_KEY_BACKUP.maxBytes) throw new CaKeyBackupError('damaged');
@@ -22030,6 +22064,7 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, this._keyBackupText(err), 'error', 6000);
       return;
     }
+    if (!this.isConnected || this._rt?._reloadOffered) return;
     const form = this._passwordForm([caT('Passwort der Sicherung')]);
     let added = 0;
     const ok = await caDialog(this.shadowRoot, {
@@ -22049,7 +22084,7 @@ class ChatAssistantCard extends HTMLElement {
       },
     });
     if (!ok) return;
-    this._directChatLoaded?.clear(); // read the stored history again
+    if (added) this._directChatLoaded.clear(); // read the stored history again
     caToast(this.shadowRoot, added
       ? caT('Schlüssel eingelesen. Öffne den Chat, um ältere Nachrichten zu sehen.')
       : caT('Dieser Schlüssel ist auf dem Gerät schon vorhanden.'), added ? 'success' : 'info', 6000);
@@ -29526,12 +29561,12 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-set-row">
           <ha-icon icon="mdi:key-arrow-right"></ha-icon>
           <div class="ca-set-text"><div>${caT('Schlüssel sichern')}</div><small>${caT('Damit streng verschlüsselte Chats auf einem neuen Gerät lesbar bleiben')}</small></div>
-          <button type="button" class="chip-btn" id="btnKeyExport">${caT('Sichern')}</button>
+          <button type="button" class="chip-btn" id="btnKeyExport" aria-label="${caT('Schlüssel sichern')}" aria-haspopup="dialog">${caT('Sichern')}</button>
         </div>
         <div class="ca-set-row">
           <ha-icon icon="mdi:key-plus"></ha-icon>
           <div class="ca-set-text"><div>${caT('Sicherung einlesen')}</div><small>${caT('Schlüsseldatei eines früheren Geräts öffnen')}</small></div>
-          <button type="button" class="chip-btn" id="btnKeyImport">${caT('Einlesen')}</button>
+          <button type="button" class="chip-btn" id="btnKeyImport" aria-label="${caT('Sicherung einlesen')}">${caT('Einlesen')}</button>
           <input type="file" id="keyBackupFile" accept=".json,application/json" hidden>
         </div>
       </div>`)}
@@ -40377,7 +40412,9 @@ if (typeof window !== 'undefined') {
       if (caPassiveTabs.has(hass?.connection)) void caStartGlobalDoorbellRuntime(hass);
     }
     const station = window.__caRuntime?.engine;
-    if (ev.oldValue && ev.key === station?._chatCrypto?.ownName) station._renewChatKey();
+    if (station?._chatCrypto && (ev.key === null || (ev.oldValue && ev.key === station._chatCrypto.ownName))) {
+      station._renewChatKey();
+    }
     if (ev.key === CA_GLOBAL_REACHABILITY_KEY && caGlobalReachability().enabled === true) {
       void caStartGlobalDoorbellRuntime();
     }
@@ -42663,6 +42700,7 @@ function caEnTexts() {
     'Das Passwort passt nicht zu dieser Datei.': 'The password does not match this file.',
     'Die Datei ist beschädigt oder keine Schlüssel-Sicherung.': 'The file is damaged or not a key backup.',
     'Die Datei stammt aus einer neueren Version. Aktualisiere ChatAssistant.': 'The file comes from a newer version. Update ChatAssistant.',
+    'Ein gespeicherter Schlüssel ist beschädigt. Die Sicherung wurde nicht erstellt.': 'A stored key is damaged. No backup was created.',
     'Dieser Browser hat keinen Schlüssel gespeichert.': 'This browser has no stored key.',
     'Auf diesem Gerät sind schon zu viele Schlüssel eingelesen.': 'Too many keys have already been imported on this device.',
     'Der Browser konnte den Schlüssel nicht speichern.': 'The browser could not store the key.',
@@ -42672,7 +42710,7 @@ function caEnTexts() {
     'Vergisst du das Passwort, ist die Sicherung wertlos. Niemand kann es zurücksetzen.': 'If you forget the password, the backup is useless. Nobody can reset it.',
     'Wer Datei und Passwort hat, kann deine verschlüsselten Chats lesen, auch spätere Nachrichten an diesen Schlüssel. Bewahre beides getrennt auf.': 'Anyone with the file and the password can read your encrypted chats, including later messages to this key. Keep them in separate places.',
     'Chat-Schlüssel sichern': 'Back up chat key',
-    'Die Datei enthält den privaten Schlüssel dieses Geräts, geschützt mit deinem Passwort. Nachrichten sind nicht dabei.': "The file contains this device's private key, protected with your password. It does not contain messages.",
+    'Dein Passwort schützt den Schlüssel dieses Geräts und alle eingelesenen Schlüssel. Die Datei enthält keine Nachrichten.': "Your password protects this device's key and all imported keys. The file contains no messages.",
     'Datei speichern': 'Save file',
     'Das Passwort braucht mindestens {0} Zeichen.': 'The password needs at least {0} characters.',
     'Die Passwörter sind verschieden.': 'The passwords are different.',

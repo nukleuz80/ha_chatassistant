@@ -133,7 +133,7 @@ test("wrong password, damaged and foreign files are told apart", async () => {
   const changed = (values) => JSON.stringify({ ...file, ...values });
   await assert.rejects(target.importKeys(text, `${PASSWORD}!`), reason("password"));
   for (const broken of [
-    "", "null", "[]", "{}", text.slice(0, -20), changed({ format: "other" }),
+    "", "null", "[]", "{}", " ".repeat(100000) + text, text.slice(0, -20), changed({ format: "other" }),
     changed({ data: `AAAA${file.data.slice(4)}` }), changed({ salt: file.iv }), changed({ iv: undefined }),
     changed({ iterations: 1 }), changed({ iterations: 1e12 }), changed({ iterations: 700000 }), changed({ checksum: "" }),
   ]) {
@@ -153,6 +153,7 @@ test("a cancelled import stores nothing, and a full device can still be backed u
   const file = await seal(keys.slice(1), PASSWORD);
   assert.equal(await target.importKeys(file, PASSWORD, () => false), 0);
   assert.equal(target.formerKeys().length, 0);
+  assert.equal(store.has(target.ownName), false, "cancel before creating a local key");
   await assert.rejects(target.importKeys(await seal(keys, PASSWORD), PASSWORD), reason("full"));
   assert.equal(await target.importKeys(file, PASSWORD), 19);
   await assert.rejects(target.importKeys(await seal(keys, PASSWORD), PASSWORD), reason("full"));
@@ -160,6 +161,24 @@ test("a cancelled import stores nothing, and a full device can still be backed u
   const reader = new CaChatE2ee("reader");
   await assert.rejects(reader.importKeys(await target.exportKeys(PASSWORD), PASSWORD), reason("full"));
   assert.equal(await new CaChatE2ee("new").importKeys(await target.exportKeys(PASSWORD), PASSWORD), 0);
+});
+
+test("duplicate entries take one slot and blocked storage never reports success", async () => {
+  const CaChatE2ee = makeCrypto();
+  const { store, seal } = CaChatE2ee;
+  const source = new CaChatE2ee("old");
+  await source.ensureKeys();
+  const item = { id: "old", jwk: JSON.parse(store.get(source.ownName)) };
+  const backup = await seal([item, item], PASSWORD);
+  const target = new CaChatE2ee("new");
+  assert.equal(await target.importKeys(backup, PASSWORD), 1);
+  assert.equal(target.formerKeys().length, 1);
+
+  const blocked = new CaChatE2ee("blocked");
+  store.set = () => {};
+  await assert.rejects(blocked.exportKeys(PASSWORD), reason("empty"));
+  await assert.rejects(blocked.importKeys(backup, PASSWORD), reason("storage"));
+  assert.equal(blocked.formerKeys().length, 0);
 });
 
 test("each account has its own key; the shared one goes to the first and stays readable", async () => {
@@ -229,6 +248,7 @@ test("one damaged imported key does not stop the valid ones", async () => {
   const name = "chatassistant_chatkeys_former:anon:tablet";
   const [good] = JSON.parse(store.get(name));
   store.set(name, JSON.stringify([{ id: "broken", jwk: { ...good.jwk, d: "x" } }, good]));
+  await assert.rejects(device.exportKeys(PASSWORD), reason("invalidStoredKey"));
   const open = async (recipients) => (await device.open(
     await friend.seal(await friend.prepare(recipients), { text: "Lesbar" }), "tablet",
   )).payload.text;
@@ -245,8 +265,7 @@ test("the history keeps its order when older messages become readable", () => {
     _threadMessages() { return this.list; }, pinned: () => null })`);
   chat.restoreMessages("a", [{ mid: "1", ts: 1 }, { mid: "2", ts: 2 }, { mid: "3", ts: 3 }, { text: "ohne", ts: 4 }]);
   const order = chat._messages.map((message) => message.mid || message.text);
-  assert.deepEqual([...order].filter((item) => item !== "ohne"), ["1", "2", "3", "live"]);
-  assert.equal(order.length, 5);
+  assert.deepEqual([...order], ["1", "2", "3", "ohne", "live"]);
 });
 
 test("a correct password does not let invalid keys in", async () => {
