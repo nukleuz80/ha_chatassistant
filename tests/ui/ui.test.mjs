@@ -4780,3 +4780,85 @@ test('Messenger tabs recover after empty module list on reconnect or reload', as
 
   await page.waitForSelector(inCard('#tabChat_telegram'), { visible: true, timeout: 3000 });
 });
+
+test('Messenger tabs update when additional modules appear and stop after shutdown or empty limit', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.setViewport(viewports.desktop);
+  await page.goto(`${origin}/?theme=light&messengers`);
+  await waitForStart(page);
+  await page.waitForSelector(inCard('#tabChat_telegram'), { visible: true });
+
+  // 1) Incomplete initial list gains a second module on reconnect.
+  await page.evaluate(() => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    const origCallWS = el._hass.callWS.bind(el._hass);
+    window._extraModules = true;
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/modules' && window._extraModules) {
+        return [
+          { key: 'telegram', name: 'Telegram', status: 'connected' },
+          { key: 'signal', name: 'Signal', status: 'connected' },
+        ];
+      }
+      return origCallWS(msg);
+    };
+    el._hass.connection.dispatchEvent(new Event('ready'));
+  });
+  await page.waitForSelector(inCard('#tabChat_signal'), { visible: true, timeout: 3000 });
+
+  // 2) Old retry timer is cancelled on new _initMessenger() and never clears a running request.
+  const timerState = await page.evaluate(async () => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    el._rt.engine._stopMessenger();
+    const origCallWS = el._hass.callWS.bind(el._hass);
+    let resolvePending;
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/modules') {
+        return new Promise((resolve) => { resolvePending = resolve; });
+      }
+      return origCallWS(msg);
+    };
+    el._rt.engine._scheduleMessengerRetry(20);
+    const pendingPromise = el._rt.engine._initMessenger();
+    const timerCleared = el._rt.engine._messengerRetry === null;
+    await new Promise((r) => setTimeout(r, 40));
+    const requestIntact = el._rt.engine._messengerRequest !== null;
+    resolvePending([{ key: 'telegram', name: 'Telegram', status: 'connected' }]);
+    await pendingPromise;
+    return { timerCleared, requestIntact, available: el._rt.engine._messengerAvailable };
+  });
+  assert.deepEqual(timerState, { timerCleared: true, requestIntact: true, available: true });
+
+  // 3) Empty module list caps retries (no infinite polling) and ready after shutdownOnTabClose stays off.
+  const emptyAndShutdown = await page.evaluate(async () => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    el._rt.engine._stopMessenger();
+    const origCallWS = el._hass.callWS.bind(el._hass);
+    let calls = 0;
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/modules') {
+        calls += 1;
+        return [];
+      }
+      return origCallWS(msg);
+    };
+    el._rt.engine._messengerEmptyTries = 3;
+    await el._rt.engine._initMessenger();
+    const retryAfterCap = el._rt.engine._messengerRetry;
+    const callsBeforeShutdown = calls;
+    el._rt.shutdownOnTabClose();
+    el._hass.connection.dispatchEvent(new Event('ready'));
+    await new Promise((r) => setTimeout(r, 50));
+    return {
+      retryAfterCap: retryAfterCap === null,
+      callsAfterShutdown: calls - callsBeforeShutdown,
+      messengerAfterShutdown: el._rt.engine._messengerEl === null,
+    };
+  });
+  assert.deepEqual(emptyAndShutdown, {
+    retryAfterCap: true,
+    callsAfterShutdown: 0,
+    messengerAfterShutdown: true,
+  });
+});
