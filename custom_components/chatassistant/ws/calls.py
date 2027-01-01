@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 import logging
 import re
+import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
@@ -1654,7 +1655,7 @@ async def _capture_camera_picture(
     sources: list[tuple[str, bool]] = []
     if profile.camera_entity:
         sources.append((profile.camera_entity, False))
-    if profile.kind == "doorbell" and profile.image_entity:
+    if profile.image_entity:
         sources.append((profile.image_entity, True))
 
     deadline = time.monotonic() + _CAMERA_PICTURE_TIMEOUT
@@ -1665,12 +1666,12 @@ async def _capture_camera_picture(
         try:
             async with asyncio.timeout(remaining):
                 if is_image:
-                    pic = await event_image(hass, entity_id, timeout=remaining)
+                    img_pic = await event_image(hass, entity_id, timeout=remaining)
+                    content, content_type = img_pic.content, img_pic.content_type
                 else:
-                    pic = await async_get_image(hass, entity_id, timeout=remaining)
-                media = await async_validate_picture(
-                    hass, pic.content, pic.content_type
-                )
+                    cam_pic = await async_get_image(hass, entity_id, timeout=remaining)
+                    content, content_type = cam_pic.content, cam_pic.content_type
+                media = await async_validate_picture(hass, content, content_type)
                 return media.data
         except Exception as err:  # noqa: BLE001 - third-party camera/image providers
             _LOGGER.debug("Manual picture unavailable (%s)", type(err).__name__)
@@ -1757,9 +1758,8 @@ async def ws_camera_picture_targets(
     msg: dict[str, Any],
 ) -> None:
     """List HA phones and released messenger contacts for sending a picture."""
-    from ..config_flow_steps.calls import chosen_contacts
     from ..const import DOMAIN
-    from ..messenger_action import _SEPARATE_PICTURE
+    from ..messenger_action import _SEPARATE_PICTURE, chosen_contacts
 
     phones = [
         {
@@ -1810,12 +1810,12 @@ async def ws_camera_picture_send(
     msg: dict[str, Any],
 ) -> None:
     """Send a stored manual or ring picture to selected phones or chats."""
-    from ..config_flow_steps.calls import chosen_contacts
     from ..const import DOMAIN
     from ..messenger_action import (
         _SEPARATE_PICTURE,
         async_send_ring,
         async_validate_picture,
+        chosen_contacts,
     )
 
     filename = msg["filename"]
