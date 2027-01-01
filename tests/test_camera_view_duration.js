@@ -1,0 +1,184 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(
+  path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
+  "utf8",
+).replace(/\r\n/g, "\n");
+
+function section(start, end) {
+  const from = source.indexOf(start);
+  const to = source.indexOf(end, from);
+  assert.ok(from >= 0 && to > from, start);
+  return source.slice(from, to);
+}
+
+function setup({ hidden = false, initialChoice } = {}) {
+  const storage = new Map();
+  if (initialChoice !== undefined) storage.set("chatassistant_camera_view_duration", initialChoice);
+
+  let nextId = 1;
+  const timers = new Map();
+  const doc = { hidden };
+  const makeEl = () => ({
+    hidden: false,
+    disabled: false,
+    textContent: "",
+    dataset: {},
+    setAttribute() {},
+    querySelector: makeEl,
+    querySelectorAll: () => [],
+  });
+
+  const context = {
+    CA_CAMERA_SAVER_KEY: "chatassistant_camera_saver",
+    safeGetStorage: (key, fallback = "") => (storage.has(key) ? storage.get(key) : fallback),
+    safeSetStorage: (key, value) => storage.set(key, String(value)),
+    caT: (text) => text,
+    caEscape: (text) => String(text),
+    document: doc,
+    console: { debug() {} },
+    setTimeout: (fn, ms) => {
+      const id = nextId++;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers.delete(id);
+    },
+    CaCameraPlayer: class {
+      constructor() {
+        this.started = false;
+        this.stopped = false;
+      }
+      bindSound() {}
+      start() { this.started = true; }
+      stop() { this.stopped = true; }
+    },
+  };
+
+  const code = `
+    ${section("const CA_CAMERA_VIEW_MS =", "\n// Short ring windows")}
+    class Card {
+      ${section("  _startCameraView(view) {", "  _disposeCameraView() {")}
+      ${section("  _systemCheckRows() {", "\n  // Settings in sub-tabs")}
+    }
+    ({ CA_CAMERA_VIEW_KEY, CA_CAMERA_VIEW_DURATIONS, caCameraViewChoice, caCameraViewMs, Card })
+  `;
+  const { CA_CAMERA_VIEW_KEY, caCameraViewChoice, caCameraViewMs, Card } = vm.runInNewContext(code, context);
+
+  const card = new Card();
+  const view = {
+    camera: { id: "cam1", kind: "camera", listen: false },
+    root: makeEl(),
+    live: null,
+    translating: false,
+    talking: false,
+  };
+  card._cameraView = view;
+  card._cameraPaused = false;
+  card._cameraCommand = async () => {};
+
+  return { card, view, doc, storage, timers, CA_CAMERA_VIEW_KEY, caCameraViewChoice, caCameraViewMs };
+}
+
+test("default and unknown stored values fall back to 2 minutes (120000 ms)", () => {
+  const def = setup();
+  assert.equal(def.caCameraViewChoice(), "2m");
+  assert.equal(def.caCameraViewMs(), 120000);
+  def.card._startCameraView(def.view);
+  assert.equal(def.timers.size, 1);
+  const [timer] = [...def.timers.values()];
+  assert.equal(timer.ms, 120000);
+  timer.fn();
+  assert.equal(def.card._cameraPaused, true);
+
+  for (const bad of ["", "99m", "forever", "null"]) {
+    const unk = setup({ initialChoice: bad });
+    assert.equal(unk.caCameraViewChoice(), "2m");
+    assert.equal(unk.caCameraViewMs(), 120000);
+  }
+});
+
+test("each choice (2m, 10m, open) configures timer accordingly", () => {
+  const ten = setup({ initialChoice: "10m" });
+  assert.equal(ten.caCameraViewChoice(), "10m");
+  assert.equal(ten.caCameraViewMs(), 600000);
+  ten.card._startCameraView(ten.view);
+  assert.equal(ten.timers.size, 1);
+  assert.equal([...ten.timers.values()][0].ms, 600000);
+
+  const open = setup({ initialChoice: "open" });
+  assert.equal(open.caCameraViewChoice(), "open");
+  assert.equal(open.caCameraViewMs(), 0);
+  open.card._startCameraView(open.view);
+  assert.equal(open.timers.size, 0, "no timer scheduled when set to open");
+  assert.equal(open.card._cameraPaused, false);
+});
+
+test("changing choice while view is running updates timer immediately without reload", () => {
+  const { card, storage, timers, CA_CAMERA_VIEW_KEY } = setup({ initialChoice: "2m" });
+  card._startCameraView(card._cameraView);
+  assert.equal([...timers.values()][0].ms, 120000);
+
+  // Switch 2m -> 10m
+  storage.set(CA_CAMERA_VIEW_KEY, "10m");
+  card._scheduleCameraViewPause();
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0].ms, 600000);
+
+  // Switch 10m -> open (cancels timer)
+  storage.set(CA_CAMERA_VIEW_KEY, "open");
+  card._scheduleCameraViewPause();
+  assert.equal(timers.size, 0);
+
+  // Switch open -> 2m (re-arms timer on running view)
+  storage.set(CA_CAMERA_VIEW_KEY, "2m");
+  card._scheduleCameraViewPause();
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0].ms, 120000);
+});
+
+test("hidden page does not start live view", () => {
+  const { card, view, timers } = setup({ hidden: true, initialChoice: "10m" });
+  card._startCameraView(view);
+  assert.equal(view.player, undefined);
+  assert.equal(timers.size, 0);
+});
+
+test("talking (view.live) postpones pause until talk ends", () => {
+  const { card, view, timers } = setup({ initialChoice: "2m" });
+  card._startCameraView(view);
+  view.live = { dispose() {} };
+
+  const first = [...timers.values()][0];
+  timers.clear();
+  first.fn();
+  assert.equal(card._cameraPaused, false, "must not pause while user holds talk button");
+  assert.equal(timers.size, 1, "postponed timer scheduled");
+  assert.equal([...timers.values()][0].ms, 120000);
+
+  // User finishes talking -> next timer fires and pauses
+  view.live = null;
+  const second = [...timers.values()][0];
+  timers.clear();
+  second.fn();
+  assert.equal(card._cameraPaused, true);
+});
+
+test("settings UI row renders 3 choices with mobile-safe 44px styles and translations", () => {
+  const { card } = setup({ initialChoice: "10m" });
+  const html = card._systemCheckRows();
+  assert.match(html, /role="radiogroup" aria-labelledby="cameraViewLabel"/);
+  assert.match(html, /data-camera-view="2m"/);
+  assert.match(html, /data-camera-view="10m"[^>]*aria-checked="true"/);
+  assert.match(html, /data-camera-view="open"/);
+  assert.match(source, /\.ca-set-choices \.chip-btn \{[^}]*min-height:\s*44px/);
+  assert.match(source, /'Livebild läuft':\s*'Live view runs for'/);
+  assert.match(source, /'Solange die Ansicht offen ist':\s*'While the view is open'/);
+});

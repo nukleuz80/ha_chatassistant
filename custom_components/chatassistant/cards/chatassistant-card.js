@@ -170,6 +170,15 @@ const CA_CHAT_ACTIVITY_SEND_MS = 4000; // how often a running status is repeated
 const CA_DOORBELL_FALLBACK_MS = 15000; // slow go2rtc streams (Eufy ~6–10 s) get time before the HA camera joins
 const CA_DOORBELL_GIVE_UP_MS = 25000; // then say so, but keep both players trying
 const CA_CAMERA_VIEW_MS = 120000;
+const CA_CAMERA_VIEW_KEY = 'chatassistant_camera_view_duration';
+const CA_CAMERA_VIEW_DURATIONS = { '2m': CA_CAMERA_VIEW_MS, '10m': 600000, open: 0 };
+function caCameraViewChoice() {
+  const value = safeGetStorage(CA_CAMERA_VIEW_KEY, '2m');
+  return Object.hasOwn(CA_CAMERA_VIEW_DURATIONS, value) ? value : '2m';
+}
+function caCameraViewMs() {
+  return CA_CAMERA_VIEW_DURATIONS[caCameraViewChoice()];
+}
 // Short ring windows (min. 10 s) would close before the fallback starts (v2.63.4):
 // the HA camera joins after 60 % of the window, at least 6 s, at most 15 s
 function caDoorbellDelays(timeoutSeconds) {
@@ -24782,6 +24791,9 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-panel > .ca-section-title:first-child { margin-top: 0; }
           .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
           .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
+          .ca-set-row.ca-set-wrap { flex-wrap: wrap; }
+          .ca-set-choices { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding-left: 32px; box-sizing: border-box; max-width: 100%; }
+          .ca-set-choices .chip-btn { min-height: 44px; min-width: 44px; padding: 6px 12px; max-width: 100%; white-space: normal; text-align: left; }
           .ca-set-row + .ca-set-row, #globalRingDialog + .ca-set-row { border-top: 1px solid var(--ca-border); }
           .ca-check-dot { display: inline-block; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--warning-color, #ffa600); }
           .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
@@ -25984,11 +25996,20 @@ class ChatAssistantCard extends HTMLElement {
       console.debug('[ChatAssistant] Camera prepare unavailable:', err?.code);
     });
     view.player.start();
+    this._scheduleCameraViewPause(view);
+  }
+
+  _scheduleCameraViewPause(view = this._cameraView) {
+    if (!view) return;
+    clearTimeout(view.stopTimer);
+    view.stopTimer = null;
+    const ms = caCameraViewMs();
+    if (!ms || !view.player) return;
     const pause = () => {
-      if (view.translating) view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
+      if (view.translating || view.live || view.talking) view.stopTimer = setTimeout(pause, ms);
       else this._pauseCameraView();
     };
-    view.stopTimer = setTimeout(pause, CA_CAMERA_VIEW_MS);
+    view.stopTimer = setTimeout(pause, ms);
   }
 
   _pauseCameraView() {
@@ -28445,6 +28466,12 @@ class ChatAssistantCard extends HTMLElement {
 
   _systemCheckRows() {
     const saver = safeGetStorage(CA_CAMERA_SAVER_KEY, '') === '1';
+    const viewChoice = caCameraViewChoice();
+    const viewOptions = [
+      ['2m', caT('2 Minuten')],
+      ['10m', caT('10 Minuten')],
+      ['open', caT('Solange die Ansicht offen ist')],
+    ];
     let open;
     try { open = JSON.parse(safeGetStorage('chatassistant_system_check', 'null'))?.open; } catch { /* damaged: no hint */ }
     const hint = open?.calls === true || open?.device === true;
@@ -28458,6 +28485,13 @@ class ChatAssistantCard extends HTMLElement {
           <ha-icon icon="mdi:video-outline"></ha-icon>
           <div class="ca-set-text"><div id="cameraSaverLabel">${caT('Sparsames Kamerabild')}</div><small>${saver ? caT('An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf') : caT('Aus – Videoanrufe mit 1280 × 720')}</small></div>
           <button type="button" class="chip-btn ${saver ? 'dnd-active' : ''}" id="btnCameraSaver" aria-pressed="${saver}" aria-describedby="cameraSaverLabel">${saver ? caT('Ausschalten') : caT('Einschalten')}</button>
+        </div>
+        <div class="ca-set-row ca-set-wrap">
+          <ha-icon icon="mdi:timer-outline"></ha-icon>
+          <div class="ca-set-text"><div id="cameraViewLabel">${caT('Livebild läuft')}</div><small>${caT('Das Livebild braucht Akku und Daten. Im Hintergrund der App pausiert es immer.')}</small></div>
+          <div class="ca-set-choices" role="radiogroup" aria-labelledby="cameraViewLabel">
+            ${viewOptions.map(([id, label]) => `<button type="button" class="chip-btn ${viewChoice === id ? 'dnd-active' : ''}" data-camera-view="${id}" role="radio" aria-checked="${viewChoice === id}">${label}</button>`).join('')}
+          </div>
         </div>`;
   }
 
@@ -30318,6 +30352,13 @@ class ChatAssistantCard extends HTMLElement {
           this._updateView();
         };
       }
+      this.shadowRoot.querySelectorAll('[data-camera-view]').forEach((btn) => {
+        btn.onclick = () => {
+          safeSetStorage(CA_CAMERA_VIEW_KEY, btn.dataset.cameraView);
+          this._scheduleCameraViewPause();
+          this._updateView();
+        };
+      });
       const btnSidebarUnread = this.shadowRoot.getElementById('btnSidebarUnread');
       if (btnSidebarUnread) {
         btnSidebarUnread.onclick = () => {
@@ -40271,6 +40312,11 @@ function caEnTexts() {
     'Sparsames Kamerabild': 'Economical camera picture',
     'An – Videoanrufe mit 640 × 360 und 15 Bildern pro Sekunde, gilt ab dem nächsten Anruf': 'On – video calls at 640 × 360 and 15 frames per second, from the next call',
     'Aus – Videoanrufe mit 1280 × 720': 'Off – video calls at 1280 × 720',
+    'Livebild läuft': 'Live view runs for',
+    'Das Livebild braucht Akku und Daten. Im Hintergrund der App pausiert es immer.': 'The live view uses battery and data, and it always pauses when the app is in the background.',
+    '2 Minuten': '2 minutes',
+    '10 Minuten': '10 minutes',
+    'Solange die Ansicht offen ist': 'While the view is open',
     'Öffnen geht nur kurz nach dem Klingeln.': 'The door can only be opened shortly after a ring.',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
