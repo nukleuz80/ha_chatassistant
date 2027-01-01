@@ -837,5 +837,8 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Cameras** | Duration of the live view can be set per device, time limit for a forgotten microphone at the doorbell (1 Jan, #827, #828) | – | Card | 🧪 Testing `1.1.0-rc.49` |
 | **P3 – Doorbell** | Code of the door assistant moved into its own package, no change for users (31 Dec, #822) | – | Integration | 🧪 Testing `1.1.0-rc.49` |
 | **P2 – Doorbell** | Take a picture by hand, send it by push or chat on request, manage pictures, also for cameras (1 Jan, #829) | – | Integration, card | 🔵 In progress |
+| **P2 – Bug** | Talking through Reolink cameras crackles and is noisy (1 Jan, #834, #836) | – | Integration, card | 🧪 Testing `1.1.0-rc.50` |
+| **P2 – Bug** | Door assistant does not recognise quiet camera microphones (1 Jan, #833, #835) | – | Integration | 🧪 Testing `1.1.0-rc.50` |
+| **P2 – Bug** | Doorbell form without field names since rc.45 (1 Jan, #832) | – | Integration | 🧪 Testing `1.1.0-rc.50` |
 | **P2 – Doorbell** | Door assistant: follow, take over or end a visit live, simpler setup, faster answers (31 Dec, #658, #702) | – | Integration, card | 🧪 Testing `1.1.0-rc.45` |
 | **P1 – Bug** | Doorbell and camera stayed silent with Nabu Casa voices (31 Dec, #811, #812, also 1.0.x) | – | Integration | 🧪 Testing `1.1.0-rc.45` |

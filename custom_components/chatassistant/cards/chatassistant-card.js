@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 1.1.0-rc.49
+ * Version: 1.1.0-rc.50
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '1.1.0-rc.49';
+const CA_VERSION = '1.1.0-rc.50';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -8765,7 +8765,7 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
  */
 function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, onError }) {
   const base = { station_id: stationId, camera_id: cameraId };
-  let ended = false, unsubscribe, context, microphone, source, capture, timer;
+  let ended = false, unsubscribe, context, microphone, source, capture, sink, timer, workletReady = false;
   const controller = new AbortController();
   const disconnected = () => finish(true);
   const finish = (failed = false, reason, completed = false) => {
@@ -8776,6 +8776,7 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
     hass.connection.removeEventListener?.('disconnected', disconnected);
     window.removeEventListener('pagehide', stop);
     capture?.disconnect();
+    sink?.disconnect();
     source?.disconnect();
     microphone?.getTracks().forEach(track => track.stop());
     context?.close().catch(() => {});
@@ -8787,12 +8788,10 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
   const relay = () => {
     const samples = new Int16Array(2048);
     let offset = 0;
-    source = context.createMediaStreamSource(microphone);
-    capture = context.createScriptProcessor(2048, 1, 1);
-    source.connect(capture);
-    capture.connect(context.destination);
-    capture.onaudioprocess = event => {
-      for (const sample of event.inputBuffer.getChannelData(0)) {
+    const resampler = new CaResampler(context.sampleRate || 16000, 16000);
+    const push = (chunk) => {
+      const resampled = resampler.process(chunk);
+      for (const sample of resampled) {
         samples[offset++] = Math.max(-32768, Math.min(32767, sample * 32768));
         if (offset < samples.length) continue;
         offset = 0;
@@ -8802,6 +8801,21 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
         }
       }
     };
+    source = context.createMediaStreamSource(microphone);
+    sink = context.createGain ? context.createGain() : null;
+    if (sink) sink.gain.value = 0;
+    if (workletReady) {
+      capture = new AudioWorkletNode(context, 'ca-stt-tap');
+      capture.port.onmessage = (event) => push(event.data);
+    } else {
+      capture = context.createScriptProcessor(2048, 1, 1);
+      capture.onaudioprocess = (event) => push(event.inputBuffer.getChannelData(0));
+    }
+    source.connect(capture);
+    if (sink) {
+      capture.connect(sink);
+      sink.connect(context.destination);
+    } else capture.connect(context.destination);
   };
   const update = ({ phase }) => {
     if (ended) return;
@@ -8823,7 +8837,7 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
     try {
       if (!text) {
         // Both need the tap that started this, above all on an iPhone.
-        context = new AudioContext({ sampleRate: 16000 });
+        context = new AudioContext();
         const resumed = context.resume().catch(() => finish(true, 'microphone'));
         const stream = await caCapture({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -8832,6 +8846,19 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
         microphone = stream;
         microphone.getAudioTracks()[0].addEventListener('ended', () => finish(true, 'microphone'), { signal: controller.signal });
         await resumed;
+        if (ended) return;
+        if (context.audioWorklet && (globalThis.AudioWorkletNode || window.AudioWorkletNode)) {
+          let url = null;
+          try {
+            url = URL.createObjectURL(new Blob([CA_STT_WORKLET], { type: 'application/javascript' }));
+            await context.audioWorklet.addModule(url);
+            workletReady = true;
+          } catch {
+            workletReady = false;
+          } finally {
+            if (url) URL.revokeObjectURL(url);
+          }
+        }
         if (ended) return;
       }
       reason = undefined;

@@ -875,5 +875,8 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Kameras** | Laufzeit des Livebilds pro Gerät einstellbar, Zeitgrenze für ein vergessenes Mikrofon an der Türklingel (01.01., #827, #828) | – | Karte | 🧪 Test `1.1.0-rc.49` |
 | **P3 – Türklingel** | Code des Türassistenten in ein eigenes Paket umgezogen, ohne Änderung für Nutzer (31.12., #822) | – | Integration | 🧪 Test `1.1.0-rc.49` |
 | **P2 – Türklingel** | Bild von Hand aufnehmen, auf Wunsch per Push oder Chat senden, Bilder verwalten, auch für Kameras (01.01., #829) | – | Integration, Karte | 🔵 In Arbeit |
+| **P2 – Fehler** | Sprechen über Reolink-Kameras knackt und rauscht (01.01., #834, #836) | – | Integration, Karte | 🧪 Test `1.1.0-rc.50` |
+| **P2 – Fehler** | Türassistent erkennt leise Kameramikrofone nicht (01.01., #833, #835) | – | Integration | 🧪 Test `1.1.0-rc.50` |
+| **P2 – Fehler** | Klingelformular ohne Feldnamen seit rc.45 (01.01., #832) | – | Integration | 🧪 Test `1.1.0-rc.50` |
 | **P2 – Türklingel** | Türassistent: Besuch live verfolgen, übernehmen oder beenden, einfachere Einrichtung, schnellere Antworten (31.12., #658, #702) | – | Integration, Karte | 🧪 Test `1.1.0-rc.45` |
 | **P1 – Fehler** | Klingel und Kamera blieben mit Nabu-Casa-Stimmen stumm (31.12., #811, #812, auch 1.0.x) | – | Integration | 🧪 Test `1.1.0-rc.45` |

@@ -1132,3 +1132,104 @@ async def test_late_echo_after_play_does_not_raise_threshold(
                 channel._camera_threshold(channel._ambient_rms)
                 == door_camera_audio.MIN_CAMERA_THRESHOLD
             )
+
+
+async def test_quiet_speech_on_quiet_background_detected(
+    hass: HomeAssistant,
+) -> None:
+    """Quiet -64 dBFS speech on a -105 dBFS background is detected."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.0000056)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(8):
+        q.put_nowait(_f32_chunk(0.0000056))
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(
+            hass, entity_id, echo_tail_s=0.0, stream_delay_s=0.0
+        ) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+            assert channel._camera_threshold(channel._ambient_rms) == pytest.approx(0.0004)
+            for _ in range(4):
+                q.put_nowait(_f32_chunk(0.00063))
+            for _ in range(14):
+                q.put_nowait(_f32_chunk(0.0000056))
+            pcm, end = await channel.listen(2)
+            assert pcm
+            assert end > 0.0
+
+
+async def test_quiet_speech_on_loud_background_ignored(
+    hass: HomeAssistant,
+) -> None:
+    """On a noisy background (-46 dBFS), -64 dBFS sound stays below threshold."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.005)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(8):
+        q.put_nowait(_f32_chunk(0.005))
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(
+            hass, entity_id, echo_tail_s=0.0, stream_delay_s=0.0
+        ) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+            assert (
+                channel._camera_threshold(channel._ambient_rms)
+                == door_camera_audio.MAX_CAMERA_THRESHOLD
+            )
+            for _ in range(5):
+                q.put_nowait(_f32_chunk(0.00063))
+            pcm, end = await channel.listen(1)
+            assert pcm == b""
+            assert end == 0.0
+
+
+async def test_short_click_ignored_while_eufy_vad_unchanged(
+    hass: HomeAssistant,
+) -> None:
+    """A single 64 ms click does not count as speech; default Vad() is unchanged."""
+    from custom_components.chatassistant.door.audio.base import Vad
+
+    eufy_vad = Vad()
+    eufy_vad.feed(_f32_chunk(0.05))
+    assert eufy_vad.end > 0.0
+
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
+    q: asyncio.Queue[bytes] = asyncio.Queue()
+    proc = FakeSubprocess([_f32_chunk(0.0000056)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
+    for _ in range(8):
+        q.put_nowait(_f32_chunk(0.0000056))
+    with (
+        _stream_source(return_value=STREAM_URL),
+        patch.object(asyncio, "create_subprocess_exec", return_value=proc),
+    ):
+        async with open_camera_audio(
+            hass, entity_id, echo_tail_s=0.0, stream_delay_s=0.0
+        ) as channel:
+            for _ in range(30):
+                if len(channel._ambient_window) >= 5:
+                    break
+                await asyncio.sleep(0.01)
+            q.put_nowait(_f32_chunk(0.05))
+            for _ in range(10):
+                q.put_nowait(_f32_chunk(0.0000056))
+            pcm, end = await channel.listen(1)
+            assert pcm == b""
+            assert end == 0.0
