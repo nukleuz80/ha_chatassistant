@@ -108,7 +108,17 @@ class SnapshotIndex:
         async with self._lock:
             entries = await self._load()
             entry = entries.get(filename)
-            return dict(entry) if entry is not None else None  # type: ignore[return-value]
+            if entry is None:
+                return None
+            return SnapshotEntry(
+                filename=entry["filename"],
+                profile_id=entry["profile_id"],
+                kind=entry["kind"],
+                timestamp=entry["timestamp"],
+                kept=entry["kept"],
+            )
+
+    async def async_kept(self) -> set[str]:
         """Return filenames currently protected by 'kept'."""
         async with self._lock:
             entries = await self._load()
