@@ -12,6 +12,7 @@ from .const import DOMAIN
 
 if TYPE_CHECKING:
     from .archived_chats import ArchivedChats
+    from .away_reply import AwayReply
     from .link_preview import LinkPreviewCache
     from .messenger import MessengerHub
     from .messenger.bridge import FamilyBridge
@@ -42,6 +43,7 @@ class ChatAssistantRuntimeData:
     family_bridge: FamilyBridge | None = None
     translator: Translator | None = None
     archived_chats: ArchivedChats | None = None
+    away_reply: AwayReply | None = None
 
 
 ChatAssistantConfigEntry = ConfigEntry[ChatAssistantRuntimeData]

@@ -309,13 +309,24 @@ const scenarios = [
     });
     await page.click(inCard('#setTab-door'));
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
-    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Seriennummer[^]*Spracherkennung[^]*Klassische KI[^]*Hintertür/);
-    assert.deepEqual(await page.$$eval(inCard('#doorStatus a'), links => links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44])),
-      [['/config/integrations/integration/chatassistant', true], ['/config/voice-assistants/assistants', true]]);
+    // The device settings scenario also checks the door tab. Show one repair at a time.
+    const doorStatus = () => page.$eval(inCard('#doorStatus'), el => el.textContent);
+    const repairLinks = () => page.$$eval(inCard('#doorStatus a'), links =>
+      links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44]));
+    assert.match(await doorStatus(), /Autonom[^]*Haustür[^]*Seriennummer[^]*Klassische KI[^]*Hintertür/);
+    assert.doesNotMatch(await doorStatus(), /Spracherkennung/);
+    assert.deepEqual(await repairLinks(), [['/config/integrations/integration/chatassistant', true]]);
     assert.equal(await page.$eval(inCard('#doorStatus'), el => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await page.$(inCard('#doorStatus input, #doorStatus button')), null);
     await scrollSettingsTabIntoView(page, 'door');
     await shot('einstellungen-tuerassistent-offen');
+    await page.click(inCard('#setTab-help'));
+    await page.evaluate(() => { window.uiMock.doorStatus[0].missing_all = ['speech']; });
+    await page.click(inCard('#setTab-door'));
+    await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
+    assert.match(await doorStatus(), /Spracherkennung/);
+    assert.doesNotMatch(await doorStatus(), /Seriennummer/);
+    assert.deepEqual(await repairLinks(), [['/config/voice-assistants/assistants', true]]);
   }],
   ['klingel-einrichten', async (page, shot) => {
     const setup = (selector) => `dialog[open] ${selector}`;
@@ -7464,6 +7475,244 @@ test('Wandtablet-Zuordnung schlägt den eigenen Browser vor und speichert', asyn
   assert.deepEqual([saved.browser, saved.back, Boolean(saved.station_id)], ['wall-1', false, true]);
 });
 
+test('Automatische Antwort: der Kartenstart zeigt den geladenen Zustand', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { chat: { enabled: true, mode: 'away', text: 'Weg.' }, revisions: { chat: 'initial' } };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.match(await page.$eval(inCard('#btnAwaySettings'), (el) => el.parentElement.innerText), /An: Eigener Chat/);
+});
+
+test('Automatische Antwort: Rechteentzug blendet den Status auch bei verspäteter Antwort aus', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { chat: { enabled: true }, revisions: { chat: 'initial' } };
+  });
+  await openMock(page, 'dark', viewports.mobile, 'bereiche');
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = (msg) => {
+      if (msg.type !== 'chatassistant/away_reply/get') return callWS(msg);
+      el._hass.callWS = callWS;
+      return new Promise((resolve) => { window.finishRead = () => resolve(window.awayState); });
+    };
+    window.loading = el._loadAwayReply();
+    window.uiMock.setAreas(['calls']);
+  });
+  await waitForCard(page, '#btnAwayActive[hidden]');
+  await page.evaluate(async () => { window.finishRead(); await window.loading; });
+  assert.equal(await page.$eval(card, (el) => el._away), null);
+  await page.evaluate(() => window.uiMock.setAreas(['chat']));
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+});
+
+test('Automatische Antwort: Zeitraum und ausgewählte Gruppe im englischen Dialog', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = { modules: ['telegram'], revisions: { chat: 'a', telegram: 'b' } };
+  });
+  await openMock(page, 'dark', viewports.mobile, 'messenger-suche-info-en');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats' && msg.module === 'telegram') {
+        return { chats: [{ id: 'group', name: 'Team', kind: 'group' }] };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.savedReply = msg;
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-dialog select');
+  await page.select('>>> .ca-dialog select', 'telegram');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForSelector('>>> .ca-away-form');
+  assert.match(await page.$eval('>>> .ca-dialog h3', (el) => el.innerText), /Automatic reply: Telegram/);
+  assert.equal(await page.$eval('>>> .ca-away-period', (el) => el.hidden), true);
+  for (const name of ['enabled', 'everyone', 'groups']) {
+    assert.equal(await page.$eval(`>>> [data-away="${name}"]`, (el) => el.checked), false);
+  }
+  await page.click('>>> [data-away="enabled"]');
+  await page.click('>>> [value="period"]');
+  await page.waitForSelector('>>> .ca-away-period', { visible: true });
+  await page.$eval('>>> [data-away="start"]', (el) => { el.value = '2027-01-02T08:30'; });
+  await page.$eval('>>> [data-away="end"]', (el) => { el.value = '2027-01-02T11:00'; });
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away-contact="group"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.savedReply);
+  const { target, revision, setting } = await page.evaluate(() => window.savedReply);
+  assert.deepEqual([target, revision, setting.groups, setting.everyone, setting.contacts],
+    ['telegram', 'b', true, false, ['group']]);
+  assert.deepEqual([setting.mode, setting.start, setting.end],
+    ['period', '2027-01-02T08:30:00+01:00', '2027-01-02T11:00:00+01:00']);
+});
+
+test('Automatische Antwort: keine Einrichtung mit altem Backend', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => { window.awayState = null; });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  assert.equal(await page.$(inCard('#btnAwaySettings')), null);
+});
+
+test('Automatische Antwort: nur neue Nachrichten erlauben eine Antwort', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  const flags = await page.$eval(card, async (el) => {
+    const target = el._chatTarget();
+    const flags = [];
+    const send = el._hass.connection.sendMessagePromise;
+    el._hass.connection.sendMessagePromise = async (msg) => {
+      if (msg.type === 'chatassistant/chat_message') flags.push(Boolean(msg.meta?.away_reply));
+      return send(msg);
+    };
+    for (const payload of [{ act: 'typing' }, { edit: { mid: '1', text: 'changed' } }, { text: ' 🤖 Auto' }, { text: 'Hello' }]) {
+      await el._deliverChatPayload(payload, target);
+    }
+    return flags;
+  });
+  assert.deepEqual(flags, [false, false, false, true]);
+  await page.evaluate(() => window.uiMock.emit({
+    event_type: 'chat_auto_reply', sender_id: 'ui_demo_workshop', sender_name: 'Werkstatt',
+    text: '🤖 Automatische Antwort: Bis morgen.', auto: true,
+  }));
+  await page.waitForSelector(inCard('.chat-sender .msg-auto'), { visible: true });
+  assert.equal(await page.$$eval(inCard('.chat-sender .msg-auto'), (badges) => badges.length), 1);
+});
+
+for (const view of ['desktop', 'mobile']) {
+  test(`Automatische Antwort: einrichten, 🤖 in der Kopfzeile, per Tipp aus / ${view}`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.evaluateOnNewDocument(() => {
+      window.awayState = { revisions: { chat: 'initial' }, chat: null, people: [{ id: 'u2', name: 'Oma' }], active: [] };
+    });
+    await openMock(page, 'light', viewports[view], '');
+    await page.$eval(card, (el) => {
+      const callWS = el._hass.callWS.bind(el._hass);
+      const fields = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+      window.awaySaved = [];
+      el._hass.callWS = async (msg) => {
+        if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.revisions.chat = 'changed';
+        // Same rule as the backend: unknown keys are refused
+        const extra = Object.keys(msg.setting).filter((k) => !fields.includes(k));
+        if (extra.length) throw new Error(`extra keys not allowed: ${extra}`);
+        window.awaySaved.push(msg);
+        window.awayState.chat = msg.setting;
+        window.awayState.active = msg.setting.enabled ? ['chat'] : [];
+        return { setting: msg.setting };
+      };
+    });
+    assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), true);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard('[data-set-tab="device"]'));
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-away-form');
+    // Every line is a full touch target
+    const heights = await page.$$eval('>>> .ca-away-line', (lines) => lines.map((l) => l.getBoundingClientRect().height));
+    assert.ok(heights.length && heights.every((h) => h >= 44), String(heights));
+    await page.click('>>> [data-away="enabled"]');
+    await page.$eval('>>> [data-away="text"]', (el) => { el.value = 'Bin gleich zurück.'; });
+    await page.click('>>> [data-away-contact="u2"]');
+    if (process.env.CA_UI_SHOTS) await page.screenshot({ path: `${process.env.CA_UI_SHOTS}/away-${view}.png` });
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 1);
+    const [saved] = await page.evaluate(() => window.awaySaved);
+    assert.deepEqual([saved.target, saved.setting.enabled, saved.setting.text, saved.setting.contacts], ['chat', true, 'Bin gleich zurück.', ['u2']]);
+    await page.waitForSelector(inCard('#btnAwayActive:not([hidden])'), { visible: true });
+    await page.click(inCard('#btnAwayActive'));
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForFunction(() => window.awaySaved.length === 2);
+    assert.equal((await page.evaluate(() => window.awaySaved))[1].setting.enabled, false);
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot.getElementById('btnAwayActive').hidden, {}, card);
+  });
+}
+
+test('Automatische Antwort: fehlende und nicht geladene Kontakte bleiben gewählt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    const base = { enabled: true, text: 'Weg.', mode: 'away', everyone: false };
+    window.awaySaved = [];
+    window.awayState = {
+      revisions: { chat: 'initial', telegram: 'initial' },
+      chat: { ...base, contacts: ['u2', 'gone'], groups: false },
+      messengers: { telegram: { ...base, contacts: ['c1', 'g1'], groups: true } },
+      modules: ['telegram'], people: [{ id: 'u2', name: 'Oma' }], active: ['chat', 'telegram'],
+    };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats') {
+        if (window.awayOffline) throw new Error('offline');
+        return { chats: [], errors: { telegram: 'offline' } };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.awaySaved.push(msg);
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  const open = async (target) => {
+    await page.click(inCard('#btnAwaySettings'));
+    await page.waitForSelector('>>> .ca-dialog select');
+    await page.select('>>> .ca-dialog select', target);
+    await page.click('>>> [data-act="ok"]');
+    await page.waitForSelector('>>> .ca-away-form');
+  };
+  // Own chat: a person whose station is hidden right now stays chosen and can be removed
+  await open('chat');
+  assert.equal(await page.$eval('>>> [data-away-contact="gone"]', (el) => el.checked), true);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /gone \(nicht gefunden\)/);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 1);
+  assert.deepEqual((await page.evaluate(() => window.awaySaved))[0].setting.contacts, ['u2', 'gone']);
+  await page.evaluate(() => {
+    window.awayState.messengers.telegram.enabled = false;
+    window.awayState.revisions.telegram = 'changed';
+  });
+  // Messenger list fails: a notice, both saved contacts kept, also with groups off and on again
+  await open('telegram');
+  assert.equal(await page.$eval('>>> [data-away="enabled"]', (el) => el.checked), false);
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-away="groups"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awaySaved.length === 2);
+  const [, saved] = await page.evaluate(() => window.awaySaved);
+  assert.equal(saved.revision, 'changed');
+  assert.deepEqual([saved.target, saved.setting.contacts.sort(), saved.setting.groups], ['telegram', ['c1', 'g1'], true]);
+  await page.evaluate(() => { window.awayOffline = true; });
+  await open('telegram');
+  assert.match(await page.$eval('>>> .ca-away-contacts', (el) => el.textContent), /nicht geladen/);
+});
+
 for (const [theme, view] of [['light', 'desktop'], ['dark', 'mobile']]) {
   test(`Messenger-Parität: Anruf, Ablaufzeit, einmal ansehen und Status / ${view}`, async (t) => {
     const page = await openMessengerChat(t, 'telegram', theme, viewports[view], 'parity');
@@ -8498,3 +8747,101 @@ for (const width of [320, 768]) {
     });
   }
 }
+
+test('Automatische Antwort: nach gespeichertem Einschalten darf eine Statusabfrage fehlschlagen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/away_reply/set') {
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.chat = msg.setting;
+        window.awayState.revisions.chat = msg.setting.enabled ? 'enabled' : 'disabled';
+        window.failRead = msg.setting.enabled;
+        return { setting: msg.setting, revision: window.awayState.revisions.chat };
+      }
+      if (msg.type === 'chatassistant/away_reply/get' && window.failRead) {
+        window.failRead = false;
+        window.failedRead = true;
+        throw new Error('temporary');
+      }
+      return callWS(msg);
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-away-form');
+  await page.click('>>> [data-away="enabled"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.failedRead);
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.ok(await page.$(inCard('#btnAwaySettings')));
+  await page.click(inCard('#btnAwayActive'));
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awayState.chat.enabled === false);
+  await waitForCard(page, '#btnAwayActive[hidden]');
+  await page.evaluate(() => {
+    window.awayState.chat.enabled = true;
+    window.uiMock.emit({ event_type: 'away_reply_updated' });
+  });
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+});
+
+test('Automatische Antwort: Matrix übernimmt Einzelkontakte nicht als Gruppen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = {
+      modules: ['matrix'], revisions: { chat: 'initial', matrix: 'initial' },
+      messengers: { matrix: {
+        enabled: true, mode: 'away', text: 'Away', groups: true,
+        contacts: ['expanded', 'team', 'unlisted'], group_contacts: ['team', 'unlisted'],
+      } },
+    };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats' && msg.module === 'matrix') {
+        return { chats: [{ id: 'expanded', kind: 'group' }, { id: 'team', kind: 'group' }] };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.savedReply = msg.setting;
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-dialog select');
+  await page.select('>>> .ca-dialog select', 'matrix');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForSelector('>>> .ca-away-form');
+  assert.equal(await page.$eval('>>> [data-away-contact="expanded"]', (el) => el.checked), false);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.savedReply);
+  const saved = await page.evaluate(() => window.savedReply);
+  assert.deepEqual(saved.contacts, ['team', 'unlisted']);
+  assert.deepEqual(saved.group_contacts, saved.contacts);
+});
+
+test('Automatische Antwort: Discord-Serverkanäle behalten Eingabe, Absender und Antworten', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  await page.waitForSelector(inMessenger('.composer textarea'), { visible: true });
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    chat._open = { ...chat._open, kind: 'group', server_channel: true };
+    chat._messages = [{
+      module: 'discord', chat_id: chat._open.id, id: 'post', out: false, sender: 'Guest', text: 'Hello',
+    }];
+    chat._renderMessages(true);
+  });
+  assert.equal(await page.$eval(inMessenger('.composer'), (el) => getComputedStyle(el).display), 'flex');
+  assert.equal(await page.$eval(inMessenger('.msg .sender'), (el) => el.innerText), 'Guest');
+  await page.$eval(inMessenger('.msg .msg-actions'), (el) => el.click());
+  await page.click(inMessenger('.msg-menu [data-act="reply"]'));
+  assert.equal(await page.$eval(inCard('chatassistant-messenger'), (chat) => chat._reply.id), 'post');
+});

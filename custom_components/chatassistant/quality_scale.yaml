@@ -212,6 +212,8 @@ rules:
   runtime-data:
     status: done
     comment: >-
+      ChatAssistantRuntimeData.away_reply hält die Instanz für die
+      WebSocket-Befehle und die Hinweise im Direktchat (#698).
       ChatAssistantRuntimeData auf ConfigEntry.runtime_data wird für Plattformen,
       Diagnostics, OptionsFlow, Services, WebSockets, Views und interne Manager
       über runtime_data.py genutzt; hass.data[DOMAIN] hält nur Setup-Daten
@@ -299,6 +301,14 @@ rules:
       Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
       einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
       Direktchats nach dem Neuladen wieder erscheinen.
+      AwayReply.stop entzieht vor dem Entladen der Plattformen die
+      Sendefreigabe und entfernt die Listener. async_stop wartet auf
+      abgebrochene Versandaufgaben und laufende Speicherbestätigungen.
+      test_pending_setting_during_unload prüft, dass fehlgeschlagene
+      Bestätigungen nach Entfernen oder Neuladen keine Daten zurückschreiben.
+      test_away_reply.py prüft auch den Neustart
+      bei abgelehntem Entladen und die Löschung des privaten Speichers
+      beim Entfernen des Eintrags (#698).
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -354,6 +364,9 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md erklären für #698 die
+      ab Werk ausgeschaltete automatische Antwort, Zeiträume, Rechte und
+      die getrennte Freigabe von Direktchats und ausgewählten Gruppen.
       Einstellungen und Settings erläutern für #803 die zweite Kameraseite,
       Profilverknüpfung und Impulsdauer für Schalter.
       Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
@@ -594,6 +607,20 @@ rules:
       Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
       test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
       test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
+      Für die automatische Antwort bei Abwesenheit (#698) prüft
+      test_away_reply.py mit nachgebauten Messenger-Modulen ohne echten Versand
+      Auswahl, Gruppen, Kanäle, eigene und alte Nachrichten, eine Antwort pro
+      Kontakt auch nach dem Neuladen, die Grenze pro Stunde, fehlgeschlagenen
+      Versand ohne Wiederholung, den Zeitraum, den eigenen Chat zwischen
+      zwei Karten und die Rechte der Befehle. Weitere Tests prüfen fehlende
+      Speicherbestätigungen, Kontowechsel, Widerruf, WhatsApp-Aliasse,
+      getrennte Matrix-Gruppenfreigaben, beschreibbare Discord-Kanäle,
+      widersprüchliche WAHA-Konten, Brückennachrichten mit Emoji, ungültige
+      Speicherdaten und Stationspräsenz bei Abmeldung und Neustart.
+      test_card_away_reply.js prüft Markierung, Ortszeit und Kontaktauswahl.
+      ui.test.mjs prüft Einrichtung, Rechteentzug, Ausschalten, den
+      Live-Hinweis, ältere Gegenstellen, Gruppenwechsel und das Ausschalten
+      nach einem Ladefehler.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -744,6 +771,12 @@ rules:
   diagnostics:
     status: done
     comment: >-
+      Die privaten Einstellungen und Empfänger von AwayReply fehlen in
+      der Diagnose. test_away_reply.py prüft, dass auch bei Versandfehlern
+      keine Nachrichtentexte oder Kontaktdaten protokolliert werden (#698).
+      Lokale Kontakte erscheinen mit benutzerbezogenen Referenzen. Der
+      Aktualisierungshinweis an andere berechtigte Karten enthält keine Daten
+      zu Konto oder Einstellung (test_refresh_other_cards).
       Die Freigaben fehlen in der Positivliste der Diagnose. Die Spiegel
       nutzen undurchsichtige IDs, damit die Registrierung keine Namen loggt.
       test_diagnostics.py prüft den Verbindungszustand der Telefon-App
@@ -781,6 +814,9 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Die Messenger-Wikiseiten beschreiben für #698 den unverschlüsselten
+      Live-Hinweis im eigenen Chat, die Beschränkung auf lokale Stationen,
+      Matrix-Räume und das Stundenlimit.
       Türklingel und Doorbell erklären für #803, weshalb ein Hardware-Impuls
       bei einem Absturz sicherer ist und wann Schalter beim Einschalten stumm bleiben.
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
@@ -905,6 +941,10 @@ rules:
       Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
       Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
       einschließlich matrix_encryption_pending.
+      away_reply_period, away_reply_changed, away_reply_invalid,
+      away_reply_storage und away_reply_account stehen in strings.json
+      und beiden Übersetzungen. home_text liefert away_reply_prefix.
+      test_away_reply.py prüft ungültige Zeiträume und veraltete Dialoge (#698).
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json
@@ -948,6 +988,9 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      AwayReply prüft private Schreibvorgänge über die asynchrone Store-API
+      und nutzt die asynchronen Messenger-Clients mit Zeitlimit und der
+      bestehenden Freigabeprüfung ACTION_ALLOWED (#698).
       once_text.py verwendet die vorhandenen asynchronen Messenger-Methoden,
       FlushableStore und async_track_point_in_utc_time für die Löschfristen.
       Ein separater Store liest den Auftrag vor der Versandbestätigung zurück.
@@ -991,6 +1034,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      mypy --strict prüft für #698 auch AwayReply, die WebSocket-Befehle
+      und die typisierten Rückrufe für Versand und Listener-Abbau.
       _OpenerPulse kapselt für #803 den typisierten Timer und die Aufgabe
       für den Schaltimpuls. Die Integration wird mit mypy --strict geprüft.
       In babyphone.py beschreiben PhoneChoice und CriticalChoice die
