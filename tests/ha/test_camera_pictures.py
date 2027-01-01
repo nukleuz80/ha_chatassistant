@@ -131,11 +131,13 @@ async def test_snapshot_view_protects_cam_pictures(hass: HomeAssistant, tmp_path
 
 
 async def test_camera_picture_ws_permissions_capture_send_and_logs(
-    hass: HomeAssistant, hass_ws_client, hass_admin_user, tmp_path, caplog, monkeypatch
+    hass: HomeAssistant,
+    hass_ws_client,
+    hass_read_only_access_token: str,
+    tmp_path,
+    caplog,
+    monkeypatch,
 ) -> None:
-    from homeassistant.core import Context
-
-    non_admin = await hass.auth.async_create_user("NonAdmin", group_ids=["system-users"])
     entry = MockConfigEntry(domain=DOMAIN, data={})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -163,8 +165,8 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
     )
     manager.doorbells.profiles = [cam_profile, bell_profile]
 
-    admin_client = await hass_ws_client(hass, hass_admin_user)
-    user_client = await hass_ws_client(hass, non_admin)
+    admin_client = await hass_ws_client(hass)
+    user_client = await hass_ws_client(hass, hass_read_only_access_token)
 
     await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "AdminTab"})
     assert (await admin_client.receive_json())["success"]
@@ -278,7 +280,6 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
     assert "FrontSecretCam" not in caplog.text
     assert "camera.secret_front" not in caplog.text
     assert filename not in caplog.text
-    _ = Context
 
 
 async def test_ring_capture_ignores_index_failure(
