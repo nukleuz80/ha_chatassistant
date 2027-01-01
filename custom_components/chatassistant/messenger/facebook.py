@@ -290,7 +290,35 @@ class FacebookModule(MatrixModule):
             self._set_status(STATUS_ERROR, "bridge_offline")
         return False
 
+    async def _join_invite_with_retry(self, room_id: str) -> None:
+        """Join an invited portal room, waiting on HTTP 429 instead of failing sync."""
+        max_attempts = 20
+        for _attempt in range(max_attempts):
+            if self._stopping:
+                raise asyncio.CancelledError
+            try:
+                await self._client.request(
+                    "POST",
+                    f"/_matrix/client/v3/join/{self._r(room_id)}",
+                    json_body={},
+                )
+                return
+            except MatrixApiError as err:
+                # An expired invitation must not block all other chats.
+                if err.status in (403, 404):
+                    return
+                if err.status != 429:
+                    raise
+                if self._stopping:
+                    raise asyncio.CancelledError from err
+                raw_ms = err.retry_after_ms
+                delay = 2.0 if raw_ms is None else max(0.2, min(raw_ms / 1000.0, 30.0))
+                await asyncio.sleep(delay)
+        raise MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
+
     async def _prepare_sync(self, data: dict[str, object]) -> None:
+        if self._since is None:
+            self._set_status(STATUS_STARTING, "loading_chats")
         rooms = data.get("rooms", {})
         if not isinstance(rooms, dict):
             raise TypeError("Invalid bridge rooms")
@@ -315,16 +343,7 @@ class FacebookModule(MatrixModule):
                 )
                 for e in events
             ):
-                try:
-                    await self._client.request(
-                        "POST",
-                        f"/_matrix/client/v3/join/{self._r(room_id)}",
-                        json_body={},
-                    )
-                except MatrixApiError as err:
-                    # An expired invitation must not block all other chats.
-                    if err.status not in (403, 404):
-                        raise
+                await self._join_invite_with_retry(room_id)
         for room_id, batch in list(joined.items()):
             state = _sync_events(batch, "state")
             timeline = _sync_events(batch, "timeline")

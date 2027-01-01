@@ -354,9 +354,24 @@ class MatrixClient:
                         err = {}
                     code = str(err.get("errcode") or "") if isinstance(err, dict) else ""
                     text = str(err.get("error") or "") if isinstance(err, dict) else ""
+                    raw_retry = (
+                        err.get("retry_after_ms") if isinstance(err, dict) else None
+                    )
+                    retry_after_ms: int | None = None
+                    if isinstance(raw_retry, (int, float)) and not isinstance(
+                        raw_retry, bool
+                    ):
+                        retry_after_ms = max(0, int(raw_retry))
                     if self.local_bridge:
-                        raise MatrixApiError(resp.status, code, "")
-                    raise MatrixApiError(resp.status, code, text or f"HTTP {resp.status}")
+                        raise MatrixApiError(
+                            resp.status, code, "", retry_after_ms=retry_after_ms
+                        )
+                    raise MatrixApiError(
+                        resp.status,
+                        code,
+                        text or f"HTTP {resp.status}",
+                        retry_after_ms=retry_after_ms,
+                    )
                 if raw:
                     if (getattr(resp, "content_length", None) or 0) > max_bytes:
                         raise MessengerError("File too large")
@@ -397,11 +412,19 @@ class MatrixClient:
 class MatrixApiError(MessengerError):
     """The homeserver answered with an error."""
 
-    def __init__(self, status: int, errcode: str, message: str) -> None:
-        """Keep status and Matrix error code."""
+    def __init__(
+        self,
+        status: int,
+        errcode: str,
+        message: str,
+        *,
+        retry_after_ms: int | None = None,
+    ) -> None:
+        """Keep status, Matrix error code, and optional rate-limit delay."""
         super().__init__(f"{errcode or status}: {message}" if message else f"HTTP {status}")
         self.status = status
         self.errcode = errcode
+        self.retry_after_ms = retry_after_ms
 
 
 class MatrixDiscoveryError(MessengerError):

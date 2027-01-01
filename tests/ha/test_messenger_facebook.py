@@ -705,3 +705,142 @@ async def test_malformed_sync(hass: HomeAssistant, damaged: object) -> None:
     assert "$original" in module._events
     assert module._since == "good" and module.status == STATUS_CONNECTED
     assert "!ok" in module._rooms
+
+
+async def test_initial_sync_burst_and_429_retry_unupdated_app(
+    hass: HomeAssistant,
+) -> None:
+    """Burst >10 invites with 429 waits retry_after_ms and keeps loading status."""
+    from custom_components.chatassistant.messenger.base import STATUS_STARTING
+
+    module = await connected_portal(hass)
+    module._since = None
+    invites = {
+        f"!inv{i}:meta.local": {
+            "invite_state": {
+                "events": [
+                    {
+                        "type": "m.room.member",
+                        "state_key": fb.USER,
+                        "sender": fb.BOT,
+                        "content": {"membership": "invite"},
+                    }
+                ]
+            }
+        }
+        for i in range(12)
+    }
+    online = {"logins": [{"id": "42", "state": {"state_event": "CONNECTED"}}]}
+    sync_data = {
+        "next_batch": "batch_1",
+        "rooms": {"invite": invites, "join": {}, "leave": {}},
+    }
+    seen_statuses: list[tuple[str, str | None]] = []
+
+    join_calls = 0
+
+    async def fake_request(method: str, path: str, **kwargs):
+        nonlocal join_calls
+        if path == "/whoami":
+            return online
+        if path == "/_matrix/client/v3/sync":
+            if not kwargs.get("params", {}).get("since"):
+                return sync_data
+            raise asyncio.CancelledError
+        if path.startswith("/_matrix/client/v3/join/"):
+            join_calls += 1
+            if join_calls == 11:
+                seen_statuses.append((module.status, module.error))
+                raise matrix.MatrixApiError(
+                    429, "M_LIMIT_EXCEEDED", "", retry_after_ms=1500
+                )
+            return {"room_id": path.rsplit("/", 1)[-1]}
+        return {}
+
+    module._client.request = AsyncMock(side_effect=fake_request)
+    with (
+        patch.object(fb.asyncio, "sleep", new_callable=AsyncMock) as sleep,
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await module._run()
+
+    sleep.assert_awaited_once_with(1.5)
+    assert join_calls == 13
+    assert seen_statuses == [(STATUS_STARTING, "loading_chats")]
+    assert module._since == "batch_1"
+    assert module.status == STATUS_CONNECTED
+
+
+async def test_unload_during_429_wait_keeps_sync_cursor(hass: HomeAssistant) -> None:
+    """Stopping/unloading during a 429 wait must not advance the sync cursor."""
+    module = await connected_portal(hass)
+    module._since = None
+    invites = {
+        "!inv0:meta.local": {
+            "invite_state": {
+                "events": [
+                    {
+                        "type": "m.room.member",
+                        "state_key": fb.USER,
+                        "sender": fb.BOT,
+                        "content": {"membership": "invite"},
+                    }
+                ]
+            }
+        }
+    }
+    online = {"logins": [{"id": "42", "state": {"state_event": "CONNECTED"}}]}
+    sync_data = {
+        "next_batch": "batch_lost",
+        "rooms": {"invite": invites, "join": {}, "leave": {}},
+    }
+    waiting = asyncio.Event()
+
+    async def fake_request(method: str, path: str, **kwargs):
+        if path == "/whoami":
+            return online
+        if path == "/_matrix/client/v3/sync":
+            return sync_data
+        if path.startswith("/_matrix/client/v3/join/"):
+            raise matrix.MatrixApiError(
+                429, "M_LIMIT_EXCEEDED", "", retry_after_ms=5000
+            )
+        return {}
+
+    async def slow_sleep(_delay: float) -> None:
+        waiting.set()
+        await asyncio.sleep(60)
+
+    module._client.request = AsyncMock(side_effect=fake_request)
+    with patch.object(fb.asyncio, "sleep", side_effect=slow_sleep):
+        module._task = hass.async_create_task(module._run())
+        await asyncio.wait_for(waiting.wait(), timeout=2)
+        await module.async_stop()
+
+    assert module._since is None
+
+
+def test_gateway_configure_updates_existing_homeserver(
+    tmp_path, monkeypatch
+) -> None:
+    """Existing addon/meta installations get raised Synapse rate limits."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    gateway_path = Path(__file__).resolve().parents[2] / "addon" / "meta" / "gateway.py"
+    spec = importlib.util.spec_from_file_location("meta_gateway_test", gateway_path)
+    assert spec and spec.loader
+    gateway = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gateway)
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "homeserver.yaml").write_text(
+        json.dumps({"server_name": "meta.local", "registration_shared_secret": "x"})
+    )
+    gateway.configure()
+    updated = json.loads((tmp_path / "homeserver.yaml").read_text())
+    assert updated["server_name"] == "meta.local"
+    assert updated["rc_joins"]["local"]["burst_count"] == 1000
+    assert updated["rc_message"]["burst_count"] == 1000
+    assert updated["rc_login"]["address"]["burst_count"] == 1000
