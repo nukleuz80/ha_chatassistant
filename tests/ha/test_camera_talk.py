@@ -612,9 +612,6 @@ async def test_live_microphone_slow_connection_no_drop_and_counters(
 
 def test_live_audio_filter_highpass_treble_limiter_and_silence() -> None:
     """Live audio filter removes rumble/hiss, limits peaks, and never boosts silence."""
-    import math
-    from array import array
-
     flt = reolink._LiveAudioFilter(16000)
     assert flt.process(b"") == b""
     assert flt.process(bytes(4096)) == bytes(4096)
