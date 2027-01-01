@@ -5,6 +5,17 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.50] - 2027-01-01
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### 🐛 Behoben
+- **Sprechen über Reolink-Kameras:** Knacken und Rauschen beim Live-Sprechen sollen verschwinden. Die Tonpakete warten nicht mehr einzeln auf die Kamera, das Handy nimmt in seiner eigenen Qualität auf, und die Stimme wird für den kleinen Lautsprecher aufbereitet.
+- **Leise Kameramikrofone:** Der Türassistent erkennt bei ruhiger Umgebung auch leise Stimmen. Ein kurzes Knacken zählt nicht als Sprache.
+- **Klingelformular:** Neun Felder unter „Erweitert“ haben wieder ihre Namen und Hilfetexte, darunter **Beim Klingeln ein Bild aufnehmen** (seit rc.45).
+
+---
+
 ## [1.1.0-rc.49] - 2027-01-01
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.

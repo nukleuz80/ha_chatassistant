@@ -5,6 +5,17 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.50] - 2027-01-01
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### 🐛 Fixed
+- **Talking through Reolink cameras:** Crackling and noise during live talk should be gone. Audio packets no longer wait for the camera one by one, the phone records in its own quality, and the voice is prepared for the small speaker.
+- **Quiet camera microphones:** In quiet surroundings the door assistant now also recognises quiet voices. A short click does not count as speech.
+- **Doorbell form:** Nine fields under “Advanced” have their names and help texts again, among them **Take a picture on a ring** (since rc.45).
+
+---
+
 ## [1.1.0-rc.49] - 2027-01-01
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
