@@ -86,6 +86,33 @@ test("hanging up while the browser asks for the camera sends nothing and frees t
   assert.equal(card._webrtc._localStream, null);
 });
 
+test("the children's phone ignores cancelled offers and local microphone failures", async () => {
+  const { card } = setup();
+  const notices = [];
+  card._layout = "kids";
+  card._noteUnanswered = (...args) => notices.push(args);
+  card._webrtc.initialize = async () => {};
+  card._webrtc.createOffer = async () => ({ type: "offer", sdp: "" });
+  let fail;
+  card._signaling.sendOffer = () => new Promise((resolve, reject) => { fail = reject; });
+  const first = card._startCall("kitchen", "Kitchen", "audio");
+  await settle();
+  card._terminateCall();
+  card._signaling.sendOffer = async () => {};
+  await card._startCall("office", "Office", "audio");
+  fail(new Error("offline"));
+  await first;
+  assert.equal(card._call.peerId, "office");
+  assert.deepEqual(notices, []);
+  card._onCallEndedByPeer({ reason: "busy" });
+  assert.deepEqual(notices, [["office", "busy"]]);
+
+  card._webrtc.initialize = async () => { throw new DOMException("denied", "NotAllowedError"); };
+  await card._startCall("kitchen", "Kitchen", "audio");
+  assert.equal(card._call, null);
+  assert.deepEqual(notices, [["office", "busy"]]);
+});
+
 test("a late camera never reaches the next audio call", async () => {
   const { card, asked, sent } = setup();
   const first = card._startCall("kitchen", "Kitchen", "video");
