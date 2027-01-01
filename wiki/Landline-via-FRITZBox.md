@@ -47,11 +47,10 @@ Your ChatAssistant card doubles as a landline phone on your FRITZ!Box — comple
 
 ### 4. Connect the FRITZ!Box Phone Book (optional)
 
-In the same configuration step under **Phone book from**:
-* **Recommended:** Pick your existing **FRITZ!Box Tools** integration entry — no extra credentials needed.
-* **Or `✏️` (custom login):** Enter `FRITZ!Box address`, `FRITZ!Box user`, and `FRITZ!Box password`.
-  * Required FRITZ!Box permission: *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*.
-  * Allow TR-064 on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
+In the same configuration step, enter `FRITZ!Box address`, `FRITZ!Box user` and `FRITZ!Box password`. Leave the address empty for no FRITZ!Box phone book.
+
+* Required FRITZ!Box permission: *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*.
+* Allow TR-064 on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
 * Contacts sync every **6 hours** and are cached in `.storage/chatassistant.phonebook`, so names persist across restarts even if the FRITZ!Box is temporarily unreachable.
 * Google or iCloud contacts synced by your FRITZ!Box are included automatically.
 * **Without a FRITZ!Box phone book:** Enter a **CardDAV URL** with user and password, e.g. `https://contacts.icloud.com` (iCloud with an app password) or a Nextcloud or Synology CardDAV link. Use the address with `https://`: the credentials only go to the server you enter, so a redirect from `http://` to `https://` is refused. With iCloud, the lookup may move on to other iCloud servers.

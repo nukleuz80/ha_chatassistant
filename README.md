@@ -38,7 +38,7 @@ ChatAssistant is a video intercom, doorbell console, baby monitor and messenger 
 | [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, 🧪 screen sharing in video calls (share from a desktop browser, view on any device), audio and camera controls, live face effects and custom ringtones. |
 | [Doorbell & cameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell) | Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications. |
 | [Baby monitor](https://github.com/nukleuz80/ha_chatassistant/wiki/Baby-Monitor) | 🧪 Use a tablet, phone or camera as a baby monitor with local cry detection, alerts and sleep music. Can also listen for dogs, cats or smoke alarms. |
-| [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
+| [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Optionally [share selected sensor readings](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections#share-entities) with another household, with an optional end date. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
 | [Landline & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) | Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer. |
 | [Messenger accounts](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages, read-aloud and 🧪 messengers by voice through Assist (“Send a message to Anna …”, “What did Anna write?”, “Reply …”; switch on under Read aloud; typed input for admins only, at a voice satellite for anyone in the room). |
 | [Messenger conversations](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages. Availability varies by service and chat. |
@@ -61,6 +61,14 @@ Home Assistant fetches link previews in messenger chats directly from the linked
 A tablet, phone or camera in the nursery becomes a baby monitor. Watch and listen on another device and get an alert when your child cries. Detection runs locally, and ChatAssistant does not store audio recordings. A screensaver and sleep music are included.
 
 Detection can miss crying or confuse it with other sounds. Do not rely on it as the sole means of supervision. [Set up the baby monitor](https://github.com/nukleuz80/ha_chatassistant/wiki/Baby-Monitor)
+
+## Speak through a Reolink camera
+
+Set up a camera with a speaker in Home Assistant’s Reolink integration. In the ChatAssistant options, open **Intercom & card → Cameras**. Leave **Speak through** blank if the Reolink camera already provides the picture. If the picture comes from another integration such as Frigate, select the matching Reolink camera under **Speak through**. **Voice for typed sentences** sets whose speech output reads them. You need permission to control both cameras.
+
+In the camera tab, tap **Speak**, allow microphone access and tap **Stop** when you finish. Turn on **Half-duplex** to mute the camera sound while you speak. Only one person can use a camera speaker at a time. Pausing the view ends the transmission.
+
+Under **Speak typed text**, enter up to 300 characters and tap **Send**. This requires FFmpeg and uses the voice from the selected door pipeline or Home Assistant’s default Assist pipeline. If you use a cloud voice, the provider receives the text you send. Choose a local voice to keep the text at home.
 
 ## Autonomous door assistant
 
@@ -158,7 +166,12 @@ ChatAssistant uses Home Assistant speech-to-text (STT). The engine you select de
 
 ## Support and community
 
-Ask questions and share tips in our public Matrix room [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org).
+Ask questions and share tips here:
+
+- **Discord:** [ChatAssistant server](https://discord.gg/DEp8PMKRex)
+- **Matrix:** [#chatassistant:matrix.org](https://matrix.to/#/#chatassistant:matrix.org)
+
+Both are public. Don't share credentials, phone numbers or private messages there.
 
 ## More in the wiki
 

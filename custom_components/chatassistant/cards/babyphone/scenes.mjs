@@ -2546,6 +2546,583 @@ Object.assign(scenes, {
       drift(5, 0.92, 1.25, 'rgba(74,64,98,.6)', -0.35);
     },
   },
+
+  burrow: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w;
+      sky(c, w, h, '#080a10', '#121814', '#1b1312');
+      fill(c, gradient(c, 0, h * 0.14, 0, h, '#1a1211', '#120b0c', '#0b0708'), () => c.rect(0, h * 0.14, w, h * 0.86));
+      for (let i = 0; i < 40; i++) {
+        const [sx, sy, sz, rot] = STARS[i % STARS.length];
+        oval(c, sx * w, h * (0.14 + sy * 0.84), s * (0.008 + sz * 0.012) * 1.4, s * (0.008 + sz * 0.012), 'rgba(58,42,36,.35)', rot * Math.PI);
+      }
+      const cx = w * 0.5, cy = portrait ? h * 0.52 : h * 0.53;
+      const rx = portrait ? w * 0.46 : w * 0.45, ry = portrait ? h * 0.36 : h * 0.39;
+      c.save();
+      c.beginPath();
+      c.moveTo(cx - rx, cy + ry * 0.50);
+      c.bezierCurveTo(cx - rx * 1.02, cy - ry * 0.65, cx - rx * 0.38, cy - ry, cx, cy - ry * 0.96);
+      c.bezierCurveTo(cx + rx * 0.42, cy - ry, cx + rx * 1.02, cy - ry * 0.62, cx + rx, cy + ry * 0.50);
+      c.quadraticCurveTo(cx, cy + ry * 1.04, cx - rx, cy + ry * 0.50);
+      c.closePath();
+      const wallGrad = c.createRadialGradient(cx - rx * 0.32, cy + ry * 0.12, s * 0.04, cx, cy, max(rx, ry) * 1.15);
+      wallGrad.addColorStop(0, 'rgba(92, 52, 32, 0.92)');
+      wallGrad.addColorStop(0.55, '#2b1b16');
+      wallGrad.addColorStop(1, '#140c0c');
+      c.fillStyle = wallGrad;
+      c.fill();
+      c.lineWidth = max(3, s * 0.012);
+      c.strokeStyle = '#38231a';
+      c.stroke();
+      c.clip();
+
+      const floorY = cy + ry * 0.32;
+      fill(c, gradient(c, 0, floorY, 0, cy + ry, '#2a1b16', '#170f0e'), () => c.rect(cx - rx, floorY, rx * 2, ry));
+      line(c, 'rgba(20,12,10,.55)', 1, () => {
+        for (let i = 1; i <= 5; i++) {
+          const ly = floorY + (ry * 0.55 * i) / 5;
+          c.moveTo(cx - rx, ly); c.lineTo(cx + rx, ly);
+        }
+      });
+
+      const shelfW = rx * (portrait ? 0.84 : 0.52), shelfX = portrait ? cx - shelfW * 0.5 : cx - shelfW * 0.05;
+      const shelf1Y = cy - ry * 0.42, shelf2Y = cy - ry * 0.14;
+      [shelf1Y, shelf2Y].forEach((sy, idx) => {
+        fill(c, '#4a3023', () => c.rect(shelfX, sy, shelfW, s * 0.018));
+        fill(c, '#332018', () => {
+          c.rect(shelfX + s * 0.02, sy + s * 0.018, s * 0.018, s * 0.024);
+          c.rect(shelfX + shelfW - s * 0.038, sy + s * 0.018, s * 0.018, s * 0.024);
+        });
+        const jars = idx === 0
+          ? [[0.14, '232,162,72'], [0.36, '210,94,108'], [0.58, '124,186,138'], [0.80, '240,210,115']]
+          : [[0.20, '212,130,78'], [0.46, '154,162,216'], [0.72, '236,184,96']];
+        for (const [jxFrac, rgb] of jars) {
+          const jx = shelfX + shelfW * jxFrac, jw = s * 0.052, jh = s * 0.078, jy = sy - jh;
+          glow(c, jx + jw * 0.5, jy + jh * 0.5, jw * 1.4, rgb, 0.25);
+          fill(c, `rgba(${rgb}, 0.52)`, () => c.roundRect(jx, jy, jw, jh, s * 0.014));
+          fill(c, '#5c4132', () => c.rect(jx + jw * 0.18, jy - s * 0.01, jw * 0.64, s * 0.012));
+        }
+      });
+
+      for (const hxFrac of [0.1, 0.72]) {
+        const hx = cx + rx * (hxFrac - 0.3), hy = cy - ry * 0.85;
+        line(c, '#49392c', 1.4, () => { c.moveTo(hx, hy); c.lineTo(hx, hy + ry * 0.24); });
+        oval(c, hx, hy + ry * 0.3, s * 0.022, s * 0.048, '#536c4b');
+      }
+
+      const stX = portrait ? cx - rx * 0.44 : cx - rx * 0.58, stY = floorY + ry * 0.06;
+      const stW = s * (portrait ? 0.21 : 0.20), stH = s * (portrait ? 0.24 : 0.23);
+      fill(c, '#1c1d24', () => c.rect(stX - stW * 0.28, cy - ry * 0.96, stW * 0.22, stY - stH - (cy - ry * 0.96)));
+      fill(c, '#1a1b22', () => {
+        c.roundRect(stX - stW * 0.5, stY - stH, stW, stH, s * 0.016);
+        c.rect(stX - stW * 0.55, stY - stH - s * 0.018, stW * 1.1, s * 0.022);
+        c.rect(stX - stW * 0.42, stY, stW * 0.12, s * 0.024);
+        c.rect(stX + stW * 0.30, stY, stW * 0.12, s * 0.024);
+      });
+      const kx = stX + stW * 0.12, ky = stY - stH - s * 0.018, kr = s * 0.042;
+      fill(c, '#9a5438', () => c.ellipse(kx, ky - kr * 0.72, kr, kr * 0.75, 0, 0, TAU));
+      line(c, '#9a5438', max(1.8, s * 0.006), () => {
+        c.arc(kx, ky - kr * 1.05, kr * 0.65, Math.PI, 0);
+        c.moveTo(kx + kr * 0.75, ky - kr * 0.8); c.lineTo(kx + kr * 1.35, ky - kr * 1.35);
+      });
+
+      const rugX = portrait ? cx + rx * 0.05 : cx + rx * 0.16, rugY = floorY + ry * 0.19;
+      for (const [rr, col] of [[1.0, '#4c2c34'], [0.78, '#6e4a38'], [0.54, '#3e4d46'], [0.3, '#886342']]) {
+        oval(c, rugX, rugY, rx * 0.42 * rr, ry * 0.14 * rr, col);
+      }
+
+      const bedX = portrait ? cx + rx * 0.05 : cx + rx * 0.18, bedY = floorY + ry * 0.10;
+      const bSize = s * (portrait ? 0.25 : 0.26);
+      fill(c, '#3d251b', () => c.roundRect(bedX - bSize * 1.12, bedY - bSize * 0.2, bSize * 2.15, bSize * 0.52, bSize * 0.14));
+      oval(c, bedX - bSize * 0.66, bedY - bSize * 0.18, bSize * 0.35, bSize * 0.19, '#cfc1ab', -0.1);
+      c.restore();
+
+      line(c, '#251712', s * 0.018, () => {
+        for (let r = 0; r < 6; r++) {
+          const rx0 = w * (0.08 + r * 0.17);
+          c.moveTo(rx0, 0);
+          c.quadraticCurveTo(rx0 + sin(r) * s * 0.06, h * 0.11, rx0 + (r < 3 ? -s * 0.05 : s * 0.05), h * 0.2);
+        }
+      });
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w;
+      const cx = w * 0.5, cy = portrait ? h * 0.52 : h * 0.53;
+      const rx = portrait ? w * 0.46 : w * 0.45, ry = portrait ? h * 0.36 : h * 0.39;
+      const floorY = cy + ry * 0.32;
+      const ember = sin(t * 2.1) * 0.5 + 0.5, breath = sin(t * 0.78);
+      const cyclePos = mod(t, 85);
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
+
+      const stX = portrait ? cx - rx * 0.44 : cx - rx * 0.58, stY = floorY + ry * 0.06;
+      const stW = s * (portrait ? 0.21 : 0.20), stH = s * (portrait ? 0.24 : 0.23);
+      oval(c, stX, stY - stH * 0.32, stW * 0.85, stW * 0.85, `rgba(245,148,58,${0.06 + ember * 0.06})`);
+      fill(c, 'rgba(232,126,46,0.85)', () => c.roundRect(stX - stW * 0.26, stY - stH * 0.52, stW * 0.52, stH * 0.38, s * 0.01));
+      line(c, '#1a1b22', max(1.5, s * 0.005), () => {
+        for (let b = -1; b <= 1; b++) { c.moveTo(stX + b * stW * 0.13, stY - stH * 0.53); c.lineTo(stX + b * stW * 0.13, stY - stH * 0.13); }
+      });
+
+      if (p >= 0) {
+        const kx = stX + stW * 0.12, ky = stY - stH - s * 0.018, kr = s * 0.042;
+        for (let i = 0; i < 5; i++) {
+          const sp = (p * 1.15 + i * 0.16) % 1;
+          oval(c, kx + kr * 1.38 + sin(sp * 6 + i) * s * 0.018, ky - kr * 1.45 - sp * s * 0.14, s * (0.009 + sp * 0.018), s * (0.009 + sp * 0.018), `rgba(248,224,188,${sin(sp * Math.PI) * a * 0.48})`);
+        }
+      }
+
+      const bedX = portrait ? cx + rx * 0.05 : cx + rx * 0.18, bedY = floorY + ry * 0.10;
+      const bSize = s * (portrait ? 0.25 : 0.26);
+      const hx = bedX - bSize * 0.54, hy = bedY - bSize * 0.24 + breath * bSize * 0.015;
+      fill(c, '#342c2b', () => {
+        c.moveTo(hx + bSize * 0.05, hy - bSize * 0.08);
+        c.quadraticCurveTo(bedX - bSize * 0.26, bedY - bSize * 0.34, bedX - bSize * 0.18, bedY + bSize * 0.14);
+        c.lineTo(hx - bSize * 0.05, hy + bSize * 0.2);
+      });
+      oval(c, hx + bSize * 0.14, hy + bSize * 0.02, bSize * 0.16, bSize * 0.1, '#524743', -0.2);
+
+      at(c, hx, hy, 1, -0.14, () => {
+        for (const [ex, ey] of [[0.18, -0.17], [0.28, -0.09]]) {
+          oval(c, bSize * ex, bSize * ey, bSize * 0.065, bSize * 0.052, '#252126', 0.3);
+          oval(c, bSize * (ex + 0.012), bSize * (ey - 0.012), bSize * 0.036, bSize * 0.025, '#e5dccb', 0.3);
+        }
+        fill(c, '#e4dac7', () => {
+          c.moveTo(-bSize * 0.42, bSize * 0.06);
+          c.bezierCurveTo(-bSize * 0.32, -bSize * 0.14, -bSize * 0.02, -bSize * 0.24, bSize * 0.28, -bSize * 0.16);
+          c.bezierCurveTo(bSize * 0.38, -bSize * 0.06, bSize * 0.35, bSize * 0.16, bSize * 0.16, bSize * 0.22);
+          c.bezierCurveTo(-bSize * 0.1, bSize * 0.24, -bSize * 0.34, bSize * 0.17, -bSize * 0.42, bSize * 0.06);
+        });
+        fill(c, '#201c21', () => {
+          c.moveTo(-bSize * 0.33, -bSize * 0.02);
+          c.quadraticCurveTo(-bSize * 0.08, -bSize * 0.16, bSize * 0.22, -bSize * 0.14);
+          c.quadraticCurveTo(bSize * 0.16, -bSize * 0.04, -bSize * 0.08, -bSize * 0.03);
+        });
+        fill(c, '#201c21', () => {
+          c.moveTo(-bSize * 0.34, bSize * 0.07);
+          c.quadraticCurveTo(-bSize * 0.04, -bSize * 0.04, bSize * 0.28, bSize * 0.02);
+          c.quadraticCurveTo(bSize * 0.25, bSize * 0.14, bSize * 0.02, bSize * 0.12);
+          c.quadraticCurveTo(-bSize * 0.18, bSize * 0.12, -bSize * 0.34, bSize * 0.07);
+        });
+        oval(c, -bSize * 0.39, bSize * 0.06, bSize * 0.055, bSize * 0.042, '#151216', -0.2);
+        line(c, '#d8cbb8', max(1.2, bSize * 0.017), () => {
+          c.arc(-bSize * 0.07, -bSize * 0.08, bSize * 0.035, 0.2, Math.PI - 0.2);
+        });
+        line(c, '#d8cbb8', max(1.2, bSize * 0.017), () => {
+          c.arc(bSize * 0.05, bSize * 0.04, bSize * 0.04, 0.2, Math.PI - 0.2);
+        });
+      });
+
+      // Cached patchwork quilt offscreen sprite (avoids slow per-frame clip + setLineDash)
+      const qRise = breath * bSize * 0.035;
+      const qKey = `${Math.round(bSize)}`;
+      if (this._qKey !== qKey) {
+        this._qKey = qKey;
+        const qc = this._quilt = document.createElement('canvas');
+        const qw = Math.ceil(bSize * 1.48), qh = Math.ceil(bSize * 0.78);
+        qc.width = qw; qc.height = qh;
+        const qctx = qc.getContext('2d');
+        qctx.beginPath();
+        qctx.moveTo(bSize * 0.04, qh - bSize * 0.04);
+        qctx.bezierCurveTo(bSize * 0.21, bSize * 0.04, bSize * 1.11, bSize * 0.06, bSize * 1.42, qh - bSize * 0.04);
+        qctx.closePath();
+        qctx.clip();
+        const patchCols = ['#7b443e', '#586954', '#8b6841', '#5a455d', '#495a69', '#995f44'];
+        const pw = (bSize * 1.45) / 4, ph = (bSize * 0.72) / 3;
+        for (let r = 0; r < 3; r++) for (let cIdx = 0; cIdx < 4; cIdx++) {
+          const px = bSize * 0.02 + cIdx * pw, py = bSize * 0.02 + r * ph;
+          qctx.fillStyle = patchCols[(r * 4 + cIdx) % patchCols.length];
+          qctx.fillRect(px, py, pw + 1, ph + 1);
+          qctx.strokeStyle = 'rgba(235,215,185,0.28)';
+          qctx.setLineDash([3, 3]);
+          qctx.lineWidth = 1;
+          qctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+        }
+      }
+      c.drawImage(this._quilt, Math.round(bedX - bSize * 0.46), Math.round(bedY - bSize * 0.56 - qRise));
+
+      const mx = bedX - bSize * 1.08, my = bedY + bSize * 0.08, ms = bSize * 0.22;
+      line(c, '#c8968e', max(1.4, ms * 0.12), () => {
+        c.moveTo(mx + ms * 0.85, my + ms * 0.2);
+        c.quadraticCurveTo(mx + ms * 1.55, my + ms * 0.45, mx + ms * 1.75, my - ms * 0.05);
+      });
+      oval(c, mx, my, ms, ms * 0.65, '#9e8b7a');
+      fill(c, '#b4a08e', () => {
+        c.moveTo(mx - ms * 1.25, my + ms * 0.05);
+        c.quadraticCurveTo(mx - ms * 0.85, my - ms * 0.45, mx - ms * 0.35, my - ms * 0.28);
+        c.quadraticCurveTo(mx - ms * 0.35, my + ms * 0.32, mx - ms * 1.25, my + ms * 0.05);
+      });
+      oval(c, mx - ms * 1.25, my + ms * 0.05, ms * 0.1, ms * 0.1, '#dfa09b');
+      at(c, mx - ms * 0.68, my - ms * 0.42, 1, p >= 0 ? sin(p * Math.PI * 4) * 0.14 * a : 0, () => {
+        oval(c, 0, 0, ms * 0.3, ms * 0.3, '#9e8b7a');
+        oval(c, 0, 0, ms * 0.18, ms * 0.18, '#d7a49b');
+      });
+      line(c, '#5b4b3f', max(1, ms * 0.08), () => c.arc(mx - ms * 0.84, my - ms * 0.06, ms * 0.12, 0.2, Math.PI - 0.2));
+    },
+  },
+
+  porthole: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w, cx = w * 0.5, cy = h * 0.48, pr = s * (portrait ? 0.39 : 0.36);
+      fill(c, '#070a10', () => c.rect(0, 0, w, h));
+
+      c.save();
+      c.beginPath(); c.arc(cx, cy, pr, 0, TAU); c.clip();
+      fill(c, gradient(c, cx, cy - pr, cx, cy + pr, '#09223a', '#051427', '#020813'), () => c.rect(cx - pr, cy - pr, pr * 2, pr * 2));
+      for (let i = 0; i < 4; i++) {
+        const rx = cx + (i - 1.5) * pr * 0.45;
+        fill(c, gradient(c, rx, cy - pr, rx + pr * 0.2, cy + pr * 0.7, 'rgba(90,175,220,.10)', 'rgba(90,175,220,0)'), () => {
+          c.moveTo(rx - pr * 0.12, cy - pr); c.lineTo(rx + pr * 0.12, cy - pr);
+          c.lineTo(rx + pr * 0.32, cy + pr * 0.8); c.lineTo(rx - pr * 0.04, cy + pr * 0.8);
+        });
+      }
+      // Distant sunken shipwreck silhouette in the deep blue haze for depth
+      fill(c, 'rgba(4,12,24,.72)', () => {
+        c.moveTo(cx - pr * 0.72, cy + pr * 0.52);
+        c.lineTo(cx - pr * 0.18, cy + pr * 0.32);
+        c.lineTo(cx + pr * 0.12, cy + pr * 0.44);
+        c.lineTo(cx + pr * 0.06, cy + pr * 0.65);
+        c.lineTo(cx - pr * 0.68, cy + pr * 0.72);
+      });
+      line(c, 'rgba(4,12,24,.68)', max(2, pr * 0.03), () => {
+        c.moveTo(cx - pr * 0.34, cy + pr * 0.4); c.lineTo(cx - pr * 0.44, cy - pr * 0.02);
+        c.moveTo(cx - pr * 0.5, cy + pr * 0.14); c.lineTo(cx - pr * 0.3, cy + pr * 0.18);
+      });
+      c.restore();
+
+      // Submarine steel cabin wall & riveted brass porthole frame
+      c.save();
+      c.beginPath(); c.rect(0, 0, w, h); c.arc(cx, cy, pr, 0, TAU, true);
+      const hull = c.createRadialGradient(cx, cy, pr * 0.95, cx, cy, max(w, h) * 0.75);
+      hull.addColorStop(0, '#141a24'); hull.addColorStop(0.5, '#0e131b'); hull.addColorStop(1, '#070a0f');
+      c.fillStyle = hull; c.fill();
+      line(c, 'rgba(40,52,68,.32)', 1.5, () => {
+        for (const px of [w * 0.18, w * 0.82]) { c.moveTo(px, 0); c.lineTo(px, h); }
+      });
+      c.restore();
+
+      const rimW = pr * 0.18;
+      line(c, gradient(c, cx - pr, cy - pr, cx + pr, cy + pr, '#7c5c30', '#a88147', '#5d4220', '#3b2813'), rimW, () => {
+        c.arc(cx, cy, pr + rimW * 0.45, 0, TAU);
+      });
+      line(c, 'rgba(18,12,6,.7)', max(2, s * 0.006), () => c.arc(cx, cy, pr, 0, TAU));
+      line(c, 'rgba(220,185,120,.28)', max(2, s * 0.006), () => c.arc(cx, cy, pr + rimW * 0.88, Math.PI * 0.9, Math.PI * 1.65));
+      const rivetR = pr + rimW * 0.45;
+      for (let r = 0; r < 12; r++) {
+        const a = (r / 12) * TAU, rx = cx + cos(a) * rivetR, ry = cy + sin(a) * rivetR;
+        oval(c, rx + 1, ry + 1, rimW * 0.17, rimW * 0.17, '#382510');
+        oval(c, rx, ry, rimW * 0.15, rimW * 0.15, '#b99153');
+      }
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w, cx = w * 0.5, cy = h * 0.48, pr = s * (portrait ? 0.39 : 0.36);
+      const cyclePos = mod(t, 85);
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
+
+      c.save();
+      c.beginPath(); c.arc(cx, cy, pr - 1, 0, TAU); c.clip();
+
+      // Distant drifting plankton motes
+      for (let i = 0; i < 16; i++) {
+        const [sx, sy, sz] = STARS[i];
+        const px = cx - pr + mod(sx * pr * 2 + t * (4 + (i % 3) * 2), pr * 2);
+        const py = cy - pr + sy * pr * 2 + sin(t * 0.5 + i) * pr * 0.04;
+        oval(c, px, py, s * (0.004 + sz * 0.003), s * (0.004 + sz * 0.003), `rgba(145,225,245,${0.18 + 0.22 * sin(t * 0.9 + i)})`);
+      }
+
+      // Small deep-sea fish school gliding in the distance
+      for (let f = 0; f < 5; f++) {
+        const fx = cx - pr * 1.1 + mod(t * pr * 0.045 + f * pr * 0.26, pr * 2.2);
+        const fy = cy - pr * 0.22 + (f % 3 - 1) * pr * 0.12 + sin(t * 0.9 + f) * pr * 0.03;
+        const fs = pr * (0.045 + (f % 2) * 0.015);
+        oval(c, fx, fy, fs, fs * 0.48, 'rgba(32,96,124,.55)');
+        fill(c, 'rgba(32,96,124,.55)', () => {
+          c.moveTo(fx - fs * 0.8, fy); c.lineTo(fx - fs * 1.45, fy - fs * 0.42); c.lineTo(fx - fs * 1.45, fy + fs * 0.42);
+        });
+      }
+
+      // Swaying kelp fronds WITH leaf blades
+      for (let k = 0; k < 6; k++) {
+        const kx = cx + (k - 2.5) * pr * 0.34, kh = pr * (0.48 + (k % 3) * 0.18);
+        const sway = sin(t * 0.55 + k * 1.3) * pr * 0.07;
+        const col = k % 2 === 0 ? '#0d313a' : '#143f49';
+        line(c, col, max(2, s * 0.012), () => {
+          c.moveTo(kx, cy + pr * 1.04);
+          c.quadraticCurveTo(kx + sway * 0.5, cy + pr - kh * 0.55, kx + sway, cy + pr - kh);
+        });
+        for (let l = 1; l <= 4; l++) {
+          const f = l / 5, lx = kx + sway * f * 0.9, ly = cy + pr - kh * f, side = l % 2 ? 1 : -1;
+          oval(c, lx + side * pr * 0.055, ly, pr * 0.065, pr * 0.024, col, side * (0.45 + sin(t * 0.8 + l + k) * 0.15));
+        }
+      }
+
+      // Pulsing bioluminescent jellyfish (concentric soft ovals instead of per-frame gradient)
+      const jx = cx - pr * 0.24 + sin(t * 0.22) * pr * 0.12, jy = cy - pr * 0.14 + cos(t * 0.35) * pr * 0.09;
+      const jr = pr * 0.14 * (1 + sin(t * 1.6) * 0.08);
+      oval(c, jx, jy, jr * 1.9, jr * 1.9, 'rgba(130,220,255,.07)');
+      oval(c, jx, jy, jr * 1.3, jr * 1.3, 'rgba(130,220,255,.10)');
+      line(c, 'rgba(155,225,250,.42)', max(1.2, s * 0.004), () => {
+        for (let st = -2; st <= 2; st++) {
+          c.moveTo(jx + st * jr * 0.28, jy + jr * 0.1);
+          c.quadraticCurveTo(jx + st * jr * 0.35 + sin(t * 1.8 + st) * jr * 0.22, jy + jr * 0.9, jx + st * jr * 0.25 - sin(t * 1.8 + st) * jr * 0.15, jy + jr * 1.65);
+        }
+      });
+      fill(c, 'rgba(165,232,255,.55)', () => {
+        c.arc(jx, jy, jr, Math.PI, 0);
+        c.quadraticCurveTo(jx, jy + jr * 0.22, jx - jr, jy);
+      });
+
+      // Rising air bubbles
+      for (let b = 0; b < 5; b++) {
+        const bp = mod(t * 0.09 + b * 0.2, 1);
+        const bx = cx + pr * 0.38 + sin(bp * 8 + b) * pr * 0.05, by = cy + pr * 0.95 - bp * pr * 1.9;
+        line(c, `rgba(180,235,255,${sin(bp * Math.PI) * 0.45})`, 1.2, () => c.arc(bx, by, s * (0.008 + (b % 2) * 0.005), 0, TAU));
+      }
+
+      if (p >= 0) {
+        const tx = cx - pr * 1.2 + p * pr * 2.4, ty = cy + pr * 0.15 - a * pr * 0.22, ts = pr * 0.22;
+        const wing = sin(p * Math.PI * 5) * ts * 0.25;
+        fade(c, a * 0.88, () => {
+          oval(c, tx, ty, ts * 1.4, ts * 1.4, 'rgba(110,235,225,.12)');
+          fill(c, '#185468', () => {
+            c.moveTo(tx + ts * 0.9, ty);
+            c.quadraticCurveTo(tx + ts * 0.1, ty - ts * 0.85 - wing, tx - ts * 0.45, ty);
+            c.quadraticCurveTo(tx + ts * 0.1, ty + ts * 0.85 + wing, tx + ts * 0.9, ty);
+          });
+          line(c, 'rgba(140,240,230,.6)', max(1.5, ts * 0.08), () => {
+            c.moveTo(tx - ts * 0.4, ty); c.quadraticCurveTo(tx - ts * 0.9, ty + wing * 0.4, tx - ts * 1.25, ty - wing * 0.2);
+          });
+        });
+      }
+
+      line(c, 'rgba(200,235,255,.12)', pr * 0.05, () => c.arc(cx, cy, pr * 0.84, Math.PI * 1.15, Math.PI * 1.55));
+      c.restore();
+    },
+  },
+
+  hotspring: {
+    back(c, w, h, u) {
+      const s = u * 100, portrait = h > w, horizonY = h * (portrait ? 0.38 : 0.42), poolTop = horizonY + h * 0.04;
+      sky(c, w, h, '#060a14', '#0d1628', '#162235');
+      moon(c, w * 0.78, h * 0.16, s * 0.055);
+      fill(c, '#0d1420', () => {
+        c.moveTo(0, horizonY); c.lineTo(w * 0.22, horizonY - h * 0.1); c.lineTo(w * 0.48, horizonY - h * 0.03);
+        c.lineTo(w * 0.74, horizonY - h * 0.12); c.lineTo(w, horizonY - h * 0.04); c.lineTo(w, h); c.lineTo(0, h);
+      });
+      fill(c, gradient(c, 0, poolTop, 0, h, '#132735', '#193545', '#0d1d28'), () => c.rect(0, poolTop, w, h - poolTop));
+
+      // Circular radial lantern glow (no rectangular clip edge!)
+      const lx = portrait ? w * 0.17 : w * 0.20, ly = poolTop + h * 0.05;
+      glow(c, lx, ly - s * 0.09, s * 0.52, '235,165,85', 0.32);
+
+      for (const [rx, ry, rw, rh, rcol] of [
+        [w * 0.12, poolTop + s * 0.04, s * 0.18, s * 0.11, '#25262d'],
+        [w * 0.34, poolTop + s * 0.02, s * 0.22, s * 0.09, '#1f2128'],
+        [w * 0.62, poolTop + s * 0.03, s * 0.26, s * 0.1, '#272931'],
+        [w * 0.88, poolTop + s * 0.05, s * 0.2, s * 0.12, '#202229'],
+      ]) {
+        oval(c, rx, ry, rw, rh, rcol);
+        fill(c, 'rgba(205,215,230,.16)', () => c.ellipse(rx, ry - rh * 0.55, rw * 0.72, rh * 0.32, 0, Math.PI, 0));
+      }
+
+      fill(c, '#332219', () => c.rect(lx - s * 0.015, ly - s * 0.1, s * 0.03, s * 0.12));
+      fill(c, '#eab366', () => c.roundRect(lx - s * 0.042, ly - s * 0.18, s * 0.084, s * 0.088, s * 0.01));
+      fill(c, '#291a14', () => {
+        c.moveTo(lx - s * 0.062, ly - s * 0.18); c.lineTo(lx, ly - s * 0.22); c.lineTo(lx + s * 0.062, ly - s * 0.18);
+      });
+      oval(c, w * 0.06, h * 0.96, s * 0.26, s * 0.13, '#14171f', 0.15);
+      oval(c, w * 0.94, h * 0.97, s * 0.28, s * 0.14, '#14171f', -0.15);
+    },
+    draw(c, w, h, u, t) {
+      const s = u * 100, portrait = h > w, horizonY = h * (portrait ? 0.38 : 0.42), poolTop = horizonY + h * 0.04;
+      const lx = portrait ? w * 0.17 : w * 0.20;
+      const cyclePos = mod(t, 85);
+      const p = cyclePos >= 72 && cyclePos <= 82 ? (cyclePos - 72) / 10 : -1;
+      const a = p >= 0 ? sin(p * Math.PI) : 0;
+
+      starrySky(c, w, h, u, t, 24, 0.7);
+      for (let r = 0; r < 6; r++) {
+        oval(c, lx + sin(t * 0.8 + r) * s * 0.015, poolTop + h * (0.12 + r * 0.075), s * (0.16 - r * 0.015), s * 0.008, `rgba(240,185,105,${0.14 - r * 0.018})`);
+      }
+
+      // Soft multi-layered steam wisps (concentric translucent ovals, zero per-frame gradients/resampling)
+      for (let st = 0; st < 7; st++) {
+        const sp = mod(t * 0.055 + st * 0.14, 1);
+        const sx = w * (0.2 + st * 0.105) + sin(sp * 5 + st) * s * 0.045;
+        const sy = poolTop + h * 0.25 - sp * h * 0.28;
+        const r = s * (0.11 + sp * 0.05), a = sin(sp * Math.PI);
+        oval(c, sx, sy, r * 1.15, r * 0.62, `rgba(220,228,238,${a * 0.035})`);
+        oval(c, sx, sy, r * 0.68, r * 0.38, `rgba(220,228,238,${a * 0.045})`);
+      }
+
+      // 1.6x larger sleeping snow monkeys resting against foreground boulder
+      const mx = w * (portrait ? 0.58 : 0.58), my = poolTop + h * (portrait ? 0.30 : 0.31);
+      const ms = s * (portrait ? 0.34 : 0.33), breath = sin(t * 0.72) * ms * 0.022;
+      fill(c, '#262730', () => c.ellipse(mx + ms * 0.15, my + ms * 0.12, ms * 1.15, ms * 0.6, -0.08, Math.PI, 0));
+
+      const drawMonkey = (x, y, sz, withTowel) => {
+        fill(c, '#9a8b7c', () => c.ellipse(x, y + sz * 0.24, sz * 0.66, sz * 0.4, 0, Math.PI, 0));
+        for (const ex of [-0.42, 0.42]) {
+          oval(c, x + sz * ex, y - sz * 0.14, sz * 0.14, sz * 0.14, '#8b7b6c');
+          oval(c, x + sz * ex, y - sz * 0.14, sz * 0.08, sz * 0.08, '#cf9489');
+        }
+        oval(c, x, y - sz * 0.12 + breath, sz * 0.42, sz * 0.42, '#aba092');
+        oval(c, x, y - sz * 0.08 + breath, sz * 0.28, sz * 0.23, '#dea596');
+        line(c, '#4e352e', max(1.4, sz * 0.032), () => c.arc(x - sz * 0.11, y - sz * 0.12 + breath, sz * 0.06, 0.2, Math.PI - 0.2));
+        line(c, '#4e352e', max(1.4, sz * 0.032), () => c.arc(x + sz * 0.11, y - sz * 0.12 + breath, sz * 0.06, 0.2, Math.PI - 0.2));
+        if (withTowel) {
+          fill(c, '#ebe5d8', () => c.roundRect(x - sz * 0.22, y - sz * 0.56 + breath, sz * 0.44, sz * 0.12, sz * 0.05));
+          line(c, 'rgba(180,170,155,.6)', 1, () => c.rect(x - sz * 0.18, y - sz * 0.54 + breath, sz * 0.36, sz * 0.08));
+        }
+      };
+      drawMonkey(mx, my, ms, true);
+      drawMonkey(mx - ms * 0.72, my + ms * 0.15, ms * 0.62, false);
+
+      line(c, 'rgba(130,185,210,.25)', max(1.5, s * 0.004), () => c.ellipse(mx - ms * 0.22, my + ms * 0.22, ms * 1.15, ms * 0.16, 0, 0, Math.PI));
+
+      if (p >= 0) {
+        const yx = w * 0.24 + p * w * 0.2, yy = my + ms * 0.52 + sin(p * Math.PI * 3) * s * 0.008, yr = s * 0.034;
+        fade(c, a, () => {
+          line(c, 'rgba(245,210,125,.35)', 1.4, () => c.ellipse(yx, yy + yr * 0.45, yr * (1.8 + sin(p * Math.PI * 4) * 0.4), yr * 0.55, 0, 0, TAU));
+          oval(c, yx, yy, yr, yr, '#e5aa3b');
+          oval(c, yx + yr * 0.45, yy - yr * 0.85, yr * 0.38, yr * 0.18, '#4e7542', -0.5);
+        });
+      }
+    },
+  },
+
+  // The 3D worlds are in dreams.mjs. These flat pictures show while a world is being
+  // built, and on devices that cannot draw it.
+  islands: {
+    world: 'islands',
+    back(c, w, h, u) {
+      sky(c, w, h, '#14121f', '#2b2132', '#46343f');
+      glow(c, w * 0.62, h * 0.2, u * 40, '205,170,120', 0.25);
+      moon(c, w * 0.62, h * 0.2, u * 9);
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 70, 0.6);
+      for (const [x, y, size, phase] of [[0.5, 0.56, 1, 0], [0.16, 0.45, 0.42, 2], [0.86, 0.38, 0.36, 4]]) {
+        at(c, w * x, h * y + sin(t * 0.25 + phase) * u, u * size, 0, () => {
+          fill(c, '#3a2c3d', () => { c.moveTo(-34, 0); c.lineTo(-20, 13); c.lineTo(-3, 26); c.lineTo(16, 15); c.lineTo(34, 0); });
+          oval(c, 0, 0, 34, 5, '#3f4f38');
+          fill(c, '#4c352e', () => c.rect(-14, -20, 3, 20));
+          oval(c, -12, -23, 11, 8, '#5b3f58');
+          fill(c, '#a08463', () => c.rect(6, -9, 14, 9));
+          fill(c, '#7a4038', () => { c.moveTo(3, -9); c.lineTo(13, -18); c.lineTo(23, -9); });
+          fill(c, '#dba055', () => c.rect(11, -6, 4, 4));
+        });
+      }
+      for (let i = 0; i < 6; i++) cloud(c, mod(i / 6 * w * 1.5 + t * u * 0.35, w * 1.5) - w * 0.25, h * (0.86 + (i % 2) * 0.07), u * 1.3, 'rgba(74,60,80,.55)');
+    },
+  },
+
+  jars: {
+    world: 'jars',
+    back(c, w, h, u) {
+      sky(c, w, h, '#120f17', '#1a141d', '#120f17');
+      for (const y of [0.36, 0.66, 0.96]) fill(c, '#33241e', () => c.rect(0, h * y, w, u * 3));
+    },
+    draw(c, w, h, u, t, post) {
+      const colors = ['120,145,230', '230,170,95', '215,110,95', '140,205,125', '170,125,225', '95,195,195'];
+      const count = h > w ? 3 : 6, golden = count + (h > w ? 1 : 2); // the same place as in 3D
+      for (let i = 0; i < count * 3; i++) {
+        const mail = post && i === golden;
+        const x = w * (i % count + 0.5) / count, y = h * (0.36 + Math.floor(i / count) * 0.3), rgb = mail ? '255,190,70' : colors[i * 5 % 6];
+        if (mail) glow(c, x, y - u * 8, u * (post.open ? 26 : post.fresh ? 18 : 13), rgb, 0.55 + 0.2 * sin(t * 1.4));
+        fade(c, 0.5, () => fill(c, `rgba(${rgb},.3)`, () => box(c, x - u * 7, y - u * 17, u * 14, u * 17, u * 3)));
+        fill(c, '#5e4936', () => box(c, x - u * 5, y - u * 20, u * 10, u * 3.4, u));
+        glow(c, x, y - u * 8, u * 9, rgb, 0.45 + 0.12 * sin(t * 0.5 + i * 2));
+        star(c, x, y - u * (mail && post.open ? 26 : 8) + sin(t * 0.4 + i) * u, u * (mail ? 3.6 : 2.2), mail ? '#ffd98a' : '#e2c391');
+      }
+      return post && [(golden % count + 0.5) / count, 0.66 - u * 9 / h, u * 13 / h];
+    },
+  },
+
+  cave: {
+    world: 'cave',
+    back(c, w, h, u) {
+      sky(c, w, h, '#12111d', '#241d2c', '#3a2b33');
+      glow(c, w * 0.2, h * 0.24, u * 36, '205,170,120', 0.22);
+      moon(c, w * 0.2, h * 0.24, u * 8);
+      hills(c, w, h, h * 0.66, u * 4, 5, 1, '#1d1b24');
+      const y = h * 0.8, r = u * (h > w ? 44 : 58);
+      oval(c, w * 0.58, y, r, r * 0.86, '#352a30');
+      oval(c, w * 0.58, y, r * 0.82, r * 0.68, '#1f1719');
+      fill(c, '#241c1f', () => c.rect(0, y, w, h - y));
+    },
+    draw(c, w, h, u, t) {
+      starrySky(c, w, h, u, t, 50, 0.45);
+      const x = w * 0.58, y = h * 0.86, warm = 0.4 + 0.05 * sin(t * 2.3) * sin(t * 1.1);
+      glow(c, x, y - u * 5, u * 46, '225,120,55', warm);
+      for (const [dx, size, color, phase] of [[-25, 1.25, '#7d6040', 0], [24, 1, '#5e4634', 1], [36, 0.7, '#75634d', 2]]) { // asleep under their furs
+        const breath = 1 + 0.05 * sin(t * 0.9 + phase);
+        oval(c, x + dx * u, y - 5 * size * u, 13 * size * u, 6.5 * size * u * breath, color);
+        oval(c, x + (dx - 12 * size) * u, y - 4.5 * size * u, 4.6 * size * u, 4.4 * size * u, phase ? '#8a6248' : color);
+      }
+      for (let i = 0; i < 5; i++) {
+        const k = mod(t * 0.4 + i * 0.2, 1);
+        fade(c, (1 - k) * 0.7, () => oval(c, x + sin(t + i * 2) * u * 1.5, y - k * u * 13, u * (3.4 - k * 2.6), u * (4.6 - k * 3), i % 2 ? '#c0602c' : '#d99343'));
+      }
+      line(c, '#4c352b', u * 2, () => { c.moveTo(x - u * 6, y + u); c.lineTo(x + u * 6, y - u); c.moveTo(x - u * 6, y - u); c.lineTo(x + u * 6, y + u); });
+    },
+  },
+
+  reef: {
+    world: 'reef',
+    back(c, w, h, u) {
+      sky(c, w, h, '#0d2a33', '#081a22', '#05121a');
+      glow(c, w * 0.4, 0, u * 60, '110,170,170', 0.18);
+      hills(c, w, h, h * 0.82, u * 3, 4, 2, '#1c2a2c');
+    },
+    draw(c, w, h, u, t) {
+      for (let i = 0; i < 5; i++) { // kelp sways slowly
+        const x = w * (0.08 + i * 0.21);
+        line(c, '#22402e', u * 1.6, () => { c.moveTo(x, h); c.quadraticCurveTo(x + sin(t * 0.4 + i) * u * 8, h * 0.6, x + sin(t * 0.3 + i * 2) * u * 5, h * (0.3 + (i % 2) * 0.1)); });
+      }
+      const x = w * 0.5, y = h * 0.84, breath = 1 + 0.04 * sin(t * 0.5);
+      oval(c, x + u * 22, y, u * 7, u * 5, '#56614a');
+      oval(c, x, y, u * 22, u * 10 * breath, '#5e4c32');
+      oval(c, x - u * 2, y - u * 9 * breath, u * 7, u * 3.4, '#6f5a3a');
+      for (let i = 0; i < 5; i++) {
+        const k = t * 0.03 + i * 1.3, jx = w * (0.15 + i * 0.18) + sin(k) * u * 10, jy = h * (0.25 + (i % 3) * 0.12) + sin(t * 0.2 + i) * u * 4;
+        glow(c, jx, jy, u * 12, '170,130,225', 0.22);
+        oval(c, jx, jy, u * 5, u * 3.6, 'rgba(180,140,225,.55)');
+      }
+      for (let i = 0; i < 6; i++) {
+        const k = mod(t * 0.05 + i / 6, 1);
+        fade(c, sin(k * Math.PI) * 0.5, () => oval(c, x - u * 30 + i * u * 2, y - k * h * 0.5, u * 1.2, u * 1.2, '#9cc6cc'));
+      }
+    },
+  },
+
+  globe: {
+    world: 'globe',
+    back(c, w, h, u) {
+      sky(c, w, h, '#1c1a26', '#16141e', '#110f16');
+      fill(c, '#2a1d19', () => c.rect(0, h * 0.78, w, h * 0.22));
+      fill(c, '#1a2650', () => c.rect(w * 0.1, h * 0.06, u * 26, u * 34));
+      moon(c, w * 0.1 + u * 8, h * 0.06 + u * 9, u * 4);
+    },
+    draw(c, w, h, u, t) {
+      const x = w * 0.5, y = h * 0.5, r = min(w, h) * 0.3;
+      fill(c, '#4b3129', () => c.rect(x - r * 0.85, y + r * 0.55, r * 1.7, r * 0.5));
+      fill(c, '#c8a060', () => c.rect(x - r * 0.9, y + r * 0.62, r * 1.8, u * 1.5));
+      glow(c, x, y + r * 0.2, r * 0.9, '255,190,120', 0.12);
+      fill(c, '#d3d8e2', () => c.ellipse(x, y + r * 0.5, r * 0.8, r * 0.16, 0, 0, Math.PI * 2));
+      const turn = t * 0.4; // the carousel in the middle
+      fill(c, '#a3474a', () => { c.moveTo(x - r * 0.3, y + r * 0.2); c.lineTo(x, y - r * 0.05); c.lineTo(x + r * 0.3, y + r * 0.2); });
+      for (let i = 0; i < 6; i++) {
+        const a = turn + i * Math.PI / 3, front = sin(a) > 0;
+        oval(c, x + cos(a) * r * 0.25, y + r * (0.4 + 0.04 * sin(t + i)), r * 0.05, r * 0.035, front ? '#e0d6c8' : '#8e8792');
+      }
+      for (let i = 0; i < 40; i++) { // falling snow inside the glass
+        const k = mod(t * 0.03 + i * 0.37, 1), a = i * 2.4, d = Math.sqrt((i + 0.5) / 40) * r * 0.85;
+        fade(c, 0.5, () => oval(c, x + cos(a + t * 0.05) * d, y - r * 0.8 + k * r * 1.3, u * 0.6, u * 0.6, '#dfe3ec'));
+      }
+      line(c, 'rgba(200,210,235,.35)', u * 0.8, () => c.arc(x, y, r, Math.PI * 0.78, Math.PI * 2.22));
+    },
+  },
 });
 
 // Where and how the song title moves: [motion, height across, height upright].
@@ -2575,6 +3152,14 @@ const TITLES = {
   sailboat: ['float', 0.1, 0.1],
   penguins: ['float', 0.11, 0.11],
   unicorn: ['rise', 0.12, 0.13],
+  burrow: ['float', 0.10, 0.10],
+  porthole: ['float', 0.94, 0.10],
+  hotspring: ['float', 0.12, 0.11],
+  islands: ['float', 0.11, 0.1],
+  jars: ['float', 0.1, 0.09],
+  cave: ['float', 0.93, 0.14],
+  reef: ['rise', 0.1, 0.09],
+  globe: ['float', 0.1, 0.09],
 };
 function lines(c, text, width) {
   const rows = [];
@@ -2640,24 +3225,46 @@ export function drawTitle(c, name, w, h, t, text, age, gone, still, top = 0) {
   c.restore();
 }
 
+// Loaded with the version of this file, so that both always fit together.
+async function build(world) {
+  const worlds = await import(`./dreams.mjs${new URL(import.meta.url).search}`);
+  return worlds[world]();
+}
+
 const FRAME = 1000 / 24;
 const LONGEST = 1600; // pixels; the baby monitor needs its CPU for detection
 
 // Draws a scene until the returned function is called. A still image with reduced motion.
 // title() returns the song that is playing, or an empty text. top() returns how
-// much space the room climate takes at the upper edge, in CSS pixels.
-export function play(canvas, name, title = () => '', top = () => 0) {
+// much space the room climate takes at the upper edge, in CSS pixels. post() returns
+// the golden jar of the family for the scene 'jars', or nothing: { dream, fresh, open }.
+// spot() hears where it stands, as in dreams.mjs.
+export function play(canvas, name, title = () => '', top = () => 0, post = () => null, spot = () => {}) {
   const scene = scenes[name];
   const c = canvas.getContext('2d', { alpha: false });
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const back = document.createElement('canvas');
   let quality = 1, slow = 0, last = 0, started, frame, watch;
-  let song = '', since = 0, old = '', gone = 0, edge = 0;
+  let song = '', since = 0, old = '', gone = 0, edge = 0, letter = 'null';
+  let world, born, stopped = false;
 
   const paint = t => {
     const { width: w, height: h } = canvas;
-    c.drawImage(back, 0, 0);
-    scene.draw(c, w, h, min(w, h) / 100, t);
+    const mail = post();
+    letter = JSON.stringify(mail);
+    const picture = world?.draw(w, h, t, mail);
+    let golden = picture?.golden;
+    // A still image counts as faded in, also once motion is allowed again.
+    if (picture && still.matches) born = -2;
+    else if (picture) born ??= t;
+    const shown = !picture ? 0 : still.matches ? 1 : min(1, (t - born) / 2);
+    if (shown < 1) {
+      c.drawImage(back, 0, 0);
+      const flat = scene.draw(c, w, h, min(w, h) / 100, t, mail);
+      if (shown < 0.5) golden = flat;
+    }
+    spot(mail && golden || null);
+    if (shown) fade(c, shown, () => c.drawImage(picture, 0, 0, w, h));
     const now = title();
     if (now !== song) {
       old = song;
@@ -2691,6 +3298,12 @@ export function play(canvas, name, title = () => '', top = () => 0) {
       quality -= 0.25;
       slow = 0;
       resize();
+    } else if (slow > 12 && world) {
+      // Still too slow at the coarsest step: the flat picture costs far less.
+      world.end();
+      world = null;
+      slow = 0;
+      paint((now - started) / 1000);
     } else paint((now - started) / 1000);
   };
   const begin = () => {
@@ -2698,8 +3311,8 @@ export function play(canvas, name, title = () => '', top = () => 0) {
     clearInterval(watch);
     if (still.matches) {
       resize();
-      // Only a new song, or more or less room for it, redraws the still picture.
-      watch = setInterval(() => { if (title() !== song || top() !== edge) resize(); }, 2000);
+      // Only a new song, more or less room for it, or the golden jar redraws the still picture.
+      watch = setInterval(() => { if (title() !== song || top() !== edge || JSON.stringify(post()) !== letter) resize(); }, 1000);
     }
     else frame = requestAnimationFrame(tick);
   };
@@ -2709,7 +3322,16 @@ export function play(canvas, name, title = () => '', top = () => 0) {
   observer.observe(canvas);
   still.addEventListener?.('change', begin);
   begin();
+  if (scene.world) {
+    build(scene.world).then(built => {
+      if (stopped) return built.end();
+      world = built;
+      if (still.matches) resize();
+    }).catch(() => {}); // the flat picture stays
+  }
   return () => {
+    stopped = true;
+    world?.end();
     cancelAnimationFrame(frame);
     clearInterval(watch);
     observer.disconnect();

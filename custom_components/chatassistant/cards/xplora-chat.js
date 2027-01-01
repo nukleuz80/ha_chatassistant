@@ -152,6 +152,31 @@ export class XploraChatController {
     return this.callWS({ type: `chatassistant/xplora/${action}`, ...fields });
   }
 
+  // One day's track: the overview comes from ChatAssistant, the points from
+  // the websocket command that the Xplora integration offers for cards.
+  async movement(fields) {
+    const { history, ...data } = await this.command('movement', fields);
+    data.points ||= [];
+    if (!history) return data;
+    let rows = [];
+    try {
+      ({ points: rows } = await this.callWS({
+        type: 'xplora_watch/location_history', ...history, day: data.day,
+      }));
+    } catch (error) {
+      // Missing in old versions or not loaded: the last position still helps.
+      if (!['unknown_command', 'not_found'].includes(error?.code)) throw new Error('history');
+    }
+    const within = (value, limit) => Number.isFinite(value) && Math.abs(value) <= limit;
+    for (const { lat, lng, tm } of rows || []) {
+      if (!within(lat, 90) || !within(lng, 180) || !(tm > 0 && tm < 4102444800000)) continue;
+      data.points.push({ lat, lng, tm: tm < 1e12 ? tm * 1000 : tm });
+    }
+    const last = data.points.at(-1);
+    if (data.day === data.today && last && (!data.fix || last.tm > (data.fix.tm || 0))) data.fix = last;
+    return data;
+  }
+
   async open(preferred = this.awaitingSensor || this.selected) {
     if (this.loading) {
       if (preferred) this.pendingWatch = preferred;
@@ -530,7 +555,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .schedule-presets button { font-size: .8rem; padding: 3px 8px; }
           .bubble-emoticon { font-size: 2rem; line-height: 1.1; }
           .media-wrap { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-          .media-wrap video { max-width: 100%; max-height: 240px; border-radius: 10px; }
+          .visual-media { inline-size: 280px; max-inline-size: 100%; block-size: 192px; }
+          .visual-media :is(button, video) {
+            display: flex; align-items: center; justify-content: center;
+            inline-size: 100%; block-size: 100%; padding: 0; border: 0; background: transparent;
+            object-fit: scale-down; border-radius: .625rem;
+          }
+          .visual-media button:not(:disabled) { cursor: zoom-in; }
+          .visual-media img { flex: none; max-inline-size: 100%; max-block-size: 100%; border-radius: .625rem; }
+          /* Keep room for the download action, including in read-only conversations. */
+          li:has(.visual-media) .bubble-side { display: flex; flex-direction: column; min-inline-size: 44px; }
+          li:has(.visual-media) .bubble-side > * { width: 44px; height: 44px; }
           .bubble-side {
             flex: 0 0 auto;
             display: inline-flex; align-items: center; gap: .25rem;
@@ -789,7 +824,6 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             border-color: var(--chat-edge);
           }
           li.pending .bubble-box { border-style: dashed; }
-          li img { display: block; max-inline-size: 100%; max-block-size: 16rem; border-radius: .625rem; }
           li audio { display: block; inline-size: min(16rem, 65vw); max-inline-size: 100%; }
           li small, li time {
             display: block;
@@ -1164,11 +1198,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     /** Mount with the parent card's localized labels and authenticated connection. */
     configure({
-      callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity,
+      callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity, showPhoto,
       getHass, getCallLines, dialWatch, subscribeVisibleWatch, autoOpenSingle = false, arrivalClip,
     }) {
       this.texts = texts;
       this.onAdd = onAdd;
+      this.showPhoto = showPhoto;
       this.phraseStore = phraseStore;
       this.formatEntity = formatEntity;
       this.getHass = getHass;
@@ -2093,7 +2128,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         if (change?.edit) state.focus = `edit:${change.silent_id ?? change.alarm_id}`;
       } catch (error) {
         const prefix = tab === 'school' ? 'school' : 'reminders';
-        state.error = change
+        state.disabled = error?.code === 'xplora_schedules_disabled';
+        state.error = state.disabled ? this.texts.scheduleDisabled : change
           ? this.texts[change.create ? 'scheduleCreateFailed' : 'schoolWriteFailed']
           : this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
         if (!change) state.data = null;
@@ -2104,6 +2140,25 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           this.render();
         }
       }
+    }
+
+    async enableSchedules() {
+      const state = this.scheduleView;
+      if (!state || state.loading) return;
+      const entity_id = this.controller.selected;
+      state.loading = true;
+      this.renderSchedules();
+      try {
+        await this.controller.command('enable', {
+          entity_id, schedules: state.tab === 'school' ? 'silents' : 'alarms',
+        });
+        state.disabled = false;
+        state.error = this.texts.scheduleEnabling;
+      } catch {
+        state.error = this.texts.activationFailed;
+      }
+      state.loading = false;
+      if (this.scheduleView === state && this.controller.selected === entity_id) this.renderSchedules();
     }
 
     renderSchedules(focusEditor = false) {
@@ -2228,6 +2283,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           rows.splice(1, 0, container);
         }
       }
+      if (this.scheduleView.disabled && this.getHass?.()?.user?.is_admin) {
+        const enable = document.createElement('button');
+        enable.type = 'button';
+        enable.className = 'schedule-add';
+        enable.textContent = t.scheduleEnable;
+        enable.disabled = loading;
+        enable.addEventListener('click', () => void this.enableSchedules());
+        rows.push(enable);
+      }
       list.replaceChildren(...rows);
       if (focusEditor) list.querySelector('.schedule-editor input')?.focus();
       else if (!loading && focus) {
@@ -2343,7 +2407,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.mapSummary.textContent = '';
       this.render();
       try {
-        const data = await this.controller.command('movement', {
+        const data = await this.controller.movement({
           entity_id: selected, ...(day ? { day } : {}),
         });
         if (stale()) return;
@@ -2638,7 +2702,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const mimeType = isImage ? 'image/jpeg' : (isVideo ? 'video/mp4' : 'audio/mpeg');
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'load-media';
+      button.className = isImage || isVideo ? 'load-media visual-media' : 'load-media';
       button.dataset.auto = '';
       button.textContent = label;
       button.addEventListener('click', () => {
@@ -2656,19 +2720,22 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             const actualMime = result.mime_type || mimeType;
             if (!result.content_base64) throw new Error('media');
             const wrap = document.createElement('div');
-            wrap.className = 'media-wrap';
+            wrap.className = isImage || isVideo ? 'media-wrap visual-media' : 'media-wrap';
             const media = document.createElement(isImage ? 'img' : (isVideo ? 'video' : 'audio'));
             if (isImage) {
               media.alt = label;
-              media.style.cursor = 'pointer';
-              media.addEventListener('click', () => globalThis.open(media.src, '_blank', 'noopener'));
-              if (this.history.scrollHeight - this.history.scrollTop - this.history.clientHeight < 32) {
-                media.addEventListener('load', () => this.scrollToLatest(), { once: true });
-              }
+              const preview = document.createElement('button');
+              preview.type = 'button';
+              preview.setAttribute('aria-haspopup', 'dialog');
+              preview.addEventListener('click', () => this.showPhoto(preview));
+              preview.append(media);
+              wrap.append(preview);
             } else {
               media.controls = true;
               media.preload = 'metadata';
+              if (isVideo) media.playsInline = true;
               media.setAttribute('aria-label', label);
+              wrap.append(media);
             }
             const dl = document.createElement('a');
             dl.className = 'bubble-dl';
@@ -2686,7 +2753,6 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
               wrap.replaceWith(button);
             }, { once: true });
             media.src = dl.href;
-            wrap.append(media);
             const entry = button.closest('li');
             const side = entry?.querySelector('.bubble-side');
             button.replaceWith(wrap);

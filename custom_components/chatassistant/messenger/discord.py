@@ -31,7 +31,9 @@ from ..const import (
     DISCORD_SESSION_STORE_VERSION,
     MESSENGER_MEDIA_MAX_BYTES,
 )
+from ..error_text import async_error_text
 from ..texts import home_text
+from . import check_action_allowed
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -46,6 +48,7 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
+    MessengerSendUnconfirmedError,
     OutgoingMedia,
     PollVoteNotAllowedError,
     ReactionState,
@@ -224,7 +227,9 @@ class DiscordClient:
         """Call the API and return JSON (None for 204)."""
         headers = {"Authorization": f"Bot {self.token}"}
         session = async_get_clientsession(self.hass)
+        sending = method == "POST" and path.endswith("/messages")
         for attempt in range(2):
+            check_action_allowed()
             try:
                 async with session.request(
                     method,
@@ -242,6 +247,8 @@ class DiscordClient:
                             wait = 1.0
                         await asyncio.sleep(min(max(wait, 0.1), 10))
                         continue
+                    if sending and resp.status in (502, 504):
+                        raise MessengerSendUnconfirmedError()
                     if resp.status >= 400:
                         try:
                             err = await resp.json(content_type=None)
@@ -256,8 +263,15 @@ class DiscordClient:
                     if resp.status == 204:
                         return None
                     return await resp.json(content_type=None)
-            except (aiohttp.ClientError, TimeoutError) as err:
-                raise MessengerError(f"Discord not reachable: {err or type(err).__name__}") from err
+            except (
+                aiohttp.ClientConnectorError,
+                aiohttp.ConnectionTimeoutError,
+            ) as err:
+                raise MessengerError("Discord not reachable") from err
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                if sending:
+                    raise MessengerSendUnconfirmedError() from err
+                raise MessengerError("Discord not reachable") from err
         raise DiscordApiError(429, 0, "Rate limited")
 
 
@@ -290,7 +304,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "media_send", "mentions",
+        {"any_reaction", "contact_send",
+         "delete_for_all", "edit", "forward", "media_send", "mentions",
          "presence", "reactions", "typing", "voice_send"}
     )
 
@@ -301,8 +316,10 @@ class DiscordModule(MessengerModule):
         self._hub = hub
         self._client = DiscordClient(hass, str(session["token"]))
         self.bot_id = str(session.get("bot_id") or "")
+        self.account_ids = (self.bot_id,)
         self._channels: dict[str, _Channel] = {}
         self._dm_channels: dict[str, str] = {}
+        self._dm_store: Store[list[dict[str, Any]]] | None = None
         self._guilds: dict[str, str] = {}
         self._messages: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
@@ -343,6 +360,43 @@ class DiscordModule(MessengerModule):
             except asyncio.CancelledError:
                 pass
             self._task = None
+        if self._dm_store is not None:
+            await self._dm_store.async_save(self._dm_snapshot())
+            self._dm_store = None
+
+    def _dm_snapshot(self) -> list[dict[str, Any]]:
+        """Keep just enough metadata for the list, never message bodies."""
+        return [
+            {
+                "id": cid,
+                "type": 1,
+                "name": channel.name,
+                "recipients": [{"id": channel.peer_id, "username": channel.name}],
+                "last_message_id": str(channel.last_id),
+            }
+            for cid, channel in self._channels.items()
+            if channel.kind == "user" and SNOWFLAKE_RE.fullmatch(cid)
+        ]
+
+    async def _restore_dms(self, bot_id: str) -> None:
+        """Bot READY does not include DMs. Scope saved channels to its user ID."""
+        if self._dm_store is not None or not SNOWFLAKE_RE.fullmatch(bot_id):
+            return
+        store = Store[list[dict[str, Any]]](
+            self.hass, 1, f"chatassistant.discord_dms.{bot_id}", private=True
+        )
+        for channel in await store.async_load() or []:
+            if (
+                isinstance(channel, dict)
+                and channel.get("type") == 1
+                and SNOWFLAKE_RE.fullmatch(str(channel.get("id")))
+            ):
+                self._add_channel(channel)
+        self._dm_store = store
+
+    def _save_dms(self) -> None:
+        if self._dm_store is not None:
+            self._dm_store.async_delay_save(self._dm_snapshot, 5)
 
     def _set_status(self, status: str, error: str | None = None) -> None:
         if status == self.status and error == self.error:
@@ -365,7 +419,14 @@ class DiscordModule(MessengerModule):
                 ) as ws:
                     fatal = await self._session(ws)
                 if fatal:
-                    self._set_status(STATUS_UNAUTHORIZED if fatal == "token_invalid" else STATUS_ERROR, fatal)
+                    if fatal == "intents_disallowed":
+                        fatal = await async_error_text(
+                            self.hass, messenger_action_error("discord_message_content")
+                        )
+                    if fatal == "token_invalid":
+                        self._set_status(STATUS_UNAUTHORIZED, fatal)
+                    else:
+                        self._set_status(STATUS_ERROR, fatal)
                     return
                 backoff = 2
             except asyncio.CancelledError:
@@ -421,7 +482,11 @@ class DiscordModule(MessengerModule):
                     await asyncio.sleep(1 + random.random() * 4)
                     break
                 elif op == 0:
-                    self._dispatch(str(payload.get("t") or ""), payload.get("d") or {})
+                    kind = str(payload.get("t") or "")
+                    data = payload.get("d") or {}
+                    if kind == "READY":
+                        await self._restore_dms(str((data.get("user") or {}).get("id")))
+                    self._dispatch(kind, data)
         finally:
             if heartbeat is not None:
                 heartbeat.cancel()
@@ -473,8 +538,7 @@ class DiscordModule(MessengerModule):
             self._resume_url = str(resume).rstrip("/") if resume else None
             user = data.get("user") or {}
             self.bot_id = str(user.get("id") or self.bot_id)
-            for channel in data.get("private_channels") or []:
-                self._add_channel(channel)
+            self.account_ids = (self.bot_id,)
             self._set_status(STATUS_CONNECTED)
         elif kind == "RESUMED":
             self._set_status(STATUS_CONNECTED)
@@ -501,8 +565,9 @@ class DiscordModule(MessengerModule):
             self._add_channel(data)
         elif kind == "CHANNEL_DELETE":
             channel = self._channels.pop(str(data.get("id") or ""), None)
-            if channel and channel.peer_id:
+            if channel and channel.kind == "user":
                 self._dm_channels.pop(channel.peer_id, None)
+                self._save_dms()
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
         elif kind == "MESSAGE_UPDATE":
@@ -597,6 +662,8 @@ class DiscordModule(MessengerModule):
         if last and SNOWFLAKE_RE.match(str(last)):
             entry.last_id = max(entry.last_id, int(last))
         self._channels[cid] = entry
+        if entry.kind == "user":
+            self._save_dms()
         return entry
 
     def _on_message(self, data: dict[str, Any]) -> None:
@@ -621,6 +688,8 @@ class DiscordModule(MessengerModule):
         message = self._message(data, cid)
         channel.last_id = max(channel.last_id, message.sort)
         channel.last = data
+        if channel.kind == "user":
+            self._save_dms()
         if not message.out:
             channel.unread += 1
         self._hub.emit(
@@ -959,12 +1028,22 @@ class DiscordModule(MessengerModule):
             if err.status == 403 or err.code in (50001, 50013, 50007):
                 raise MessengerError(home_text(self.hass, "discord_no_write")) from err
             raise
+        if not isinstance(result, dict) or not SNOWFLAKE_RE.fullmatch(
+            str(result.get("id") or "")
+        ):
+            raise MessengerSendUnconfirmedError()
+        # Decode before caching. A malformed receipt must not break later
+        # deliveries or poison the channel preview.
+        try:
+            sent = self._message(result, chat_id).to_dict()
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as err:
+            raise MessengerSendUnconfirmedError() from err
         self._remember(result)
         channel = self._channels.get(chat_id)
         if channel is not None:
             channel.last = result
             channel.last_id = max(channel.last_id, int(result.get("id") or 0))
-        return self._message(result, chat_id).to_dict()
+        return sent
 
     @staticmethod
     def _base_body(reply_to: str | None) -> dict[str, Any]:
@@ -999,7 +1078,13 @@ class DiscordModule(MessengerModule):
                     "replied_user": True,
                 }
             body["content"] = part
-            result = await self._post(chat_id, body)
+            try:
+                result = await self._post(chat_id, body)
+            except MessengerError as err:
+                if not index or isinstance(err, MessengerSendUnconfirmedError):
+                    raise
+                # Earlier parts arrived: sending all again would repeat them
+                raise MessengerSendUnconfirmedError(str(err)) from err
         return result
 
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
@@ -1221,11 +1306,14 @@ class DiscordModule(MessengerModule):
                     raise MessengerError(f"Download failed: HTTP {resp.status}")
                 if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
                     raise MessengerError("File too large")
-                body = await resp.content.read(MESSENGER_MEDIA_MAX_BYTES + 1)
-                if len(body) > MESSENGER_MEDIA_MAX_BYTES:
-                    raise MessengerError("File too large")
+                body = bytearray()
+                # read(n) would stop after the data that has arrived so far
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    body += chunk
+                    if len(body) > MESSENGER_MEDIA_MAX_BYTES:
+                        raise MessengerError("File too large")
                 mime = str(attachments[0].get("content_type") or resp.content_type or "application/octet-stream")
-                return body, mime.split(";")[0].strip()
+                return bytes(body), mime.split(";")[0].strip()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise MessengerError(f"Download failed: {err or type(err).__name__}") from err
 
