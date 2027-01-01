@@ -170,6 +170,7 @@ const CA_CHAT_ACTIVITY_SEND_MS = 4000; // how often a running status is repeated
 const CA_DOORBELL_FALLBACK_MS = 15000; // slow go2rtc streams (Eufy ~6–10 s) get time before the HA camera joins
 const CA_DOORBELL_GIVE_UP_MS = 25000; // then say so, but keep both players trying
 const CA_CAMERA_VIEW_MS = 120000;
+const CA_CAMERA_TALK_MS = 300000; // a forgotten microphone closes, as on the Reolink cameras
 const CA_CAMERA_VIEW_KEY = 'chatassistant_camera_view_duration';
 const CA_CAMERA_VIEW_DURATIONS = { '2m': CA_CAMERA_VIEW_MS, '10m': 600000, open: 0 };
 function caCameraViewChoice() {
@@ -9849,7 +9850,9 @@ class ChatAssistantDock extends HTMLElement {
         view.player.speaking = active;
         view.player._syncSound();
       };
+      let limit;
       const reset = () => {
+        clearTimeout(limit);
         speaking(false);
         view.live = null;
         if (talk) talk.setAttribute('aria-pressed', 'false');
@@ -9861,6 +9864,8 @@ class ChatAssistantDock extends HTMLElement {
       view.live = {
         profile_id: camera.id, talkback: camera.talkback, index,
         onAir: () => {
+          clearTimeout(limit);
+          limit = setTimeout(() => view.live?.dispose?.(), CA_CAMERA_TALK_MS);
           speaking(true);
           talk.setAttribute('aria-pressed', 'true');
           label.textContent = caT('Stoppen');

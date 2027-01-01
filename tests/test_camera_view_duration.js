@@ -182,3 +182,43 @@ test("settings UI row renders 3 choices with mobile-safe 44px styles and transla
   assert.match(source, /'Livebild läuft':\s*'Live view runs for'/);
   assert.match(source, /'Solange die Ansicht offen ist':\s*'While the view is open'/);
 });
+
+test("a forgotten microphone at a doorbell closes after five minutes", () => {
+  const timers = new Map();
+  let nextId = 1;
+  let live;
+  const Dock = vm.runInNewContext(`
+    ${section("const CA_CAMERA_TALK_MS =", "\nconst CA_CAMERA_VIEW_KEY")}
+    (class {
+      ${section("  _bindTalkback(view, talk, quick) {", "  /** Offer to interpret at the door.")}
+    })
+  `, {
+    caT: (text) => text,
+    setTimeout: (fn, ms) => { timers.set(nextId, { fn, ms }); return nextId++; },
+    clearTimeout: (id) => timers.delete(id),
+  });
+  const dock = new Dock();
+  dock._watchVisit = (_visit, started) => {
+    live = started;
+    live.dispose = () => live.onEnd();
+  };
+  const label = { textContent: "" };
+  const talk = { querySelector: () => label, setAttribute() {} };
+  const view = { camera: { id: "door" }, live: null, player: { _syncSound() {} } };
+  dock._bindTalkback(view, talk, null);
+
+  talk.onclick();
+  live.onAir();
+  assert.equal(timers.size, 1);
+  const [limit] = [...timers.values()];
+  assert.equal(limit.ms, 300000);
+  limit.fn();
+  assert.equal(view.live, null, "the microphone is closed");
+  assert.equal(view.player.speaking, false);
+
+  talk.onclick();
+  live.onAir();
+  talk.onclick();
+  assert.equal(view.live, null);
+  assert.equal(timers.size, 0, "stopping by hand clears the limit");
+});
