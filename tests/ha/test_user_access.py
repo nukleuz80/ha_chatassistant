@@ -368,6 +368,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "babyphone_reset": (ADMIN, {}),
     "babyphone_retrain": (ADMIN, {}),
     "call": ("calls, own station", {"caller_id": "st_parent", "target_id": "all"}),
+    "door_camera_audio_test": (ADMIN, {"camera_entity": "camera.x"}),
     "door_decision": (ADMIN, {"session": "x", "answer": False}),
     "door_flow_get": (ADMIN, {"profile_id": "x"}),
     "door_flow_reset": (ADMIN, {"profile_id": "x"}),
@@ -378,6 +379,7 @@ SERVICES: dict[str, tuple[str, dict[str, Any]]] = {
     "reload_cards": (ADMIN, {}),
     "search_transcripts": ("history", {"query": "x"}),
     "send_broadcast_message": (ADMIN, {"message": "x"}),
+    "send_messenger_message": (ADMIN, {"messenger": "signal", "contact": "c1", "message": "test"}),
     "set_dnd": (OWN, {**PARENT, "dnd": True}),
     "set_presence": (OWN, {**PARENT, "presence": "dnd"}),
     "set_quiet": (OWN, PARENT),
@@ -511,3 +513,76 @@ async def test_options_flow_without_users(
     await configure(flow["flow_id"], {"next_step_id": "data_privacy"})
     result = await configure(flow["flow_id"], {"next_step_id": "user_access"})
     assert result["reason"] == "no_restrictable_users"
+
+
+def _record(kind: str, record_id: str, user_id: str | None) -> dict[str, Any]:
+    """A finished call of the household, answered at a station of user_id."""
+    return {
+        "id": record_id,
+        "kind": kind,
+        "started": 1000.0,
+        "status": "missed",
+        "participants": [
+            {"id": "ext", "remote": True, "user_id": None},
+            {"id": "st_kid", "remote": False, "user_id": user_id},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("areas", "expected"),
+    [
+        (["history"], ["call"]),
+        (["history", "phone"], ["call", "landline"]),
+        (["history", "cameras"], ["call", "door"]),
+        (None, ["call", "landline", "door"]),
+    ],
+)
+async def test_call_log_follows_phone_and_camera_areas(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: MockUser,
+    hass_read_only_access_token: str,
+    restrict: Restrict,
+    areas: list[str] | None,
+    expected: list[str],
+) -> None:
+    """Landline calls need the phone area, the door sign needs the cameras."""
+    await restrict(areas)
+    manager = hass.data[DOMAIN]["session_manager"]
+    user_id = hass_read_only_user.id
+    manager.call_log._records[:0] = [
+        _record("call", "call", user_id),
+        _record("phone", "landline", user_id),
+        _record("door_sign", "door", user_id),
+    ]
+    client = await hass_ws_client(access_token=hass_read_only_access_token)
+    card = Card(client, "st_kid")
+    await card.cmd("chatassistant/register", station_id="st_kid", name="Tablet")
+    answer = await card.cmd("chatassistant/call_log/list", station_id="st_kid")
+    assert [r["id"] for r in answer["result"]["records"]] == expected
+    export = await manager.async_export_user_data(user_id)
+    assert [r["id"] for r in export["call_log"]] == expected
+
+
+async def test_call_log_areas_leave_administrators_alone(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: MockUser,
+    entry: MockConfigEntry,
+) -> None:
+    """A stored restriction does not narrow an administrator's call log."""
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "user_areas": {hass_admin_user.id: ["history"]}},
+    )
+    await hass.async_block_till_done()
+    manager = hass.data[DOMAIN]["session_manager"]
+    manager.call_log._records[:0] = [
+        _record("phone", "landline", None),
+        _record("door_sign", "door", None),
+    ]
+    card = Card(await hass_ws_client(), "st_admin")
+    await card.cmd("chatassistant/register", station_id="st_admin", name="Desk")
+    answer = await card.cmd("chatassistant/call_log/list", station_id="st_admin")
+    assert [r["id"] for r in answer["result"]["records"]] == ["landline", "door"]

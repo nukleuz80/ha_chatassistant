@@ -128,3 +128,9 @@ After an update, every open page shows the old card until it is reloaded. As an 
 ## What should I include in a bug report?
 
 Include the ChatAssistant version from the card header, the browser or Companion app, and the steps that reproduce the problem. If the problem persists, use the [diagnostics download](Privacy-and-GDPR#download-diagnostics).
+
+## Why can I receive messages from a friend but cannot reply?
+
+Incoming messages do not prove that the return route works. Check the friend menu or chat on both sides. If the name cannot be resolved or the private address is refused, use a room code or configure an external HTTPS address on the inviting side. For a LAN or Tailscale, [allow each other’s exact origins](Friends-and-Remote-Connections#friends-on-a-lan-or-tailscale). If the QR warning says the address is missing, set it and generate a new code before sharing.
+
+For a certificate error, check the hostname, certificate chain and expiry. For no response, check the route, firewall and port. Re-enter the matching PIN or request a new invitation if the old one expired or was used. A missing ping response means unreachable. Only a successful reply without version information suggests an older version.

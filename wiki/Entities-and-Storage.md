@@ -27,7 +27,7 @@ call sensors directly. You can leave the page open without refreshing it.
 | `sensor.chatassistant_hub_talk_time_today`<br>`sensor.chatassistant_hub_gesprachszeit_heute` | Today's talk time in `min` *(optional)* | `calls` (answered calls count). Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_talk_time_this_month`<br>`sensor.chatassistant_hub_gesprachszeit_diesen_monat` | Monthly talk time in `min` *(optional)* | `calls`. Requires *Statistics sensors* enabled. |
 | `sensor.chatassistant_hub_calls_today`<br>`sensor.chatassistant_hub_anrufe_heute` | Answered calls today *(optional)* | Resets at midnight. Requires *Statistics sensors* enabled. |
-| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name/ID of most recent missed caller). |
+| `sensor.chatassistant_hub_missed_calls_today`<br>`sensor.chatassistant_hub_verpasste_anrufe_heute` | Missed calls today *(optional)* | `last_caller` (name of the most recent missed caller; for the landline only a name from the phone book, never a number). |
 | `sensor.chatassistant_hub_messages_today`<br>`sensor.chatassistant_hub_nachrichten_heute` | Messenger messages today *(optional)* | `received`, `sent`. Requires *Statistics sensors* **and** *Count messenger messages* enabled. |
 
 ## Binary Sensors
@@ -52,6 +52,10 @@ call sensors directly. You can leave the page open without refreshing it.
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_quiet`<br>`switch.chatassistant_hub_<station>_lautlos` | Quiet mode per local station | `on` = calls arrive without ringtone, Echo announcement, or push sound (until turned off; set duration via `chatassistant.set_quiet`). Attributes: `station_id`, `until`, `connected`. Stations unseen for 30 days are cleaned up. |
 
+## Incoming switches and covers
+
+When a friend [allows control](Friends-and-Remote-Connections#let-a-friend-control-a-device), lights, switches, input booleans and fans appear as `switch` entities and covers as `cover` entities. HA actions require a local administrator to opt in per device. The other home supplies the state. Mirrors remain unavailable after a restart until the first update.
+
 ## Presence selector
 
 `select.chatassistant_hub_presence_mode` (German default `select.chatassistant_hub_prasenzstatus`) sets hub presence to `online`, `away`, `dnd` or `invisible`. When a timed status is set in the card or via `chatassistant.set_presence`, the selector exposes `until`.
@@ -74,6 +78,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 
 ### Protected Store Files under `/config/.storage/`
 
+* `chatassistant.shared_entities.<entry_id>` – [Shared entities](Friends-and-Remote-Connections#share-entities) live on a separate device per friend. ChatAssistant stores descriptions, deadlines and delivery bookkeeping without readings or command sessions. The selection lives in the integration options.
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
 * `chatassistant.quiet` – Known local stations & active quiet timers
 * `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
@@ -83,6 +88,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.babyphone_stats` – Daily counts for the baby monitor and noise guard (counts, device ID & device name only)
 * `chatassistant.child_unread` – Unread counts of the child messenger (user, account and contact IDs, counts only)
 * `chatassistant.babyphone` – Learned sound features of the baby monitor, no audio
+* `chatassistant.dream_post` – List of the [dream jar post](Baby-Monitor#dream-jar-post-a-voice-in-a-golden-jar), its recordings are in `/config/chatassistant/dream_post`
 * `chatassistant.babyphone_receivers` – Phones selected for baby monitor alerts
 * `chatassistant.door` – Settings and public texts of the classic door assistant
 * `chatassistant.door_flows` – Custom conversation flows of the autonomous door assistant
@@ -90,6 +96,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.bridges` – Family groups with members and approvals
 * `chatassistant.translations` – Live translation cache
 * `chatassistant.scheduled` – Scheduled messenger messages (persists across restarts)
+* `chatassistant.once_texts` – One-time text deletion tasks with messenger, account fingerprint, chat and message IDs, deadlines and retry status. No message text. After a final deletion failure, ChatAssistant keeps this metadata without an expiry date so that reloading the chat cannot archive the text.
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger sessions and local Signal history
@@ -97,6 +104,7 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.presence` and `chatassistant.user_mutes` — hub/station presence and per-user muted contacts or chats.
 * `chatassistant_archive.sqlite3` — optional local messenger archive and imported WhatsApp history.
 * `chatassistant.weekly_review` — latest weekly review.
+* `chatassistant.archived_chats` — up to 1,000 archived messenger chats per Home Assistant user with service, chat ID, name and type. Removed when the user is deleted.
 * `chatassistant.starred` — up to 2,000 starred messenger messages per Home Assistant user, with short previews. Stars follow the message archive retention setting and are removed when the user is deleted. See [starred messages](Messenger-Modules#starred-messages) for the card controls.
 
 ## Registered HTTP Endpoints

@@ -1,6 +1,7 @@
 """Sensor platform for ChatAssistant."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -32,6 +33,7 @@ from .entity import ChatAssistantEntity
 from .messenger import MessengerHub
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
+from .shared_entities import Mirror
 
 PARALLEL_UPDATES = 0
 
@@ -51,6 +53,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up ChatAssistant sensors from a config entry."""
     manager: SessionManager = entry.runtime_data.session_manager
+    if sharing := manager.remote.sharing:
+        sharing.platforms["sensor"] = (SharedSensor, async_add_entities)
 
     entities: list[SensorEntity] = [
         ChatAssistantOnlineStationsSensor(manager, entry.entry_id),
@@ -321,15 +325,46 @@ class ChatAssistantStatsSensor(ChatAssistantBaseSensor):
         if self._key == "missed_calls_today":
             missed = [r for r in records if r.get("status") == "missed"]
             last = missed[0] if missed else None
-            return {"last_caller": _caller_name(last) if last else None}
+            lookup = self._manager.phone.phonebook.lookup
+            return {"last_caller": _caller_name(last, lookup) if last else None}
         answered = [r for r in records if r.get("status") == "answered"]
         return {"calls": len(answered)} if self._key.startswith("talk_time") else {}
 
 
-def _caller_name(record: dict[str, Any]) -> str | None:
+def _caller_name(
+    record: dict[str, Any], lookup: Callable[[str], str]
+) -> str | None:
+    """Who called, readable by every user: a landline number never gets in."""
     caller = record.get("caller")
+    if str(caller).startswith("tel:"):
+        return lookup(str(caller)[4:]) or None
     for part in record.get("participants") or []:
         if part.get("id") == caller:
             name: str | None = part.get("name")
             return name
     return caller
+
+
+class SharedSensor(Mirror, SensorEntity):
+    """Numeric reading without access to the source device."""
+
+    _attr_icon = "mdi:chart-line"
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.reading.value
+        return value if isinstance(value, (float, int)) else None
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self.reading.unit
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        value = self.reading.device_class
+        return SensorDeviceClass(value) if value else None
+
+    @property
+    def state_class(self) -> SensorStateClass | None:
+        value = self.reading.state_class
+        return SensorStateClass(value) if value else None

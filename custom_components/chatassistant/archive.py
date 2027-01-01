@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections import OrderedDict
+from collections.abc import Callable
 from copy import deepcopy
 from datetime import datetime
 import hashlib
@@ -179,6 +180,8 @@ class MessageArchive:
         ] = OrderedDict()
         self.enabled = False
         self.retention_days = 0
+        # Messages that must never be stored, set by the one-time texts
+        self.skip: Callable[[dict[str, Any]], bool] | None = None
         self._backup_paused = False
         self._backup_resume_event: asyncio.Event | None = None
         self._backup_buffer: list[tuple[list[dict[str, Any]], str]] = []
@@ -694,6 +697,8 @@ class MessageArchive:
 
     async def async_record_many(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
         """Persist multiple messages in one transaction."""
+        if self.skip is not None:
+            messages = [message for message in messages if not self.skip(message)]
         if not messages:
             return 0
         if self._backup_paused:

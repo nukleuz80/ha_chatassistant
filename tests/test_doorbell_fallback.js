@@ -252,6 +252,8 @@ test("confirmed unlock still runs after the pop-up was closed (v2.75.7)", async 
   assert.equal(JSON.stringify(calls), JSON.stringify([["script", "turn_on", { entity_id: "script.tuer" }]]));
 });
 
+const visitStatus = source.slice(source.indexOf("function caVisitStatus("), source.indexOf("function caVisitNames("));
+
 test("one click corrects the live visit type without speaking or unlocking", async () => {
   class Element {
     constructor() { this.children = []; }
@@ -261,7 +263,7 @@ test("one click corrects the live visit type without speaking or unlocking", asy
   }
   const names = source.slice(source.indexOf("function caVisitNames("), source.indexOf("function caChatMid("));
   const watch = source.slice(source.indexOf("  async _watchVisit("), source.indexOf("  _renderDoorbell() {"));
-  const dock = vm.runInNewContext(names + "\n({" + watch + "})", {
+  const dock = vm.runInNewContext(visitStatus + names + "\n({" + watch + "})", {
     caT: text => text, clearTimeout,
     document: { createElement: () => new Element() },
     window: { addEventListener() {}, removeEventListener() {} },
@@ -278,9 +280,12 @@ test("one click corrects the live visit type without speaking or unlocking", asy
   dock._rt = { state: { _hass: hass, _stationId: "test" } };
   dock._doorbell = { event_id: "visit" };
   const host = new Element();
+  const status = {};
+  host.parentElement = { querySelector: () => status };
   await dock._watchVisit(host);
   const state = { phase: "listen", owner: false, lines: ["hello", "reply"], choices: ["unknown", "parcel"], quick: [] };
   await publish({ ...state, kind: "unknown" });
+  assert.equal(status.textContent, "Assistent hört zu");
   const group = host.children.find(item => item.role === "group");
   assert.deepEqual(group.children.map(btn => btn.textContent), ["Paket"]);
   group.children[0].onclick();
@@ -313,7 +318,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
       createBuffer(_, length) { return { duration: length / 16000, getChannelData: () => new Float32Array(length) }; }
       createBufferSource() { return { connect() {}, start() { played.push(this.buffer); } }; }
     }
-    const dock = vm.runInNewContext("({" + watch + "})", {
+    const dock = vm.runInNewContext(visitStatus + "\n({" + watch + "})", {
       AudioContext, clearTimeout, atob, caT: text => text, caPlaybackSession: () => {},
       caBytesToBase64: bytes => Buffer.from(bytes).toString("base64"),
       document: { createElement: () => new Element() },
@@ -332,6 +337,7 @@ test("timer starts the door microphone once and takeover relays PCM in both dire
     dock._rt = { state: { _hass: hass, _stationId: "test" } };
     dock._doorbell = { event_id: "visit" };
     const host = new Element();
+    host.parentElement = { querySelector: () => ({}) };
     await dock._watchVisit(host);
     await publish({ phase: "ready", lines: [] });
     assert.equal(calls.length, 0);
@@ -434,6 +440,7 @@ test("popup binds the discovered speaker and preserves the quick reply order", a
     _rt: { state: { _hass: { user: { is_admin: true } } }, cameras: [camera] },
     _doorbellVideoSession: { _syncSound() {} },
     _bindTalkback: context.Dock.prototype._bindTalkback,
+    _bindTranslate() {},
     _watchVisit: (_, live) => { selection = live.index; },
   };
   await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
@@ -613,4 +620,121 @@ test("opening too long after the ring says so instead of a general error", async
     }
     assert.equal(card._doorbellUnlocking, false);
   }
+});
+
+test("linked camera has one doorbell tab, text speech and one view during a ring", () => {
+  const { context, card, render } = cameraMarkup();
+  const camera = { kind: "doorbell", id: "bell", name: "Demo", speech_camera_id: "yard", can_talk: true };
+  card._rt.cameras = [camera];
+  card._hass.user.is_admin = false;
+  Object.assign(card, {
+    _unseenTranscriptCount: () => 0, _may: key => key === "cameras",
+    _statsAvailable: () => false, _xploraTabAvailable: () => false,
+    _cameraIcon: context.Card.prototype._cameraIcon,
+    _refreshTabBar() {}, _loadCameraHistory() {},
+    _cameraView: { camera, root: { isConnected: true }, player: {} },
+  });
+  const tabs = context.Card.prototype._defaultTabs.call(card);
+  assert.deepEqual(Array.from(tabs, tab => tab.id), ["cam:bell"]);
+  assert.match(render(camera), /id="cameraTalk"[^>]*aria-pressed="false"\s*>/);
+  assert.match(render(camera), /id="cameraSay"/);
+  context.document = { hidden: false };
+  context.setTimeout = () => 1;
+  assert.equal(context.Card.prototype._showCameraRing.call(card, {
+    profile_id: "bell", event_id: "ring",
+  }), true, "the current view handles the ring without a second player");
+});
+
+test("device openers require confirmation in the popup and the camera tab", async () => {
+  const part = start => source.slice(source.indexOf(start), source.indexOf("\n  }\n", source.indexOf(start)) + 4);
+  const calls = [], questions = [];
+  let consent = false;
+  const card = vm.runInNewContext(`(() => {
+    ${source.slice(source.indexOf("function caConfirmDoorUnlock("), source.indexOf("function caCameraStatusHtml("))}
+    return {
+      ${part("  async _unlockDoorbell() {")},
+      ${part("  async _unlockCameraView(")},
+      ${part("  _cameraCommand(type, view) {")}
+    };
+  })()`, {
+    caDialog: async (_, options) => { questions.push(options); return consent; },
+    caT: String, caToast() {}, performance: {}, setTimeout() {},
+  });
+  card.shadowRoot = { getElementById: () => null };
+  card._hass = { callWS: async command => calls.push(command) };
+  card._stationId = "desk";
+  card._rt = { state: card };
+  card._doorbell = { event_id: "ring", profile_id: "bell", unlock_device: true };
+  card._cameraView = { camera: { id: "bell", unlock_device: true } };
+  for (consent of [false, true]) {
+    await card._unlockDoorbell();
+    await card._unlockCameraView(card._cameraView, {});
+    assert.equal(calls.length, consent ? 2 : 0);
+  }
+  assert.equal(questions.length, 4);
+  assert.ok(questions.every(q => q.danger && !q.message.includes("5 Sekunden")));
+  for (const command of calls) assert.deepEqual({ ...command }, {
+    type: "chatassistant/camera_unlock", station_id: "desk", profile_id: "bell",
+  });
+});
+
+test("linked ring popup uses the original camera for live and typed speech", async () => {
+  const { context } = cameraMarkup();
+  const camera = { id: "bell", linked_camera: true, speech_camera_id: "yard", can_talk: true };
+  const talk = { hidden: true, querySelector: () => ({}), setAttribute() {} };
+  const input = { value: "Hello" }, send = {};
+  const form = { querySelector: key => key === "input" ? input : send };
+  const slot = { insertAdjacentHTML(where, html) { assert.match(html, /id="cameraSay"/); } };
+  const host = {
+    isConnected: true,
+    querySelector: key => ({ "#cameraTalk": talk, "#cameraTranslate": slot, "#cameraSay": form })[key],
+  };
+  const dock = {
+    _rt: { state: { _hass: { user: { is_admin: false } }, _stationId: "desk" }, cameras: [camera] },
+    _doorbellVideoSession: { _syncSound() {} },
+  };
+  const calls = [];
+  context.caSpeakThroughCamera = args => { calls.push(args); return args.onEnd; };
+  await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
+  assert.equal(talk.hidden, false);
+  talk.onclick();
+  talk.onclick();
+  form.onsubmit({ preventDefault() {} });
+  assert.deepEqual(calls.map(c => [c.cameraId, c.stationId, c.text]), [
+    ["yard", "desk", undefined], ["yard", "desk", "Hello"],
+  ]);
+  // An existing profile can also offer provider-specific quick replies.
+  dock._rt.state._hass.user.is_admin = true;
+  camera.talkback = true;
+  camera.quick = ["Demo"];
+  const buttons = [];
+  const select = host.querySelector;
+  host.querySelector = key => key === "#cameraQuick"
+    ? { append: btn => buttons.push(btn) } : select(key);
+  context.document = { createElement: () => ({}) };
+  dock._bindTalkback = context.Dock.prototype._bindTalkback;
+  dock._bindTranslate = () => {};
+  await context.Dock.prototype._ringTalkback.call(dock, host, camera.id);
+  assert.deepEqual(buttons.map(btn => btn.textContent), camera.quick);
+  talk.onclick();
+  assert.equal(calls[2].cameraId, "yard");
+});
+
+test("a linked card ring keeps the opener in the popup and pauses the other player", () => {
+  const { context, card } = cameraMarkup();
+  context.document = { hidden: false };
+  card._cameraView = {
+    camera: { kind: "doorbell", id: "bell", linked_camera: true, card_button: true },
+    root: { isConnected: true }, player: {},
+  };
+  card._pauseCameraView = () => { card._cameraView.player = null; };
+  assert.equal(context.Card.prototype._showCameraRing.call(card, { profile_id: "bell" }), false);
+  assert.equal(card._cameraView.player, null);
+  card._cameraView.camera.card_button = false;
+  card._cameraView.player = {};
+  card._hass.user.is_admin = true;
+  assert.equal(context.Card.prototype._showCameraRing.call(card, {
+    profile_id: "bell", door_assistant: true,
+  }), false);
+  assert.equal(card._cameraView.player, null);
 });

@@ -720,3 +720,35 @@ for (const [tab, entry] of [
       .filter((item) => item.checked).map((item) => item.value), ['sat', 'sun']);
   });
 }
+
+test('the track comes from the websocket command of the Xplora integration', async () => {
+  const { XploraChatController } = await import('../custom_components/chatassistant/cards/xplora-chat.js');
+  const history = { entry_id: 'account', wuid: 'watch' };
+  const overview = { day: '2026-01-02', today: '2026-01-02', fix: { lat: 1, lng: 2, tm: 5e12 / 3 }, history };
+  const requests = [];
+  let answer;
+  const controller = new XploraChatController(async (message) => {
+    requests.push(message);
+    if (message.type === 'chatassistant/xplora/movement') return { ...overview };
+    if (answer instanceof Error) throw answer;
+    return { points: answer };
+  }, () => {});
+  answer = [
+    { lat: 3, lng: 4, tm: 1767312000, addr: 'private' }, { lat: 91, lng: 4, tm: 1767312000 },
+    { lat: '3', lng: 4, tm: 1767312000 }, { lat: 5, lng: 6, tm: 1767312060000 }, { lat: 5, lng: 6 },
+  ];
+  let data = await controller.movement({ entity_id: 'sensor.demo' });
+  assert.deepEqual(requests[1], { type: 'xplora_watch/location_history', ...history, day: '2026-01-02' });
+  assert.deepEqual(data.points, [{ lat: 3, lng: 4, tm: 1767312000000 }, { lat: 5, lng: 6, tm: 1767312060000 }]);
+  assert.deepEqual(data.fix, data.points[1], 'the newer point is the last position');
+  assert.equal('history' in data, false);
+  answer = Object.assign(new Error(), { code: 'unknown_command' });
+  data = await controller.movement({ entity_id: 'sensor.demo' });
+  assert.deepEqual([data.points, data.fix.lat], [[], 1]);
+  answer = Object.assign(new Error(), { code: 'unauthorized' }); // Xplora login, not our permission
+  await assert.rejects(controller.movement({ entity_id: 'sensor.demo' }), { message: 'history' });
+  overview.history = null;
+  requests.length = 0;
+  await controller.movement({ entity_id: 'sensor.demo' });
+  assert.equal(requests.length, 1);
+});

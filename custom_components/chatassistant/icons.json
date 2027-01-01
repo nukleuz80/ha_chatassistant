@@ -23,6 +23,12 @@
     },
     "set_quiet": {
       "service": "mdi:bell-off-outline"
+    },
+    "send_messenger_message": {
+      "service": "mdi:message-arrow-right-outline"
+    },
+    "door_camera_audio_test": {
+      "service": "mdi:cctv"
     }
   },
   "entity": {

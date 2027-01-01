@@ -29,7 +29,7 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
-from .. import door_audio, door_dialog
+from .. import camera_talk, door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
 from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
@@ -43,11 +43,24 @@ from ..const import (
     STATUS_CONNECTED,
 )
 from ..door_flow import vocabulary
-from ..doorbell import ADAPTER_EUFY, EVENT_DOORBELL, DoorbellProfile, DoorVisit
+from ..doorbell import (
+    ADAPTER_EUFY,
+    EVENT_DOORBELL,
+    DoorbellManager,
+    DoorbellProfile,
+    DoorVisit,
+)
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
 from ..session_manager import SessionManager
-from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..snapshots import (
+    delete_snapshot,
+    door_snapshot_url,
+    save_snapshot,
+    snapshot_path,
+    snapshot_url,
+)
+from ..speech import voice_options
 from ..texts import home_text
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station
@@ -242,6 +255,7 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "my_label": registered.label,
+            "in_call": bool(registered.current_peer_id or registered.conference_id),
             "manual_name": manager.quiet.manual_name(station_id),
             "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url()
@@ -412,7 +426,7 @@ class _EufyVisit(DoorVisit):
                 if pipeline.tts_engine is None or pipeline.tts_language is None:
                     raise ValueError
                 speaker = door_dialog.get_speaker(self.hass, pipeline.tts_engine)
-                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                options = voice_options(speaker, pipeline.tts_voice)
                 async with asyncio.timeout(10):
                     _, data = await speaker.async_get_tts_audio(
                         reply, pipeline.tts_language, options
@@ -435,6 +449,20 @@ class _EufyVisit(DoorVisit):
             self.stop("failed")
         finally:
             self.stop()
+
+
+def _take_over(
+    doors: DoorbellManager, profile: DoorbellProfile
+) -> tuple[bool, asyncio.Task[None] | None]:
+    """End the assistant at this door. Its task still has to release the device."""
+    active = doors.visit
+    if active is None:
+        return True, None
+    if active.profile is not profile or active.phase not in ("autonomous", "ready"):
+        return False, None
+    previous = active.task
+    active.stop("accepted")
+    return True, previous
 
 
 async def _prepare_talkback(
@@ -461,13 +489,10 @@ async def _prepare_talkback(
         reply = replies[index]
 
     doors = manager.doorbells
-    previous = None
-    if active := doors.visit:
-        if active.profile is not profile or active.phase not in ("autonomous", "ready"):
-            connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
-            return
-        previous = active.task
-        active.stop("accepted")
+    free, previous = _take_over(doors, profile)
+    if not free:
+        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+        return
 
     visit = doors.visit = _EufyVisit(doors, profile, uuid.uuid4().hex)
     visit.auto.cancel()
@@ -514,6 +539,21 @@ async def live_door_station(
     return ""
 
 
+def _camera_speaker(
+    hass: HomeAssistant, connection: ActiveConnection, camera: dict[str, str]
+) -> camera_talk.Speaker | None:
+    """Speaking needs control of the camera, not only its picture."""
+    speaker = camera_talk.find_speaker(hass, camera)
+    allowed = connection.user.permissions.check_entity
+    if (
+        speaker
+        and allowed(speaker.entity_id, POLICY_CONTROL)
+        and allowed(camera["camera_entity"], POLICY_CONTROL)
+    ):
+        return speaker
+    return None
+
+
 @ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
 )
@@ -528,6 +568,19 @@ async def ws_cameras(
     manager = _get_manager(hass)
     can_access = connection.user.permissions.check_entity
     target = await live_door_station(manager, connection, msg["station_id"])
+    profiles = _camera_profiles(manager, connection, msg["station_id"])
+    visible = {p.id for p in profiles}
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    links = {
+        c["camera_entity"]: c for c in manager.cameras if c.get("doorbell_id") in active
+    }
+    # Keep unrelated legacy profiles intact. When several profiles use one
+    # camera, the explicitly selected one owns its tab wherever it is visible.
+    chosen = {
+        entity: camera["doorbell_id"]
+        for entity, camera in links.items()
+        if camera["doorbell_id"] in visible
+    }
     cameras = [
         {
             "id": profile.id,
@@ -538,6 +591,11 @@ async def ws_cameras(
                     "talkback": True,
                     "listen": True,
                     "quick": await _replies(hass, profile),
+                    **(
+                        {"translate": translate}
+                        if (translate := door_translate.offer(hass, profile))
+                        else {}
+                    ),
                 }
                 if connection.user.is_admin and _talkback(profile)
                 else {"can_talk": True}
@@ -556,17 +614,27 @@ async def ws_cameras(
             and not profile.card_button
             and can_access(profile.opener, POLICY_CONTROL),
             **({"unlock_lock": True} if profile.unlock_lock else {}),
+            **({"unlock_device": True} if profile.unlock_device else {}),
             **({"card_button": True} if profile.card_button else {}),
         }
-        for profile in _camera_profiles(manager, connection, msg["station_id"])
+        for profile in profiles
+        if chosen.get(profile.camera_entity, profile.id) == profile.id
     ]
+    for tab in cameras:
+        if tab["camera_entity"] in chosen:
+            camera = links[tab["camera_entity"]]
+            tab["linked_camera"] = True
+            if _camera_speaker(hass, connection, camera):
+                tab.update(can_talk=True, speech_camera_id=camera["id"])
     for camera in manager.cameras:
         entity_id = camera["camera_entity"]
-        if not can_access(entity_id, POLICY_READ):
+        if entity_id in links or not can_access(entity_id, POLICY_READ):
             continue
         state = hass.states.get(entity_id)
+        speaker = _camera_speaker(hass, connection, camera)
         cameras.append(
             {
+                **({"can_talk": True} if speaker else {}),
                 "id": camera["id"],
                 "kind": "camera",
                 "name": camera.get("name") or (state.name if state else entity_id),
@@ -577,6 +645,118 @@ async def ws_cameras(
             }
         )
     connection.send_result(msg["id"], {"cameras": cameras})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_talk",
+        vol.Required("station_id"): str,
+        vol.Required("camera_id"): str,
+        vol.Optional("text"): vol.All(
+            str, vol.Strip, vol.Length(min=1, max=camera_talk.MAX_TEXT)
+        ),
+    }
+)
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_talk(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Speak through a camera while the subscription lasts."""
+    manager = _get_manager(hass)
+    camera = next((c for c in manager.cameras if c["id"] == msg["camera_id"]), None)
+    if (
+        camera
+        and (link := camera.get("doorbell_id"))
+        and any(p.id == link and p.enabled for p in manager.doorbells.profiles)
+        and not any(
+            p.id == link
+            for p in _camera_profiles(manager, connection, msg["station_id"])
+        )
+    ):
+        raise Unauthorized
+    speaker = camera and _camera_speaker(hass, connection, camera)
+    if not camera or not speaker:
+        raise Unauthorized
+    voice = camera.get("talk_pipeline") or manager.doorbells.pipeline
+    # Different stream entities can share one physical speaker.
+    key = (speaker.entry.entry_id, speaker.channel)
+    if key in manager.camera_talks:
+        connection.send_error(msg["id"], "busy", "Somebody already talks here")
+        return
+
+    def send(data: dict[str, Any]) -> None:
+        if msg["id"] in connection.subscriptions:
+            connection.send_message(event_message(msg["id"], data))
+
+    owner = None if "text" in msg else (connection, msg["station_id"], msg["camera_id"])
+    talk = camera_talk.CameraTalk(hass, speaker, send, owner)
+
+    async def speak() -> None:
+        try:
+            audio = None
+            if text := msg.get("text"):
+                audio = await camera_talk.synthesize(hass, text, voice)
+        except Exception as err:  # noqa: BLE001 - contain provider errors
+            _LOGGER.warning("Camera speech unavailable (%s)", type(err).__name__)
+            send({"phase": "failed"})
+            return
+        await talk.run(audio)
+
+    task = hass.async_create_background_task(speak(), "Camera talk", eager_start=False)
+    manager.camera_talks[key] = (talk, task)
+
+    @callback
+    def cancel() -> None:
+        if not task.cancelling():
+            task.cancel()
+
+    # The client belongs to this loaded Reolink entry, including while TTS runs.
+    unsubscribe = speaker.entry.async_on_state_change(cancel)
+
+    @callback
+    def finished(done: asyncio.Task[None]) -> None:
+        unsubscribe()
+        manager.camera_talks.pop(key)
+        if done.cancelled():
+            send({"phase": "failed"})
+
+    task.add_done_callback(finished)
+    connection.subscriptions[msg["id"]] = cancel
+    connection.send_result(msg["id"])
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_talk_audio",
+        vol.Required("station_id"): str,
+        vol.Required("camera_id"): str,
+        vol.Required("pcm"): vol.All(str, vol.Length(max=8192)),
+    }
+)
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_talk_audio(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take one microphone packet from the station that opened the talk."""
+    owner = (connection, msg["station_id"], msg["camera_id"])
+    for talk, task in _get_manager(hass).camera_talks.values():
+        if talk.owner == owner and not task.cancelling() and not task.done():
+            try:
+                pcm = base64.b64decode(msg["pcm"], validate=True)
+            except ValueError:
+                break
+            if len(pcm) != camera_talk.PACKET:
+                break
+            talk.feed(pcm)
+            connection.send_result(msg["id"])
+            return
+    connection.send_error(msg["id"], "rejected", "No open talk")
 
 
 def _camera_profile_command(
@@ -643,6 +823,91 @@ async def ws_camera_prepare(
     connection.send_result(msg["id"], {"prepared": prepared})
 
 
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_translate",
+        vol.Required("station_id"): str,
+        vol.Required("action"): vol.In(
+            ("start", "phrase", "text", "audio", "language", "listen")
+        ),
+        vol.Optional("profile_id"): str,
+        vol.Optional("event_id"): str,
+        vol.Optional("value", default=""): vol.All(
+            str, vol.Length(max=door_translate.MAX_PCM * 4 // 3 + 4)
+        ),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_door_translate(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Interpret at the door. Ending the subscription ends the conversation."""
+    manager = _get_manager(hass)
+    doors = manager.doorbells
+    action, value = msg["action"], msg["value"]
+    if action == "start":
+        profile = next(
+            (
+                p
+                for p in _camera_profiles(manager, connection, msg["station_id"])
+                if p.id == msg.get("profile_id")
+            ),
+            None,
+        )
+        if profile is None or value not in {
+            item["code"] for item in door_translate.languages(hass, profile)
+        }:
+            connection.send_error(msg["id"], "unavailable", "Translation unavailable")
+            return
+        free, previous = _take_over(doors, profile)
+        if not free:
+            connection.send_error(msg["id"], "busy", "Somebody already talks here")
+            return
+        visit = door_translate.Interpreter(doors, profile, uuid.uuid4().hex, value)
+        doors.visit = visit
+        visit.watchers[(connection, msg["station_id"])] = (
+            lambda data: connection.send_message(event_message(msg["id"], data))
+        )
+        connection.subscriptions[msg["id"]] = visit.stop
+        connection.send_result(msg["id"])
+        visit.publish()
+        visit.task = hass.async_create_background_task(
+            visit.converse(previous), "Door translation", eager_start=False
+        )
+        doors.dialog_tasks.add(visit.task)
+        visit.task.add_done_callback(doors.dialog_tasks.discard)
+        return
+    active = doors.visit
+    accepted = False
+    if (
+        isinstance(active, door_translate.Interpreter)
+        and active.event_id == msg.get("event_id")
+        and (connection, msg["station_id"]) in active.watchers
+    ):
+        content: str | bytes = value.strip()
+        if action == "audio":
+            try:
+                content = base64.b64decode(value, validate=True)
+            except ValueError:
+                content = b""
+            accepted = 0 < len(content) <= door_translate.MAX_PCM and (
+                len(content) % 2 == 0
+            )
+        elif action == "text":
+            accepted = 0 < len(content) <= door_translate.MAX_TEXT
+        else:
+            accepted = True
+        accepted = accepted and active.order(action, content)
+    if accepted:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "rejected", "Not possible right now")
+
+
 @_camera_profile_command("chatassistant/camera_unlock")
 @ws_decorators.async_response
 @_require_station("station_id")
@@ -651,28 +916,45 @@ async def ws_camera_unlock(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Open with the configured script or lock as the same HA user as the dock."""
+    """Run only the configured opener as the authenticated user."""
     manager = _get_manager(hass)
     if (profile := _get_camera_profile(manager, connection, msg)) is None:
         return
-    if (
-        not profile.opener
-        or not connection.user.permissions.check_entity(profile.opener, POLICY_CONTROL)
+    if not profile.opener or not connection.user.permissions.check_entity(
+        profile.opener, POLICY_CONTROL
     ):
         connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
         return
     if not manager.doorbells.may_open(profile, msg["station_id"]):
         connection.send_error(msg["id"], "not_ringing", "Only shortly after a ring")
         return
+    context = connection.context(msg)
+    domain = profile.opener.partition(".")[0]
     try:
-        await hass.services.async_call(
-            "lock" if profile.unlock_lock else "script",
-            profile.lock_action if profile.unlock_lock else "turn_on",
-            {"entity_id": profile.opener},
-            blocking=True,
-            context=connection.context(msg),
-        )
-    except HomeAssistantError:
+        if domain == "switch":
+            await manager.doorbells.async_pulse(
+                profile, context, connection.subscriptions
+            )
+        else:
+            service = {
+                "lock": profile.lock_action,
+                "script": "turn_on",
+                "button": "press",
+                "input_button": "press",
+            }[domain]
+            await hass.services.async_call(
+                domain,
+                service,
+                {"entity_id": profile.opener},
+                blocking=True,
+                context=context,
+            )
+    except Exception as err:  # Provider exceptions may contain private details.
+        if (
+            isinstance(err, HomeAssistantError)
+            and err.translation_key == "opener_off_failed"
+        ):
+            raise
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="camera_unlock_failed"
         ) from None
@@ -700,7 +982,9 @@ async def ws_camera_ring(
     connection.send_result(msg["id"])
 
 
-def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+def _camera_history(
+    hass: HomeAssistant, profile_id: str, admin: bool = False
+) -> list[dict[str, Any]]:
     """Read the most recent logbook events for the profile from Recorder."""
     # Recorder is optional and its SQL dependencies are loaded on demand.
     from sqlalchemy import JSON, cast, select, type_coerce
@@ -718,25 +1002,43 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             if session.get_bind().dialect.name == "postgresql"
             else type_coerce(EventData.shared_data, JSON)
         )
+        # Limit the number of rings, not the number of delivery results.
+        # Equal timestamps are ordered by event ID, just like the final rows.
         query = (
-            select(Events.time_fired_ts, EventData.shared_data)
+            select(Events.time_fired_ts, Events.event_id, EventData.shared_data)
             .join(EventData, Events.data_id == EventData.data_id)
             .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(("ring", "test_ring", "push")),
+                data["action"].as_string().in_(
+                    ("ring", "test_ring", "push", "messenger")
+                ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
-            .limit(10)
+        )
+        rings = session.execute(
+            query.where(data["action"].as_string().in_(("ring", "test_ring"))).limit(10)
+        ).all()
+        if not rings:
+            return []
+        oldest, first_id, _ = rings[-1]
+        query = query.where(
+            (Events.time_fired_ts > oldest)
+            | ((Events.time_fired_ts == oldest) & (Events.event_id >= first_id))
         )
         events = []
-        for timestamp, raw in session.execute(query):
+        for timestamp, _, raw in session.execute(query):
             event = json.loads(raw)
             row = {"timestamp": timestamp, "action": event["action"]}
             if isinstance(event.get("ring_id"), str):
                 row["ring_id"] = event["ring_id"]
-            if event["action"] == "push":
+            if event["action"] == "messenger":
+                row["results"] = [
+                    result if result in ("sent", "duplicate") else "failed"
+                    for result in event.get("results", [])
+                ]
+            elif event["action"] == "push":
                 result = event.get("result")
                 row["result"] = (
                     result if result in ("sent", "failed", "missing") else None
@@ -745,6 +1047,10 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
+                if admin and "ring_id" in row and (
+                    url := door_snapshot_url(hass, row["ring_id"])
+                ):
+                    row["snapshot"] = url
             events.append(row)
         return events
 
@@ -757,14 +1063,14 @@ async def ws_camera_history(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Read ring, test ring and push outcomes without notification details."""
+    """Read ring, push and chat outcomes without notification details."""
     if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
         return
     recorder = hass.data.get(DATA_INSTANCE)
     events = []
     if recorder and await recorder.async_db_ready:
         events = await recorder.async_add_executor_job(
-            _camera_history, hass, profile.id
+            _camera_history, hass, profile.id, connection.user.is_admin
         )
     connection.send_result(msg["id"], {"events": events})
 

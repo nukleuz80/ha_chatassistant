@@ -249,6 +249,7 @@ class StationRegistry:
         if station is None or station.is_remote:
             return False
         station.name = name
+        self._mgr.babyphones.station_renamed(station_id, station.user_id, name)
         self._remember_station(station_id, name, manual=manual)
         self._mgr.broadcast_station_list()
         return True

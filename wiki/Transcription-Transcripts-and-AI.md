@@ -22,14 +22,25 @@ The door assistant has its own pipeline. Check its conversation agent and speech
 
 ## 1. Live Call Captions
 
-* **Consent-first:** Nothing is transcribed automatically during a call. Tapping **⋯ → Transcribe (captions)** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
-* **Speech-to-text (STT):** The card detects speech pauses locally and sends each spoken sentence over the Home Assistant WebSocket to your configured STT engine (Home Assistant Cloud, local Whisper, etc.). Nothing is sent while muted.
+* **Consent-first:** Transcription requires consent. Tapping **⋯ → Transcribe (captions)** asks the other party first; only the voices of participants who consent are transcribed, and anyone can stop it at any time.
+* **Speech-to-text (STT):** The card detects speech pauses locally and sends each spoken sentence over the Home Assistant WebSocket to your configured STT engine (Home Assistant Cloud, local Whisper, etc.). Muting stops microphone audio.
 * **Modes (`call_transcription`):**
   * `ha` *(default on new installs)*: Home Assistant speech recognition only. If it is missing or fails, captions stay off; the card never silently switches to the browser.
   * `auto` *(default on older, updated installs)*: Home Assistant, otherwise the browser's speech recognition.
   * `browser`: Uses the browser Web Speech API *(Chrome/Edge/Safari send audio to Google/Apple; Firefox does not support it)*.
   * `off`: Disabled.
 * **Per-card override:** Set `transcription: auto | ha | browser | off` in card YAML.
+
+### Calls to read along (for hearing loss)
+
+In the card, open **Settings → Calls & sound → Calls to read along**. This feature is off by default. Read the notice and confirm to turn it on. The switch applies to your Home Assistant account in this browser. Use it again to turn the feature off.
+
+* **Light signal** – While a call rings, the page pulses in your theme color every 1.6 seconds. With reduced motion you see a steady frame. The page must be open. **Do not disturb** and **Silent** suppress the signal.
+* **Captions** – In station calls and conferences, the card asks for consent after connecting. Enabling the feature gives consent for your own voice. Each station decides independently. The card displays up to four entries for up to two minutes. Your card uses only Home Assistant speech recognition. Existing transcript storage settings still apply. The automatic request does not authorize AI analysis. Setting `transcription: off` on the card prevents automatic requests. Turning off reading in another tab of the same browser withdraws a pending automatic request and stops automatically started captions.
+* **Typed answers** – Type below the captions and press Enter or tap the read-aloud button. You need a microphone track and Home Assistant text-to-speech. Your answer briefly replaces the microphone, even when muted. It can become part of an active transcript. If speech fails in a one-to-one station or room call and you have chat access, the card sends the answer to the call chat. Conferences and landline calls have no chat fallback.
+* **Landline** – Tap **Read along** during a call and confirm **Announce and read along**. The browser checks that it sent audio during the announcement. It cannot tell whether the other person heard it. If the announcement fails, stops early or cannot be verified, tell the other person yourself before confirming **Told them – read along**. Only the other person's voice is transcribed. Tap **Read along** again or hang up to discard the text. A saved transcript requires separate consent.
+
+Cloud services receive audio or typed answers for processing. Speech recognition can be slow or inaccurate. Do not rely on captions for emergency calls.
 
 ## 2. Landline Calls as Text
 
@@ -43,7 +54,8 @@ The door assistant has its own pipeline. Check its conversation agent and speech
   microphone and remote WebRTC audio stream separately through the selected
   Home Assistant STT engine. Only text lines labelled `Me` and `Other side`
   are stored; Asterisk does not record call audio.
-* **No live captions:** The landline transcript is not displayed over the call.
+* **Live captions:** The landline transcript is only displayed during the call
+  if **Calls to read along** is switched on.
   After hang-up it appears in **Transcripts** and links to the landline call log.
 * **Availability limit:** Closing the browser/tab or losing the station
   connection provides no server-side fallback recording.
@@ -71,6 +83,7 @@ When **Save call transcripts** is enabled under *Configure → 🤖 AI & transcr
 
 ### Automatic AI Call Summary
 
+* For station calls and conferences, everyone must have agreed to AI analysis. Automatic caption requests and responses do not authorize analysis. This also applies when transcript storage is off.
 * Under *Configure → 🤖 AI & transcription → 🤖 AI assistant* pick the assistant from the list of installed ones (OpenAI, Google AI, Anthropic, Ollama …) and turn on **Summarize calls automatically**. It is off by default; older, updated installs keep their previous setting.
 * 🌍 Leaves your home: if the assistant is a cloud service, the whole transcript goes there.
 * The 1–3 sentence summary appears in the **Calls** tab, updates `sensor.chatassistant_hub_last_ai_call_summary` (the `transcript` attribute is excluded from the recorder for privacy), and fires `chatassistant_ai_summary_ready`.
