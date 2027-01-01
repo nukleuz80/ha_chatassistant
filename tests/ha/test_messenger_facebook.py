@@ -715,6 +715,7 @@ async def test_initial_sync_burst_and_429_retry_unupdated_app(
 
     module = await connected_portal(hass)
     module._since = None
+    module.status = STATUS_STARTING
     invites = {
         f"!inv{i}:meta.local": {
             "invite_state": {
@@ -775,6 +776,7 @@ async def test_unload_during_429_wait_keeps_sync_cursor(hass: HomeAssistant) -> 
     """Stopping/unloading during a 429 wait must not advance the sync cursor."""
     module = await connected_portal(hass)
     module._since = None
+    module.status = STATUS_STARTING
     invites = {
         "!inv0:meta.local": {
             "invite_state": {
@@ -807,9 +809,11 @@ async def test_unload_during_429_wait_keeps_sync_cursor(hass: HomeAssistant) -> 
             )
         return {}
 
+    real_sleep = asyncio.sleep
+
     async def slow_sleep(_delay: float) -> None:
         waiting.set()
-        await asyncio.sleep(60)
+        await real_sleep(60)
 
     module._client.request = AsyncMock(side_effect=fake_request)
     with patch.object(fb.asyncio, "sleep", side_effect=slow_sleep):

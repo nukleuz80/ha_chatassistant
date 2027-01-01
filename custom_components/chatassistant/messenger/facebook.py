@@ -317,7 +317,11 @@ class FacebookModule(MatrixModule):
         raise MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
 
     async def _prepare_sync(self, data: dict[str, object]) -> None:
-        if self._since is None:
+        if (
+            self._since is None
+            and self.status == STATUS_STARTING
+            and self.error != "loading_chats"
+        ):
             self._set_status(STATUS_STARTING, "loading_chats")
         rooms = data.get("rooms", {})
         if not isinstance(rooms, dict):
