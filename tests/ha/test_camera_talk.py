@@ -741,7 +741,7 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
     async def slow_first_ack(data, cmd_id, full_mess_id, channel=None):
         nonlocal fake_clock
         if cmd_id == reolink.AUDIO and not wire.blocks:
-            fake_clock += 0.08
+            fake_clock += 0.03
         return await orig_send(data, cmd_id, full_mess_id, channel)
 
     wire._connection.send = slow_first_ack
@@ -770,7 +770,7 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
 
     assert reolink._prepare_spoken_pcm in exec_targets
     assert "late=0" in caplog.text
-    # First 0.08s ACK wait must NOT shift playback end past started + duration + LEAD_S.
+    # First 0.03s ACK wait must NOT shift playback end past started + duration + LEAD_S.
     assert abs((ended_at - 100.0) - (talk.expected_duration_s + reolink.LEAD_S)) < 0.02
 
     # Phase attribution on timeout + Reolink reload abort.
