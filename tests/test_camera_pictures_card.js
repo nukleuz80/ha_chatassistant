@@ -328,3 +328,108 @@ test("caOpenPicturesDialog loads pages, filters, and bulk deletes", async () => 
   assert.match(nodes["#picsStats"].textContent, /1 Bilder/);
   assert.equal(nodes["#picsMoreBtn"].hidden, true);
 });
+
+test("caBindCameraPicture keeps original picture when second capture happens and locks send button while sending", async () => {
+  let resolveSend;
+  const calls = [];
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    checked: false,
+    value: "",
+    dataset: {},
+    onclick: null,
+    onchange: null,
+    addEventListener() {},
+    close() {},
+    remove() {},
+    showModal() {},
+    querySelector(sel) {
+      if (sel === ".modal-close") return makeEl("close");
+      if (sel === "#sendPicCancel") return makeEl("cancel");
+      if (sel === "#sendPicSubmit") return submitBtn;
+      return makeEl(sel);
+    },
+    querySelectorAll(sel) {
+      if (sel === 'input[type="checkbox"]') return checkboxes;
+      if (sel === "[data-target-status]") return [];
+      return [];
+    },
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const submitBtn = makeEl("sendPicSubmit");
+  const box1 = Object.assign(makeEl(), { value: "notify.mobile_app_p1", checked: false });
+  const box2 = Object.assign(makeEl(), { value: "notify.mobile_app_p2", checked: false });
+  const checkboxes = [box1, box2];
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let count = 0;
+  let resolveDialog;
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      if (msg.type === "chatassistant/camera_picture") {
+        count += 1;
+        return { filename: `cam_${count}.jpg`, url: `/api/chatassistant/snapshot/cam_${count}.jpg`, timestamp: count };
+      }
+      if (msg.type === "chatassistant/camera_picture_targets") {
+        return { phones: [{ id: "notify.mobile_app_p1", name: "P1" }, { id: "notify.mobile_app_p2", name: "P2" }], chats: [] };
+      }
+      if (msg.type === "chatassistant/camera_picture_send") {
+        return await new Promise((r) => { resolveSend = () => r({ results: [{ target: "notify.mobile_app_p1", status: "sent" }] }); });
+      }
+      return {};
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: () => new Promise((r) => { resolveDialog = r; }),
+    caSignedUrls: () => ({ get: async (_h, url) => url }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot: { append() {} },
+  });
+
+  await btn.onclick(); // captures cam_1.jpg
+  const viewPromise = viewBtn.onclick(); // opens cam_1.jpg in caDialog
+  await new Promise((r) => setTimeout(r, 0));
+  await btn.onclick(); // second capture produces cam_2.jpg while cam_1 dialog is open
+  resolveDialog(true); // user clicks Senden in cam_1 dialog
+  await viewPromise;
+  await new Promise((r) => setTimeout(r, 0));
+
+  box1.checked = true;
+  box1.onchange();
+  const sendPromise = submitBtn.onclick();
+  assert.equal(submitBtn.disabled, true);
+  // Changing another recipient during send must NOT re-enable the send button
+  box2.checked = true;
+  box2.onchange();
+  assert.equal(submitBtn.disabled, true);
+  resolveSend();
+  await sendPromise;
+  const sendCall = calls.find((c) => c.type === "chatassistant/camera_picture_send");
+  assert.equal(sendCall.filename, "cam_1.jpg");
+});

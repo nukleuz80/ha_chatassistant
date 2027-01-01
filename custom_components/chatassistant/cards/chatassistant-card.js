@@ -7991,13 +7991,15 @@ class ChatAssistantRuntime {
     const connection = this.state._hass?.connection;
     if (!connection) return;
     try {
-      const { cameras } = await connection.sendMessagePromise({
+      const { cameras, can_picture } = await connection.sendMessagePromise({
         type: 'chatassistant/cameras', station_id: this.state._stationId,
       });
       if (request !== this._cameraListRequest || !Array.isArray(cameras)) return;
-      if (JSON.stringify(this.cameras) === JSON.stringify(cameras)) return;
+      const nextCanPicture = Boolean(can_picture);
+      if (JSON.stringify(this.cameras) === JSON.stringify(cameras) && this.canPicture === nextCanPicture) return;
       this.cameras = cameras;
-      if (this.tabs?.leader) this.tabs.post('cameras', { cameras });
+      this.canPicture = nextCanPicture;
+      if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
     } catch (err) {
       if (err?.code !== 'unknown_command') {
@@ -8923,10 +8925,15 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   const boxes = [...dialog.querySelectorAll('input[type="checkbox"]')];
   const submit = dialog.querySelector('#sendPicSubmit');
-  boxes.forEach((b) => { b.onchange = () => { submit.disabled = !boxes.some((x) => x.checked); }; });
+  let sending = false;
+  boxes.forEach((b) => {
+    b.onchange = () => { submit.disabled = sending || !boxes.some((x) => x.checked && !x.disabled); };
+  });
   submit.onclick = async () => {
-    const selected = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (sending) return;
+    const selected = boxes.filter((b) => b.checked && !b.disabled).map((b) => b.value);
     if (!selected.length) return;
+    sending = true;
     submit.disabled = true;
     try {
       const res = await hass.callWS({
@@ -8955,6 +8962,7 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
     } catch {
       caToast(shadowRoot, caT('Senden fehlgeschlagen.'), 'error');
     } finally {
+      sending = false;
       submit.disabled = !boxes.some((x) => x.checked && !x.disabled);
     }
   };
@@ -8996,20 +9004,22 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
   };
   if (viewBtn) {
     viewBtn.onclick = async () => {
-      if (!last) return;
-      const image = await caSignedUrls(getHass()).get(getHass(), last.url, 3600);
+      const current = last;
+      if (!current) return;
+      const image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
       const wantSend = await caDialog(shadowRoot, {
         title: caT('Kamerabild'), image, cancelText: caT('Schließen'), confirmText: caT('Senden'),
       });
       if (wantSend) {
-        void caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: getStationId(), profileId: getProfileId(), filename: last.filename });
+        void caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: getStationId(), profileId: getProfileId(), filename: current.filename });
       }
     };
   }
   if (sendBtn) {
     sendBtn.onclick = () => {
-      if (!last) return;
-      void caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: getStationId(), profileId: getProfileId(), filename: last.filename });
+      const current = last;
+      if (!current) return;
+      void caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: getStationId(), profileId: getProfileId(), filename: current.filename });
     };
   }
 }
@@ -10779,7 +10789,7 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
-          picture: Boolean(this._rt?.state?._hass?.user?.is_admin) && this._doorbell.take_pictures !== false,
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture) && this._doorbell.take_pictures !== false,
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -26363,8 +26373,8 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
-        picture: Boolean(this._hass?.user?.is_admin) && camera.take_pictures !== false,
-        canTogglePictures: Boolean(this._hass?.user?.is_admin),
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture) && camera.take_pictures !== false,
+        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture),
         takePictures: camera.take_pictures !== false,
         ringPicture: Boolean(camera.ring_picture),
       })}
