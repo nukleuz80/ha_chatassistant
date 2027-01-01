@@ -10,11 +10,7 @@ from PIL import Image
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.chatassistant import (
-    doorbell,
-    snapshots,
-    views,
-)
+from custom_components.chatassistant import doorbell, snapshots, views
 from custom_components.chatassistant.const import DOMAIN, SNAPSHOT_MAX_BYTES
 from custom_components.chatassistant.snapshot_index import SnapshotIndex
 from homeassistant.core import HomeAssistant
