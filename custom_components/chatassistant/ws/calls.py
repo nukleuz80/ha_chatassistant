@@ -1707,9 +1707,9 @@ async def ws_camera_picture(
     if (profile := _get_camera_profile(manager, connection, msg)) is None:
         return
     now_mono = time.monotonic()
-    last = manager._camera_picture_locks.get(profile.id, 0.0)
+    last = manager._camera_picture_locks.get(profile.id)
     if profile.id in manager._camera_picture_active or (
-        now_mono - last < _CAMERA_PICTURE_COOLDOWN
+        last is not None and now_mono - last < _CAMERA_PICTURE_COOLDOWN
     ):
         connection.send_error(
             msg["id"], "too_soon", "Please wait before taking another picture"

@@ -202,7 +202,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
             {"id": 5, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         res = await admin_client.receive_json()
-        assert res["success"]
+        assert res["success"], res
         filename = res["result"]["filename"]
         assert filename.startswith("cam_")
 
