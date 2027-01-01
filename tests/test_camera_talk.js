@@ -272,3 +272,8 @@ test('camera microphone uses native sample rate with AudioWorklet and ScriptProc
   assert.equal(Buffer.from(fallback.packets[0].pcm, 'base64').length, 4096);
   fallback.talk.onclick();
 });
+
+test('camera speech setup timer leaves 5 s margin beyond 30 s backend setup limit', () => {
+  const fnSource = section('function caSpeakThroughCamera(', 'class CaCameraPlayer');
+  assert.match(fnSource, /setTimeout\(\(\)\s*=>\s*finish\(true,\s*reason\),\s*35000\)/);
+});

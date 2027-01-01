@@ -239,6 +239,15 @@ def _soft_start_pcm(pcm: bytes, rate: int) -> bytes:
     return samples.tobytes()
 
 
+def _prepare_spoken_pcm(pcm: bytes, rate: int) -> tuple[bytes, float, float, int]:
+    """Filter, soft-start, and measure a decoded sentence PCM buffer off the event loop."""
+    raw_peak, _ = _measure_pcm(pcm)
+    filtered = _LiveAudioFilter(rate, gain=0.45).process(pcm)
+    filtered = _soft_start_pcm(filtered, rate)
+    filtered_peak, clipped = _measure_pcm(filtered)
+    return filtered, raw_peak, filtered_peak, clipped
+
+
 class CameraTalk:
     """One voice at one camera, live from a microphone or a spoken sentence."""
 
@@ -251,6 +260,7 @@ class CameraTalk:
         *,
         started: Callable[[], None] | None = None,
         ended: Callable[[], None] | None = None,
+        on_phase: Callable[[str], None] | None = None,
         raise_errors: bool = False,
     ) -> None:
         self.hass = hass
@@ -259,7 +269,9 @@ class CameraTalk:
         self.owner = owner
         self._started = started
         self._ended = ended
+        self._on_phase = on_phase
         self._raise_errors = raise_errors
+        self.phase = "open"
         self.packets: asyncio.Queue[bytes] = asyncio.Queue(maxsize=8)
         self.samples = 0
         self.rate = 0
@@ -390,8 +402,14 @@ class CameraTalk:
         self._live_packet_index += 1
         await self._send_media(self._encode_media(pcm), wait_ack=wait_ack)
 
+    def _set_phase(self, phase: str) -> None:
+        self.phase = phase
+        if self._on_phase is not None:
+            self._on_phase(phase)
+
     async def _speak(self, audio: bytes) -> None:
         loop = self.hass.loop
+        self._set_phase("decode")
         decode_t0 = loop.time()
         async with ffmpeg(
             self.hass,
@@ -410,34 +428,36 @@ class CameraTalk:
         decode_s = max(0.0, loop.time() - decode_t0)
         if not pcm:
             raise ValueError("no speech")
-        raw_peak, _ = _measure_pcm(pcm)
-        pcm = _LiveAudioFilter(self.rate, gain=0.45).process(pcm)
-        pcm = _soft_start_pcm(pcm, self.rate)
-        filtered_peak, clipped = _measure_pcm(pcm)
+        pcm, raw_peak, filtered_peak, clipped = await self.hass.async_add_executor_job(
+            _prepare_spoken_pcm, pcm, self.rate
+        )
         self.expected_duration_s = len(pcm) / 2 / self.rate
         size = self.samples * 2
         pcm += bytes(-len(pcm) % size)
         started = 0.0
         packet_index = 0
         late_packets = 0
+        self._set_phase("send")
         for start in range(0, len(pcm), size * 2):
             media = self._encode_media(pcm[start : start + size * 2])
             if not media:
                 continue
+            if packet_index == 0:
+                started = loop.time()
             wait_ack = packet_index % ACK_EVERY == 0
             await self._send_media(media, wait_ack=wait_ack)
-            if packet_index == 0:
-                if self._started is not None:
-                    self._started()
-                started = loop.time()
+            if packet_index == 0 and self._started is not None:
+                self._started()
             packet_index += 1
             due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
             now = loop.time()
-            if packet_index > 1 and now > due + 0.02:
+            if due > started and now > due + 0.02:
                 late_packets += 1
             await asyncio.sleep(max(0.0, due - now))
         # Stopping cuts off what the camera has not played yet.
-        await asyncio.sleep(SENTENCE_LEAD_S + LEAD_S)
+        self._set_phase("drain")
+        remaining = max(0.0, started + self.expected_duration_s + LEAD_S - loop.time())
+        await asyncio.sleep(min(SENTENCE_LEAD_S + LEAD_S, remaining))
         _LOGGER.debug(
             "Reolink spoken sentence: duration=%.2fs decode=%.3fs raw_peak=%.3f "
             "peak=%.3f clipped=%d packets=%d late=%d ack_med=%.3fs ack_max=%.3fs",
@@ -475,6 +495,7 @@ class CameraTalk:
         phase = "ended"
         failed: Exception | None = None
         try:
+            self._set_phase("open")
             async with asyncio.timeout(15):
                 await self._open()
             if audio is None and self.rate != 16000:
@@ -482,6 +503,7 @@ class CameraTalk:
             if self.send is not None:
                 self.send({"phase": "live"})
             if audio is None:
+                self._set_phase("live")
                 # Bound writes as well as waits for the next microphone packet.
                 async with asyncio.timeout(MAX_TALK_S):
                     await self._relay()
@@ -492,7 +514,8 @@ class CameraTalk:
             phase = "failed"
             failed = err
             _LOGGER.warning(
-                "Camera talk failed (%s)",
+                "Camera talk failed at %s (%s)",
+                self.phase,
                 redact_sensitive_text(type(err).__name__),
             )
         finally:
@@ -529,6 +552,11 @@ class ReolinkAudioSpeaker:
         self.last_expected_duration_s = 0.0
         self.last_packet_wait_median_s = 0.0
         self.last_packet_wait_max_s = 0.0
+        self._on_phase: Callable[[str], None] | None = None
+
+    def set_on_phase(self, callback_fn: Callable[[str], None] | None) -> None:
+        """Observe fine-grained talkback sub-phases (open/decode/send/drain)."""
+        self._on_phase = callback_fn
 
     async def play(self, audio: bytes, started: Callable[[], None]) -> None:
         """Speak one TTS clip through CameraTalk and return after playback ends."""
@@ -547,11 +575,33 @@ class ReolinkAudioSpeaker:
             self._speaker,
             started=started,
             ended=on_ended,
+            on_phase=self._on_phase,
             raise_errors=True,
         )
+        talk_task = asyncio.create_task(talk.run(audio))
+        reloaded = False
+
+        @callback
+        def _cancel_on_reload() -> None:
+            nonlocal reloaded
+            if self._speaker.entry.state is not ConfigEntryState.LOADED:
+                reloaded = True
+                if not talk_task.done():
+                    talk_task.cancel()
+
+        unsub = self._speaker.entry.async_on_state_change(_cancel_on_reload)
         try:
-            await talk.run(audio)
+            await talk_task
+        except asyncio.CancelledError as err:
+            if not talk_task.done():
+                talk_task.cancel()
+                await asyncio.gather(talk_task, return_exceptions=True)
+            current = asyncio.current_task()
+            if reloaded and (current is None or not current.cancelling()):
+                raise CameraUnavailableError("camera speaker unavailable") from err
+            raise
         finally:
+            unsub()
             self.last_expected_duration_s = talk.expected_duration_s
             self.last_packet_wait_median_s = talk.packet_wait_median_s
             self.last_packet_wait_max_s = talk.packet_wait_max_s
