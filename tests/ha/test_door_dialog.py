@@ -510,19 +510,7 @@ async def test_no_open_question_without_opener(
         stt_engine="stt.test",
         stt_language=language,
     )
-    vocab = {
-        **Identity(),
-        "wait": (
-            "Bitte warten Sie einen Moment."
-            if language == "de"
-            else "Please wait a moment."
-        ),
-        "open": (
-            "Soll die Tür geöffnet werden?"
-            if language == "de"
-            else "Should the door be opened?"
-        ),
-    }
+    vocab = Identity()
 
     async def talk(*_: Any) -> bool:
         return True
