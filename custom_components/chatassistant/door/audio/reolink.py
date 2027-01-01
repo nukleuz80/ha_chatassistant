@@ -194,7 +194,7 @@ class _LiveAudioFilter:
             hp_x = x
             lp_y += alpha_lp * (hp_y - lp_y)
             out = _soft_limit(lp_y)
-            samples[idx] = max(-32768, min(32767, int(round(out * 32767.0))))
+            samples[idx] = max(-32768, min(32767, round(out * 32767.0)))
         self._hp_x = hp_x
         self._hp_y = hp_y
         self._lp_y = lp_y
