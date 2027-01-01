@@ -105,8 +105,12 @@ def pcm_frame(chunk: bytes) -> bytes:
 class Vad:
     """Track the last active frame and normalize only after speech ends."""
 
-    def __init__(self, threshold: float = 0.01) -> None:
+    def __init__(
+        self, threshold: float = 0.01, *, min_active_samples: int = 0
+    ) -> None:
         self.threshold = threshold
+        self._min_active_samples = max(0, min_active_samples)
+        self._active_samples = 0
         self.end = self.monotonic_end = self.peak = 0.0
         self.quiet = 0
         self.audio = bytearray()
@@ -117,12 +121,20 @@ class Vad:
         if sys.byteorder != "little":
             samples.byteswap()
         if sum(x * x for x in samples) >= len(samples) * self.threshold**2:
-            self.peak = max(self.peak, max(map(abs, samples)))
-            self.monotonic_end = time.monotonic()
-            self.end = time.time()
+            self._active_samples += len(samples)
             self.quiet = 0
+            if self._active_samples >= self._min_active_samples:
+                self.peak = max(self.peak, max(map(abs, samples)))
+                self.monotonic_end = time.monotonic()
+                self.end = time.time()
         else:
             self.quiet += len(samples)
+            if (
+                not self.end
+                and self._min_active_samples > 0
+                and self.quiet >= 200 * RATE // 1000
+            ):
+                self._active_samples = 0
         # Energy cannot distinguish "yes" from "yes ... but" or a parcel
         # from "parcel ... with customs". Keep the full pause on every path.
         return bool(self.end and self.quiet >= 700 * RATE // 1000)

@@ -35,8 +35,9 @@ PCM_CHUNK_BYTES = 4096
 MAX_CONFIGURED_DELAY_S = 10.0
 MAX_BUFFER_CHUNKS = 1000
 VAD_THRESHOLD = 0.01
-MIN_CAMERA_THRESHOLD = 0.0015
+MIN_CAMERA_THRESHOLD = 0.0004
 MAX_CAMERA_THRESHOLD = VAD_THRESHOLD
+MIN_SPEECH_ACTIVE_SAMPLES = 192 * RATE // 1000
 AMBIENT_SAMPLE_S = 0.5
 AMBIENT_WINDOW_CHUNKS = 78
 NOISE_FACTOR = 3.0
@@ -391,7 +392,10 @@ class StreamAudioListener:
             if self._last_play_end > 0.0
             else 0.0
         )
-        vad = Vad(threshold=self.camera_threshold(self._ambient_rms))
+        vad = Vad(
+            threshold=self.camera_threshold(self._ambient_rms),
+            min_active_samples=MIN_SPEECH_ACTIVE_SAMPLES,
+        )
         max_bytes = seconds * RATE * PCM_SAMPLE_BYTES
         pending: bytes | None = None
 
