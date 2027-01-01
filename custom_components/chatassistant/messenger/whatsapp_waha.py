@@ -463,10 +463,18 @@ class WahaWhatsAppModule(MessengerModule):
         self._paired = False
         # This module created or (re)started the session: its history is known
         self._own_start = False
+        self._account_conflict = False
         # Bumped by every status change: answers of older requests are dropped
         self._status_epoch = 0
         self._restart_lock = asyncio.Lock()
         self._restart_task: asyncio.Task[Any] | None = None
+
+    @property
+    def reply_scope(self) -> str:
+        """Bind automatic replies to this gateway and session as well as the account."""
+        if self._account_conflict:
+            return ""
+        return self._hub.chat_reference(KEY, f"{self._client.url}\0{self._session}")
 
     @property
     def _s(self) -> str:
@@ -543,6 +551,14 @@ class WahaWhatsAppModule(MessengerModule):
             self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
+    @staticmethod
+    def _account_identity(me: dict[str, Any]) -> tuple[str, ...]:
+        """Ignore device numbers, which change with each new link."""
+        return tuple(
+            re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
+            for key in ("id", "lid")
+        )
+
     def _note_account(self, me: Any, *, current: bool = True) -> None:
         """Take the linked account; an outdated answer only adds to a known one."""
         if isinstance(me, dict):
@@ -551,11 +567,10 @@ class WahaWhatsAppModule(MessengerModule):
                 # A linked account: the failure was not about the QR code
                 self.error = "failed"
                 self._hub.emit({"type": "status", **self.as_dict()})
-            # Without the device number, which changes with every new link
-            ids = tuple(
-                re.sub(r":\d+(?=@)", "", _reactor_id(str(me.get(key) or "")))
-                for key in ("id", "lid")
-            )
+            ids = self._account_identity(me)
+            confirmed = current and any(ids) and self._account_conflict
+            if confirmed:
+                self._account_conflict = False
             jids = [
                 _reactor_id(jid) if isinstance(jid := me.get(key), str) else ""
                 for key in ("id", "lid")
@@ -594,7 +609,7 @@ class WahaWhatsAppModule(MessengerModule):
                 ids = tuple(
                     known or new for known, new in zip(known_ids, ids, strict=True)
                 )
-            if any(ids) and ids != self.account_ids:
+            if any(ids) and (confirmed or ids != self.account_ids):
                 self.account_ids = ids
                 if self.status == STATUS_CONNECTED and not self._stopping:
                     # The status itself may stay the same
@@ -869,6 +884,8 @@ class WahaWhatsAppModule(MessengerModule):
         name = event.get("event")
         payload = event.get("payload") or {}
         if name == "session.status":
+            if event.get("session", self._session) != self._session:
+                return
             self._note_account(event.get("me"))
             statuses = payload.get("statuses")
             history = [
@@ -923,17 +940,33 @@ class WahaWhatsAppModule(MessengerModule):
         elif name in ("group.v2.participants", "group.v2.update"):
             self._handle_group_event(name, payload)
         elif name == "message.any":
+            if event.get("session", self._session) != self._session:
+                return
+            # A delayed message cannot establish a new account. Suspend grants
+            # on contradictory IDs until session information confirms the owner.
+            me = event.get("me")
+            if isinstance(me, dict) and self.account_ids and not self._account_conflict:
+                ids = self._account_identity(me)
+                matches = [
+                    known == new
+                    for known, new in zip(self.account_ids, ids, strict=False)
+                    if known and new
+                ]
+                if any(ids) and (not matches or not all(matches)):
+                    self._account_conflict = True
+                    self._status_epoch += 1
+                    self._hub.emit({"type": "status", **self.as_dict()})
             if "editedMessageId" in payload:
-                if event.get("session", self._session) == self._session:
-                    await self._handle_edit(payload)
+                await self._handle_edit(payload)
                 return
             if "revokedMessageId" in payload:
-                if event.get("session", self._session) == self._session:
-                    await self._handle_revoked({"after": payload, **payload})
+                await self._handle_revoked({"after": payload, **payload})
                 return
             chat_id = _event_chat(payload)
             if _skip_chat(chat_id):
                 return
+            # Keep the exclusion even if a status update arrives during lookup.
+            conflict = self._account_conflict
             chat_id = await self._known_chat(chat_id, payload)
             message = self._message(payload, chat_id)
             if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
@@ -941,6 +974,7 @@ class WahaWhatsAppModule(MessengerModule):
             self._hub.emit(
                 {
                     "type": "message",
+                    **({"account_conflict": True} if conflict else {}),
                     "module": KEY,
                     "chat": {
                         "module": KEY,

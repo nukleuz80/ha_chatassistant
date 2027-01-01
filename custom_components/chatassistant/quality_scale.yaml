@@ -212,6 +212,8 @@ rules:
   runtime-data:
     status: done
     comment: >-
+      ChatAssistantRuntimeData.away_reply hält die Instanz für die
+      WebSocket-Befehle und die Hinweise im Direktchat (#698).
       ChatAssistantRuntimeData auf ConfigEntry.runtime_data wird für Plattformen,
       Diagnostics, OptionsFlow, Services, WebSockets, Views und interne Manager
       über runtime_data.py genutzt; hass.data[DOMAIN] hält nur Setup-Daten
@@ -299,6 +301,14 @@ rules:
       Für #728 prüft test_messenger_telegram.py den Abbruch beim Warten auf
       einen neuen Verbindungsversuch. test_live_discord.py prüft, dass bekannte
       Direktchats nach dem Neuladen wieder erscheinen.
+      AwayReply.stop entzieht vor dem Entladen der Plattformen die
+      Sendefreigabe und entfernt die Listener. async_stop wartet auf
+      abgebrochene Versandaufgaben und laufende Speicherbestätigungen.
+      test_pending_setting_during_unload prüft, dass fehlgeschlagene
+      Bestätigungen nach Entfernen oder Neuladen keine Daten zurückschreiben.
+      test_away_reply.py prüft auch den Neustart
+      bei abgelehntem Entladen und die Löschung des privaten Speichers
+      beim Entfernen des Eintrags (#698).
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
       auf die Freigabe beider WebSockets (test_phone_connections.py).
       test_phonebook_boundaries.py prüft den Erhalt der Kontakte beim Entladen
@@ -354,10 +364,16 @@ rules:
   docs-configuration-parameters:
     status: done
     comment: >-
+      Messenger-Module.md und Messenger-Modules.md erklären für #698 die
+      ab Werk ausgeschaltete automatische Antwort, Zeiträume, Rechte und
+      die getrennte Freigabe von Direktchats und ausgewählten Gruppen.
       Einstellungen und Settings erläutern für #803 die zweite Kameraseite,
       Profilverknüpfung und Impulsdauer für Schalter.
       Für PR #691 erklären Einstellungen.md und Settings.md die ab Werk
       ausgeschaltete Kartenoption für Mitlesen je HA-Konto und Browser.
+      PR #681 beschreibt in Dashboard-Karten-und-Bedienung.md und
+      Dashboard-Card-and-Usage.md die optionale Ansicht `layout: kids`,
+      die Kontaktvorlage und die Felder für Stationen, Freunde und Festnetz.
       Einstellungen und Settings erläutern für PR #705, wie die bestehende
       Anonymisierung auch Gerätenamen in Babyphone-Meldungen ausblendet.
       Für #696 erklären wiki/Babyphone.md und wiki/Baby-Monitor.md die
@@ -479,6 +495,12 @@ rules:
       ausgehende RTP-Pakete bei der Ansage, Rechteentzug und die Erholung
       nach Verbindungsverlust. test_call_abort.js und test_transcript_consent.js
       prüfen Anrufabbruch, fehlende STT-Ergebnisse und Konferenzzustimmung.
+      PR #681 prüft in tests/test_card_pure_helpers.js gültige Ziele und
+      lokale Bildpfade. tests/test_call_abort.js prüft verspätete Fehler
+      und verweigerten Mikrofonzugriff. tests/ui/ui.test.mjs prüft im
+      Kindertelefon simulierte Anrufe, Rechte, Doppeltipps, Rückkehr,
+      Bildwechsel, Mikrofonfreigabe, Klingeldialog, Chat, Mitschrift,
+      Dock, Leitungsausfall und konkurrierende Anrufe.
       tests/ha/test_live_transcripts.py prüft die beidseitige Freigabe der
       KI-Zusammenfassung mit und ohne Protokollspeicherung.
       Für PR #708 prüft test_one_viewer_watches_two_monitors in
@@ -585,6 +607,20 @@ rules:
       Abfrage des Verschlüsselungszustands vor dem Senden bei unvollständigem Sync.
       test_live_matrix.py prüft die Position von Einladungen über den WebSocket.
       test_messenger_telegram.py prüft Anmeldung, Abmeldung und Startwiederholungen.
+      Für die automatische Antwort bei Abwesenheit (#698) prüft
+      test_away_reply.py mit nachgebauten Messenger-Modulen ohne echten Versand
+      Auswahl, Gruppen, Kanäle, eigene und alte Nachrichten, eine Antwort pro
+      Kontakt auch nach dem Neuladen, die Grenze pro Stunde, fehlgeschlagenen
+      Versand ohne Wiederholung, den Zeitraum, den eigenen Chat zwischen
+      zwei Karten und die Rechte der Befehle. Weitere Tests prüfen fehlende
+      Speicherbestätigungen, Kontowechsel, Widerruf, WhatsApp-Aliasse,
+      getrennte Matrix-Gruppenfreigaben, beschreibbare Discord-Kanäle,
+      widersprüchliche WAHA-Konten, Brückennachrichten mit Emoji, ungültige
+      Speicherdaten und Stationspräsenz bei Abmeldung und Neustart.
+      test_card_away_reply.js prüft Markierung, Ortszeit und Kontaktauswahl.
+      ui.test.mjs prüft Einrichtung, Rechteentzug, Ausschalten, den
+      Live-Hinweis, ältere Gegenstellen, Gruppenwechsel und das Ausschalten
+      nach einem Ladefehler.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -735,6 +771,12 @@ rules:
   diagnostics:
     status: done
     comment: >-
+      Die privaten Einstellungen und Empfänger von AwayReply fehlen in
+      der Diagnose. test_away_reply.py prüft, dass auch bei Versandfehlern
+      keine Nachrichtentexte oder Kontaktdaten protokolliert werden (#698).
+      Lokale Kontakte erscheinen mit benutzerbezogenen Referenzen. Der
+      Aktualisierungshinweis an andere berechtigte Karten enthält keine Daten
+      zu Konto oder Einstellung (test_refresh_other_cards).
       Die Freigaben fehlen in der Positivliste der Diagnose. Die Spiegel
       nutzen undurchsichtige IDs, damit die Registrierung keine Namen loggt.
       test_diagnostics.py prüft den Verbindungszustand der Telefon-App
@@ -763,6 +805,8 @@ rules:
   docs-examples:
     status: done
     comment: >-
+      PR #681 zeigt in beiden Dashboard-Wikiseiten eine YAML-Karte mit
+      lokalen Bildern, Video- und Audioanruf sowie Festnetznummer.
       Die Beispiele 8 und 9 in beiden Sprachen zeigen send_messenger_message
       mit Textvorlage für die Waschmaschine und Kamerabild der Türklingel.
       Wiki Automationen und Beispiele / Automations and Examples, Nr. 1, 4 und 6
@@ -770,12 +814,19 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Die Messenger-Wikiseiten beschreiben für #698 den unverschlüsselten
+      Live-Hinweis im eigenen Chat, die Beschränkung auf lokale Stationen,
+      Matrix-Räume und das Stundenlimit.
       Türklingel und Doorbell erklären für #803, weshalb ein Hardware-Impuls
       bei einem Absturz sicherer ist und wann Schalter beim Einschalten stumm bleiben.
       PR #691 dokumentiert in Transkription-Protokolle-und-KI.md und
       Transcription-Transcripts-and-AI.md die Grenzen der Spracherkennung,
       Cloud-Verarbeitung, die Grenzen der Übertragungsprüfung bei der
       Festnetzansage und den Chat-Ersatz nur bei Einzelgesprächen.
+      Die Dashboard-Wikiseiten (DE/EN) erklären für PR #681 die reine
+      Anzeigefunktion der Kontaktliste, eingehende Anrufe anderer Personen,
+      Kontorechte, Kiosk-Modus, die fehlende Eignung für Notrufe und
+      die Prüfung auf eine veraltete Karte im Browser.
       Messenger-Module.md und Messenger-Modules.md unterscheiden
       Einmal-Bilder von kopierbaren Nachrichten mit Löschfrist und
       beschreiben die Grenzen bei fehlender Bestätigung. Die Speicherseiten
@@ -890,6 +941,10 @@ rules:
       Für #728 prüft test_messenger_discord.py den Hinweis zum Message Content
       Intent auf Deutsch und Englisch. test_i18n.py prüft die Sprachdateien
       einschließlich matrix_encryption_pending.
+      away_reply_period, away_reply_changed, away_reply_invalid,
+      away_reply_storage und away_reply_account stehen in strings.json
+      und beiden Übersetzungen. home_text liefert away_reply_prefix.
+      test_away_reply.py prüft ungültige Zeiträume und veraltete Dialoge (#698).
       test_child_messenger.py prüft den WebSocket-Code rate_limited und
       die deutsche und englische Rückmeldung zu child_send_limit.
       search_user_required und search_index_failed sind in strings.json
@@ -933,6 +988,9 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      AwayReply prüft private Schreibvorgänge über die asynchrone Store-API
+      und nutzt die asynchronen Messenger-Clients mit Zeitlimit und der
+      bestehenden Freigabeprüfung ACTION_ALLOWED (#698).
       once_text.py verwendet die vorhandenen asynchronen Messenger-Methoden,
       FlushableStore und async_track_point_in_utc_time für die Löschfristen.
       Ein separater Store liest den Auftrag vor der Versandbestätigung zurück.
@@ -976,6 +1034,8 @@ rules:
   strict-typing:
     status: done
     comment: >-
+      mypy --strict prüft für #698 auch AwayReply, die WebSocket-Befehle
+      und die typisierten Rückrufe für Versand und Listener-Abbau.
       _OpenerPulse kapselt für #803 den typisierten Timer und die Aufgabe
       für den Schaltimpuls. Die Integration wird mit mypy --strict geprüft.
       In babyphone.py beschreiben PhoneChoice und CriticalChoice die

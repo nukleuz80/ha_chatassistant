@@ -320,6 +320,25 @@ Beim Lesen lädt die Karte die Vorschau, sobald die Nachricht sichtbar wird. Tip
 
 ---
 
+## Automatische Antwort bei Abwesenheit
+
+Die Funktion ist ab Werk aus. Öffne in der Karte **Einstellungen → Gerät → Automatische Antwort → Einrichten**.
+
+1. Wähle **Eigener Chat** für deine Direktchats zwischen Stationen dieses Hauses. Dafür brauchst du Zugriff auf den Chat. Als Administrator kannst du auch für jedes Hauskonto von WhatsApp, Telegram, Signal, Matrix und Discord eine eigene Antwort einrichten. Nach einem Kontowechsel musst du die Antwort für das neue Konto separat einrichten.
+2. Aktiviere **Eingeschaltet** und gib deinen Text mit 1 bis 500 Zeichen ein.
+3. Wähle den Präsenzstatus oder einen **Zeitraum** mit Beginn und Ende in der Ortszeit des Geräts. Für Messenger zählt „Abwesend“ am Hub. Im eigenen Chat zählt der wirksame Status der angeschriebenen Station. „Nicht stören“ und „Unsichtbar“ haben dort Vorrang vor „Abwesend“.
+4. Wähle die Kontakte und tippe auf **Speichern**. Ohne Auswahl erhält zunächst niemand eine Antwort. Im eigenen Chat siehst du Personen mit einer für dich sichtbaren Chatstation. Vorübergehend nicht verfügbare Kontakte bleiben ausgewählt, bis du sie abwählst.
+
+**Allen antworten** ist ab Werk aus. Wenn du es einschaltest, können auch Fremde deine Abwesenheit erfahren. Für Messenger-Gruppen musst du zusätzlich **Auch in Gruppen antworten** einschalten und jede Gruppe einzeln auswählen. Kanäle und erkannte Bots erhalten keine Antwort. Matrix antwortet nur in beigetretenen Räumen, für die feststeht, dass sie unverschlüsselt sind. Wird ein Matrix-Einzelchat zur Gruppe, wähle ihn unter **Gruppen** erneut aus. Das gilt auch für ältere Auswahlen ohne gespeicherte Gruppenfreigabe.
+
+Das Symbol 🤖 in der Kopfzeile bedeutet, dass mindestens eine Antwort eingeschaltet ist, auch außerhalb des gewählten Zeitraums. Tippe darauf und bestätige, um alle angezeigten Antworten auszuschalten. Eine einzelne Antwort schaltest du in ihren Einstellungen aus.
+
+Pro Kontakt und Abwesenheit gibt es höchstens eine Antwort, auch nach einem Neustart, einer Textänderung oder kurzem Aus- und Einschalten. Pro Konto und im eigenen Chat sind jeweils höchstens 20 Versuche pro Stunde möglich. ChatAssistant merkt sich den Versuch vor dem Versand und wiederholt ihn bei einem Fehler nicht. Im Protokoll stehen weder Texte noch Kontakte.
+
+Die Antwort beginnt mit „🤖 Automatische Antwort:“ und ist im Chat als automatisch gekennzeichnet. Eigene Nachrichten, Nachrichten mit 🤖 am Anfang, Gruppenereignisse sowie Nachrichten von vor Beginn der Abwesenheit oder älter als zehn Minuten lösen keine Antwort aus.
+
+> **Eigener Chat** · Home Assistant sendet den gewählten Text als separaten Hinweis ohne Ende-zu-Ende-Verschlüsselung. Nur die schreibende Station sieht ihn live. Er wird nicht im Chatverlauf gespeichert. Ältere Karten und Freunde aus anderen Häusern erhalten keinen Hinweis.
+
 ## Grenzen und Fehlerbehebung
 
 - **Zugang abgelaufen.** Folge in Home Assistant der Aufforderung zur erneuten Anmeldung für das betroffene Modul.

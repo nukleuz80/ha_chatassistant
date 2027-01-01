@@ -230,6 +230,9 @@ const stations = [
   station(peerId, peerName, { public_key: peerPublicKey }),
   station('ui_demo_studio', 'Demo-Atelier', { presence: 'away' }),
 ];
+if (params.has('kids')) {
+  stations.push(station('remote_f_demo', 'Demo-Freund', { is_remote: true, friend_id: 'demo' }));
+}
 const sharedSensors = [
   { key: 'a', name: 'Garten', entity_id: 'sensor.ui_demo_temperature' },
   { key: 'b', name: 'Luftfeuchte', entity_id: 'sensor.ui_demo_humidity' },
@@ -385,6 +388,10 @@ async function callWS(message) {
         ...JSON.parse(localStorage.getItem('mockDisplay') || '{}'), ...message,
       }));
       return null;
+    case 'chatassistant/away_reply/get':
+      if (window.awayState === null) throw new Error('unknown_command');
+      window.awayState ??= { chat: null, revisions: { chat: 'initial' }, people: [], active: [] };
+      return structuredClone(window.awayState);
     case 'chatassistant/privacy/overview':
       return { global_reachability: globalReachability };
     case 'frontend/get_user_data': {
@@ -844,7 +851,19 @@ if (params.has('no_card')) {
   document.querySelector('#dashboard').hidden = false;
 } else {
   const card = document.createElement('chatassistant-card');
-  card.setConfig({ station_id: stationId, station_name: stations[0].name });
+  card.setConfig({
+    station_id: stationId, station_name: stations[0].name,
+    ...(params.has('kids') ? {
+      layout: 'kids',
+      contacts: params.get('kids') === 'empty' ? undefined : [
+        { station: peerId, name: 'Mama', photo: '/assets/camera-poster.png' },
+        { station: 'remote_f_demo', name: 'Papa', mode: 'audio' },
+        { station: 'ui_demo_studio', name: 'Oma', photo: 'person.unknown' },
+        { name: 'Ohne Ziel' },
+        ...(params.get('kids') === 'phone' ? [{ number: '+1 202 555-0101', name: 'Opa' }] : []),
+      ],
+    } : {}),
+  });
   card.hass = hass;
   host.querySelector('main').append(card);
 }

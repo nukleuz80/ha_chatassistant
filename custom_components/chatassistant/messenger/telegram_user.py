@@ -2057,9 +2057,10 @@ class TelegramUserModule(MessengerModule):
     async def _on_new_message(self, event: Any) -> None:
         msg = event.message
         chat_id = str(event.chat_id)
-        if msg.sender is None and not msg.out:
+        sender = msg.sender
+        if sender is None and not msg.out:
             try:
-                await event.get_sender()
+                sender = await event.get_sender()
             except Exception:  # noqa: BLE001 - name is optional
                 _LOGGER.debug("Sender of a Telegram message could not be resolved")
         quoted = None
@@ -2082,16 +2083,20 @@ class TelegramUserModule(MessengerModule):
                     "module": KEY,
                     "id": chat_id,
                     "name": _display_name(chat),
-                    "kind": _chat_kind(chat) if chat is not None else "user",
+                    "kind": _chat_kind(chat) if chat is not None else "unknown",
                     "last_text": _preview(msg),
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),
                     "last_message_id": msg.id,
                 },
-                "message": self._message(
-                    msg, chat_id, quoted, getattr(event, "_entities", None),
-                    channel=chat,
-                ).to_dict(),
+                "message": {
+                    **self._message(
+                        msg, chat_id, quoted, getattr(event, "_entities", None),
+                        channel=chat,
+                    ).to_dict(),
+                    "sender_bot": bool(getattr(sender, "bot", False)),
+                    "sender_unknown": sender is None,
+                },
             }
         )
 

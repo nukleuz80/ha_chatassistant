@@ -52,6 +52,7 @@ from ..doorbell import (
 )
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
+from ..runtime_data import get_runtime_data
 from ..session_manager import SessionManager
 from ..snapshots import (
     delete_snapshot,
@@ -1493,6 +1494,17 @@ async def ws_chat_message(
         )
         return
     connection.send_result(msg["id"], {"success": True})
+    runtime = get_runtime_data(hass)
+    # Encrypted chat activity and legacy cards cannot receive a reply.
+    if (
+        msg["direct"]
+        and msg.get("meta") == {"away_reply": True}
+        and runtime is not None
+        and runtime.away_reply is not None
+    ):
+        runtime.away_reply.on_chat_message(
+            msg["sender_id"], msg["target_id"], msg["timestamp"] / 1000
+        )
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})

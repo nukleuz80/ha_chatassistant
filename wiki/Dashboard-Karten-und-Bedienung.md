@@ -8,7 +8,8 @@ Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienel
 | :--- | :--- | :--- | :--- |
 | `type` | String | *(Pflicht)* | `custom:chatassistant-card` |
 | `title` | String | `ChatAssistant` | Überschrift im Kartenkopf (neben dem Versions-Badge) |
-| `layout` | String | `detail` | `tile`, `detail` oder `panel` |
+| `layout` | String | `detail` | `tile`, `detail`, `panel` oder `kids` |
+| `contacts` | Liste | leer | Bis zu 24 Einträge für das Kindertelefon, in der angegebenen Reihenfolge |
 | `station_name` | String | Gerätename | Vorgabename für alle Geräte ohne manuell gesetzten Stationsnamen (`✏️`) |
 | `station_id` | String | automatisch | Feste Stations-ID für diese Karte |
 | `door_entity` | String | – | Entität für den Türöffner (`lock.*`, `button.*`, `switch.*`) |
@@ -47,7 +48,48 @@ door_entity: switch.haustuer_summer
 
 Maximierte Ansicht für Kiosk-Tablets mit dauerhaft präsentem Video- und Steuerbereich.
 
-### 4. Modales Pop-up mit `custom:bubble-card`
+### 4. Kindertelefon (`layout: kids`)
+
+Ein Tipp auf ein Foto startet den Anruf. Die Karte zeigt nur die eingetragenen Kontakte. Reiter, Einstellungen, Chat, Bildschirmfreigabe und Türöffner bleiben ausgeblendet. Im Festnetzgespräch kann dein Kind das Mikrofon stummschalten und auflegen.
+
+Das Kindertelefon blendet Klingelfenster aus und lehnt Anfragen zur Mitschrift auch bei aktiviertem automatischem Mitlesen ab. Diese Einschränkungen gelten weiter, wenn du während des Gesprächs die Dashboard-Ansicht verlässt und das schwebende Fenster vergrößerst.
+
+**Prüfe vor der Übergabe des Tablets**, ob die Fotos oder die leere Kontaktliste erscheinen. Ältere Karten ignorieren `kids` und zeigen die normalen Reiter und weitere Kontakte. Sind Reiter sichtbar, aktualisiere die Karte, leere den Browsercache und lade das Dashboard neu.
+
+1. Wähle im YAML-Editor der Karte `layout: kids`. Ohne diese Angabe bleibt die Standardansicht aktiv.
+2. Speichere die Karte zunächst ohne `contacts`. Als Administrator kannst du jetzt die Vorlage mit den bekannten Stationen und Freunden kopieren. Andere Benutzer sehen nur den Hinweis, einen Erwachsenen zu fragen.
+3. Übernimm die gewünschten Einträge in die Kartenkonfiguration. Gib pro Person entweder `station` oder `number` an. Prüfe die Auswahl mit dem Konto des Tablets.
+
+```yaml
+type: custom:chatassistant-card
+layout: kids
+station_name: Kinderzimmer
+contacts:
+  - station: station_ab12cd
+    name: Mama
+    photo: person.mama
+  - station: station_ef34gh
+    name: Papa
+    photo: /local/fotos/papa.jpg
+    mode: audio
+  - number: "+1 202 555 0101"
+    name: Oma
+```
+
+| Angabe | Bedeutung |
+| :--- | :--- |
+| `station` | Stationskennung aus der Vorlage. Bei Freunden gehört das Präfix `remote_f_` dazu. |
+| `number` | Rufnummer in Anführungszeichen. Das [Festnetz](Festnetz-ueber-die-FRITZBox) muss eingerichtet und verbunden sein. |
+| `name` | Beschriftung unter dem Foto. Ohne Angabe erscheint der Stationsname, die Kennung oder die Rufnummer. |
+| `photo` | Entität mit lokalem `entity_picture` oder Bildpfad auf demselben Home Assistant. Bei fehlenden, externen oder nicht ladbaren Fotos erscheinen die Anfangsbuchstaben. |
+| `mode` | Für Stationen und Freunde `video` (Standard) oder `audio`. Festnetzgespräche sind immer Audioanrufe. |
+
+Graue Fotos zeigen an, dass ein Anruf gerade nicht möglich ist. Ein Tipp darauf startet keinen Anruf. Bei Abwesenheit, besetzter Leitung oder ausbleibender Antwort erscheint **… ist gerade nicht da**. Nach zehn Sekunden oder mit **Zurück** erscheinen wieder die Fotos.
+
+> **Grenzen der Ansicht**
+> Die Liste schränkt nur die Anzeige dieser Karte ein. Auch andere Personen können weiterhin anrufen. Verwende ein eigenes Konto ohne Administratorrechte und einen Kiosk-Modus. Gib unter [Erlaubte Bereiche je Benutzer](Einstellungen#22--erlaubte-bereiche-je-benutzer-user_access) nur die benötigten Bereiche frei, etwa **Anrufe, Video, Konferenz, Rundruf und Freunde** oder **Festnetz**. Das Kindertelefon ist für Notrufe ungeeignet.
+
+### 5. Modales Pop-up mit `custom:bubble-card`
 
 ```yaml
 type: custom:bubble-card
