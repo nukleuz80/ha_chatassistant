@@ -637,3 +637,51 @@ def test_live_audio_filter_highpass_treble_limiter_and_silence() -> None:
 
     assert _sine_rms(500.0) > _sine_rms(40.0) * 2.0
     assert _sine_rms(500.0) > _sine_rms(7000.0) * 1.3
+
+
+async def test_reolink_speak_uses_live_filter_paces_without_burst_and_logs(
+    hass: HomeAssistant, caplog
+) -> None:
+    """Spoken sentences use _LiveAudioFilter (no WARM), pace cleanly, and log metrics."""
+    from contextlib import asynccontextmanager
+    import logging
+
+    from custom_components.chatassistant.door.audio import reolink
+
+    assert reolink.SENTENCE_LEAD_S <= 0.3
+    wire = FakeWire()
+    speaker = _speaker(wire)
+    ffmpeg_args: list[tuple[object, ...]] = []
+
+    # 1.0 second of hot 500 Hz tone at 16 kHz (amplitude ~0.95)
+    hot_pcm = array(
+        "h",
+        [int(31000 * math.sin(2.0 * math.pi * 500.0 * i / 16000)) for i in range(16000)],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def fake_ffmpeg(_hass, *args):
+        ffmpeg_args.append(args)
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
+
+    sleeps: list[float] = []
+
+    async def record_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    talk = camera_talk.CameraTalk(hass, speaker, raise_errors=True)
+    with (
+        caplog.at_level(logging.DEBUG, logger="custom_components.chatassistant.door.audio.reolink"),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+    ):
+        await talk.run(b"fake-tts-audio")
+
+    # Decode only — no WARM filter chain (no atempo/acompressor/makeup=2)
+    assert ffmpeg_args and "-af" not in ffmpeg_args[0]
+    # First packet sleeps only slightly or not at all; subsequent packets are paced (>0s)
+    assert len(sleeps) >= 4
+    assert sum(1 for s in sleeps[:-1] if s > 0.0) >= 2
+    # Debug telemetry logged without spoken text
+    assert "Reolink spoken sentence:" in caplog.text
+    assert "clipped=0" in caplog.text

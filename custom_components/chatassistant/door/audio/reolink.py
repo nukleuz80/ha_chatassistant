@@ -36,8 +36,8 @@ MAX_TALK_S = 300
 SILENCE_S = 12
 SPOKEN_S = 60
 LEAD_S = 0.25
-# A sentence is known in advance: more in stock bridges gaps in the radio link.
-SENTENCE_LEAD_S = 1.0
+# Stay one packet ahead of the speaker; larger leads burst into small buffers.
+SENTENCE_LEAD_S = 0.25
 ACK_EVERY = 8
 
 ABILITY, STOP, CONFIG, AUDIO = 10, 11, 201, 202
@@ -203,6 +203,23 @@ class _LiveAudioFilter:
         return samples.tobytes()
 
 
+def _measure_pcm(pcm: bytes) -> tuple[float, int]:
+    """Return normalized peak amplitude (0..1) and clipped sample count."""
+    if not pcm:
+        return 0.0, 0
+    samples = array("h", pcm)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    peak = 0
+    clipped = 0
+    for sample in samples:
+        mag = abs(sample)
+        peak = max(peak, mag)
+        if mag >= 32767:
+            clipped += 1
+    return peak / 32768.0, clipped
+
+
 class CameraTalk:
     """One voice at one camera, live from a microphone or a spoken sentence."""
 
@@ -355,14 +372,14 @@ class CameraTalk:
         await self._send_media(self._encode_media(pcm), wait_ack=wait_ack)
 
     async def _speak(self, audio: bytes) -> None:
+        loop = self.hass.loop
+        decode_t0 = loop.time()
         async with ffmpeg(
             self.hass,
             "-i",
             "pipe:0",
             "-t",
             str(SPOKEN_S),
-            "-af",
-            WARM,
             "-ar",
             str(self.rate),
             "-ac",
@@ -371,28 +388,49 @@ class CameraTalk:
             "s16le",
         ) as proc:
             pcm, _ = await proc.communicate(audio)
+        decode_s = max(0.0, loop.time() - decode_t0)
         if not pcm:
             raise ValueError("no speech")
+        raw_peak, _ = _measure_pcm(pcm)
+        pcm = _LiveAudioFilter(self.rate).process(pcm)
+        filtered_peak, clipped = _measure_pcm(pcm)
         self.expected_duration_s = len(pcm) / 2 / self.rate
         size = self.samples * 2
         pcm += bytes(-len(pcm) % size)
-        loop = self.hass.loop
-        started = loop.time()
+        started = 0.0
         packet_index = 0
+        late_packets = 0
         for start in range(0, len(pcm), size * 2):
             media = self._encode_media(pcm[start : start + size * 2])
             if not media:
                 continue
             wait_ack = packet_index % ACK_EVERY == 0
             await self._send_media(media, wait_ack=wait_ack)
-            if packet_index == 0 and self._started is not None:
-                self._started()
+            if packet_index == 0:
+                if self._started is not None:
+                    self._started()
+                started = loop.time()
             packet_index += 1
-            # Stay a little ahead of the speaker, never seconds.
             due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
-            await asyncio.sleep(max(0.0, due - loop.time()))
+            now = loop.time()
+            if packet_index > 1 and now > due + 0.02:
+                late_packets += 1
+            await asyncio.sleep(max(0.0, due - now))
         # Stopping cuts off what the camera has not played yet.
         await asyncio.sleep(SENTENCE_LEAD_S + LEAD_S)
+        _LOGGER.debug(
+            "Reolink spoken sentence: duration=%.2fs decode=%.3fs raw_peak=%.3f "
+            "peak=%.3f clipped=%d packets=%d late=%d ack_med=%.3fs ack_max=%.3fs",
+            self.expected_duration_s,
+            decode_s,
+            raw_peak,
+            filtered_peak,
+            clipped,
+            packet_index,
+            late_packets,
+            self.packet_wait_median_s,
+            self.packet_wait_max_s,
+        )
         if self._ended is not None:
             self._ended()
 
