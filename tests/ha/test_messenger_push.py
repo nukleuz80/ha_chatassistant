@@ -414,6 +414,8 @@ async def test_unload_and_off(hass: HomeAssistant, phones: Phones) -> None:
     await phones.settle()
     phones.send.assert_not_awaited()
     off = MessengerHub(hass)
+    off.push.start({})
+    assert not off.push._listeners
 
 
 async def test_push_icon_per_module_and_static_route(
@@ -447,8 +449,6 @@ async def test_push_icon_per_module_and_static_route(
         assert resp.status == 200
         body = await resp.read()
         assert body.startswith(b"\x89PNG\r\n\x1a\n")
-    off.push.start({})
-    assert not off.push._listeners
 
 
 async def test_chat_list_names_the_mark(
