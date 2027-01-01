@@ -94,7 +94,7 @@ Freigegebene Bewohner können per Telegram mit Kurztexten oder einer eigenen Ant
 
 1. Öffne als Administrator **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🏠 Hausfunk & Karte → Kameras**. Füge eine `camera.*`-Entität hinzu und gib dem Reiter einen Namen. Wenn du go2rtc verwendest, kannst du dessen Stream-Namen eintragen. Im selben Menü bearbeitest oder entfernst du eine Kamera.
 2. Tippe in der Karte auf das Kamerasymbol. Türklingelprofile mit Kamera erscheinen ebenfalls als Reiter. Ein Türklingel-Reiter zeigt die letzten Klingelereignisse und den Push-Status. Ist ein Türöffner eingerichtet, fragt die Karte vor dem Öffnen nach.
-3. Nutze **Live**, **Zuhören** oder Vollbild im Player. Das Livebild pausiert nach zwei Minuten oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
+3. Nutze **Live**, **Zuhören** oder Vollbild im Player. Das Livebild pausiert nach der unter **Einstellungen → Gerät → Livebild läuft** gewählten Dauer (Standard zwei Minuten, zehn Minuten oder solange die Ansicht offen ist) oder wenn du die Ansicht verlässt. Starte es mit der Wiedergabetaste erneut.
 4. Um den Reiter nur an einem Gerät auszublenden, wähle in der Karte **Einstellungen → Gerät → Kameras** und tippe bei der Kamera auf **Ausblenden**.
 
 **Zuhören** schaltet den Kameraton ein. Mit **Sprechen** kannst du auch ohne vorheriges Klingeln zur Tür sprechen. Tippe auf **Stoppen**, um dein Mikrofon auszuschalten. Beim Verlassen oder Pausieren der Ansicht endet die Übertragung ebenfalls.

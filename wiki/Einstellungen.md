@@ -74,6 +74,7 @@ Der Systemcheck zeigt, was sich auf diesem Gerät verbessern lässt. Öffne in d
 
 * **Messung:** Gemessen wird während Videoanrufen mit sichtbarer Seite. Ein Anruf zählt ab einer Minute Video. Erst wenn zwei der letzten drei Anrufe auffällig waren, erscheint ein Vorschlag.
 * **Übernehmen** schaltet **Sparsames Kamerabild** ein. Das Gerät fragt seine Kamera dann ab dem nächsten Videoanruf nach 640 × 360 und 15 Bildern pro Sekunde statt 1280 × 720. Mit **Rückgängig** oder dem Schalter unter **Gerät** nimmst du das zurück. Manche Kameras liefern andere Größen. Der Systemcheck zeigt nach dem nächsten Anruf den echten Wert.
+* **Livebild läuft** (**Einstellungen → Gerät**): Legt pro Gerät fest, wie lange das Livebild im Kamera-Reiter (einschließlich Türklingeln) läuft: **2 Minuten** (Standard), **10 Minuten** oder **Solange die Ansicht offen ist**. Im Hintergrund der App oder beim Verlassen der Ansicht pausiert es immer.
 * **Ausblenden** verbirgt einen Vorschlag, bis der Wert deutlich schlechter wird. Unter **Ausgeblendet** holst du ihn zurück.
 * **Nicht messbar** heißt weder gut noch schlecht. Die WLAN-Stärke nennt kein Browser. Safari und Firefox nennen nicht alle Werte.
 * **Datenschutz:** Die Messwerte bleiben in diesem Browser, höchstens zehn Anrufe und 30 Tage, ohne Namen und Adressen. **Messwerte löschen** entfernt sie sofort.

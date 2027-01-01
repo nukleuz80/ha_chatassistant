@@ -74,6 +74,7 @@ The system check shows what can be improved on this device. In the card, open **
 
 * **Measuring:** Values are taken during video calls while the page is visible. A call counts from one minute of video. A suggestion only appears once two of the last three calls were conspicuous.
 * **Apply** turns on **Economical camera picture**. From the next video call the device asks its camera for 640 × 360 and 15 frames per second instead of 1280 × 720. Use **Undo** or the switch under **Device** to go back. Some cameras deliver other sizes. The system check shows the real value after the next call.
+* **Live view runs for** (**Settings → Device**): Sets per device how long the live view in the camera tab (doorbells included) runs: **2 minutes** (default), **10 minutes**, or **While the view is open**. It always pauses when the app goes to the background or when you leave the view.
 * **Hide** hides a suggestion until its value gets clearly worse. Bring it back under **Hidden**.
 * **Not measurable** means neither good nor bad. No browser reports the Wi-Fi strength. Safari and Firefox do not report every value.
 * **Privacy:** Measurements stay in this browser, at most ten calls and 30 days, without names or addresses. **Delete measurements** removes them at once.
