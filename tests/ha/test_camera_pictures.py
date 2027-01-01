@@ -161,7 +161,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
             "enabled": True,
         }
     )
-    manager.doorbells.set_profiles([cam_profile, bell_profile])
+    manager.doorbells.profiles = [cam_profile, bell_profile]
 
     admin_client = await hass_ws_client(hass, hass_admin_user)
     user_client = await hass_ws_client(hass, non_admin)
