@@ -2993,11 +2993,11 @@
     },
     "reload_cards": {
       "name": "Karten neu laden",
-      "description": "Bittet offene Seiten, sich neu zu laden, wenn sie noch eine ältere ChatAssistant-Karte zeigen. Eine Station mit laufendem Anruf, Babyphone oder ungesendetem Text wartet, bis sie frei ist. Jede Station versucht es je Version einmal. Nur für Administratoren.",
+      "description": "Bittet lokale Stationen mit einer älteren ChatAssistant-Karte, die Seite neu zu laden. Jeder Tab wartet fünf freie Sekunden und versucht es einmal pro Version. Nur Administratoren können das Neuladen anfordern.",
       "fields": {
         "stations": {
           "name": "Stationen",
-          "description": "IDs der Stationen. Leer lassen für alle Stationen mit älterer Karte."
+          "description": "Bis zu 200 unterschiedliche Stations-IDs. Feld weglassen für alle verbundenen Stationen mit älterer Karte."
         }
       }
     },

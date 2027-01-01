@@ -2993,11 +2993,11 @@
     },
     "reload_cards": {
       "name": "Reload cards",
-      "description": "Asks open pages to reload if they still show an older ChatAssistant card. A station that is in a call, runs a baby monitor or has unsent text waits until it is free. Each station tries once per version. Only for administrators.",
+      "description": "Asks local stations with an older ChatAssistant card to reload the page. Each tab waits for five idle seconds and tries once per version. Only administrators can request a reload.",
       "fields": {
         "stations": {
           "name": "Stations",
-          "description": "Station IDs. Leave empty for all stations with an older card."
+          "description": "Select up to 200 unique station IDs. Omit this field for all connected stations with an older card."
         }
       }
     },

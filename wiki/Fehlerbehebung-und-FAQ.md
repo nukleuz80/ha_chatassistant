@@ -115,15 +115,17 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 
 ### Stationen aus der Ferne neu laden
 
-Nach einem Update zeigt jede offene Seite die alte Karte, bis sie neu geladen wird. Als Administrator musst du dafür nicht zu jedem Tablet laufen:
+Nach einem Update kann eine offene Seite noch die alte Karte zeigen. **Es wird erst auf Anforderung neu geladen.**
 
-1. Öffne die Karte. Unter **Stationen** steht, welche Geräte noch eine ältere Karte zeigen.
-2. Tippe bei einer Station auf **Neu laden** oder oben auf **Alle veralteten neu laden**.
+1. Lade die Karte auf deinem eigenen Gerät neu und öffne als Administrator **Stationen**. Die Liste und die Kacheln markieren veraltete Karten.
+2. Tippe auf **Neu laden** bei einer Station oder bei mehreren auf **Alle veralteten neu laden**. Auch die [Aktion für Administratoren](Dienste-und-Ereignisse#chatassistantreload_cards) kann das Neuladen anfordern.
+3. Unter der Station siehst du den Fortschritt und gegebenenfalls den Wartegrund. Jeder verbundene Tab der Station wartet unabhängig, bis er fünf Sekunden frei war. Die Weitergabe zwischen Tabs setzt voraus, dass der Browser den lokalen Austausch über `BroadcastChannel` erlaubt.
 
-- **Es wird niemand unterbrochen.** Läuft dort ein Anruf, ein Babyphone oder eine Aufnahme, ist eine Türansicht, ein Fenster oder eine Einstellungsseite von Home Assistant offen oder steht noch ungesendeter Text da, wartet die Station. In der Liste siehst du, worauf. Danach lädt sie von selbst neu.
-- **Jede Station versucht es je Version nur einmal.** Zeigt sie danach immer noch die ältere Karte, steht das in der Liste. Lade die Seite dann am Gerät selbst neu und leere bei Bedarf den Browser-Cache.
-- **Nicht erreichbare Stationen** kannst du nicht neu laden. Wird die Seite dort neu geöffnet, lädt sie normalerweise gleich die neue Karte.
-- **Beim ersten Mal von Hand:** Karten aus einer Version ohne diese Funktion kennen den Befehl nicht. In der Liste steht dann **Keine Antwort**. Lade diese Geräte einmal selbst neu, ab dann geht es aus der Ferne.
+Anrufe einschließlich Klingeln, Konferenzen und Festnetz, Babyphone beim Senden oder Zuschauen, Tür- und Kameraansichten, Aufnahmen, offene ChatAssistant-Dialoge sowie ungesendete Texte und Anhänge verzögern das Neuladen. Das gilt auch für die Einstellungen von Home Assistant und den Dashboard-Editor. Eingaben in anderen Karten erkennt ChatAssistant nur im aktiven Feld. Speichere sie vorher.
+
+- **Keine Antwort** erscheint nach 15 Sekunden. Karten ohne diese Funktion musst du beim ersten Update einmal vor Ort neu laden. Bei einer vorübergehenden Verbindungsstörung kannst du **Erneut versuchen** wählen.
+- **Ältere Karte bleibt aktiv** bedeutet, dass ein Tab nicht sicher neu laden konnte oder das Update nicht angekommen ist. Jeder Tab merkt sich den Versuch pro Zielversion im Sitzungsspeicher. Ist dieser gesperrt, lädt er nicht neu. Lade die Seite am Gerät neu und leere bei Bedarf den Browser-Cache.
+- **Nicht erreichbar** bedeutet, dass die Station keinen Auftrag erhalten hat. Für getrennte Geräte wird nichts vorgemerkt. Freunde und rein passive Seiten sind keine Ziele.
 
 ## Was gehört in einen Fehlerbericht?
 

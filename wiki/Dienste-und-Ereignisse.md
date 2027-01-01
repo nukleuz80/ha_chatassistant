@@ -173,18 +173,31 @@ data:
 
 ### `chatassistant.reload_cards`
 
-Bittet Stationen, die noch eine ältere Karte zeigen, ihre Seite neu zu laden. Nur für Administratoren. Was dabei passiert, steht unter [Stationen aus der Ferne neu laden](Fehlerbehebung-und-FAQ#stationen-aus-der-ferne-neu-laden).
+Administratoren können lokale Stationen mit älterer Karte bitten, die Seite neu zu laden. [Stationen aus der Ferne neu laden](Fehlerbehebung-und-FAQ#stationen-aus-der-ferne-neu-laden) erklärt, wann die Tabs warten und wann du selbst neu laden musst.
 
 | Feld | Pflicht | Standard | Beschreibung |
 | :--- | :--- | :--- | :--- |
-| `stations` | Nein | Alle veralteten | Liste mit Stations-IDs |
+| `stations` | Nein | Alle verbundenen veralteten Stationen | 1–200 unterschiedliche lokale Stations-IDs. Eine unbekannte ID bricht die gesamte Anfrage ab. |
 
 ```yaml
 action: chatassistant.reload_cards
+data:
+  stations: [wall_tablet]
 response_variable: ergebnis
 ```
 
-Die Antwort nennt je Station den Stand: `sent` (angefragt), `waiting` (wartet, bis sie frei ist), `reloading` (lädt gerade), `failed` (hat es für diese Version schon versucht), `current` (Karte ist aktuell) oder `offline`.
+Lasse `data` weg, um alle veralteten Stationen anzufragen. Die optionale Antwort `ergebnis.stations` enthält für jede ID den aktuellen Stand. Die Aktion wartet das Neuladen nicht ab. Den Fortschritt siehst du unter **Stationen**.
+
+| Stand | Bedeutung |
+| :--- | :--- |
+| `sent` | Angefragt, Antwort steht noch aus |
+| `waiting` | Der Tab wartet auf fünf freie Sekunden |
+| `reloading` | Die Seite lädt neu |
+| `failed` | Der Versuch ist gescheitert oder der Tab konnte ihn nicht speichern |
+| `current` | Die Karte ist bereits aktuell |
+| `offline` | Bekannte Station nicht erreichbar, kein Auftrag vorgemerkt |
+
+---
 
 ### `chatassistant.set_quiet`
 

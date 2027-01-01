@@ -139,6 +139,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
   const sceneQuery = {
     'report-logs': '&cameras&phone',
     'chat-tiles': '&shared_sensors&xplora_viewer&areas=chat,calls',
+    'reload-stations': '&shared_sensors',
     'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
     bereiche: '&cameras&phone&messengers&xplora&xplora_viewer&xplora_shared&areas=chat,xplora',
     kameras: '&cameras', 'klingel-einrichten': '&cameras', 'tuerklingel-dock': '&doorbell', uebersetzen: '&cameras&doorbell&translate',
@@ -7187,6 +7188,55 @@ async function openReload(t) {
 
 const reloads = (page) => page.evaluate(() => window.reloads);
 
+async function openReloadTabs(t, options) {
+  const pages = await openStationTabs(t, options);
+  for (const page of pages) {
+    await page.evaluate(() => {
+      const rt = window.__caRuntime;
+      window.reloads = 0;
+      window.reports = [];
+      rt.pageReload.reload = () => { window.reloads++; };
+      const hass = rt.state._hass;
+      const call = hass.callWS.bind(hass);
+      hass.callWS = (msg) => {
+        if (msg.type !== 'chatassistant/card_reload/report') return call(msg);
+        window.reports.push(msg.state);
+        return Promise.resolve();
+      };
+    });
+  }
+  return pages;
+}
+
+test('Neuladen aus der Ferne: alle Tabs erhalten den Auftrag und warten unabhängig', async (t) => {
+  const [leader, other] = await openReloadTabs(t);
+  await other.evaluate(() => history.replaceState(null, '', '/?edit=1'));
+  await leader.evaluate(() => window.__caRuntime.engine._onSignalingEvent({ event_type: 'card_reload', target: '9.9.9' }));
+  await other.waitForFunction(() => window.__caRuntime.pageReload.reason === 'editor');
+  await leader.waitForFunction(() => window.reloads === 1, { timeout: 15000 });
+  assert.equal(await reloads(other), 0);
+  await other.evaluate(() => history.replaceState(null, '', '/'));
+  await other.waitForFunction(() => window.reloads === 1, { timeout: 15000 });
+  assert.deepEqual(await leader.evaluate(() => window.reports), ['waiting', 'reloading']);
+  assert.deepEqual(await other.evaluate(() => window.reports), []);
+  for (const page of [leader, other]) {
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('chatassistant_reload_tried')), '9.9.9');
+  }
+});
+
+for (const options of [{ locks: false }, { enabled: false }]) {
+  test(`Neuladen aus der Ferne: getrennte Tabs ohne ${options.enabled === false ? 'globale Erreichbarkeit' : 'Web Locks'}`, async t => {
+    const [first, second] = await openReloadTabs(t, options);
+    for (const page of [first, second]) {
+      await page.evaluate(() => history.replaceState(null, '', '/?edit=1'));
+    }
+    await first.evaluate(() => window.__caRuntime.engine._onSignalingEvent({ event_type: 'card_reload', target: '9.9.9' }));
+    await second.waitForFunction(() => window.__caRuntime.pageReload.reason === 'editor');
+    assert.deepEqual(await first.evaluate(() => window.reports), ['waiting']);
+    assert.deepEqual(await second.evaluate(() => window.reports), []);
+  });
+}
+
 test('Neuladen aus der Ferne: freie Seite lädt genau einmal je Version', async (t) => {
   const page = await openReload(t);
   assert.equal(await page.$eval(card, (el) => el._rt.pageReload.busy()), '');
@@ -7220,16 +7270,13 @@ test('Neuladen aus der Ferne: wartet bei Anruf, Babyphone, Tür, Aufnahme, Text,
     await during('phone', () => { state._phone = { call: {} }; }, () => { state._phone = phone; });
     const baby = el._babyphoneController();
     await during('sender', () => { baby.resumeToken = 'x'; }, () => { baby.resumeToken = null; });
-    await during('viewer', () => { baby.session = { source: 'cam' }; }, () => { baby.session = null; });
+    await during('viewer', () => { baby.views.set('cam', {}); }, () => { baby.views.delete('cam'); });
     const sign = el._rt.doorSign;
     await during('door', () => { el._rt.doorSign = { active: true }; }, () => { el._rt.doorSign = sign; });
     const view = el._cameraView;
     await during('camera', () => { el._cameraView = {}; }, () => { el._cameraView = view; });
-    const recorder = { state: 'inactive' };
-    window.MediaRecorder = class extends EventTarget {
-      static isTypeSupported() { return true; }
-      constructor() { super(); recorder.self = this; this.state = 'inactive'; }
-    };
+    const messenger = state._messengerEl;
+    await during('attachment', () => { state._messengerEl = { _attach: {} }; }, () => { state._messengerEl = messenger; });
     await during('dialog', () => {
       const back = document.createElement('div');
       back.className = 'ca-dialog-backdrop';
@@ -7249,7 +7296,7 @@ test('Neuladen aus der Ferne: wartet bei Anruf, Babyphone, Tür, Aufnahme, Text,
   });
   assert.deepEqual(reasons, {
     call: 'call', conference: 'call', phone: 'call', sender: 'babyphone', viewer: 'babyphone', door: 'door', camera: 'door',
-    dialog: 'dialog', draft: 'text', elsewhere: 'text', edit: 'editor', config: 'editor',
+    attachment: 'text', dialog: 'dialog', draft: 'text', elsewhere: 'text', edit: 'editor', config: 'editor',
   });
 
   await page.$eval(card, (el) => { el._rt.state._isConference = true; window.ask('9.9.9'); });
@@ -7282,7 +7329,7 @@ test('Stationsliste: Administrator sieht veraltete Karten und lädt sie neu', as
     const context = await browser.createBrowserContext();
     t.after(() => context.close());
     const page = await context.newPage();
-    await openMock(page, theme, viewports.mobile);
+    await openMock(page, theme, viewports.mobile, 'reload-stations');
     await page.$eval(card, (el) => {
       window.asked = [];
       const { callWS } = el._hass;
@@ -7320,7 +7367,11 @@ test('Stationsliste: Administrator sieht veraltete Karten und lädt sie neu', as
     if (process.env.CA_UI_SHOTS) {
       await (await page.$(card)).screenshot({ path: `${process.env.CA_UI_SHOTS}/reload-list-${theme}.png` });
     }
-    await page.$eval(card, (el) => el.shadowRoot.querySelector('[data-reload-station="st_a"]').click());
+    await page.tap(inCard('[data-layout="tiles"]'));
+    await page.waitForSelector(inCard('.ca-contact-tiles [data-reload-station="st_a"]'), { visible: true });
+    assert.equal(await page.$eval(inCard('.ca-contact-tiles'), el => el.scrollWidth <= el.clientWidth), true);
+    await page.focus(inCard('[data-reload-station="st_a"]'));
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.asked.length === 1);
     await page.$eval(card, (el) => el.shadowRoot.getElementById('btnReloadOutdated').click());
     await page.waitForFunction((host) => document.querySelector(host).shadowRoot.textContent.includes('Nicht erreichbar: Flur'), {}, card);

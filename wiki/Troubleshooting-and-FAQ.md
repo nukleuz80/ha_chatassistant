@@ -115,15 +115,17 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 
 ### Reload stations remotely
 
-After an update, every open page shows the old card until it is reloaded. As an administrator you do not have to walk to each tablet:
+After an update, an open page may still show the old card. **A reload requires an explicit request.**
 
-1. Open the card. Under **Stations** you can see which devices still show an older card.
-2. Tap **Reload** next to a station, or **Reload all outdated** at the top.
+1. Reload your own page and open **Stations** as an administrator. Both the list and the tiles flag outdated cards.
+2. Select **Reload** for one station or **Reload all outdated** for several. You can also use the [administrator action](Services-and-Events#chatassistantreload_cards).
+3. The station row shows the progress and any reason for waiting. Each connected tab of the station waits independently for five idle seconds. Forwarding the request between tabs requires a browser that allows local communication through `BroadcastChannel`.
 
-- **Nobody is interrupted.** If there is a call, a baby monitor or a recording, if a door view, a dialog or a Home Assistant settings page is open, or if there is unsent text, the station waits. The list shows what it is waiting for. Afterwards it reloads by itself.
-- **Each station tries only once per version.** If it still shows the older card afterwards, the list says so. Then reload the page on the device itself and clear the browser cache if necessary.
-- **Unreachable stations** cannot be reloaded. When the page is opened there again, it normally loads the new card right away.
-- **By hand the first time:** cards from a version without this feature do not know the command. The list then shows **No answer**. Reload these devices yourself once, from then on it works remotely.
+Tabs wait during ringing, calls, conferences, landline calls, baby monitoring (sending or watching), door and camera views and recordings. They also wait for open ChatAssistant dialogs, unsent text or attachments, Home Assistant settings and the dashboard editor. In other cards, ChatAssistant only detects changes in the focused field. Save your work first.
+
+- **No answer** appears after 15 seconds. Cards released before this feature need one manual reload on the device. For a temporary connection problem, choose **Try again**.
+- **The older card is still active** means the tab could not reload safely or the update did not take effect. Each tab records one attempt per target version in session storage. If storage is blocked, the tab stays open. Reload on the device and clear the browser cache if needed.
+- **Not reachable** means the station did not receive the request. Offline requests are never queued. Friends and passive pages are excluded.
 
 ## What should I include in a bug report?
 

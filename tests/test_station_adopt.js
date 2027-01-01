@@ -93,10 +93,72 @@ test('the runtime restarts the station under the known id without a reload', asy
   assert.equal(rt.tabs, null);
 });
 
-test('no page reload without a click', () => {
-  const calls = source.split('\n').filter(line => line.includes('location.reload()'));
-  assert.equal(calls.length, 2);
-  for (const line of calls) assert.match(line, /onclick = \(\) =>|action: \(\) =>/);
+test('only explicit clicks and the guarded remote request may reload the page', () => {
+  const remote = section('class CaPageReload {', 'class CaStationTabs {');
+  assert.equal(remote.match(/location\.reload\(\)/g)?.length, 1);
+  const local = source.replace(remote, '').split('\n').filter(line => line.includes('location.reload()'));
+  assert.equal(local.length, 2);
+  for (const line of local) assert.match(line, /onclick = \(\) =>|action: \(\) =>/);
+});
+
+function reloadPage(sessionStorage, onReport) {
+  let now = 0;
+  let reloads = 0;
+  const reports = [];
+  const context = {
+    sessionStorage, CA_VERSION: '1.2.0-rc.12', performance: { now: () => now },
+    setTimeout() {}, clearTimeout() {}, window: { location: { reload() { reloads++; } } },
+  };
+  vm.runInNewContext(section('function caCompareVersions(', '// HTML escaping') +
+    section('class CaPageReload {', 'class CaStationTabs {') + 'this.Reload = CaPageReload;', context);
+  const state = { _stationId: 'st_old', _hass: { callWS: async message => {
+    reports.push([message.state, message.reason]);
+    onReport?.(message.state);
+  } } };
+  const page = new context.Reload({ state });
+  page.busy = () => '';
+  return { page, reports, reloads: () => reloads, async check(ms) {
+    now += ms;
+    page._check();
+    await new Promise(setImmediate);
+  } };
+}
+
+test('reloading requires a newer target and a writable per-tab marker', async () => {
+  const blocked = () => { throw new Error('storage disabled'); };
+  const tab = reloadPage({ getItem: blocked, setItem: blocked });
+  tab.page.reconnected();
+  for (const target of ['', null, 'invalid', '1.2.0-rc.12', '1.2.0-rc.9']) tab.page.request(target);
+  assert.deepEqual(tab.reports, []);
+  tab.page.request('1.2.0-rc.13');
+  await tab.check(5000);
+  assert.deepEqual(tab.reports.map(([state]) => state), ['waiting', 'failed']);
+  assert.equal(tab.reloads(), 0);
+});
+
+test('a call during the reload report restarts the full five idle seconds', async () => {
+  const session = storage();
+  let reason = '';
+  let interrupt = true;
+  const tab = reloadPage(session, state => {
+    if (state === 'reloading' && interrupt) reason = 'call';
+  });
+  tab.page.busy = () => reason;
+  tab.page.request('1.2.0');
+  await tab.check(5000);
+  assert.equal(tab.reloads(), 0);
+  assert.equal(session.getItem('chatassistant_reload_tried'), null);
+  tab.page.reconnected();
+  assert.deepEqual(tab.reports.slice(-2), [['waiting', 'call'], ['waiting', 'call']]);
+  interrupt = false;
+  reason = '';
+  await tab.check(1000);
+  assert.deepEqual(tab.reports.at(-1), ['waiting', undefined]);
+  await tab.check(4999);
+  assert.equal(tab.reloads(), 0);
+  await tab.check(1);
+  assert.equal(tab.reloads(), 1);
+  assert.equal(session.getItem('chatassistant_reload_tried'), '1.2.0');
 });
 
 test('a fixed id in the card setup and blocked storage are left alone', async () => {

@@ -173,18 +173,31 @@ data:
 
 ### `chatassistant.reload_cards`
 
-Asks stations that still show an older card to reload their page. Administrators only. [Reload stations remotely](Troubleshooting-and-FAQ#reload-stations-remotely) explains what happens.
+Administrators can request a page reload on local stations running an older card. [Reload stations remotely](Troubleshooting-and-FAQ#reload-stations-remotely) explains how tabs wait and when a manual reload is needed.
 
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `stations` | No | All outdated ones | List of station IDs |
+| `stations` | No | All connected outdated stations | 1–200 distinct local station IDs. An unknown ID cancels the entire request. |
 
 ```yaml
 action: chatassistant.reload_cards
+data:
+  stations: [wall_tablet]
 response_variable: result
 ```
 
-The response gives the state of each station: `sent` (requested), `waiting` (until it is free), `reloading`, `failed` (already tried for this version), `current` (the card is up to date) or `offline`.
+Omit `data` to request all outdated stations. The optional `result.stations` maps each ID to its immediate status. The action returns before the pages finish reloading. Follow progress under **Stations**.
+
+| Status | Meaning |
+| :--- | :--- |
+| `sent` | Request sent, awaiting a reply |
+| `waiting` | The tab is waiting for five idle seconds |
+| `reloading` | Reload in progress |
+| `failed` | The attempt failed or the tab could not save its marker |
+| `current` | The card is already up to date |
+| `offline` | Known station unavailable, no request queued |
+
+---
 
 ### `chatassistant.set_quiet`
 

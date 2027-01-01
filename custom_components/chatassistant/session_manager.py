@@ -1436,6 +1436,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for deadline in (
             *self._ring_timers.values(),
             *self._disconnect_timers.values(),
+            *self.card_reload.deadlines.values(),
         ):
             deadline.resume()
 
@@ -1470,7 +1471,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         await self.phone.async_stop()
         self.push.async_stop()
         self.tablets.async_stop()
-        self.card_reload.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
         self.user_mutes.async_stop()
@@ -1506,5 +1506,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for deadline in (
             *self._ring_timers.values(),
             *self._disconnect_timers.values(),
+            *self.card_reload.deadlines.values(),
         ):
             deadline.pause()

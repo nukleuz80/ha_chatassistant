@@ -14,12 +14,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from awesomeversion import AwesomeVersion, AwesomeVersionException
 
-from homeassistant.core import CALLBACK_TYPE, callback
-from homeassistant.helpers.event import async_call_later
+from homeassistant.core import callback
+
+from .session.deadline import Deadline
 
 if TYPE_CHECKING:
     from .models import StationInfo
@@ -50,7 +51,7 @@ class CardReload:
         self._manager = manager
         # Kept over a reload: station_id -> state, or (state, reason)
         self._states: dict[str, tuple[str, str | None]] = {}
-        self._timers: dict[str, CALLBACK_TYPE] = {}
+        self.deadlines: dict[str, Deadline] = {}
 
     def outdated(self, station: StationInfo) -> bool:
         """The open page is older than the running integration."""
@@ -65,7 +66,7 @@ class CardReload:
         except AwesomeVersionException:
             return False
 
-    def describe(self, station: StationInfo) -> dict[str, Any]:
+    def describe(self, station: StationInfo) -> dict[str, str | bool | None]:
         """Fields of the station list."""
         state, reason = self._states.get(station.station_id, (None, None))
         return {
@@ -86,7 +87,12 @@ class CardReload:
 
     def _ask(self, station_id: str) -> str:
         station = self._manager.get_station(station_id)
-        if station is None or station.is_remote or station.connection is None:
+        if (
+            station is None
+            or station.is_remote
+            or station.connection is None
+            or station.subscription_id is None
+        ):
             return OFFLINE
         if not self.outdated(station):
             return CURRENT
@@ -104,9 +110,18 @@ class CardReload:
 
     def report(self, station_id: str, state: str, reason: str | None = None) -> None:
         """Take over the answer of a card; without a request it means nothing."""
-        if station_id not in self._states:
+        previous = self._states.get(station_id)
+        if previous is None or previous[0] == FAILED:
             return
-        self._set(station_id, state, reason if state == WAITING else None)
+        if state != WAITING:
+            reason = None
+        if previous == (state, reason):
+            # A waiting page has confirmed its request after a reconnect.
+            # Duplicate progress must never extend the reload timeout.
+            if state == WAITING:
+                self._cancel(station_id)
+            return
+        self._set(station_id, state, reason)
         if state == RELOADING:
             self._after(station_id, RELOAD_S, FAILED)
         self._manager.broadcast_station_list()
@@ -121,6 +136,10 @@ class CardReload:
             del self._states[station_id]
         elif self._states[station_id][0] == RELOADING:
             self._set(station_id, FAILED)
+        elif self._states[station_id][0] == WAITING:
+            # A reconnecting page confirms its pending request. A replacement
+            # tab may have missed it entirely, so never leave it waiting forever.
+            self._after(station_id, ANSWER_S, NO_ANSWER)
 
     def _set(self, station_id: str, state: str, reason: str | None = None) -> None:
         self._cancel(station_id)
@@ -129,18 +148,13 @@ class CardReload:
     def _after(self, station_id: str, seconds: float, state: str) -> None:
         @callback
         def late(_now: datetime) -> None:
-            self._timers.pop(station_id, None)
+            self.deadlines.pop(station_id, None)
             self._states[station_id] = (state, None)
             self._manager.broadcast_station_list()
 
-        self._timers[station_id] = async_call_later(self._manager.hass, seconds, late)
+        self._cancel(station_id)
+        self.deadlines[station_id] = Deadline(self._manager.hass, seconds, late)
 
     def _cancel(self, station_id: str) -> None:
-        if unsub := self._timers.pop(station_id, None):
+        if unsub := self.deadlines.pop(station_id, None):
             unsub()
-
-    @callback
-    def async_stop(self) -> None:
-        """Entry unload: no timer may outlive it."""
-        for station_id in list(self._timers):
-            self._cancel(station_id)
