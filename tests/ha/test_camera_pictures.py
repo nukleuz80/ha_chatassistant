@@ -1,9 +1,11 @@
 """Tests for manual camera/doorbell picture capture, storage index, and sending."""
 from __future__ import annotations
 
+import asyncio
 from io import BytesIO
 import sys
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
