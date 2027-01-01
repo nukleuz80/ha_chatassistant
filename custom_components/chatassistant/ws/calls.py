@@ -622,7 +622,6 @@ async def ws_cameras(
             **({"unlock_lock": True} if profile.unlock_lock else {}),
             **({"unlock_device": True} if profile.unlock_device else {}),
             **({"card_button": True} if profile.card_button else {}),
-            "can_picture": True,
         }
         for profile in profiles
         if chosen.get(profile.camera_entity, profile.id) == profile.id
@@ -649,10 +648,9 @@ async def ws_cameras(
                 "image_entity": "",
                 "stream": _camera_stream_name(camera.get("stream", "")),
                 "has_unlock": False,
-                "can_picture": True,
             }
         )
-    connection.send_result(msg["id"], {"cameras": cameras})
+    connection.send_result(msg["id"], {"cameras": cameras, "can_picture": True})
 
 
 @ws_decorators.websocket_command(

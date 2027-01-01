@@ -442,6 +442,15 @@ async def test_capture_aborts_on_unload_and_cleanup_resilience(
             await manager.async_prune_privacy_files()
         pt.assert_called_once()
 
+        # Clock set back: newly taken picture is never pruned even if existing files have future mtime
+        import os
+        future_ts = 2500000000.0
+        for i in range(200):
+            old_name, _, _ = snapshots.save_cam_snapshot(hass, f"{i:032x}", _jpeg_bytes())
+            os.utime(tmp_path / old_name, (future_ts, future_ts))
+        fresh_name, _, _ = snapshots.save_cam_snapshot(hass, "f" * 32, _jpeg_bytes())
+        assert (tmp_path / fresh_name).exists()
+
     # Unload during capture does not write file
     manager.cameras = [{"id": "c_unload", "name": "C", "camera_entity": "camera.u"}]
     entered = asyncio.Event()

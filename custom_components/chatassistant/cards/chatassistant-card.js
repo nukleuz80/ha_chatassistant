@@ -7991,13 +7991,15 @@ class ChatAssistantRuntime {
     const connection = this.state._hass?.connection;
     if (!connection) return;
     try {
-      const { cameras } = await connection.sendMessagePromise({
+      const { cameras, can_picture } = await connection.sendMessagePromise({
         type: 'chatassistant/cameras', station_id: this.state._stationId,
       });
       if (request !== this._cameraListRequest || !Array.isArray(cameras)) return;
-      if (JSON.stringify(this.cameras) === JSON.stringify(cameras)) return;
+      const nextCanPicture = Boolean(can_picture);
+      if (JSON.stringify(this.cameras) === JSON.stringify(cameras) && this.canPicture === nextCanPicture) return;
       this.cameras = cameras;
-      if (this.tabs?.leader) this.tabs.post('cameras', { cameras });
+      this.canPicture = nextCanPicture;
+      if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
     } catch (err) {
       if (err?.code !== 'unknown_command') {
@@ -26057,7 +26059,7 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
-        picture: Boolean(this._hass?.user?.is_admin && camera.can_picture),
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture),
       })}
       ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary class="ca-section-title" id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
