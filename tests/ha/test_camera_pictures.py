@@ -209,19 +209,19 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         # Identical cached image rejected as stale_picture
         manager._camera_picture_locks.clear()
         await admin_client.send_json(
-            {"id": 60, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 6, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
 
         await admin_client.send_json(
-            {"id": 6, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "too_soon"
 
         # Doorbell fallback to image_entity when camera_entity fails
         cam_mod.async_get_image = AsyncMock(side_effect=OSError("offline"))
         await admin_client.send_json(
-            {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_1"}
+            {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_1"}
         )
         res_bell = await admin_client.receive_json()
         assert res_bell["success"]
@@ -233,14 +233,14 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         )
         manager._camera_picture_locks.clear()
         await admin_client.send_json(
-            {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 9, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "picture_failed"
 
         # Targets + Send
         hass.services.async_register("notify", "mobile_app_phone1", AsyncMock())
         await admin_client.send_json(
-            {"id": 9, "type": "chatassistant/camera_picture_targets", "station_id": "st1"}
+            {"id": 10, "type": "chatassistant/camera_picture_targets", "station_id": "st1"}
         )
         tgt_res = await admin_client.receive_json()
         assert tgt_res["success"]
@@ -248,7 +248,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
 
         await admin_client.send_json(
             {
-                "id": 10,
+                "id": 11,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "front_cam",
@@ -267,7 +267,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         # Sending under wrong profile_id rejected
         await admin_client.send_json(
             {
-                "id": 11,
+                "id": 12,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "bell_1",
@@ -308,3 +308,183 @@ async def test_ring_capture_ignores_index_failure(
             prof, "a" * 32, 100.0, AsyncMock(is_set=lambda: False), ["acct:tg:1"], {}, None, None
         )
     assert len(sent_calls) == 1
+
+
+async def test_camera_picture_toggles_ws_options_and_refusal(
+    hass: HomeAssistant,
+    hass_ws_client,
+    hass_read_only_access_token: str,
+    monkeypatch,
+) -> None:
+    from custom_components.chatassistant.const import (
+        CONF_CAMERAS,
+        CONF_DOORBELL_PROFILES,
+    )
+
+    legacy_profile = {
+        "id": "bell_toggle",
+        "name": "FrontDoor",
+        "kind": "doorbell",
+        "live": {"camera_entity": "camera.front_door"},
+        "enabled": True,
+    }
+    cam_entry = {
+        "id": "cam_toggle",
+        "name": "GardenCam",
+        "camera_entity": "camera.garden",
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={
+            CONF_DOORBELL_PROFILES: [legacy_profile],
+            CONF_CAMERAS: [cam_entry],
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    hass.states.async_set("camera.front_door", "idle")
+    hass.states.async_set("camera.garden", "idle")
+    manager = entry.runtime_data.session_manager
+    prof = next(p for p in manager.doorbells.profiles if p.id == "bell_toggle")
+    assert prof.take_pictures is True
+    assert prof.ring_picture is False
+    assert doorbell._payload(prof, 1.0, "k1", "")["take_pictures"] is True
+
+    admin_client = await hass_ws_client(hass)
+    user_client = await hass_ws_client(hass, hass_read_only_access_token)
+    await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+    await user_client.send_json({"id": 2, "type": "chatassistant/register", "station_id": "st2", "name": "User"})
+    assert (await user_client.receive_json())["success"]
+
+    # Non-admin cannot toggle picture settings
+    await user_client.send_json(
+        {
+            "id": 3,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st2",
+            "profile_id": "bell_toggle",
+            "take_pictures": False,
+        }
+    )
+    assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+
+    # Standalone camera rejects ring_picture
+    await admin_client.send_json(
+        {
+            "id": 4,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st1",
+            "profile_id": "cam_toggle",
+            "ring_picture": True,
+        }
+    )
+    assert (await admin_client.receive_json())["error"]["code"] == "invalid_format"
+
+    # Admin turns off manual pictures and turns on ring_picture for doorbell
+    await admin_client.send_json(
+        {
+            "id": 5,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st1",
+            "profile_id": "bell_toggle",
+            "take_pictures": False,
+            "ring_picture": True,
+        }
+    )
+    res = await admin_client.receive_json()
+    assert res["success"]
+    assert res["result"] == {"take_pictures": False, "ring_picture": True}
+    await hass.async_block_till_done()
+
+    stored_bell = next(
+        p for p in entry.options[CONF_DOORBELL_PROFILES] if p["id"] == "bell_toggle"
+    )
+    assert stored_bell["take_pictures"] is False
+    assert stored_bell["ring_picture"] is True
+
+    # Admin turns off manual pictures for standalone camera
+    await admin_client.send_json(
+        {
+            "id": 6,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st1",
+            "profile_id": "cam_toggle",
+            "take_pictures": False,
+        }
+    )
+    cam_res = await admin_client.receive_json()
+    assert cam_res["success"]
+    assert cam_res["result"] == {"take_pictures": False}
+    await hass.async_block_till_done()
+
+    stored_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_toggle")
+    assert stored_cam["take_pictures"] is False
+
+    # Backend refuses camera_picture when take_pictures is off
+    cam_mod = SimpleNamespace(
+        async_get_image=AsyncMock(return_value=SimpleNamespace(content=_jpeg_bytes(), content_type="image/jpeg"))
+    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.camera", cam_mod)
+    await admin_client.send_json(
+        {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_toggle"}
+    )
+    assert (await admin_client.receive_json())["error"]["code"] == "disabled"
+    await admin_client.send_json(
+        {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "cam_toggle"}
+    )
+    assert (await admin_client.receive_json())["error"]["code"] == "disabled"
+    cam_mod.async_get_image.assert_not_awaited()
+
+    # cameras list reflects stored flags
+    await admin_client.send_json({"id": 9, "type": "chatassistant/cameras", "station_id": "st1"})
+    cams_res = await admin_client.receive_json()
+    assert cams_res["success"]
+    by_id = {c["id"]: c for c in cams_res["result"]["cameras"]}
+    assert by_id["bell_toggle"]["take_pictures"] is False
+    assert by_id["bell_toggle"]["ring_picture"] is True
+    assert by_id["cam_toggle"]["take_pictures"] is False
+
+
+async def test_camera_picture_toggles_in_options_flow(hass: HomeAssistant) -> None:
+    from custom_components.chatassistant.const import CONF_CAMERAS
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={
+            CONF_CAMERAS: [
+                {"id": "cam_opt", "name": "OptCam", "camera_entity": "camera.opt"}
+            ]
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "cameras"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "camera_choose"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"camera_id": "cam_opt"}
+    )
+    assert result["step_id"] == "camera_choose_edit"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "camera_entity": "camera.opt",
+            "name": "OptCam",
+            "take_pictures": False,
+            "use_doorbell": False,
+        },
+    )
+    assert result["type"] == "create_entry"
+    saved_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_opt")
+    assert saved_cam["take_pictures"] is False

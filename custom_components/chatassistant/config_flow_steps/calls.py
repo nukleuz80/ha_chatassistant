@@ -616,6 +616,11 @@ class CallsOptionsMixin(_OptionsBase):
                     "camera_entity": entity_id,
                     "name": user_input.get("name", "").strip()[:120],
                     "stream": stream,
+                    **(
+                        {"take_pictures": False}
+                        if user_input.get("take_pictures") is False
+                        else {}
+                    ),
                     **({"talk_entity": talk_entity} if talk_entity else {}),
                     **({"talk_pipeline": talk_pipeline} if talk_pipeline else {}),
                 }
@@ -664,6 +669,10 @@ class CallsOptionsMixin(_OptionsBase):
                 "talk_pipeline",
                 description={"suggested_value": suggested.get("talk_pipeline")},
             ): AssistPipelineSelector(),
+            vol.Optional(
+                "take_pictures",
+                default=suggested.get("take_pictures") is not False,
+            ): bool,
             vol.Optional("use_doorbell", default=enabled): bool,
         }
         if selected:
@@ -744,6 +753,11 @@ class CallsOptionsMixin(_OptionsBase):
                 updated = {
                     **raw,
                     "enabled": True,
+                    **(
+                        {"take_pictures": False}
+                        if camera.get("take_pictures") is False
+                        else {}
+                    ),
                     "actions": actions,
                     "presentation": {
                         **raw.get("presentation", {}),
@@ -1317,6 +1331,7 @@ class CallsOptionsMixin(_OptionsBase):
                     ),
                 },
                 "ring_picture": bool(user_input.get("ring_picture")),
+                "take_pictures": bool(user_input.get("take_pictures", True)),
                 "push": {
                     "targets": list(user_input.get("notify_targets") or []),
                     "unlock": bool(user_input.get("notify_unlock", False)),
@@ -1626,6 +1641,7 @@ class CallsOptionsMixin(_OptionsBase):
             schema_fields[
                 vol.Optional("dialog_targets", default=settings.get("targets", []))
             ] = SelectSelector(SelectSelectorConfig(options=targets, multiple=True))
+        schema_fields[vol.Optional("take_pictures", default=model.take_pictures)] = bool
         schema_fields[vol.Optional("ring_picture", default=model.ring_picture)] = bool
         if contacts:
             schema_fields.update(

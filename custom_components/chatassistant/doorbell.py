@@ -74,8 +74,6 @@ from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
 from .snapshots import save_door_snapshot
-
-_ORIG_SAVE_DOOR = save_door_snapshot
 from .texts import home_text, preset
 from .transcription import Transcriber
 from .transcripts import (
@@ -181,6 +179,7 @@ class DoorbellProfile:
     notify_targets: list[str] = field(default_factory=list)
     notify_unlock: bool = False
     ring_picture: bool = False
+    take_pictures: bool = True
     ring_message: RingMessage = field(default_factory=RingMessage)
     assistant: dict[str, Any] = field(default_factory=dict)
 
@@ -263,6 +262,7 @@ class DoorbellProfile:
             assistant=dict(data.get("assistant") or {}),
             ring_message=data.get("ring_message") or RingMessage(),
             ring_picture=data.get("ring_picture") is True,
+            take_pictures=data.get("take_pictures") is not False,
             notify_unlock=bool(push.get("unlock", False)),
         )
 
@@ -271,6 +271,7 @@ class DoorbellProfile:
         return {
             **({"ring_message": self.ring_message} if self.ring_message else {}),
             **({"ring_picture": True} if self.ring_picture else {}),
+            **({"take_pictures": False} if not self.take_pictures else {}),
             **({"assistant": self.assistant} if self.assistant else {}),
             "id": self.id,
             "enabled": self.enabled,
@@ -671,6 +672,7 @@ def _payload(
         "ring_changed_at": changed,
         "adapter": profile.adapter,
         "prepare": adapter_action,
+        "take_pictures": profile.take_pictures,
     }
 
 
@@ -2472,15 +2474,13 @@ class DoorbellManager:
                 removed_door: list[str] = []
                 try:
                     def _save_door() -> str:
-                        if save_door_snapshot is _ORIG_SAVE_DOOR:
-                            return save_door_snapshot(
-                                self.hass,
-                                ring_id,
-                                picture.data,
-                                keep_names=kept,
-                                pruned_out=removed_door,
-                            )
-                        return save_door_snapshot(self.hass, ring_id, picture.data)
+                        return save_door_snapshot(
+                            self.hass,
+                            ring_id,
+                            picture.data,
+                            keep_names=kept,
+                            pruned_out=removed_door,
+                        )
 
                     write = self.hass.async_add_executor_job(_save_door)
                     try:

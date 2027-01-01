@@ -6,6 +6,7 @@ import asyncio
 import base64
 import binascii
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import logging
@@ -37,6 +38,8 @@ from ..addresses import async_my_addresses
 from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from ..const import (
     CAMERA_STREAM_NAME_PATTERN,
+    CONF_CAMERAS,
+    CONF_DOORBELL_PROFILES,
     DOMAIN,
     MODE_AUDIO,
     MODE_VIDEO,
@@ -51,6 +54,7 @@ from ..doorbell import (
     DoorbellManager,
     DoorbellProfile,
     DoorVisit,
+    migrate_legacy_doorbell,
 )
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..privacy import redact_sensitive_text
@@ -620,6 +624,8 @@ async def ws_cameras(
             **({"unlock_lock": True} if profile.unlock_lock else {}),
             **({"unlock_device": True} if profile.unlock_device else {}),
             **({"card_button": True} if profile.card_button else {}),
+            "take_pictures": profile.take_pictures,
+            "ring_picture": profile.ring_picture,
         }
         for profile in profiles
         if chosen.get(profile.camera_entity, profile.id) == profile.id
@@ -646,6 +652,7 @@ async def ws_cameras(
                 "image_entity": "",
                 "stream": _camera_stream_name(camera.get("stream", "")),
                 "has_unlock": False,
+                "take_pictures": camera.get("take_pictures") is not False,
             }
         )
     connection.send_result(msg["id"], {"cameras": cameras})
@@ -1645,8 +1652,58 @@ _CAMERA_PICTURE_SECOND_RESERVE = 3.0
 _CAMERA_PICTURE_COOLDOWN = 2.0
 
 
+@dataclass(slots=True)
+class _PictureTarget:
+    """Resolved doorbell or standalone camera for picture actions."""
+
+    id: str
+    name: str
+    camera_entity: str
+    image_entity: str
+    take_pictures: bool
+
+
+def _get_picture_target(
+    manager: SessionManager,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> _PictureTarget | None:
+    """Resolve a visible doorbell profile or standalone camera tab."""
+    profile_id = msg["profile_id"]
+    for profile in _camera_profiles(manager, connection, msg["station_id"]):
+        if profile.id == profile_id:
+            return _PictureTarget(
+                id=profile.id,
+                name=profile.name,
+                camera_entity=profile.camera_entity,
+                image_entity=profile.image_entity,
+                take_pictures=profile.take_pictures,
+            )
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    linked_entities = {
+        c["camera_entity"] for c in manager.cameras if c.get("doorbell_id") in active
+    }
+    for camera in manager.cameras:
+        if camera["id"] != profile_id:
+            continue
+        entity_id = camera["camera_entity"]
+        if entity_id in linked_entities or not connection.user.permissions.check_entity(
+            entity_id, POLICY_READ
+        ):
+            break
+        return _PictureTarget(
+            id=camera["id"],
+            name=camera.get("name") or entity_id,
+            camera_entity=entity_id,
+            image_entity="",
+            take_pictures=camera.get("take_pictures") is not False,
+        )
+    connection.send_error(msg["id"], "not_found", "Camera profile not available")
+    return None
+
+
 async def _capture_camera_picture(
-    hass: HomeAssistant, profile: DoorbellProfile
+    hass: HomeAssistant, profile: _PictureTarget | DoorbellProfile
 ) -> bytes | None:
     """Read a validated JPEG/PNG from the profile's camera (or doorbell image)."""
     from homeassistant.components.camera import async_get_image
@@ -1704,7 +1761,12 @@ async def ws_camera_picture(
 ) -> None:
     """Take a manual picture from a camera or doorbell profile."""
     manager = _get_manager(hass)
-    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+    if (profile := _get_picture_target(manager, connection, msg)) is None:
+        return
+    if not profile.take_pictures:
+        connection.send_error(
+            msg["id"], "disabled", "Taking pictures is disabled for this camera"
+        )
         return
     now_mono = time.monotonic()
     last = manager._camera_picture_locks.get(profile.id)
@@ -1748,7 +1810,6 @@ async def ws_camera_picture(
         if removed:
             await manager.snapshot_index.async_remove_many(removed)
         manager._camera_picture_hashes[profile.id] = digest
-        manager._camera_picture_locks[profile.id] = time.monotonic()
         connection.send_result(
             msg["id"],
             {"filename": filename, "url": url, "timestamp": timestamp},
@@ -1757,6 +1818,7 @@ async def ws_camera_picture(
         _LOGGER.warning("Could not store manual camera picture")
         connection.send_error(msg["id"], "store_failed", "Could not store picture")
     finally:
+        manager._camera_picture_locks[profile.id] = time.monotonic()
         manager._camera_picture_active.discard(profile.id)
 
 
@@ -1836,7 +1898,7 @@ async def ws_camera_picture_send(
     )
 
     manager = _get_manager(hass)
-    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+    if (profile := _get_picture_target(manager, connection, msg)) is None:
         return
     filename = msg["filename"]
     if (
@@ -1932,6 +1994,107 @@ async def ws_camera_picture_send(
         else:
             results.append({"target": target, "status": "unsupported"})
     connection.send_result(msg["id"], {"results": results})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture_settings",
+        vol.Required("station_id"): cv.string,
+        vol.Required("profile_id"): cv.string,
+        vol.Optional("take_pictures"): bool,
+        vol.Optional("ring_picture"): bool,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture_settings(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Update picture switches for a doorbell or camera tab."""
+    manager = _get_manager(hass)
+    profile_id = msg["profile_id"]
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        connection.send_error(msg["id"], "not_found", "Integration entry not available")
+        return
+    entry = entries[0]
+    current = {**entry.data, **entry.options}
+    doorbell_profile = next(
+        (
+            p
+            for p in _camera_profiles(manager, connection, msg["station_id"])
+            if p.id == profile_id
+        ),
+        None,
+    )
+    if doorbell_profile is not None:
+        raw_profiles = [
+            dict(item)
+            for item in (
+                current.get(CONF_DOORBELL_PROFILES)
+                or migrate_legacy_doorbell(current)
+            )
+        ]
+        target_raw = next(
+            (item for item in raw_profiles if item.get("id") == profile_id), None
+        )
+        if target_raw is None:
+            connection.send_error(msg["id"], "not_found", "Camera profile not available")
+            return
+        if "take_pictures" in msg:
+            take = bool(msg["take_pictures"])
+            doorbell_profile.take_pictures = take
+            if take:
+                target_raw.pop("take_pictures", None)
+            else:
+                target_raw["take_pictures"] = False
+        if "ring_picture" in msg:
+            ring = bool(msg["ring_picture"])
+            doorbell_profile.ring_picture = ring
+            if ring:
+                target_raw["ring_picture"] = True
+            else:
+                target_raw.pop("ring_picture", None)
+        connection.send_result(
+            msg["id"],
+            {
+                "take_pictures": doorbell_profile.take_pictures,
+                "ring_picture": doorbell_profile.ring_picture,
+            },
+        )
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_DOORBELL_PROFILES: raw_profiles}
+        )
+        return
+
+    if "ring_picture" in msg:
+        connection.send_error(
+            msg["id"], "invalid_format", "Only doorbells support ring pictures"
+        )
+        return
+    cameras = [dict(c) for c in entry.options.get(CONF_CAMERAS, [])]
+    cam_raw = next((c for c in cameras if c.get("id") == profile_id), None)
+    cam_mem = next((c for c in manager.cameras if c.get("id") == profile_id), None)
+    if cam_raw is None or cam_mem is None:
+        connection.send_error(msg["id"], "not_found", "Camera profile not available")
+        return
+    if "take_pictures" in msg:
+        take = bool(msg["take_pictures"])
+        cam_mem["take_pictures"] = take
+        if take:
+            cam_raw.pop("take_pictures", None)
+        else:
+            cam_raw["take_pictures"] = False
+    connection.send_result(
+        msg["id"],
+        {"take_pictures": cam_mem.get("take_pictures") is not False},
+    )
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_CAMERAS: cameras}
+    )
 
 
 @ws_decorators.websocket_command(
