@@ -149,7 +149,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
             "id": "front_cam",
             "name": "FrontSecretCam",
             "kind": "camera",
-            "camera_entity": "camera.secret_front",
+            "live": {"camera_entity": "camera.secret_front"},
             "enabled": True,
         }
     )
@@ -158,8 +158,8 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
             "id": "bell_1",
             "name": "Doorbell",
             "kind": "doorbell",
-            "camera_entity": "camera.broken_bell",
-            "image_entity": "image.bell_event",
+            "live": {"camera_entity": "camera.broken_bell"},
+            "poster": {"image_entity": "image.bell_event"},
             "enabled": True,
         }
     )
