@@ -14260,8 +14260,8 @@ class ChatAssistantCard extends HTMLElement {
     clearTimeout(this._messengerRetry);
     this._messengerRetry = setTimeout(() => {
       this._messengerRetry = null;
-      if (this._modulesReady && !this._messengerRequest && !this._messengerEl) {
-        this._initMessenger();
+      if (this._modulesReady && !this._messengerRequest) {
+        this._initMessenger(true);
       }
     }, delay);
   }
@@ -14284,13 +14284,11 @@ class ChatAssistantCard extends HTMLElement {
 
   async _initMessenger(refresh = false) {
     if (this._originConfig?.show_chats === false || this._config?.show_chats === false) return;
-    if (this._messengerEl) {
-      if (refresh) await this._messengerEl._reload();
-      return;
-    }
-    if (this._messengerRequest && !refresh) return;
+    if (!refresh && (this._messengerRequest || this._messengerEl)) return;
     clearTimeout(this._messengerRetry);
     this._messengerRetry = null;
+    if (this._messengerEl) return this._messengerEl._reload();
+    // Probe access first: users without grants get [] but cannot subscribe.
     const request = this._messengerRequest = {};
     let modules;
     try {
@@ -14307,17 +14305,16 @@ class ChatAssistantCard extends HTMLElement {
       this._scheduleMessengerRetry();
       return;
     }
-    this._messengerRetries = 0;
-    this._messengerAvailable = true;
     const messenger = this._messengerEl = document.createElement('chatassistant-messenger');
     messenger.onModulesChange = (mods, denied = false) => {
       if (this._messengerEl !== messenger) return;
       if (mods.length) {
+        this._messengerAvailable = true;
         this._applyMessengerTabs(mods);
         return;
       }
       // Empty can mean either revoked grants or a backend still starting.
-      this._stopMessenger();
+      this._stopMessenger(false);
       this._rt?.dock?.clearMessage();
       if (!denied) this._scheduleMessengerRetry();
       if (this._rt) this._rt.broadcastUi('_updateView');
@@ -14346,8 +14343,16 @@ class ChatAssistantCard extends HTMLElement {
       }
     };
     this._messengerEl.onNewBridge = () => this._editBridge(null);
-    messenger._initialModules = modules;
+    messenger.onReload = (success) => {
+      if (this._messengerEl !== messenger) return;
+      if (!success) return this._scheduleMessengerRetry();
+      this._messengerRetries = 0;
+      clearTimeout(this._messengerRetry);
+      this._messengerRetry = null;
+    };
     messenger.hass = this._hass;
+    await messenger._startup;
+    if (this._messengerEl !== messenger) return;
     await this._loadBridges();
     if (this._messengerEl !== messenger) return;
     if (this._rt) this._rt.broadcastUi('_updateView');
@@ -14396,9 +14401,9 @@ class ChatAssistantCard extends HTMLElement {
     return this._bridgeEl;
   }
 
-  _stopMessenger() {
+  _stopMessenger(resetRetries = true) {
     this._messengerRequest = null;
-    this._messengerRetries = 0;
+    if (resetRetries) this._messengerRetries = 0;
     clearTimeout(this._messengerRetry);
     this._messengerRetry = null;
     this._messengerEl?.destroy();
@@ -27608,7 +27613,7 @@ class ChatAssistantMessenger extends HTMLElement {
     caSetLang(hass);
     const first = !this._hass;
     this._hass = hass;
-    if (first && hass && hass.connection) this._start();
+    if (first && hass && hass.connection) this._startup = this._start();
   }
 
   get _mediaUrls() {
@@ -27618,7 +27623,7 @@ class ChatAssistantMessenger extends HTMLElement {
   destroy() {
     this._started = false;
     this._reloadRequest = this._chatRequest = null;
-    this.onModulesChange = this.onUnreadChange = this.onIncomingMessage = null;
+    this.onReload = this.onModulesChange = this.onUnreadChange = this.onIncomingMessage = null;
     this._modules = [];
     this._chats = [];
     if (this._open) this._closeChat();
@@ -27658,34 +27663,39 @@ class ChatAssistantMessenger extends HTMLElement {
     // The card runtime forwards ready. Standalone elements listen directly.
     if (!this.onModulesChange) this._hass.connection.addEventListener('ready', this._onReady);
     document.addEventListener('visibilitychange', this._onVisibility);
-    this._unsub = this._hass.connection.subscribeMessage(
-      (event) => { if (this._started) this._onEvent(event); },
-      { type: 'chatassistant/messenger/subscribe' }
-    );
-    this._unsub.catch(() => {});
+    try {
+      this._unsub = this._hass.connection.subscribeMessage(
+        (event) => { if (this._started) this._onEvent(event); },
+        { type: 'chatassistant/messenger/subscribe' }
+      );
+      await this._unsub;
+    } catch (err) {
+      this.onModulesChange?.([], err?.code === 'unauthorized');
+      return;
+    }
+    if (!this._started) return;
+    this._subscribed = true;
     this._reactionPollTimer = setInterval(
       () => this._pollTelegramReactions(), CA_TELEGRAM_REACTION_POLL_MS
     );
-    const initial = this._initialModules;
-    this._initialModules = null;
-    await this._reload(initial);
+    // Only a snapshot taken after acknowledgement covers the subscription gap.
+    await this._reload();
   }
 
-  async _reload(initial) {
-    if (!this._started) return;
+  async _reload() {
+    if (!this._started || !this._subscribed) return;
     const request = this._reloadRequest = { statuses: new Map() };
-    this._chatRequest = this._historyRequest = null;
-    delete this.shadowRoot.querySelector('.msgs').dataset.loading;
     let modules;
     let denied = false;
     try {
-      modules = initial || await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+      modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
       if (this._reloadRequest !== request) return;
       denied = err?.code === 'unauthorized';
       this._notice = denied ? caT('Chats sind nur für Administratoren sichtbar.') : caT('Messenger nicht erreichbar.');
       if (!denied) {
         request.statuses = null;
+        this.onReload?.(false);
         this._renderList();
         return;
       }
@@ -27698,6 +27708,8 @@ class ChatAssistantMessenger extends HTMLElement {
       for (const [key, mod] of request.statuses) byKey.set(key, mod);
     }
     request.statuses = null;
+    if (modules.length) this.onReload?.(true);
+    this._chatRequest = null;
     this._modules = [...byKey.values()];
     this._modules.forEach((mod) => this._checkAccount(mod));
     this._chats = this._chats.filter((chat) => byKey.has(chat.module));
@@ -28715,15 +28727,32 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  // Rendering follows the latest request. A denial still matters until a newer
+  // request for this open chat actually succeeds, even if a refresh failed.
+  async _callChatWS(msg) {
+    const access = this._isOpen(msg.module, msg.chat_id) && this._chatAccess;
+    const seq = access && ++access.issued;
+    try {
+      const result = await this._hass.callWS(msg);
+      if (access) access.confirmed = Math.max(access.confirmed, seq);
+      return result;
+    } catch (err) {
+      if (err?.code === 'unauthorized' && access && access === this._chatAccess && seq > access.confirmed) {
+        this._forgetChat(this._open);
+      }
+      throw err;
+    }
+  }
+
   async _markRead(chat) {
     if (!chat) return;
     const had = chat.unread;
     chat.unread = 0;
     if (had) { this._renderList(); this._emitUnread(); }
     try {
-      await this._hass.callWS({ type: 'chatassistant/messenger/mark_read', module: chat.module, chat_id: String(chat.id) });
+      await this._callChatWS({ type: 'chatassistant/messenger/mark_read', module: chat.module, chat_id: String(chat.id) });
     } catch (err) {
-      /* not critical */
+      // _callChatWS handles revocation. Read receipts are otherwise best effort.
     }
   }
 
@@ -28764,6 +28793,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._selection = null;
     this._syncSelection();
     this._historyRequest = null;
+    this._chatAccess = { issued: 0, confirmed: 0 };
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
     const input = this.shadowRoot.querySelector('textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
@@ -28818,7 +28848,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
-      const res = await this._hass.callWS({
+      const res = await this._callChatWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
@@ -28833,7 +28863,6 @@ class ChatAssistantMessenger extends HTMLElement {
       this._applyReactionUpdates(this._messages, revision);
     } catch (err) {
       if (this._historyRequest !== request) return;
-      if (err?.code === 'unauthorized') return this._forgetChat(chat);
       this._toast(caT('Nachrichten konnten nicht geladen werden: {0}', (err && err.message) || ''));
     } finally {
       if (this._historyRequest === request) delete box.dataset.loading;
@@ -28851,7 +28880,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const revision = this._reactionRevision;
     const pollRevision = this._pollRevision;
     try {
-      const res = await this._hass.callWS({
+      const res = await this._callChatWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
@@ -28867,7 +28896,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._applyReactionUpdates(older, revision);
       box.scrollTop = box.scrollHeight - prevHeight;
     } catch (err) {
-      if (this._historyRequest === request && err?.code === 'unauthorized') this._forgetChat(chat);
+      // Access loss is handled by _callChatWS. Keep the current page on transient errors.
     } finally {
       this._loadingOlder = false;
     }
@@ -28875,6 +28904,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _send() {
     const chat = this._open;
+    const access = this._chatAccess;
     const input = this.shadowRoot.querySelector('textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
@@ -28888,7 +28918,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._attach) {
       const file = this._attach;
       const ok = await this._upload(file, { caption: text });
-      if (ok && this._open === chat) {
+      if (ok && this._chatAccess === access) {
         input.value = '';
         this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
         this._autoGrow(input);
@@ -28904,7 +28934,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._reply) req.reply_to = String(this._reply.id);
       const validMentions = (this._pendingMentions || []).filter((m) => m && text.includes(`@${m.name}`));
       if (validMentions.length) req.mentions = validMentions;
-      const res = await this._hass.callWS(req);
+      const res = await this._callChatWS(req);
+      if (this._chatAccess !== access) return;
       this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
       input.value = '';
       this._saveDraft(chat, '');
@@ -28916,6 +28947,7 @@ class ChatAssistantMessenger extends HTMLElement {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
     } catch (err) {
+      if (this._chatAccess !== access) return;
       const toast = caToast(this.shadowRoot, caT('Senden fehlgeschlagen: {0}', err?.message || ''), 'error', 10000);
       if (toast && this._hass?.user?.is_admin) {
         const button = document.createElement('button');
@@ -30828,7 +30860,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
-      const res = await this._hass.callWS({
+      const res = await this._callChatWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
@@ -30851,7 +30883,6 @@ class ChatAssistantMessenger extends HTMLElement {
       this._highlight(hit.id, focus);
     } catch (err) {
       if (this._open !== chat || this._historyRequest !== request) return;
-      if (err?.code === 'unauthorized') return this._forgetChat(chat);
       if (focus) this.shadowRoot.querySelector('.info-toggle')?.focus();
       this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
     } finally {
