@@ -40577,6 +40577,7 @@ function caEnTexts() {
     '10 Minuten': '10 minutes',
     'Solange die Ansicht offen ist': 'While the view is open',
     'Bild aufnehmen': 'Take picture',
+    'Bilder aufnehmen': 'Take pictures',
     'Beim Klingeln ein Bild aufnehmen': 'Take a picture on a ring',
     'Einstellung konnte nicht gespeichert werden.': 'Could not save setting.',
     'Bild wird aufgenommen …': 'Taking picture …',
