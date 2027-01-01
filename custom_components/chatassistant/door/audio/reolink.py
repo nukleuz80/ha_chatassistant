@@ -223,7 +223,7 @@ def _measure_pcm(pcm: bytes) -> tuple[float, int]:
 
 
 def _soft_start_pcm(pcm: bytes, rate: int) -> bytes:
-    """Prepend 20 ms silence and apply 15 ms fade-in/out to avoid switch-on clicks."""
+    """Apply a 15 ms fade-in and fade-out (starting at zero) to avoid clicks."""
     if not pcm:
         return pcm
     samples = array("h", pcm)
@@ -234,11 +234,9 @@ def _soft_start_pcm(pcm: bytes, rate: int) -> bytes:
         scale = i / fade
         samples[i] = round(samples[i] * scale)
         samples[-1 - i] = round(samples[-1 - i] * scale)
-    lead_zeros = array("h", [0] * max(1, int(rate * 0.020)))
-    combined = lead_zeros + samples
     if sys.byteorder == "big":
-        combined.byteswap()
-    return combined.tobytes()
+        samples.byteswap()
+    return samples.tobytes()
 
 
 class CameraTalk:
