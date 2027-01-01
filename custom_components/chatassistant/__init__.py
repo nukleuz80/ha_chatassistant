@@ -32,7 +32,7 @@ from . import (
     websocket_xplora,
 )
 from .archived_chats import async_setup_archived_chats
-from .away_reply import AwayReply
+from .away_reply import AwayReply, async_remove_away_reply
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -395,11 +395,12 @@ async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete local sharing metadata and message histories on removal."""
+    """Delete sharing metadata, message histories and automatic replies."""
     from .messenger.signal_cli import async_remove_history
 
     await sharing_store(hass, entry.entry_id).async_remove()
     await async_remove_history(hass)
+    await async_remove_away_reply(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
@@ -410,10 +411,20 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
         once_texts.async_stop()
     for task in tuple(entry.runtime_data.messenger_hub.action_tasks):
         task.cancel()
+    away = entry.runtime_data.away_reply
+    if away is not None:
+        entry.runtime_data.away_reply = None
+        away.stop()
     await _async_stop_sharing(entry.runtime_data)
+    if away is not None:
+        await away.async_stop()
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         await _async_cleanup_entry_runtime(hass, entry)
-    elif once_texts is not None:
-        await once_texts.async_start()
+    else:
+        if once_texts is not None:
+            await once_texts.async_start()
+        if away is not None:
+            await away.async_start()
+            entry.runtime_data.away_reply = away
     return unload_ok

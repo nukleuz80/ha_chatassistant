@@ -11,7 +11,7 @@ else:
 
 from homeassistant.components.websocket_api import decorators as ws_decorators
 from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from .access import async_register_command
@@ -21,12 +21,18 @@ from .error_text import async_error_text
 from .runtime_data import get_runtime_data
 
 
-def _away(
+async def _error(hass: HomeAssistant, key: str) -> str:
+    return await async_error_text(
+        hass, HomeAssistantError(translation_domain=DOMAIN, translation_key=key)
+    )
+
+
+async def _away(
     hass: HomeAssistant, connection: ActiveConnection, msg_id: int
 ) -> AwayReply | None:
     runtime = get_runtime_data(hass)
     if runtime is None or runtime.away_reply is None:
-        connection.send_error(msg_id, "not_loaded", "ChatAssistant is not loaded")
+        connection.send_error(msg_id, "not_loaded", await _error(hass, "not_loaded"))
         return None
     return runtime.away_reply
 
@@ -44,12 +50,12 @@ def _target(connection: ActiveConnection, target: str) -> str:
 
 
 @ws_decorators.websocket_command({vol.Required("type"): "chatassistant/away_reply/get"})
-@callback
-def ws_away_get(
+@ws_decorators.async_response
+async def ws_away_get(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """The own chat setting, and for administrators the messenger settings."""
-    if (away := _away(hass, connection, msg["id"])) is None:
+    if (away := await _away(hass, connection, msg["id"])) is None:
         return
     own = _target(connection, CHAT)
     user_id = own.split(":", 1)[1]
@@ -58,10 +64,10 @@ def ws_away_get(
         "revisions": {CHAT: away.revision(own)},
         # Contacts of the own chat: people whose stations this user sees anyway
         "people": away.people(user_id),
-        "active": [own] if away.active(own) else [],
+        "active": [CHAT] if away.active(own) else [],
     }
     if connection.user is not None and connection.user.is_admin:
-        modules = sorted(away.hub_modules())
+        modules = away.hub_modules()
         result["modules"] = modules
         result["revisions"].update({key: away.revision(key) for key in modules})
         result["messengers"] = {key: away.describe(key) for key in modules}
@@ -83,25 +89,25 @@ async def ws_away_set(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Store or remove one setting."""
-    if (away := _away(hass, connection, msg["id"])) is None:
+    if (away := await _away(hass, connection, msg["id"])) is None:
         return
     target = _target(connection, msg["target"])
     if msg["target"] != CHAT and target not in away.hub_modules():
-        connection.send_error(msg["id"], "unknown_target", "Unknown messenger")
+        connection.send_error(
+            msg["id"], "unknown_target", await _error(hass, "away_reply_account")
+        )
         return
     try:
         if msg.get("revision") != away.revision(target):
-            error = HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="away_reply_changed"
-            )
             connection.send_error(
-                msg["id"], "stale_setting", await async_error_text(hass, error)
+                msg["id"], "stale_setting", await _error(hass, "away_reply_changed")
             )
             return
-        away.set(target, msg["setting"])
-        await away.async_flush()
-    except vol.Invalid as err:
-        connection.send_error(msg["id"], "invalid_format", str(err))
+        await away.async_set(target, msg["setting"])
+    except vol.Invalid:
+        connection.send_error(
+            msg["id"], "invalid_format", await _error(hass, "away_reply_invalid")
+        )
         return
     except HomeAssistantError as err:
         connection.send_error(

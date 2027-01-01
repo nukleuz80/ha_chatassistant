@@ -14,7 +14,7 @@ from datetime import timedelta, timezone
 import logging
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -54,7 +54,8 @@ class FakeModule:
     """A messenger module that only records what it would send."""
 
     key = "telegram"
-    reply_account = "test"
+    account_ids = ("test",)
+    status = STATUS_CONNECTED
 
     def __init__(self, error: Exception | None = None) -> None:
         self.sent: list[tuple[str, str]] = []
@@ -157,6 +158,12 @@ async def test_messenger_reply_once_per_absence(
     # Not selected, own message, an earlier reply, group event, channel, group
     await _emit(hass, _event("stranger@chat"))
     await _emit(hass, _event(out=True))
+    await _emit(hass, _event(out=None))
+    await _emit(hass, _event(sender_unknown=True))
+    await _emit(hass, {**_event(), "module": "signal"})
+    invite = _event()
+    invite["chat"]["invite"] = True
+    await _emit(hass, invite)
     await _emit(hass, _event(text="🤖 Automatic reply: elsewhere"))
     await _emit(hass, _event(group_event=True))
     await _emit(hass, _event(kind="channel"))
@@ -362,6 +369,9 @@ async def test_own_chat(
         await home.drain()
         await guest.drain()
 
+    await _card(hass_ws_client, "st_other", "Other")
+    manager.set_station_presence("st_other", PRESENCE_AWAY)
+    await hass.async_block_till_done()
     await write(guest, "st_home")
     assert guest.of("chat_auto_reply") == []
     manager.set_station_presence("st_home", PRESENCE_AWAY)
@@ -393,12 +403,15 @@ async def test_commands(
 ) -> None:
     entry = await _setup(hass)
     hass.data["chatassistant"]["messenger_hub"].modules["telegram"] = FakeModule()
+    hub = entry.runtime_data.messenger_hub
+    hub.modules["playstation"] = FakeModule()
+    hub.modules["facebook"] = FakeModule()
     admin = Card(await hass_ws_client(), "")
     user = Card(await hass_ws_client(access_token=hass_read_only_access_token), "")
     res = await admin.cmd("chatassistant/away_reply/get")
     revision = res["result"]["revisions"]["telegram"]
     assert res["result"]["chat"] is None
-    assert "telegram" in res["result"]["modules"]
+    assert res["result"]["modules"] == ["telegram"]
     assert res["result"]["messengers"]["telegram"] is None
     assert res["result"]["active"] == []
     res = await user.cmd("chatassistant/away_reply/get")
@@ -477,15 +490,24 @@ async def test_stored_data_survives_bad_values(
         "version": 1,
         "key": "chatassistant.away_reply",
         "data": {
-            "settings": {"telegram": SETTING, "broken": "x"},
-            "absence": {"telegram": {"since": 5, "answered": []}, "bad": {}},
+            "settings": {
+                "telegram": SETTING,
+                "broken": "x",
+                "chat:bad": {**SETTING, "everyone": "false"},
+                "chat:incomplete": _period(everyone=True),
+            },
+            "absence": {
+                "telegram": {"since": 5, "answered": []},
+                "chat:incomplete": {"since": 5, "answered": [None]},
+            },
             "sent": {"telegram": [1.0, "x"], "bad": "x"},
         },
     }
     entry = await _setup(hass)
     away = entry.runtime_data.away_reply
     assert away is not None
-    assert list(away.settings) == ["telegram"]
+    assert set(away.settings) == {"telegram", "chat:incomplete"}
+    assert not away.settings["chat:incomplete"]["enabled"]
     # At home: the stored absence ends
     assert away._absence == {}
     assert away._sent == {"telegram": [1.0]}
@@ -568,7 +590,9 @@ async def test_matrix_room_membership(hass: HomeAssistant) -> None:
     module._client.request = AsyncMock(return_value={"event_id": "$out"})
     room = "!selected:test"
     module._apply_joined(room, {"summary": {"m.joined_member_count": 2}}, False, {room})
-    runtime.away_reply.set("matrix", _period(contacts=[room]))
+    runtime.away_reply.set("matrix", _period(contacts=[room], groups=True))
+    module._rooms[room].encrypted = False
+    assert module.can_auto_reply(room, "user")
     msg = {
         "type": "m.room.message",
         "event_id": "$in",
@@ -585,6 +609,20 @@ async def test_matrix_room_membership(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     await _settle(runtime.away_reply)
     module._client.request.assert_not_awaited()
+    # Membership is now safe again, but an invite or unknown encryption is not.
+    current = module._rooms[room]
+    current.joined = 2
+    current.invite = True
+    assert not module.can_auto_reply(room, "user")
+    current.invite = False
+    for current.encrypted in (True, None):
+        assert not module.can_auto_reply(room, "user")
+    current.encrypted = False
+    module._apply_joined(
+        room, {"timeline": {"events": [{**msg, "event_id": "$new"}]}}, True, {room}
+    )
+    await _settle(runtime.away_reply)
+    module._client.request.assert_awaited_once()
 
 
 async def test_unresolved_telegram_chat(hass: HomeAssistant) -> None:
@@ -593,6 +631,7 @@ async def test_unresolved_telegram_chat(hass: HomeAssistant) -> None:
     module = hub.modules["telegram"] = TelegramUserModule(hass, hub, 1, "test", "test")
     module.status = STATUS_CONNECTED
     module._user_id = 1
+    module.account_ids = ("1",)
     module._client = AsyncMock()
     module._client.get_input_entity.return_value = types.InputPeerChat(123)
     module._dicts = AsyncMock(return_value=[{}])
@@ -668,7 +707,7 @@ async def test_changed_messenger_account(hass: HomeAssistant, change: str) -> No
         module = hub.modules["whatsapp"] = WahaWhatsAppModule(
             hass, hub, "https://example.invalid", "test", session
         )
-        module._own_jids = {"account@c.us"}
+        module._note_account({"id": "account@c.us"})
         module.status = STATUS_CONNECTED
         module._client.request = AsyncMock(return_value={"id": "out"})
         return module
@@ -678,7 +717,7 @@ async def test_changed_messenger_account(hass: HomeAssistant, change: str) -> No
     assert await hass.config_entries.async_reload(entry.entry_id)
     module = connect("second" if change == "session" else "first")
     if change == "account":
-        module._own_jids = {"other-account@c.us"}
+        module._note_account({"id": "other-account@c.us"})
     await module._handle_event(
         {
             "session": "first" if change == "account" else "second",
@@ -873,3 +912,142 @@ async def test_direct_chat_requires_fresh_message(
     assert not guest.of("chat_auto_reply")
     await write(0, meta={"away_reply": True})
     assert len(guest.of("chat_auto_reply")) == 1
+
+
+async def test_failed_storage(hass: HomeAssistant) -> None:
+    """A silent write failure cannot authorize a setting or a delivery."""
+    module = FakeModule()
+    _, away = await _away(hass, module, _period())
+    await away._store.async_flush()
+    with patch.object(away._store, "async_save", AsyncMock()):
+        await _emit(hass, _event())
+        assert not module.sent
+        with pytest.raises(HomeAssistantError) as err:
+            await away.async_set("telegram", _period(everyone=True))
+        assert err.value.translation_key == "away_reply_storage"
+        assert not away.active("telegram")
+
+
+async def test_unload_before_platforms(hass: HomeAssistant) -> None:
+    """Even a slow, unsuccessful platform unload must block new sends."""
+    from custom_components.chatassistant import async_unload_entry
+
+    module = FakeModule()
+    entry, away = await _away(hass, module, _period())
+
+    async def platforms(*args: object) -> bool:
+        assert entry.runtime_data.away_reply is None
+        assert not away.active("telegram")
+        away._on_event(_event())
+        await _settle(away)
+        assert not module.sent
+        return False
+
+    with patch.object(hass.config_entries, "async_unload_platforms", platforms):
+        assert not await async_unload_entry(hass, entry)
+    await _emit(hass, _event())
+    assert len(module.sent) == 1
+
+
+async def test_whatsapp_alias(hass: HomeAssistant) -> None:
+    """A learned phone alias must not allow a second reply."""
+    runtime = (await _setup(hass)).runtime_data
+    hub = runtime.messenger_hub
+    module = hub.modules["whatsapp"] = WahaWhatsAppModule(
+        hass, hub, "https://example.invalid", "test", "first"
+    )
+    module._note_account({"id": "account@c.us"})
+    module.status = STATUS_CONNECTED
+    module.async_send_text = AsyncMock(return_value={})
+    runtime.away_reply.set("whatsapp", _period(contacts=["peer@lid"]))
+
+    async def incoming(chat_id: str) -> None:
+        event = _event(chat_id)
+        event["module"] = event["chat"]["module"] = event["message"]["module"] = (
+            "whatsapp"
+        )
+        await _emit(hass, event)
+
+    await incoming("peer@lid")
+    module._phones["peer@lid"] = "peer@c.us"
+    await incoming("peer@c.us")
+    module.async_send_text.assert_awaited_once()
+
+
+async def test_recheck_before_send(hass: HomeAssistant) -> None:
+    """A provider can lose the grant while waiting for a peer lookup."""
+    from custom_components.chatassistant.messenger import check_action_allowed
+
+    class Changed(FakeModule):
+        async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+            self.account_ids = ("other",)
+            check_action_allowed()
+            return await super().async_send_text(chat_id, text)
+
+    module = Changed()
+    _, away = await _away(hass, module, _period())
+    await _emit(hass, _event())
+    assert not module.sent and away.describe("telegram") is None
+
+
+async def test_remove_private_settings(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Removing the entry clears reply bodies as well as recipients."""
+    entry, away = await _away(hass, FakeModule(), _period())
+    await away._store.async_flush()
+    assert "chatassistant.away_reply" in hass_storage
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "chatassistant.away_reply" not in hass_storage
+
+
+async def test_pending_change(hass: HomeAssistant) -> None:
+    """Do not reply or accept another edit while storage is pending."""
+    module = FakeModule()
+    _, away = await _away(hass, module, _period())
+    started, release = asyncio.Event(), asyncio.Event()
+    write = away._write
+
+    async def delayed() -> dict[str, Any]:
+        started.set()
+        await release.wait()
+        return await write()
+
+    with patch.object(away, "_write", delayed):
+        task = asyncio.create_task(away.async_set("telegram", _period()))
+        await asyncio.wait_for(started.wait(), 2)
+        try:
+            away._on_event(_event())
+            assert not away._tasks
+            with pytest.raises(HomeAssistantError) as err:
+                await away.async_set("telegram", None)
+            assert err.value.translation_key == "away_reply_changed"
+        finally:
+            release.set()
+            await task
+    await _emit(hass, _event())
+    assert len(module.sent) == 1
+
+
+async def test_cancel_during_reservation(hass: HomeAssistant) -> None:
+    """An unload cannot orphan a private write or allow late delivery."""
+    module = FakeModule()
+    _, away = await _away(hass, module, _period())
+    started, release = asyncio.Event(), asyncio.Event()
+    write = away._write
+
+    async def delayed() -> dict[str, Any]:
+        started.set()
+        await release.wait()
+        return await write()
+
+    with patch.object(away, "_write", delayed):
+        away._on_event(_event())
+        await asyncio.wait_for(started.wait(), 2)
+        away.stop()
+        await asyncio.sleep(0)
+        release.set()
+        await away.async_stop()
+    assert not away._tasks
+    assert not module.sent

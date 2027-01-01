@@ -2206,8 +2206,11 @@
     "away_reply_account": {
       "message": "The messenger account is not available yet."
     },
-    "away_reply_failed": {
-      "message": "The automatic reply could not be sent."
+    "away_reply_invalid": {
+      "message": "Check the reply text (1 to 500 characters), period and contacts."
+    },
+    "away_reply_storage": {
+      "message": "Could not save the automatic reply. Check storage and try again."
     },
     "share_not_exposed": {
       "message": "An administrator must first allow HA actions for this device under Share entities."

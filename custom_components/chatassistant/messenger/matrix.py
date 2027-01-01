@@ -629,11 +629,6 @@ class MatrixModule(MessengerModule):
         self._stopping = False
 
     @property
-    def reply_account(self) -> str | None:
-        """Local account identity for automatic reply permissions."""
-        return f"{self._client.homeserver}\0{self.user_id}" if self.user_id else None
-
-    @property
     def can_new_chat(self) -> bool:
         """Chats can be started with a Matrix ID."""
         return True
@@ -1316,7 +1311,7 @@ class MatrixModule(MessengerModule):
         return room_id
 
     def _kind(self, room: _Room) -> str:
-        if room.joined <= 2 and (room.direct or (room.joined and not room.name)):
+        if room.direct or (room.joined and room.joined <= 2 and not room.name):
             return "user"
         return "group"
 
@@ -1567,6 +1562,21 @@ class MatrixModule(MessengerModule):
         chats = [self._chat_dict(room_id, room) for room_id, room in self._rooms.items()]
         chats.sort(key=lambda c: (c["invite"], c["last_ts"] or ""), reverse=True)
         return chats[:limit]
+
+    @property
+    def reply_scope(self) -> str:
+        """Keep approvals on the homeserver where they were granted."""
+        return self._hub.chat_reference(self.key, self._client.homeserver)
+
+    def can_auto_reply(self, room_id: str, kind: str) -> bool:
+        """Never auto-join or treat an expanded direct room as a private chat."""
+        room = self._rooms.get(room_id)
+        return (
+            room is not None
+            and self.can_send_automation(room_id)
+            and self._kind(room) == kind
+            and (kind == "group" or room.joined == 2)
+        )
 
     def can_send_automation(self, room_id: str) -> bool:
         """Allow only joined rooms known to be unencrypted."""

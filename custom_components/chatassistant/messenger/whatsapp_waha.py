@@ -469,11 +469,9 @@ class WahaWhatsAppModule(MessengerModule):
         self._restart_task: asyncio.Task[Any] | None = None
 
     @property
-    def reply_account(self) -> str | None:
-        """Local account identity for automatic reply permissions."""
-        if not self._own_jids:
-            return None
-        return "\0".join((self._client.url, self._session, *sorted(self._own_jids)))
+    def reply_scope(self) -> str:
+        """Bind automatic replies to this gateway and session as well as the account."""
+        return self._hub.chat_reference(KEY, f"{self._client.url}\0{self._session}")
 
     @property
     def _s(self) -> str:

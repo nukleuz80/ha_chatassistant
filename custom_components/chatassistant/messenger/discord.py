@@ -332,11 +332,6 @@ class DiscordModule(MessengerModule):
         self._presences: OrderedDict[str, dict[str, MessengerPresence]] = OrderedDict()
 
     @property
-    def reply_account(self) -> str | None:
-        """Local account identity for automatic reply permissions."""
-        return self.bot_id or None
-
-    @property
     def can_new_chat(self) -> bool:
         """Direct messages can be opened with a user id."""
         return True

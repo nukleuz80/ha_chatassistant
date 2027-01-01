@@ -520,11 +520,6 @@ class TelegramUserModule(MessengerModule):
         await self._disconnect()
 
     @property
-    def reply_account(self) -> str | None:
-        """Local account identity for automatic reply permissions."""
-        return str(self._user_id) if self._user_id else None
-
-    @property
     def account_id(self) -> int | None:
         """Bind sharing to the connected Telegram account."""
         return self._user_id if self.status == STATUS_CONNECTED else None
@@ -2062,9 +2057,10 @@ class TelegramUserModule(MessengerModule):
     async def _on_new_message(self, event: Any) -> None:
         msg = event.message
         chat_id = str(event.chat_id)
-        if msg.sender is None and not msg.out:
+        sender = msg.sender
+        if sender is None and not msg.out:
             try:
-                await event.get_sender()
+                sender = await event.get_sender()
             except Exception:  # noqa: BLE001 - name is optional
                 _LOGGER.debug("Sender of a Telegram message could not be resolved")
         quoted = None
@@ -2093,10 +2089,14 @@ class TelegramUserModule(MessengerModule):
                     "last_ts": _iso(msg.date),
                     "last_message_id": msg.id,
                 },
-                "message": self._message(
-                    msg, chat_id, quoted, getattr(event, "_entities", None),
-                    channel=chat,
-                ).to_dict(),
+                "message": {
+                    **self._message(
+                        msg, chat_id, quoted, getattr(event, "_entities", None),
+                        channel=chat,
+                    ).to_dict(),
+                    "sender_bot": bool(getattr(sender, "bot", False)),
+                    "sender_unknown": sender is None,
+                },
             }
         )
 

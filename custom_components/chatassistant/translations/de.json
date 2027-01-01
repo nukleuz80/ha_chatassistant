@@ -2206,8 +2206,11 @@
     "away_reply_account": {
       "message": "Das Messenger-Konto ist noch nicht verfügbar."
     },
-    "away_reply_failed": {
-      "message": "Die automatische Antwort konnte nicht gesendet werden."
+    "away_reply_invalid": {
+      "message": "Prüfe den Antworttext (1 bis 500 Zeichen), den Zeitraum und die Kontakte."
+    },
+    "away_reply_storage": {
+      "message": "Die automatische Antwort konnte nicht gespeichert werden. Prüfe den Speicher und versuche es erneut."
     },
     "share_not_exposed": {
       "message": "Ein Administrator muss dieses Gerät zuerst unter Entitäten teilen für HA-Aktionen freigeben."
