@@ -147,7 +147,8 @@ from .session import (
     TranscriptCoordinator,
 )
 from .session.deadline import Deadline
-from .snapshots import clear_snapshots, prune_snapshots
+from .snapshot_index import SnapshotIndex
+from .snapshots import clear_snapshots, prune_snapshots_removed
 from .tablet_wake import TabletWake
 from .telephony import PhoneManager
 from .texts import home_text, preset
@@ -299,6 +300,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
         self._phone_transcript_consents: dict[str, str] = {}
         self.transcript_index = TranscriptIndex(hass)
+        self.snapshot_index = SnapshotIndex(hass)
+        self._camera_picture_locks: dict[str, float] = {}
+        self._camera_picture_active: set[str] = set()
         self.brainstorm_auto_suggestions = False
         self._brainstorm_tasks: set[asyncio.Task[None]] = set()
         self.call_log = CallLog(hass)
@@ -1158,9 +1162,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             await self.hass.async_add_executor_job(prune_media, self.hass)
         except OSError as err:
             _LOGGER.warning("Call media cleanup failed: %s", type(err).__name__)
-        removed_snaps = await self.hass.async_add_executor_job(
-            prune_snapshots, self.hass, self.snapshot_retention_days
+        kept = await self.snapshot_index.async_kept()
+        removed_snapshot_names = await self.hass.async_add_executor_job(
+            lambda: prune_snapshots_removed(
+                self.hass, self.snapshot_retention_days, keep_names=kept
+            )
         )
+        removed_snaps = len(removed_snapshot_names)
+        if removed_snapshot_names:
+            await self.snapshot_index.async_remove_many(removed_snapshot_names)
         removed_transcripts = await self.hass.async_add_executor_job(
             prune_transcripts, self.hass, self.transcript_retention_days
         )
@@ -1190,7 +1200,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     async def async_clear_snapshots(self) -> int:
         """Delete every stored snapshot file immediately."""
-        return await self.hass.async_add_executor_job(clear_snapshots, self.hass)
+        removed = await self.hass.async_add_executor_job(clear_snapshots, self.hass)
+        await self.snapshot_index.async_clear()
+        return removed
 
     async def async_clear_transcripts(self) -> int:
         """Delete every saved call transcript and clear the index."""

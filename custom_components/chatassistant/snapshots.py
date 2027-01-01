@@ -1,7 +1,9 @@
-"""Visitor snapshot storage for ChatAssistant (blocking helpers, run in executor)."""
+"""Visitor and manual camera snapshot storage (blocking helpers, run in executor)."""
 from __future__ import annotations
 
+from collections.abc import Collection
 import logging
+import os
 from pathlib import Path
 import re
 import secrets
@@ -10,8 +12,10 @@ import time
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    CAM_MAX_FILES,
     SNAPSHOT_DIR,
     SNAPSHOT_FILENAME_RE,
+    SNAPSHOT_MAX_BYTES,
     SNAPSHOT_MAX_FILES,
     SNAPSHOT_URL_PREFIX,
 )
@@ -43,16 +47,68 @@ def door_snapshot_url(hass: HomeAssistant, ring_id: str) -> str | None:
     return None
 
 
+def _write_atomic(path: Path, image: bytes) -> None:
+    """Write image bytes atomically via a temporary file in the same directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        tmp.write_bytes(image)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def save_door_snapshot(hass: HomeAssistant, ring_id: str, image: bytes) -> str:
     """Use the random ring ID so no image URL goes on the bus."""
     ext = "png" if image.startswith(b"\x89PNG") else "jpg"
     path = snapshot_path(hass, f"door_{ring_id}.{ext}")
     if path is None:
         raise ValueError("Invalid ring ID")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(image)
+    _write_atomic(path, image)
     _prune(path.parent, "door_*", DOOR_MAX_FILES, 0, None)
     return snapshot_url(path.name)
+
+
+def save_cam_snapshot(
+    hass: HomeAssistant,
+    picture_id: str,
+    image: bytes,
+    *,
+    keep_names: Collection[str] = (),
+) -> tuple[str, str]:
+    """Store a manual camera snapshot atomically and prune old unkept cam_* files."""
+    if len(image) > SNAPSHOT_MAX_BYTES:
+        raise ValueError("Snapshot exceeds maximum size")
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = "png"
+    elif image.startswith(b"\xff\xd8\xff"):
+        ext = "jpg"
+    else:
+        raise ValueError("Unsupported snapshot image format")
+    path = snapshot_path(hass, f"cam_{picture_id}.{ext}")
+    if path is None:
+        raise ValueError("Invalid picture ID")
+    _write_atomic(path, image)
+    _prune(path.parent, "cam_*", CAM_MAX_FILES, 0, None, keep_names=keep_names)
+    return path.name, snapshot_url(path.name)
+
+
+def read_snapshot_bytes(hass: HomeAssistant, filename: str) -> bytes | None:
+    """Read raw snapshot bytes in the executor, or None if missing/invalid."""
+    path = snapshot_path(hass, filename)
+    if path is None or not path.is_file():
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if len(data) > SNAPSHOT_MAX_BYTES:
+        return None
+    return data
 
 
 def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
@@ -61,7 +117,7 @@ def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
     directory.mkdir(parents=True, exist_ok=True)
     filename = f"snap_{int(time.time() * 1000)}_{secrets.token_hex(8)}.jpg"
     path = directory / filename
-    path.write_bytes(image)
+    _write_atomic(path, image)
 
     _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, 0, None)
     return filename, path
@@ -80,23 +136,74 @@ def delete_snapshot(hass: HomeAssistant, filename: str) -> bool:
     return True
 
 
-def prune_snapshots(
-    hass: HomeAssistant, retention_days: int, now: float | None = None
-) -> int:
-    """Apply one retention period and separate call and doorbell limits."""
+def prune_snapshots_removed(
+    hass: HomeAssistant,
+    retention_days: int,
+    now: float | None = None,
+    *,
+    keep_names: Collection[str] = (),
+) -> list[str]:
+    """Apply retention and per-group limits, returning removed filenames."""
     directory = snapshot_dir(hass)
     if not directory.is_dir():
-        return 0
-    calls = _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, retention_days, now)
-    return calls + _prune(directory, "door_*", DOOR_MAX_FILES, retention_days, now)
+        return []
+    removed: list[str] = []
+    removed.extend(
+        _prune(directory, "snap_*.jpg", SNAPSHOT_MAX_FILES, retention_days, now)
+    )
+    removed.extend(
+        _prune(
+            directory,
+            "door_*",
+            DOOR_MAX_FILES,
+            retention_days,
+            now,
+            keep_names=keep_names,
+        )
+    )
+    removed.extend(
+        _prune(
+            directory,
+            "cam_*",
+            CAM_MAX_FILES,
+            retention_days,
+            now,
+            keep_names=keep_names,
+        )
+    )
+    return removed
+
+
+def prune_snapshots(
+    hass: HomeAssistant,
+    retention_days: int,
+    now: float | None = None,
+    *,
+    keep_names: Collection[str] = (),
+) -> int:
+    """Apply one retention period and separate call, doorbell and camera limits."""
+    return len(
+        prune_snapshots_removed(
+            hass, retention_days, now, keep_names=keep_names
+        )
+    )
 
 
 def _prune(
-    directory: Path, pattern: str, maximum: int, retention_days: int, now: float | None
-) -> int:
+    directory: Path,
+    pattern: str,
+    maximum: int,
+    retention_days: int,
+    now: float | None,
+    *,
+    keep_names: Collection[str] = (),
+) -> list[str]:
+    protected = set(keep_names)
     files: list[tuple[float, Path]] = []
     for path in directory.glob(pattern):
         if not re.fullmatch(SNAPSHOT_FILENAME_RE, path.name):
+            continue
+        if path.name in protected:
             continue
         try:
             files.append((path.stat().st_mtime, path))
@@ -104,13 +211,13 @@ def _prune(
             # Another door or the history view already removed this picture.
             continue
     cutoff = (now or time.time()) - retention_days * 86400
-    removed = 0
+    removed: list[str] = []
     for index, (modified, path) in enumerate(sorted(files, reverse=True)):
         if index < maximum and (retention_days <= 0 or modified >= cutoff):
             continue
         try:
             path.unlink()
-            removed += 1
+            removed.append(path.name)
         except FileNotFoundError:
             continue
         except OSError as err:

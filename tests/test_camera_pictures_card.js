@@ -1,0 +1,147 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(
+  path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
+  "utf8",
+).replace(/\r\n/g, "\n");
+
+function section(start, end) {
+  const from = source.indexOf(start);
+  const to = source.indexOf(end, from);
+  assert.ok(from >= 0 && to > from, start);
+  return source.slice(from, to);
+}
+
+test("caCameraActionsHtml renders take-picture button only for admins", () => {
+  const context = {
+    caT: (t) => t,
+    caCameraTilesHtml: (body) => `<div>${body}</div>`,
+    caCameraSayHtml: () => "",
+  };
+  const { caCameraActionsHtml } = vm.runInNewContext(
+    `${section("function caCameraActionsHtml(", "/**\n * Speak through")}\n({ caCameraActionsHtml })`,
+    context,
+  );
+  const userHtml = caCameraActionsHtml({ doorbell: false, picture: false });
+  assert.equal(userHtml.includes("cameraTakePicture"), false);
+  const adminHtml = caCameraActionsHtml({ doorbell: true, picture: true });
+  assert.match(adminHtml, /id="cameraTakePicture"/);
+  assert.match(adminHtml, /id="cameraPictureView"/);
+  assert.match(adminHtml, /id="cameraPictureSend"/);
+});
+
+test("caBindCameraPicture takes a picture, shows thumbnail, and opens send dialog with nothing preselected", async () => {
+  const calls = [];
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    checked: false,
+    value: "",
+    dataset: {},
+    style: {},
+    onclick: null,
+    onchange: null,
+    listeners: {},
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    close() {},
+    remove() {},
+    showModal() {},
+    querySelector(sel) {
+      if (sel === ".modal-close") return makeEl("close");
+      if (sel === "#sendPicCancel") return makeEl("cancel");
+      if (sel === "#sendPicSubmit") return submitBtn;
+      return makeEl(sel);
+    },
+    querySelectorAll(sel) {
+      if (sel === 'input[type="checkbox"]') return checkboxes;
+      if (sel === "[data-target-status]") return statusNodes;
+      return [];
+    },
+  });
+
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const submitBtn = makeEl("sendPicSubmit");
+  submitBtn.disabled = true;
+  const phoneBox = Object.assign(makeEl(), { value: "notify.mobile_app_pixel", checked: false });
+  const checkboxes = [phoneBox];
+  const statusNodes = [Object.assign(makeEl(), { dataset: { targetStatus: "notify.mobile_app_pixel" }, textContent: "" })];
+
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  const appended = [];
+  const shadowRoot = { append: (el) => appended.push(el) };
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      if (msg.type === "chatassistant/camera_picture") {
+        return { filename: "cam_123.jpg", url: "/api/chatassistant/snapshot/cam_123.jpg", timestamp: 1 };
+      }
+      if (msg.type === "chatassistant/camera_picture_targets") {
+        return { phones: [{ id: "notify.mobile_app_pixel", name: "Pixel" }], chats: [] };
+      }
+      if (msg.type === "chatassistant/camera_picture_send") {
+        return { results: [{ target: "notify.mobile_app_pixel", status: "sent" }] };
+      }
+      return {};
+    },
+  };
+
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: async () => false,
+    caSignedUrls: () => ({ get: async (_h, url) => `${url}?authSig=test` }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot,
+  });
+
+  await btn.onclick();
+  assert.equal(calls[0].type, "chatassistant/camera_picture");
+  assert.deepEqual({ ...calls[0] }, { type: "chatassistant/camera_picture", station_id: "st1", profile_id: "cam1" });
+  assert.equal(box.hidden, false);
+  assert.equal(thumb.src, "/api/chatassistant/snapshot/cam_123.jpg?authSig=test");
+
+  await sendBtn.onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(appended.length, 1);
+  assert.equal(submitBtn.disabled, true, "nothing preselected so Send starts disabled");
+
+  phoneBox.checked = true;
+  phoneBox.onchange();
+  assert.equal(submitBtn.disabled, false);
+
+  await submitBtn.onclick();
+  assert.equal(calls[2].type, "chatassistant/camera_picture_send");
+  assert.deepEqual([...calls[2].targets], ["notify.mobile_app_pixel"]);
+  assert.equal(statusNodes[0].textContent, "Gesendet");
+});

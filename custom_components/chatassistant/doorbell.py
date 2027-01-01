@@ -2467,6 +2467,10 @@ class DoorbellManager:
                         # Drain it before unload permits a subsequent deletion.
                         await asyncio.gather(write, return_exceptions=True)
                         raise
+                    if url:
+                        await self._manager.snapshot_index.async_add(
+                            url.rsplit("/", 1)[-1], profile.id, "ring", started
+                        )
                 except OSError:
                     _LOGGER.warning("Could not store door picture")
             async with asyncio.TaskGroup() as group:

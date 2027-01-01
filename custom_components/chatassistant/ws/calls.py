@@ -56,6 +56,8 @@ from ..session_manager import SessionManager
 from ..snapshots import (
     delete_snapshot,
     door_snapshot_url,
+    read_snapshot_bytes,
+    save_cam_snapshot,
     save_snapshot,
     snapshot_path,
     snapshot_url,
@@ -1631,7 +1633,273 @@ async def ws_delete_snapshot(
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
     success = await hass.async_add_executor_job(delete_snapshot, hass, filename)
+    if success:
+        await _get_manager(hass).snapshot_index.async_remove_many([filename])
     connection.send_result(msg["id"], {"success": success})
+
+
+_CAMERA_PICTURE_TIMEOUT = 8.0
+_CAMERA_PICTURE_COOLDOWN = 2.0
+
+
+async def _capture_camera_picture(
+    hass: HomeAssistant, profile: DoorbellProfile
+) -> bytes | None:
+    """Read a validated JPEG/PNG from the profile's camera (or doorbell image)."""
+    from homeassistant.components.camera import async_get_image
+    from homeassistant.components.image import async_get_image as event_image
+
+    from ..messenger_action import async_validate_picture
+
+    sources: list[tuple[str, bool]] = []
+    if profile.camera_entity:
+        sources.append((profile.camera_entity, False))
+    if profile.kind == "doorbell" and profile.image_entity:
+        sources.append((profile.image_entity, True))
+
+    deadline = time.monotonic() + _CAMERA_PICTURE_TIMEOUT
+    for entity_id, is_image in sources:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            async with asyncio.timeout(remaining):
+                if is_image:
+                    pic = await event_image(hass, entity_id, timeout=remaining)
+                else:
+                    pic = await async_get_image(hass, entity_id, timeout=remaining)
+                media = await async_validate_picture(
+                    hass, pic.content, pic.content_type
+                )
+                return media.data
+        except Exception as err:  # noqa: BLE001 - third-party camera/image providers
+            _LOGGER.debug("Manual picture unavailable (%s)", type(err).__name__)
+            continue
+    return None
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture",
+        vol.Required("station_id"): cv.string,
+        vol.Required("profile_id"): cv.string,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take a manual picture from a camera or doorbell profile."""
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    now_mono = time.monotonic()
+    last = manager._camera_picture_locks.get(profile.id, 0.0)
+    if profile.id in manager._camera_picture_active or (
+        now_mono - last < _CAMERA_PICTURE_COOLDOWN
+    ):
+        connection.send_error(
+            msg["id"], "too_soon", "Please wait before taking another picture"
+        )
+        return
+    manager._camera_picture_active.add(profile.id)
+    try:
+        image_bytes = await _capture_camera_picture(hass, profile)
+        if image_bytes is None:
+            connection.send_error(
+                msg["id"], "picture_failed", "Could not take a picture"
+            )
+            return
+        kept = await manager.snapshot_index.async_kept()
+        picture_id = uuid.uuid4().hex
+        write = hass.async_add_executor_job(
+            lambda: save_cam_snapshot(
+                hass, picture_id, image_bytes, keep_names=kept
+            )
+        )
+        try:
+            filename, url = await asyncio.shield(write)
+        except asyncio.CancelledError:
+            await asyncio.gather(write, return_exceptions=True)
+            raise
+        timestamp = time.time()
+        await manager.snapshot_index.async_add(
+            filename, profile.id, "manual", timestamp
+        )
+        manager._camera_picture_locks[profile.id] = time.monotonic()
+        connection.send_result(
+            msg["id"],
+            {"filename": filename, "url": url, "timestamp": timestamp},
+        )
+    except OSError:
+        _LOGGER.warning("Could not store manual camera picture")
+        connection.send_error(msg["id"], "store_failed", "Could not store picture")
+    finally:
+        manager._camera_picture_active.discard(profile.id)
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture_targets",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture_targets(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List HA phones and released messenger contacts for sending a picture."""
+    from ..config_flow_steps.calls import chosen_contacts
+    from ..const import DOMAIN
+    from ..messenger_action import _SEPARATE_PICTURE
+
+    phones = [
+        {
+            "id": f"notify.{service}",
+            "name": service.removeprefix("mobile_app_").replace("_", " ").strip()
+            or service,
+        }
+        for service in sorted(hass.services.async_services_for_domain("notify"))
+        if service.startswith("mobile_app_")
+    ]
+    chats: list[dict[str, object]] = []
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if entries:
+        entry = entries[0]
+        hub = entry.runtime_data.messenger_hub
+        for key, chat in chosen_contacts(entry.options):
+            if not chat.account:
+                continue
+            opt = chat.ring_option(key)
+            mod_key = opt["value"].partition(":")[2].partition(":")[0]
+            module = hub.modules.get(mod_key) if hub is not None else None
+            supported = bool(
+                module is not None
+                and "media_send" in module.capabilities
+                and mod_key not in _SEPARATE_PICTURE
+            )
+            chats.append(
+                {"id": opt["value"], "name": opt["label"], "supported": supported}
+            )
+    connection.send_result(msg["id"], {"phones": phones, "chats": chats})
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture_send",
+        vol.Required("station_id"): cv.string,
+        vol.Required("profile_id"): cv.string,
+        vol.Required("filename"): cv.string,
+        vol.Required("targets"): vol.All([cv.string], vol.Length(min=1, max=30)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture_send(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a stored manual or ring picture to selected phones or chats."""
+    from ..config_flow_steps.calls import chosen_contacts
+    from ..const import DOMAIN
+    from ..messenger_action import (
+        _SEPARATE_PICTURE,
+        async_send_ring,
+        async_validate_picture,
+    )
+
+    filename = msg["filename"]
+    if (
+        not filename.startswith(("cam_", "door_"))
+        or snapshot_path(hass, filename) is None
+    ):
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+    raw = await hass.async_add_executor_job(read_snapshot_bytes, hass, filename)
+    if raw is None:
+        connection.send_error(msg["id"], "not_found", "Picture not available")
+        return
+    mime = "image/png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg"
+    try:
+        picture = await async_validate_picture(hass, raw, mime)
+    except Exception:  # noqa: BLE001 - invalid stored bytes
+        connection.send_error(msg["id"], "picture_invalid", "Picture is not valid")
+        return
+
+    manager = _get_manager(hass)
+    camera_name = "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
+    for profile in manager.doorbells.profiles:
+        if profile.id == msg["profile_id"]:
+            camera_name = profile.name or camera_name
+            break
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    allowed_chats: set[str] = set()
+    hub = entries[0].runtime_data.messenger_hub if entries else None
+    if entries:
+        allowed_chats = {
+            chat.ring_option(key)["value"]
+            for key, chat in chosen_contacts(entries[0].options)
+            if chat.account
+        }
+
+    stamp = time.strftime("%H:%M")
+    caption = f"{camera_name} · {stamp}"
+    url = snapshot_url(filename)
+    results: list[dict[str, str]] = []
+    for target in msg["targets"]:
+        if target.startswith("notify.mobile_app_"):
+            service = target.removeprefix("notify.")
+            if not hass.services.has_service("notify", service):
+                results.append({"target": target, "status": "failed"})
+                continue
+            try:
+                await hass.services.async_call(
+                    "notify",
+                    service,
+                    {
+                        "title": camera_name,
+                        "message": stamp,
+                        "data": {"image": url},
+                    },
+                    blocking=True,
+                )
+            except Exception as err:  # noqa: BLE001 - mobile_app notifier errors
+                _LOGGER.warning(
+                    "Picture push failed (%s)", type(err).__name__
+                )
+                results.append({"target": target, "status": "failed"})
+            else:
+                results.append({"target": target, "status": "sent"})
+        elif target in allowed_chats:
+            mod_key = target.partition(":")[2].partition(":")[0]
+            module = hub.modules.get(mod_key) if hub is not None else None
+            if (
+                module is None
+                or "media_send" not in module.capabilities
+                or mod_key in _SEPARATE_PICTURE
+            ):
+                results.append({"target": target, "status": "unsupported"})
+                continue
+            outcomes = await async_send_ring(hass, [target], caption, picture)
+            status = (
+                "sent"
+                if outcomes and outcomes[0] in ("sent", "duplicate")
+                else "failed"
+            )
+            results.append({"target": target, "status": status})
+        else:
+            results.append({"target": target, "status": "unsupported"})
+    connection.send_result(msg["id"], {"results": results})
 
 
 @ws_decorators.websocket_command(
