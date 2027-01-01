@@ -547,7 +547,10 @@ async def test_camera_pictures_manage_list_thumb_keep_and_bulk_delete(
     assert (await user_client.receive_json())["success"]
 
     jpg = _jpeg_bytes()
-    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+    with (
+        patch.object(snapshots, "snapshot_dir", return_value=tmp_path),
+        patch.object(hass.config, "path", side_effect=tmp_path.joinpath),
+    ):
         c1, _, _ = snapshots.save_cam_snapshot(hass, "1" * 32, jpg)
         d1_url, _ = snapshots.save_door_snapshot_with_pruned(hass, "2" * 32, jpg)
         d1 = d1_url.rsplit("/", 1)[-1]

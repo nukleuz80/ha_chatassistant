@@ -226,7 +226,8 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         exists = await self.hass.async_add_executor_job(path.is_file)
         if not exists:
             return web.Response(status=404)
-        if restricted and request.query.get("thumb") == "1":
+        query = getattr(request, "query", None)
+        if restricted and query is not None and query.get("thumb") == "1":
             from .snapshots import make_preview_bytes
 
             preview = await self.hass.async_add_executor_job(

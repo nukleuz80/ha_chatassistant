@@ -40884,6 +40884,7 @@ function caEnTexts() {
     'Bilder': 'Pictures',
     'Gespeicherte Kamera- und Klingelbilder verwalten': 'Manage stored camera and doorbell pictures',
     'Alle Kameras': 'All cameras',
+    'Art': 'Kind',
     'Alle Arten': 'All kinds',
     'Klingeln': 'Ring',
     'Von Hand': 'By hand',
