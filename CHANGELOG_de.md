@@ -5,6 +5,20 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.49] - 2027-01-01
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Drei neue Bildschirmschoner fürs Babyphone:** In der **Dachshöhle** schlafen Dachs und Maus am warmen Ofen, vor dem **Tiefsee-Bullauge** ziehen Fische und Quallen vorbei, und in der **heißen Quelle** dösen zwei Äffchen. Alle ein bis zwei Minuten gibt es etwas Kleines zu entdecken.
+- **Zwei neue Träume für die Traumgläser:** Roter Panda und Karussell, auch für die Traumglas-Post.
+- **Livebild länger ansehen:** Unter **Einstellungen → Gerät → Livebild läuft** stellst du pro Gerät ein, ob das Livebild im Kamera-Reiter nach 2 Minuten, nach 10 Minuten oder gar nicht pausiert, solange die Ansicht offen ist. Wie bisher sind 2 Minuten voreingestellt.
+
+### 🔧 Verbessert
+- **Sprechen ohne Abbruch:** Das Livebild pausiert nicht mehr, während du über die Kamera sprichst. Ein vergessenes Mikrofon an der Türklingel schließt nach fünf Minuten.
+
+---
+
 ## [1.1.0-rc.48] - 2026-12-31
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
