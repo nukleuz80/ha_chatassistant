@@ -253,3 +253,114 @@ test("caBindCameraPicture keeps original picture when second capture happens and
   const sendCall = calls.find((c) => c.type === "chatassistant/camera_picture_send");
   assert.equal(sendCall.filename, "cam_1.jpg");
 });
+
+test("caBindCameraPicture locks direct send during capture and keeps shown thumbnail synchronized with profile", async () => {
+  let resolveSecondCapture;
+  let resolveTargets;
+  const calls = [];
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    checked: false,
+    value: "",
+    dataset: {},
+    style: {},
+    onclick: null,
+    onchange: null,
+    addEventListener() {},
+    close() {},
+    remove() {},
+    showModal() {},
+    querySelector(sel) {
+      if (sel === ".modal-close") return makeEl("close");
+      if (sel === "#sendPicCancel") return makeEl("cancel");
+      if (sel === "#sendPicSubmit") return makeEl("submit");
+      return makeEl(sel);
+    },
+    querySelectorAll() { return []; },
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let activeProfile = "cam1";
+  let captureCount = 0;
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      if (msg.type === "chatassistant/camera_picture") {
+        captureCount += 1;
+        if (captureCount === 1) {
+          return { filename: "cam_shown.jpg", url: "/api/chatassistant/snapshot/cam_shown.jpg", timestamp: 1 };
+        }
+        return await new Promise((r) => { resolveSecondCapture = r; });
+      }
+      if (msg.type === "chatassistant/camera_picture_targets") {
+        return await new Promise((r) => { resolveTargets = r; });
+      }
+      return {};
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: async () => false,
+    caSignedUrls: () => ({ get: async (_h, url) => url }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => activeProfile,
+    shadowRoot: { append() {}, querySelector: () => null },
+  });
+
+  await btn.onclick();
+  assert.equal(thumb.dataset.filename, "cam_shown.jpg");
+  assert.equal(sendBtn.disabled, false);
+
+  // While a second capture is in flight, direct send is disabled so it cannot race
+  const secondCap = btn.onclick();
+  assert.equal(sendBtn.disabled, true);
+  assert.equal(viewBtn.disabled, true);
+  await sendBtn.onclick();
+  assert.equal(calls.filter((c) => c.type === "chatassistant/camera_picture_targets").length, 0);
+
+  // Switching profile while capture 2 is in flight discards capture 2 result on arrival
+  activeProfile = "cam2";
+  resolveSecondCapture({ filename: "cam_other.jpg", url: "/api/chatassistant/snapshot/cam_other.jpg", timestamp: 2 });
+  await secondCap;
+  assert.equal(thumb.dataset.filename, "cam_shown.jpg");
+
+  // Direct send also prevents starting a capture while target list is loading
+  activeProfile = "cam1";
+  const openPromise = sendBtn.onclick();
+  assert.equal(btn.disabled, true);
+  assert.equal(sendBtn.disabled, true);
+  resolveTargets({ phones: [], chats: [] });
+  await openPromise;
+  assert.equal(btn.disabled, false);
+  assert.equal(sendBtn.disabled, false);
+});
+
+test("chatassistant-dock enables pointer-events and modal styles for ca-send-pic-dialog", () => {
+  assert.match(source, /\.ca-send-pic-dialog\s*\{[^}]*pointer-events:\s*auto/);
+  assert.match(source, /\.ca-dialog-backdrop,\s*\.ca-toasts,\s*\.ca-send-pic-dialog\s*\{\s*pointer-events:\s*auto;\s*\}/);
+});
