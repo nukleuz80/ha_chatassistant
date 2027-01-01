@@ -309,13 +309,24 @@ const scenarios = [
     });
     await page.click(inCard('#setTab-door'));
     await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
-    assert.match(await page.$eval(inCard('#doorStatus'), el => el.textContent), /Autonom[^]*Haustür[^]*Seriennummer[^]*Spracherkennung[^]*Klassische KI[^]*Hintertür/);
-    assert.deepEqual(await page.$$eval(inCard('#doorStatus a'), links => links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44])),
-      [['/config/integrations/integration/chatassistant', true], ['/config/voice-assistants/assistants', true]]);
+    // The device settings scenario also checks the door tab. Show one repair at a time.
+    const doorStatus = () => page.$eval(inCard('#doorStatus'), el => el.textContent);
+    const repairLinks = () => page.$$eval(inCard('#doorStatus a'), links =>
+      links.map(a => [a.getAttribute('href'), a.offsetHeight >= 44]));
+    assert.match(await doorStatus(), /Autonom[^]*Haustür[^]*Seriennummer[^]*Klassische KI[^]*Hintertür/);
+    assert.doesNotMatch(await doorStatus(), /Spracherkennung/);
+    assert.deepEqual(await repairLinks(), [['/config/integrations/integration/chatassistant', true]]);
     assert.equal(await page.$eval(inCard('#doorStatus'), el => el.scrollWidth <= el.clientWidth), true);
     assert.equal(await page.$(inCard('#doorStatus input, #doorStatus button')), null);
     await scrollSettingsTabIntoView(page, 'door');
     await shot('einstellungen-tuerassistent-offen');
+    await page.click(inCard('#setTab-help'));
+    await page.evaluate(() => { window.uiMock.doorStatus[0].missing_all = ['speech']; });
+    await page.click(inCard('#setTab-door'));
+    await page.waitForSelector(inCard('#doorStatus .ca-set-text'), { visible: true });
+    assert.match(await doorStatus(), /Spracherkennung/);
+    assert.doesNotMatch(await doorStatus(), /Seriennummer/);
+    assert.deepEqual(await repairLinks(), [['/config/voice-assistants/assistants', true]]);
   }],
   ['klingel-einrichten', async (page, shot) => {
     const setup = (selector) => `dialog[open] ${selector}`;
