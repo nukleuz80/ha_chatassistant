@@ -7237,6 +7237,151 @@ for (const options of [{ locks: false }, { enabled: false }]) {
   });
 }
 
+test('Neuladen aus der Ferne: ein freier Tab wartet auf das Gespräch der Station', async (t) => {
+  const [owner, idle] = await openReloadTabs(t, { locks: false });
+  await owner.evaluate(() => {
+    const rt = window.__caRuntime;
+    rt.state._call = { state: 'connected' };
+    rt.engine._onSignalingEvent({ event_type: 'card_reload', target: '9.9.9' });
+  });
+  await idle.waitForFunction(() => window.__caRuntime.pageReload.target === '9.9.9');
+  await new Promise(resolve => setTimeout(resolve, 6000));
+  assert.equal(await reloads(idle), 0);
+  await owner.evaluate(() => { window.__caRuntime.state._call = null; });
+  await idle.waitForFunction(() => window.reloads === 1, { timeout: 15000 });
+  assert.equal(await reloads(owner), 1);
+});
+
+test('Neuladen aus der Ferne: der wartende Tab übernimmt nach einem echten Seitenwechsel', async (t) => {
+  const [leader, other] = await openReloadTabs(t);
+  await other.evaluate(() => history.replaceState(null, '', '/?edit=1'));
+  const navigation = leader.waitForNavigation({ timeout: 15000 });
+  await leader.evaluate(() => {
+    const rt = window.__caRuntime;
+    rt.pageReload.reload = () => location.reload();
+    rt.engine._onSignalingEvent({ event_type: 'card_reload', target: '9.9.9' });
+  });
+  await navigation;
+  await other.waitForFunction(() => window.uiMock.connected && window.reports.includes('waiting'));
+  assert.equal(await other.evaluate(() => window.__caRuntime.pageReload.reason), 'editor');
+  assert.equal(await reloads(other), 0);
+  await other.evaluate(() => history.replaceState(null, '', '/'));
+  await other.waitForFunction(() => window.reloads === 1, { timeout: 15000 });
+  assert.equal(await other.evaluate(() => window.reports.at(-1)), 'reloading');
+});
+
+test('Neuladen aus der Ferne: Statusabfrage bestätigt nur einen laufenden Auftrag', async (t) => {
+  const page = await openReload(t);
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const check = () => el._rt.engine._onSignalingEvent({ event_type: 'card_reload', check_only: true });
+    check();
+    history.replaceState(null, '', '/?edit=1');
+    window.ask('9.9.9');
+    check();
+    return window.reports;
+  }), [['waiting', 'editor'], ['waiting', 'editor']]);
+});
+
+test('Neuladen aus der Ferne: Xplora schützt die Aufnahme und ungesendete Anhänge', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile, 'xplora');
+  await page.click(inCard('#tabXplora'));
+  await page.waitForFunction(host => document.querySelector(host)._xploraChat?.controller?.room, {}, card);
+  const seen = await page.$eval(card, async (el) => {
+    const chat = el._xploraChat;
+    chat.controller.room.chatActions = true;
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob(['clip']) });
+        this.onstop();
+      }
+    };
+    const busy = () => el._rt.pageReload.busy();
+    await chat.recordVoice();
+    const reasons = [busy()];
+    chat.stopRecording();
+    reasons.push(busy());
+    chat.setAttachment(chat.controller.selected, new Blob(['photo'], { type: 'image/jpeg' }));
+    reasons.push(busy());
+    chat.clearAttachment();
+    return [...reasons, busy()];
+  });
+  assert.deepEqual(seen, ['recording', 'text', 'text', '']);
+});
+
+test('Neuladen aus der Ferne: Direktchat wartet bis Upload und Zustellung beendet sind', async (t) => {
+  const page = await openReload(t);
+  await page.click(inCard(peerActions));
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  const seen = await page.$eval(card, async (el) => {
+    const uploading = Promise.withResolvers();
+    const uploaded = Promise.withResolvers();
+    const sending = Promise.withResolvers();
+    const sent = Promise.withResolvers();
+    el._prepareDirectChat = async () => ({});
+    el._chatCrypto.encryptBlob = async (_, blob) => ({ blob });
+    el._signaling.uploadCallMedia = () => { uploading.resolve(); return uploaded.promise; };
+    el._deliverChatPayload = () => { sending.resolve(); return sent.promise; };
+    const task = el._sendChatMedia(new Blob(['voice'], { type: 'audio/webm' }), { voice: true });
+    await uploading.promise;
+    window.ask('9.9.9');
+    const reasons = [el._rt.pageReload.busy()];
+    uploaded.resolve({ id: 'clip' });
+    await sending.promise;
+    reasons.push(el._rt.pageReload.busy());
+    sent.resolve();
+    await task;
+    return [...reasons, el._rt.pageReload.busy(), window.reports];
+  });
+  assert.deepEqual(seen, ['text', 'text', '', [['waiting', 'text']]]);
+});
+
+test('Neuladen aus der Ferne: Babyphone-Menü, Türklingel-Assistent und Live-Kamera', async (t) => {
+  const page = await openReload(t);
+  const seen = await page.$eval(card, async (el) => {
+    const dialog = () => [...document.body.children].map(host => host.shadowRoot?.querySelector('dialog[open]')).find(Boolean);
+    const busy = () => el._rt.pageReload.busy();
+    await el._babyphoneController().menu({});
+    dialog().querySelector('input[type=checkbox]').click();
+    const reasons = [busy()];
+    dialog().close();
+    await el._openDoorbellSetup();
+    reasons.push(busy());
+    dialog().close();
+    return [...reasons, busy()];
+  });
+  assert.deepEqual(seen, ['dialog', 'dialog', '']);
+  await page.click(inCard(peerActions));
+  await page.click(inCard(peerChat));
+  await page.waitForSelector(inCard('#chatDrawer.open'));
+  assert.deepEqual(await page.$eval(card, (el) => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    el.shadowRoot.getElementById('btnLiveCam').click();
+    const before = el._rt.pageReload.busy();
+    el.shadowRoot.querySelector('[data-cam=cancel]').click();
+    return [before, el._rt.pageReload.busy()];
+  }), ['dialog', '']);
+});
+
+test('Neuladen aus der Ferne: Sammelaktion teilt 201 Stationen an der Schema-Grenze', async (t) => {
+  const page = await openReload(t);
+  const batches = await page.$eval(card, async (el) => {
+    const calls = [];
+    el._hass.callWS = async ({ station_ids }) => { calls.push(station_ids); return { stations: {} }; };
+    await el._reloadStations(Array.from({ length: 201 }, (_, i) => ({ station_id: 'st_' + i })));
+    return calls;
+  });
+  assert.deepEqual(batches.map(batch => batch.length), [200, 1]);
+  assert.deepEqual(batches.flat(), Array.from({ length: 201 }, (_, i) => 'st_' + i));
+});
+
 test('Neuladen aus der Ferne: freie Seite lädt genau einmal je Version', async (t) => {
   const page = await openReload(t);
   assert.equal(await page.$eval(card, (el) => el._rt.pageReload.busy()), '');

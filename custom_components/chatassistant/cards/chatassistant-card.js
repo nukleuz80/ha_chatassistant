@@ -7685,10 +7685,11 @@ class CaPageReload {
   constructor(runtime) {
     this.rt = runtime;
     this.reload = () => window.location.reload();
+    this.mediaPending = 0;
   }
 
   /** Without shared station ownership each tab still needs the request. */
-  reconnected() {
+  reconnected(version) {
     this.disconnect();
     const { _stationId: station, _hass: hass } = this.rt.state;
     const user = hass?.user?.id;
@@ -7697,12 +7698,22 @@ class CaPageReload {
         this.channel = new BroadcastChannel('chatassistant');
         this.channel.onmessage = ({ data }) => {
           if (data?.type === 'reload' && data.station === station && data.user === user) {
-            this.request(data.target, true);
+            this.request(data.target, true, data.hold);
           }
         };
       } catch { /* Cross-tab communication may be disabled in the browser. */ }
     }
-    if (this.target && !this.leaving) this._report('waiting', this.reason);
+    // A successful registration makes this tab the owner, even after a relay.
+    this.relayed = false;
+    this.held = false;
+    if (this.target) this.confirm();
+    else if (version && this._tried() === version && caCompareVersions(CA_VERSION, version) < 0) {
+      this._report('failed');
+    }
+  }
+
+  confirm() {
+    if (this.target) this._report(this.leaving ? 'reloading' : 'waiting', this.reason);
   }
 
   disconnect() {
@@ -7711,20 +7722,31 @@ class CaPageReload {
   }
 
   /** Only the tab receiving the WebSocket request forwards it. */
-  request(target, relayed = false) {
+  request(target, relayed = false, hold = false) {
     if (typeof target !== 'string' || this.leaving || !(caCompareVersions(CA_VERSION, target) < 0)) return;
-    if (!relayed) {
-      const { _stationId: station, _hass: hass } = this.rt.state;
-      if (this.rt.tabs?.leader) this.rt.tabs.post('reload', { target });
-      else this.channel?.postMessage({ type: 'reload', target, station, user: hass.user.id });
-    }
-    if (!this.target || !relayed) this.relayed = relayed;
+    if (this.target && caCompareVersions(target, this.target) < 0) return;
+    if (this.target !== target || !relayed) this.relayed = relayed;
+    if (!relayed && this.rt.tabs?.leader) this.rt.tabs.post('reload', { target });
     if (this._tried() === target) return void this._report('failed');
-    if (this.target) return void this._report('waiting', this.reason);
+    this.held = this.relayed && hold;
+    if (this.target === target) {
+      if (!relayed) this.confirm();
+      else this._check();
+      return;
+    }
     this.target = target;
     this.reason = undefined;
     this.free = null;
     this._check();
+  }
+
+  // Without a Web Lock a reloaded tab would register over the active call.
+  // Keep the other tabs waiting until the station owner releases them.
+  _relay(reason) {
+    if (!this.channel || this.relayed) return;
+    const { _stationId: station, _hass: hass } = this.rt.state;
+    const hold = reason === 'call' || reason === 'babyphone';
+    this.channel.postMessage({ type: 'reload', target: this.target, station, user: hass.user.id, hold });
   }
 
   _tried() {
@@ -7737,7 +7759,10 @@ class CaPageReload {
     const reason = this.busy();
     if (reason) this.free = null;
     else this.free ??= performance.now();
-    if (reason !== this.reason) this._report('waiting', reason);
+    if (reason !== this.reason) {
+      this._relay(reason);
+      this._report('waiting', reason);
+    }
     this.reason = reason;
     if (!reason && performance.now() - this.free >= 5000) return void this._go();
     this.timer = setTimeout(() => this._check(), 1000);
@@ -7755,8 +7780,7 @@ class CaPageReload {
     }
     this.leaving = true;
     await Promise.race([this._report('reloading'), new Promise((resolve) => setTimeout(resolve, 2000))]);
-    const reason = this.busy();
-    if (!reason) return this.reload();
+    if (!this.busy()) return this.reload();
     // A call came in between
     this.leaving = false;
     try { sessionStorage.removeItem('chatassistant_reload_tried'); } catch { /* stays noted */ }
@@ -7771,23 +7795,26 @@ class CaPageReload {
         type: 'chatassistant/card_reload/report', station_id: this.rt.state._stationId, state,
         ...(reason ? { reason } : {}),
       });
-    } catch { /* the station list then shows the last state */ }
+    } catch { /* On setup or reconnect the station can confirm its progress again. */ }
   }
 
   /** Why this page must not reload now, or '' if nobody needs it. */
   busy() {
     const { state: st, engine, tabs, doorSign, dock } = this.rt;
-    if (st._call || st._isConference || st._phone?.call || engine?._confInvite || tabs?.ring || tabs?.mirror) return 'call';
+    if (this.held || st._call || st._isConference || st._phone?.call || engine?._confInvite || tabs?.ring || tabs?.mirror) return 'call';
     const baby = engine?._babyphone;
     if (baby && (baby.busy || baby.starting || baby.resumeToken || baby.pendingStop || baby.alerts.size)) return 'babyphone';
     const cards = this.rt.uiCards();
     const doorbell = dock?.shadowRoot?.getElementById('dockDoorbell');
     if (doorSign?.active || doorSign?.visit || (doorbell && !doorbell.hidden) || cards.some((card) => card._cameraView)) return 'door';
-    if (caRecorders.size) return 'recording';
+    if (caRecorders.size || cards.some((card) => card._xploraChat?.recording)) return 'recording';
+    if (this.mediaPending || cards.some(({ _xploraChat: chat }) => chat?.attachment || chat?.preparing)) return 'text';
     const messenger = st._messengerEl;
     if (messenger?._attach || messenger?._sending) return 'text';
     const roots = [...new Set([...cards, dock, messenger].map((el) => el?.shadowRoot).filter(Boolean))];
-    if (roots.some((root) => root.querySelector('.ca-dialog-backdrop, dialog[open]'))) return 'dialog';
+    // Baby monitor and doorbell setup dialogs live in their own body-level hosts.
+    if ([...document.body.children].some((el) => el.shadowRoot?.querySelector('dialog[open]'))) return 'dialog';
+    if (roots.some((root) => root.querySelector('.ca-dialog-backdrop, .ca-cam-overlay, dialog[open]'))) return 'dialog';
     if (roots.some((root) => caDeepFields(root).some(caHasTypedText))) return 'text';
     // The rest of the page belongs to Home Assistant
     if (/^\/config(\/|$)/.test(window.location.pathname) || new URLSearchParams(window.location.search).get('edit') === '1') return 'editor';
@@ -18120,7 +18147,8 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'card_reload':
-        this._rt?.pageReload.request(event.target);
+        if (event.check_only) this._rt?.pageReload.confirm();
+        else this._rt?.pageReload.request(event.target);
         break;
 
       case 'access_updated':
@@ -18138,7 +18166,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'init_info':
-        this._rt?.pageReload?.reconnected();
+        this._rt?.pageReload?.reconnected(event.integration?.version);
         this._rt?.setAreas(event.areas);
         // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
@@ -21832,6 +21860,8 @@ class ChatAssistantCard extends HTMLElement {
       kind, mime, name, size: blob.size, duration, src: URL.createObjectURL(blob),
     }, target.id, { ...meta, secure: Boolean(target.direct || !this._isConference) });
     this._updateChatList();
+    const reload = this._rt?.pageReload;
+    if (reload) reload.mediaPending++;
     try {
       let deliveredMedia = { kind, mime, name, size: blob.size, duration };
       let upload = blob;
@@ -21873,6 +21903,8 @@ class ChatAssistantCard extends HTMLElement {
       console.warn('[ChatAssistant] Media message not delivered:', err);
       message.failed = true;
       this._updateChatList();
+    } finally {
+      if (reload) reload.mediaPending--;
     }
   }
 
@@ -27921,10 +27953,14 @@ class ChatAssistantCard extends HTMLElement {
     if (this._askingReload || !stations.length) return;
     this._askingReload = true;
     try {
-      const { stations: result } = await this._hass.callWS({
-        type: 'chatassistant/card_reload', station_ids: stations.map((s) => s.station_id),
-      });
-      const offline = stations.filter((s) => result[s.station_id] === 'offline').map((s) => s.name);
+      const offline = [];
+      for (let i = 0; i < stations.length; i += 200) {
+        const batch = stations.slice(i, i + 200);
+        const { stations: result } = await this._hass.callWS({
+          type: 'chatassistant/card_reload', station_ids: batch.map((s) => s.station_id),
+        });
+        offline.push(...batch.filter((s) => result[s.station_id] === 'offline').map((s) => s.name));
+      }
       if (offline.length) caToast(this.shadowRoot, caT('Nicht erreichbar: {0}', offline.join(', ')), 'info', 8000);
     } catch {
       caToast(this.shadowRoot, caT('Das Neuladen konnte nicht angefragt werden.'), 'error');

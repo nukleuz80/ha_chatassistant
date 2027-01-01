@@ -161,6 +161,24 @@ test('a call during the reload report restarts the full five idle seconds', asyn
   assert.equal(session.getItem('chatassistant_reload_tried'), '1.2.0');
 });
 
+test('a newer request supersedes a pending version even if an old relay arrives late', async () => {
+  const session = storage();
+  const tab = reloadPage(session);
+  tab.page.busy = () => 'editor';
+  tab.page.request('2.0.0');
+  tab.page.request('2.1.0');
+  tab.page.request('2.0.0', true);
+  tab.page.busy = () => '';
+  await tab.check(1000);
+  await tab.check(5000);
+  assert.equal(tab.reloads(), 1);
+  assert.equal(session.getItem('chatassistant_reload_tried'), '2.1.0');
+  const stale = reloadPage(session);
+  stale.page.reconnected('2.1.0');
+  assert.deepEqual(stale.reports, [['failed', undefined]]);
+  assert.equal(stale.reloads(), 0);
+});
+
 test('a fixed id in the card setup and blocked storage are left alone', async () => {
   const fixed = open(storage({ chatassistant_station_id: 'st_new' }));
   fixed.client.pinned = true;

@@ -131,15 +131,28 @@ class CardReload:
         station_id = station.station_id
         if station_id not in self._states:
             return
-        if not self.outdated(station):
+        state = self._states[station_id][0]
+        if not self.outdated(station) or state == FAILED:
+            # Attempts belong to a tab. A fresh owner may still be eligible.
             self._cancel(station_id)
             del self._states[station_id]
-        elif self._states[station_id][0] == RELOADING:
-            self._set(station_id, FAILED)
-        elif self._states[station_id][0] == WAITING:
-            # A reconnecting page confirms its pending request. A replacement
-            # tab may have missed it entirely, so never leave it waiting forever.
+        elif state in (WAITING, RELOADING):
+            # A new leader can still be waiting. Only a tab with a matching
+            # attempt in session storage knows that its reload failed.
             self._after(station_id, ANSWER_S, NO_ANSWER)
+
+    def confirm_waits(self) -> None:
+        """Recover progress lost while the integration was unloaded."""
+        for station_id, (state, _) in self._states.items():
+            if state != WAITING or station_id in self.deadlines:
+                continue
+            self._after(station_id, ANSWER_S, NO_ANSWER)
+            station = self._manager.get_station(station_id)
+            if station and station.connection and station.subscription_id is not None:
+                # No target: even a tab that missed the request must not reload.
+                self._manager.send_to_station(
+                    station_id, {"event_type": "card_reload", "check_only": True}
+                )
 
     def _set(self, station_id: str, state: str, reason: str | None = None) -> None:
         self._cancel(station_id)

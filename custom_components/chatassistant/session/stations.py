@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import callback
-from homeassistant.exceptions import Unauthorized
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..access import CALLS, CHAT
 from ..const import (
     AWAY_BEHAVIOR_REJECT,
+    DOMAIN,
     FRIEND_VISIBILITY_ALLOW,
     FRIEND_VISIBILITY_HIDE,
     PRESENCE_AWAY,
@@ -300,6 +301,22 @@ class StationRegistry:
             and not (connection.user and connection.user.is_admin)
         ):
             raise Unauthorized
+
+        # A second tab can finish reloading just as the first answers a call.
+        # Its normal registration retry can wait for the live socket to finish.
+        if (
+            old is not None
+            and not old.is_remote
+            and old.connection is not None
+            and old.connection is not connection
+            and not resume
+            and (old.current_peer_id or old.conference_id)
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="station_busy",
+                translation_placeholders={"station_id": station_id},
+            )
 
         name = self._mgr.quiet.manual_name(station_id) or name
         grace_unsub = self._mgr._disconnect_timers.pop(station_id, None)

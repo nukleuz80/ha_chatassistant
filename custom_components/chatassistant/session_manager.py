@@ -1439,6 +1439,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             *self.card_reload.deadlines.values(),
         ):
             deadline.resume()
+        self.card_reload.confirm_waits()
 
     async def async_unload(self) -> None:
         """Stop background work and messenger listeners on entry unload.

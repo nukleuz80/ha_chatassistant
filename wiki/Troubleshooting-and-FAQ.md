@@ -119,9 +119,9 @@ After an update, an open page may still show the old card. **A reload requires a
 
 1. Reload your own page and open **Stations** as an administrator. Both the list and the tiles flag outdated cards.
 2. Select **Reload** for one station or **Reload all outdated** for several. You can also use the [administrator action](Services-and-Events#chatassistantreload_cards).
-3. The station row shows the progress and any reason for waiting. Each connected tab of the station waits independently for five idle seconds. Forwarding the request between tabs requires a browser that allows local communication through `BroadcastChannel`.
+3. The station row shows the progress and any reason for waiting. Each connected tab of the station waits for five idle seconds. If tabs register separately, they also wait for a call or baby monitor session in the registered tab to end. Forwarding the request between tabs requires a browser that allows local communication through `BroadcastChannel`.
 
-Tabs wait during ringing, calls, conferences, landline calls, baby monitoring (sending or watching), door and camera views and recordings. They also wait for open ChatAssistant dialogs, unsent text or attachments, Home Assistant settings and the dashboard editor. In other cards, ChatAssistant only detects changes in the focused field. Save your work first.
+Tabs wait during ringing, calls, conferences, landline calls, baby monitoring (sending or watching), door and camera views and recordings. They also wait for open ChatAssistant dialogs, unsent text or attachments, Home Assistant settings and the dashboard editor. This includes Xplora recordings and attachments as well as media transfers in direct chats. In other cards, ChatAssistant only detects changes in the focused field. Save your work first.
 
 - **No answer** appears after 15 seconds. Cards released before this feature need one manual reload on the device. For a temporary connection problem, choose **Try again**.
 - **The older card is still active** means the tab could not reload safely or the update did not take effect. Each tab records one attempt per target version in session storage. If storage is blocked, the tab stays open. Reload on the device and clear the browser cache if needed.

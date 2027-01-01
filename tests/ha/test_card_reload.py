@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
     MockUser,
     async_fire_time_changed,
 )
+from test_live_reconnect import _start_p2p_call
 from test_live_transcripts import DOMAIN, Card
 
 from custom_components.chatassistant.card_reload import ANSWER_S, RELOAD_S
@@ -163,6 +164,8 @@ async def test_no_second_attempt_for_the_same_version(
     await _ask(admin)
     await _report(old, "reloading")
     await _register(old, OLD)
+    # This tab saw the attempt marker for the target in its session storage.
+    await _report(old, "failed")
     assert _listed(manager, "st_old") == (True, "failed", None)
     await _report(old, "waiting", reason="call")
     assert await _ask(admin) == {"st_old": "failed"}
@@ -327,3 +330,78 @@ async def test_unload_pauses_reload_deadlines(
     await _wait(hass, ANSWER_S + 1)
     assert _listed(manager, "st_old")[1] == "no_answer"
     assert not manager.card_reload.deadlines
+
+
+async def test_reloaded_tab_cannot_replace_live_call(
+    manager: SessionManager, hass_ws_client: Any
+) -> None:
+    owner = await _open(hass_ws_client, "st_old", OLD)
+    peer = await _open(hass_ws_client, "st_peer", NEW)
+    await _start_p2p_call(owner, peer)
+    await _ask(peer)
+    await _report(owner, "waiting", reason="call")
+    other = Card(await hass_ws_client(), owner.station_id)
+    answer = await other.cmd(
+        "chatassistant/register",
+        station_id=owner.station_id,
+        name="Other tab",
+        resume=False,
+        version=NEW,
+    )
+    assert answer["error"]["code"] == "home_assistant_error"
+    await _report(owner, "waiting", reason="call")
+    station = manager.get_station(owner.station_id)
+    assert station and station.current_peer_id == peer.station_id
+    await peer.drain()
+    assert not peer.of("call_ended")
+
+
+async def test_new_leader_confirms_wait_after_other_tab_reloads(
+    hass: HomeAssistant, manager: SessionManager, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_admin", NEW)
+    leader = await _open(hass_ws_client, "st_old", OLD)
+    await _ask(admin)
+    await _report(leader, "reloading")
+    await leader.ws.close()
+    await hass.async_block_till_done()
+    other = await _open(hass_ws_client, "st_old", OLD)
+    await _report(other, "waiting", reason="editor")
+    await _wait(hass, ANSWER_S + 1)
+    assert _listed(manager, "st_old") == (True, "waiting", "editor")
+    await _report(other, "reloading")
+    assert _listed(manager, "st_old") == (True, "reloading", None)
+    await _report(other, "failed")
+    assert await _ask(admin) == {"st_old": "failed"}
+    fresh = await _open(hass_ws_client, "st_old", OLD)
+    assert await _ask(admin) == {"st_old": "sent"}
+    await fresh.drain()
+    assert len(fresh.of("card_reload")) == 1
+
+
+async def test_unload_rechecks_waits_after_lost_progress(
+    hass: HomeAssistant, manager: SessionManager, hass_ws_client: Any
+) -> None:
+    admin = await _open(hass_ws_client, "st_admin", NEW)
+    lost = await _open(hass_ws_client, "st_lost", OLD)
+    busy = await _open(hass_ws_client, "st_busy", OLD)
+    await _ask(admin)
+    for card in (lost, busy):
+        await _report(card, "waiting", reason="editor")
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    answer = await lost.cmd(
+        "chatassistant/card_reload/report", station_id="st_lost", state="reloading"
+    )
+    assert answer["error"]["code"] == "home_assistant_error"
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await busy.drain()
+    assert busy.of("card_reload")[-1] == {
+        "event_type": "card_reload",
+        "check_only": True,
+    }
+    await _report(busy, "waiting", reason="editor")
+    await _wait(hass, 210)
+    assert _listed(manager, "st_busy") == (True, "waiting", "editor")
+    assert _listed(manager, "st_lost") == (True, "no_answer", None)
+    assert await _ask(admin, "st_lost") == {"st_lost": "sent"}
