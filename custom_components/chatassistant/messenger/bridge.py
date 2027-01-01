@@ -26,7 +26,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from ..away_reply import MARKER
+from ..away_reply import is_auto_reply
 from ..const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .base import (
     MessengerError,
@@ -480,8 +480,7 @@ class FamilyBridge:
                 self.hub.once_texts is not None
                 and self.hub.once_texts.is_once_text(msg)
             )
-            or msg.get("auto")
-            or str(msg.get("text") or "").lstrip().startswith(MARKER)
+            or is_auto_reply(self.hass, msg)
         ):
             return
         targets = self._bridges_for(module, chat_id)

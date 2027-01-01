@@ -345,11 +345,14 @@ async def test_own_chat(
     owner = manager.get_station("st_home")
     writer = manager.get_station("st_guest")
     assert owner is not None and writer is not None
+    state = (await home.cmd("chatassistant/away_reply/get"))["result"]
+    ref = state["people"][0]["id"]
+    assert writer.user_id not in str(state)
     res = await home.cmd(
         "chatassistant/away_reply/set",
         target="chat",
         revision=away.revision(f"chat:{owner.user_id}"),
-        setting={**SETTING, "contacts": [writer.user_id]},
+        setting={**SETTING, "contacts": [ref]},
     )
     assert res["success"], res
 
@@ -543,8 +546,11 @@ async def test_people_follow_what_the_user_sees(
         return [p["id"] for p in res["result"]["people"]]
 
     # Each sees the other, never themselves; users without a station are no one
-    assert await people(home) == [hass_read_only_user.id]
-    assert await people(guest) == [hass_admin_user.id]
+    home_refs, guest_refs = await people(home), await people(guest)
+    assert len(home_refs) == len(guest_refs) == 1
+    assert home_refs != guest_refs
+    assert hass_read_only_user.id not in home_refs
+    assert hass_admin_user.id not in guest_refs
 
     async def areas(saved: dict[str, list[str]]) -> None:
         hass.config_entries.async_update_entry(
@@ -554,8 +560,8 @@ async def test_people_follow_what_the_user_sees(
 
     # Restricted to the chat: same as before
     await areas({hass_read_only_user.id: ["chat"]})
-    assert await people(guest) == [hass_admin_user.id]
-    assert await people(home) == [hass_read_only_user.id]
+    assert await people(guest) == guest_refs
+    assert await people(home) == home_refs
     # Without chat: the station is no contact and the user may not ask at all
     await areas({hass_read_only_user.id: ["calls"]})
     assert await people(home) == []
@@ -574,7 +580,8 @@ def _period(**changes: object) -> dict[str, Any]:
     }
 
 
-async def test_matrix_room_membership(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("direct", [True, False])
+async def test_matrix_room_membership(hass: HomeAssistant, direct: bool) -> None:
     runtime = (await _setup(hass)).runtime_data
     hub = runtime.messenger_hub
     module = hub.modules["matrix"] = MatrixModule(
@@ -589,8 +596,12 @@ async def test_matrix_room_membership(hass: HomeAssistant) -> None:
     module.status = STATUS_CONNECTED
     module._client.request = AsyncMock(return_value={"event_id": "$out"})
     room = "!selected:test"
-    module._apply_joined(room, {"summary": {"m.joined_member_count": 2}}, False, {room})
-    runtime.away_reply.set("matrix", _period(contacts=[room], groups=True))
+    marked = {room} if direct else set()
+    module._apply_joined(room, {"summary": {"m.joined_member_count": 2}}, False, marked)
+    other = "!approved:test"
+    runtime.away_reply.set(
+        "matrix", _period(contacts=[room, other], groups=True, group_contacts=[other])
+    )
     module._rooms[room].encrypted = False
     assert module.can_auto_reply(room, "user")
     msg = {
@@ -604,11 +615,25 @@ async def test_matrix_room_membership(hass: HomeAssistant) -> None:
         room,
         {"summary": {"m.joined_member_count": 3}, "timeline": {"events": [msg]}},
         True,
-        {room},
+        marked,
     )
     await hass.async_block_till_done()
     await _settle(runtime.away_reply)
     module._client.request.assert_not_awaited()
+    if not direct:
+        # Only an explicit group selection may authorize the expanded room.
+        runtime.away_reply.set(
+            "matrix", _period(contacts=[room], groups=True, group_contacts=[room])
+        )
+        module._apply_joined(
+            room,
+            {"timeline": {"events": [{**msg, "event_id": "$group"}]}},
+            True,
+            marked,
+        )
+        await _settle(runtime.away_reply)
+        module._client.request.assert_awaited_once()
+        return
     # Membership is now safe again, but an invite or unknown encryption is not.
     current = module._rooms[room]
     current.joined = 2
@@ -683,6 +708,12 @@ async def test_discord_channels_and_bots(
     await hass.async_block_till_done()
     await _settle(runtime.away_reply)
     module._post.assert_not_awaited()
+    if kind == 0:
+        chat = (await module.async_list_chats(10))[0]
+        assert chat["kind"] == "group" and chat["server_channel"] is True
+        await module.async_send_text(cid, "Manual reply", reply_to=cid)
+        module._post.assert_awaited_once()
+        assert module._post.await_args.args[1]["message_reference"]["message_id"] == cid
 
 
 async def test_bridge_skips_automatic_echo(hass: HomeAssistant) -> None:
@@ -695,7 +726,16 @@ async def test_bridge_skips_automatic_echo(hass: HomeAssistant) -> None:
         hass, "whatsapp", "fam@g.us", "echo", "🤖 Automatic reply: away", out=True
     )
     await hass.async_block_till_done()
+    _incoming(hass, "whatsapp", "fam@g.us", "de", "🤖 Automatische Antwort: weg")
+    _incoming(hass, "whatsapp", "fam@g.us", "flag", "Away", auto=True)
+    await hass.async_block_till_done()
     assert not modules["signal"].texts and not modules["telegram"].texts
+    normal = "🤖 Robot workshop today?"
+    _incoming(hass, "whatsapp", "fam@g.us", "normal", normal)
+    await hass.async_block_till_done()
+    for key in ("signal", "telegram"):
+        assert len(modules[key].texts) == 1
+        assert modules[key].texts[0][1].endswith(normal)
 
 
 @pytest.mark.parametrize("change", ["account", "session", "event"])
@@ -871,7 +911,7 @@ async def test_station_absence_after_restart(
     assert not away.active(key)
     await _card(hass_ws_client, "st_home", "Tablet")
     assert away.active(key)
-    assert away._absence[key] == record
+    assert away._absence[key] == {**record, "stations": ["st_home"]}
 
 
 @pytest.mark.parametrize("reason", ["history", "activity", "legacy"])
@@ -1051,3 +1091,159 @@ async def test_cancel_during_reservation(hass: HomeAssistant) -> None:
         await away.async_stop()
     assert not away._tasks
     assert not module.sent
+
+
+async def test_non_mapping_storage(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    key = "chatassistant.away_reply"
+    hass_storage[key] = {"key": key, "version": 1, "data": [SETTING]}
+    entry = await _setup(hass)
+    assert entry.runtime_data.away_reply.settings == {}
+
+
+@pytest.mark.parametrize("remove", [True, False])
+async def test_pending_setting_during_unload(
+    hass: HomeAssistant, hass_storage: dict[str, Any], remove: bool
+) -> None:
+    """A failed readback cannot recreate removed data or overwrite a new instance."""
+    module = FakeModule()
+    entry, away = await _away(hass, module, _period())
+    started, release = asyncio.Event(), asyncio.Event()
+    write = away._write
+
+    async def failed_readback() -> dict[str, Any]:
+        await write()
+        started.set()
+        await release.wait()
+        raise OSError
+
+    with patch.object(away, "_write", failed_readback):
+        edit = asyncio.create_task(away.async_set("chat:owner", _period()))
+        await asyncio.wait_for(started.wait(), 2)
+        operation = (
+            hass.config_entries.async_remove
+            if remove
+            else hass.config_entries.async_reload
+        )
+        unload = asyncio.create_task(operation(entry.entry_id))
+        try:
+            async with asyncio.timeout(3):
+                while away._unsubs:
+                    await asyncio.sleep(0)
+            with pytest.raises(HomeAssistantError):
+                await away.async_set("telegram", None)
+            assert not unload.done()
+        finally:
+            release.set()
+            with pytest.raises(HomeAssistantError) as err:
+                await edit
+            assert err.value.translation_key == "away_reply_storage"
+            await unload
+    key = "chatassistant.away_reply"
+    if not remove:
+        current = entry.runtime_data.away_reply
+        assert not current.settings["chat:owner"]["enabled"]
+        await current.async_set("telegram", None)
+    await away._store.async_flush()
+    if remove:
+        assert key not in hass_storage
+    else:
+        assert "telegram" not in hass_storage[key]["data"]["settings"]
+
+
+async def test_unrelated_offline_station(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    runtime = (await _setup(hass)).runtime_data
+    manager, away = runtime.session_manager, runtime.away_reply
+    await _card(hass_ws_client, "st_home", "Tablet")
+    guest = await _card(
+        hass_ws_client, "st_guest", "Phone", access_token=hass_read_only_access_token
+    )
+    await _card(
+        hass_ws_client, "st_offline", "Other", access_token=hass_read_only_access_token
+    )
+    manager.set_station_presence("st_offline", PRESENCE_AWAY)
+    manager.unregister_station("st_offline", immediate=True)
+    key = f"chat:{manager.get_station('st_home').user_id}"
+    away.set(key, {**SETTING, "everyone": True})
+    for _ in range(2):
+        manager.set_station_presence("st_home", PRESENCE_AWAY)
+        await hass.async_block_till_done()
+        away.on_chat_message("st_guest", "st_home", away.now())
+        await _settle(away)
+        manager.set_station_presence("st_home", PRESENCE_ONLINE)
+        await hass.async_block_till_done()
+    await guest.drain()
+    assert len(guest.of("chat_auto_reply")) == 2
+
+
+async def test_whatsapp_conflicting_event_identity(hass: HomeAssistant) -> None:
+    runtime = (await _setup(hass)).runtime_data
+    hub = runtime.messenger_hub
+    module = hub.modules["whatsapp"] = WahaWhatsAppModule(
+        hass, hub, "https://example.invalid", "test", "first"
+    )
+    module._note_account({"id": "account@c.us"})
+    module.status = STATUS_CONNECTED
+    module.async_send_text = AsyncMock(return_value={})
+    runtime.away_reply.set("whatsapp", _period(everyone=True))
+
+    async def incoming(mid: str, identity: str) -> None:
+        await module._handle_event(
+            {
+                "event": "message.any",
+                "session": "first",
+                "me": {"id": identity},
+                "payload": {
+                    "id": mid,
+                    "timestamp": int(dt_util.utcnow().timestamp()),
+                    "body": "hi",
+                    "fromMe": False,
+                    "from": "other@c.us",
+                },
+            }
+        )
+        await hass.async_block_till_done()
+        await _settle(runtime.away_reply)
+
+    await incoming("first", "different@c.us")
+    await incoming("delayed", "account@c.us")
+    module.async_send_text.assert_not_awaited()
+    assert not runtime.away_reply.active("whatsapp")
+    module._note_account({"id": "account@c.us"})
+    await incoming("confirmed", "account:2@s.whatsapp.net")
+    module.async_send_text.assert_awaited_once()
+
+
+async def test_refresh_other_cards(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    runtime = (await _setup(hass)).runtime_data
+    first = await _card(hass_ws_client, "st_home", "Tablet")
+    second = await _card(hass_ws_client, "st_other", "Other")
+    guest = await _card(
+        hass_ws_client, "st_guest", "Phone", access_token=hass_read_only_access_token
+    )
+    state = (await first.cmd("chatassistant/away_reply/get"))["result"]
+    uid = runtime.session_manager.get_station("st_guest").user_id
+    result = await first.cmd(
+        "chatassistant/away_reply/set",
+        target="chat",
+        revision=state["revisions"]["chat"],
+        setting={**SETTING, "contacts": [uid]},
+    )
+    assert result["result"]["setting"]["contacts"] == [state["people"][0]["id"]]
+    assert uid not in str((await second.cmd("chatassistant/away_reply/get"))["result"])
+    assert second.of("away_reply_updated") == [{"event_type": "away_reply_updated"}]
+    module = runtime.messenger_hub.modules["telegram"] = FakeModule()
+    module.account_ids = ()
+    await second.cmd("chatassistant/away_reply/get")
+    module.account_ids = ("linked",)
+    for _ in range(2):
+        runtime.away_reply._on_event({"type": "status", "key": "telegram"})
+    await second.drain()
+    await guest.drain()
+    assert len(second.of("away_reply_updated")) == 2
+    assert not guest.of("away_reply_updated")

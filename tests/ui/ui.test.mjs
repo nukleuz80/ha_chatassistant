@@ -8747,3 +8747,101 @@ for (const width of [320, 768]) {
     });
   }
 }
+
+test('Automatische Antwort: nach gespeichertem Einschalten darf eine Statusabfrage fehlschlagen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/away_reply/set') {
+        if (msg.revision !== window.awayState.revisions.chat) throw new Error('stale setting');
+        window.awayState.chat = msg.setting;
+        window.awayState.revisions.chat = msg.setting.enabled ? 'enabled' : 'disabled';
+        window.failRead = msg.setting.enabled;
+        return { setting: msg.setting, revision: window.awayState.revisions.chat };
+      }
+      if (msg.type === 'chatassistant/away_reply/get' && window.failRead) {
+        window.failRead = false;
+        window.failedRead = true;
+        throw new Error('temporary');
+      }
+      return callWS(msg);
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-away-form');
+  await page.click('>>> [data-away="enabled"]');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.failedRead);
+  assert.equal(await page.$eval(inCard('#btnAwayActive'), (el) => el.hidden), false);
+  assert.ok(await page.$(inCard('#btnAwaySettings')));
+  await page.click(inCard('#btnAwayActive'));
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.awayState.chat.enabled === false);
+  await waitForCard(page, '#btnAwayActive[hidden]');
+  await page.evaluate(() => {
+    window.awayState.chat.enabled = true;
+    window.uiMock.emit({ event_type: 'away_reply_updated' });
+  });
+  await waitForCard(page, '#btnAwayActive:not([hidden])');
+});
+
+test('Automatische Antwort: Matrix übernimmt Einzelkontakte nicht als Gruppen', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.evaluateOnNewDocument(() => {
+    window.awayState = {
+      modules: ['matrix'], revisions: { chat: 'initial', matrix: 'initial' },
+      messengers: { matrix: {
+        enabled: true, mode: 'away', text: 'Away', groups: true,
+        contacts: ['expanded', 'team', 'unlisted'], group_contacts: ['team', 'unlisted'],
+      } },
+    };
+  });
+  await openMock(page, 'light', viewports.desktop, '');
+  await page.$eval(card, (el) => {
+    const callWS = el._hass.callWS.bind(el._hass);
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/chats' && msg.module === 'matrix') {
+        return { chats: [{ id: 'expanded', kind: 'group' }, { id: 'team', kind: 'group' }] };
+      }
+      if (msg.type !== 'chatassistant/away_reply/set') return callWS(msg);
+      window.savedReply = msg.setting;
+      return { setting: msg.setting };
+    };
+  });
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('[data-set-tab="device"]'));
+  await page.click(inCard('#btnAwaySettings'));
+  await page.waitForSelector('>>> .ca-dialog select');
+  await page.select('>>> .ca-dialog select', 'matrix');
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForSelector('>>> .ca-away-form');
+  assert.equal(await page.$eval('>>> [data-away-contact="expanded"]', (el) => el.checked), false);
+  await page.click('>>> [data-act="ok"]');
+  await page.waitForFunction(() => window.savedReply);
+  const saved = await page.evaluate(() => window.savedReply);
+  assert.deepEqual(saved.contacts, ['team', 'unlisted']);
+  assert.deepEqual(saved.group_contacts, saved.contacts);
+});
+
+test('Automatische Antwort: Discord-Serverkanäle behalten Eingabe, Absender und Antworten', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  await page.waitForSelector(inMessenger('.composer textarea'), { visible: true });
+  await page.$eval(inCard('chatassistant-messenger'), (chat) => {
+    chat._open = { ...chat._open, kind: 'group', server_channel: true };
+    chat._messages = [{
+      module: 'discord', chat_id: chat._open.id, id: 'post', out: false, sender: 'Guest', text: 'Hello',
+    }];
+    chat._renderMessages(true);
+  });
+  assert.equal(await page.$eval(inMessenger('.composer'), (el) => getComputedStyle(el).display), 'flex');
+  assert.equal(await page.$eval(inMessenger('.msg .sender'), (el) => el.innerText), 'Guest');
+  await page.$eval(inMessenger('.msg .msg-actions'), (el) => el.click());
+  await page.click(inMessenger('.msg-menu [data-act="reply"]'));
+  assert.equal(await page.$eval(inCard('chatassistant-messenger'), (chat) => chat._reply.id), 'post');
+});

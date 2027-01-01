@@ -328,7 +328,7 @@ Automatic replies are off by default. In the card, open **Settings → Device �
 3. Choose presence or **During a set period**. Enter the start and end in the device’s local time. Messengers use the home’s Away status. Own chat uses the effective status of the station receiving the message. Do not disturb and Invisible take priority over Away there.
 4. Select contacts and choose **Save**. With the default settings, an empty selection means nobody gets a reply. Own chat lists people with a chat station you can see. Temporarily unavailable contacts stay selected until you deselect them.
 
-**Answer everyone** is off by default. Enabling it can tell strangers that you are away. To include messenger groups, enable **Also answer in groups** and select each group individually. Channels and identified bots never receive a reply. Matrix only replies in joined rooms known to be unencrypted.
+**Answer everyone** is off by default. Enabling it can tell strangers that you are away. To include messenger groups, enable **Also answer in groups** and select each group individually. Channels and identified bots never receive a reply. Matrix only replies in joined rooms known to be unencrypted. If a Matrix direct chat becomes a group, select it again under **Groups**. This also applies to older selections without recorded group approval.
 
 The 🤖 icon in the header means at least one reply is enabled, even outside the selected period. Tap it and confirm to turn off all the replies listed. To turn off just one reply, open its settings.
 

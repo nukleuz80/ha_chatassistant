@@ -22,10 +22,12 @@ if TYPE_CHECKING:
 else:
     import voluptuous as vol
 
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_cached_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -50,8 +52,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STORE_KEY = f"{DOMAIN}.away_reply"
 STORE_VERSION = 1
-# Every reply starts with it, and no message that starts with it is answered,
-# also not one from another home with the same feature.
+# The full localized prefix distinguishes echoes from ordinary robot emoji.
 MARKER = "🤖"
 CHAT = "chat"
 MESSENGERS = frozenset({"whatsapp", "telegram", "signal", "matrix", "discord"})
@@ -71,6 +72,22 @@ def _timestamp(value: Any) -> str:
     return parsed.isoformat()
 
 
+def is_auto_reply(hass: HomeAssistant, message: dict[str, Any]) -> bool:
+    """Recognize marked events and echoes from either supported language."""
+    if message.get("auto"):
+        return True
+    text = str(message.get("text") or "").lstrip()
+    if not text.startswith(f"{MARKER} "):
+        return False
+    for language in ("de", "en"):
+        texts = async_get_cached_translations(hass, language, "common", DOMAIN)
+        prefix = texts.get(f"component.{DOMAIN}.common.away_reply_prefix")
+        if prefix and text.startswith(f"{MARKER} {prefix}"):
+            return True
+    return False
+
+
+_CONTACTS = vol.All([vol.All(str, vol.Length(min=1, max=256))], vol.Length(max=500))
 SETTING = vol.Schema(
     {
         vol.Required("enabled"): bool,
@@ -78,9 +95,9 @@ SETTING = vol.Schema(
         vol.Required("mode"): vol.In((MODE_AWAY, MODE_PERIOD)),
         vol.Optional("start"): vol.Any(None, _timestamp),
         vol.Optional("end"): vol.Any(None, _timestamp),
-        vol.Optional("contacts", default=list): vol.All(
-            [vol.All(str, vol.Length(min=1, max=256))], vol.Length(max=500)
-        ),
+        vol.Optional("contacts", default=list): _CONTACTS,
+        # Matrix room IDs survive a change from direct chat to group.
+        vol.Optional("group_contacts"): _CONTACTS,
         vol.Optional("everyone", default=False): bool,
         vol.Optional("groups", default=False): bool,
     }
@@ -130,14 +147,18 @@ class AwayReply:
         self._capped: set[str] = set()
         self._unsubs: list[CALLBACK_TYPE] = []
         self._tasks: dict[asyncio.Task[None], str] = {}
-        self._pending: set[str] = set()
+        self._pending: dict[str, asyncio.Task[None]] = {}
         self._accounts: dict[str, str] = {}
         self._revisions: dict[str, tuple[str | None, str]] = {}
         self.now: Callable[[], float] = time.time
 
     async def async_start(self) -> None:
         """Load the settings and listen to messages and presence."""
-        data = await self._store.async_load() or {}
+        data = await self._store.async_load()
+        if not isinstance(data, dict):
+            if data is not None:
+                _LOGGER.warning("Ignoring invalid automatic reply storage")
+            data = {}
 
         def section(name: str) -> dict[str, Any]:
             value = data.get(name)
@@ -193,7 +214,9 @@ class AwayReply:
         """Wait for cancellation and write what is pending."""
         if self._unsubs:
             self.stop()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await asyncio.gather(
+            *self._tasks, *self._pending.values(), return_exceptions=True
+        )
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
@@ -213,34 +236,42 @@ class AwayReply:
             self.hass, STORE_VERSION, STORE_KEY, private=True
         )
         await self._store.async_save(self._data())
-        return await reader.async_load() or {}
+        data = await reader.async_load()
+        return data if isinstance(data, dict) else {}
 
     async def async_set(self, target: str, setting: dict[str, Any] | None) -> None:
         """Block delivery until the change has reached private storage."""
-        if target in self._pending:
+        if not self._unsubs or target in self._pending:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="away_reply_changed"
             )
         self.set(target, setting)
-        self._pending.add(target)
+        # A disconnected websocket must not leave an untracked store write.
+        task = self.hass.async_create_task(
+            self._confirm_setting(target), eager_start=False
+        )
+        self._pending[target] = task
+        task.add_done_callback(lambda _: self._pending.pop(target))
+        await asyncio.shield(task)
+
+    async def _confirm_setting(self, target: str) -> None:
+        """Finish verification and any rollback before the final unload save."""
         try:
-            try:
-                saved = await self._write()
-            except (OSError, HomeAssistantError):
-                saved = {}
-            if (
-                not saved
-                or saved.get("settings", {}).get(target) != self.settings.get(target)
-                or saved.get("accounts", {}).get(target) != self._accounts.get(target)
-            ):
-                if target in self.settings:
-                    self.settings[target]["enabled"] = False
-                self._save()
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN, translation_key="away_reply_storage"
-                )
-        finally:
-            self._pending.discard(target)
+            saved = await self._write()
+        except (OSError, HomeAssistantError):
+            saved = {}
+        if (
+            not isinstance(saved.get("settings"), dict)
+            or not isinstance(saved.get("accounts"), dict)
+            or saved.get("settings", {}).get(target) != self.settings.get(target)
+            or saved.get("accounts", {}).get(target) != self._accounts.get(target)
+        ):
+            if target in self.settings:
+                self.settings[target]["enabled"] = False
+            self._save()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="away_reply_storage"
+            )
 
     # Settings
 
@@ -255,7 +286,8 @@ class AwayReply:
         if not mark:
             return None
         if isinstance(module, (MatrixModule, WahaWhatsAppModule)):
-            return f"{module.reply_scope}:{mark}"
+            scope = module.reply_scope
+            return f"{scope}:{mark}" if scope else None
         return mark
 
     def revision(self, target: str) -> str:
@@ -320,6 +352,41 @@ class AwayReply:
         """Whether the target answers right now."""
         return self._since(target) is not None
 
+    def _contact_ref(self, target: str, user_id: str) -> str:
+        """Scope opaque contact IDs to the user who sees them."""
+        if user_id.startswith("local:"):
+            return user_id
+        mark = self._hub.chat_reference(target, user_id)
+        return f"local:{mark}" if mark else ""
+
+    def card_setting(self, target: str) -> dict[str, Any] | None:
+        """Hide even previously saved HA user IDs from the card."""
+        setting = self.describe(target)
+        if setting and target.startswith(f"{CHAT}:"):
+            setting["contacts"] = [
+                ref
+                for uid in setting["contacts"]
+                if (ref := self._contact_ref(target, uid))
+            ]
+        return setting
+
+    def notify_cards(self, target: str, source: ActiveConnection | None = None) -> None:
+        """Ask only the other authorized cards to refresh, without sending data."""
+        for sid in self._manager._local_ids():
+            station = self._manager.get_station(sid)
+            if (
+                not station
+                or not (connection := station.connection)
+                or connection is source
+            ):
+                continue
+            if target.startswith(f"{CHAT}:"):
+                if target != f"{CHAT}:{station.user_id}":
+                    continue
+            elif not connection.user or not connection.user.is_admin:
+                continue
+            self._manager.send_to_station(sid, {"event_type": "away_reply_updated"})
+
     def people(self, user_id: str) -> list[dict[str, str]]:
         """Other people with a local station this user sees, for the own chat."""
         found: dict[str, str] = {}
@@ -333,7 +400,9 @@ class AwayReply:
                 or not item.get("accepts_chat")
             ):
                 continue
-            found.setdefault(station.user_id, item.get("user_name") or station.label)
+            ref = self._contact_ref(f"{CHAT}:{user_id}", station.user_id)
+            if ref:
+                found.setdefault(ref, item.get("user_name") or station.label)
         return [{"id": uid, "name": name} for uid, name in found.items()]
 
     def hub_modules(self) -> list[str]:
@@ -342,43 +411,58 @@ class AwayReply:
 
     # Absence
 
-    def _away(self, target: str) -> bool:
-        presence = self._manager.presence
-        if presence.hub() == PRESENCE_AWAY:
-            return True
+    def _away_stations(self, target: str) -> list[str]:
+        """Only known stations of this recipient can start a local absence."""
         if not target.startswith(f"{CHAT}:"):
-            return False
-        user_id = target.split(":", 1)[1]
-        return any(
-            presence.station(station_id) == PRESENCE_AWAY
-            for station_id in presence.stations
-            if (st := self._manager.get_station(station_id)) is not None
-            and st.user_id == user_id
-        )
+            return []
+        presence = self._manager.presence
+        return [
+            sid
+            for sid in presence.stations
+            if presence.station(sid) == PRESENCE_AWAY
+            and (station := self._manager.get_station(sid)) is not None
+            and target == f"{CHAT}:{station.user_id}"
+        ]
 
     @callback
     def sync_presence(self, _now: datetime | None = None) -> None:
         """Start or end the absences that follow the presence."""
         now = self.now()
         changed = False
+        presence = self._manager.presence
         for target, setting in self.settings.items():
             if setting.get("mode") != MODE_AWAY:
                 continue
-            running = target in self._absence
-            if self._away(target):
-                if setting.get("enabled") and not running:
-                    self._absence[target] = {"since": now, "answered": []}
-                    changed = True
-            elif running:
-                self._cancel(target)
-                # Station ownership becomes known only on registration.
-                presence = self._manager.presence
-                if target.startswith(f"{CHAT}:") and any(
-                    self._manager.get_station(sid) is None
+            record = self._absence.get(target)
+            stations = self._away_stations(target)
+            if record is not None and target.startswith(f"{CHAT}:"):
+                # Across disconnects keep only stations linked to this absence.
+                # Legacy records lack ownership until the first registration.
+                previous = record.get("stations")
+                if not isinstance(previous, list):
+                    if not stations and any(
+                        self._manager.get_station(sid) is None
+                        and presence.station(sid) == PRESENCE_AWAY
+                        for sid in presence.stations
+                    ):
+                        continue
+                    previous = []
+                stations.extend(
+                    sid
+                    for sid in previous
+                    if isinstance(sid, str)
+                    and self._manager.get_station(sid) is None
                     and presence.station(sid) == PRESENCE_AWAY
-                    for sid in presence.stations
-                ):
-                    continue
+                )
+            if presence.hub() == PRESENCE_AWAY or stations:
+                if setting.get("enabled") and record is None:
+                    record = self._absence[target] = {"since": now, "answered": []}
+                    changed = True
+                if record is not None and record.get("stations") != stations:
+                    record["stations"] = stations
+                    changed = True
+            elif record is not None:
+                self._cancel(target)
                 del self._absence[target]
                 changed = True
         if changed:
@@ -400,7 +484,9 @@ class AwayReply:
             if start is None or end is None or not start <= now < end:
                 return None
             return start
-        if not self._away(target):
+        if self._manager.presence.hub() != PRESENCE_AWAY and not self._away_stations(
+            target
+        ):
             return None
         record = self._absence.get(target)
         return float(record["since"]) if record else None
@@ -489,7 +575,17 @@ class AwayReply:
     @callback
     def _on_event(self, event: dict[str, Any]) -> None:
         """Answer an incoming messenger message."""
-        if event.get("type") != "message":
+        if event.get("type") == "status":
+            key = str(event.get("key") or "")
+            if (
+                key in MESSENGERS
+                and key in self._revisions
+                and self._revisions[key][0] != self._account(key)
+            ):
+                self.revision(key)
+                self.notify_cards(key)
+            return
+        if event.get("type") != "message" or event.get("account_conflict"):
             return
         msg = event.get("message")
         chat = event.get("chat")
@@ -506,6 +602,7 @@ class AwayReply:
             or msg.get("out") is not False
             or event.get("module", module) != module
             or chat.get("invite")
+            or chat.get("server_channel")
             or chat.get("module", module) != module
             or str(chat.get("id")) != chat_id
         ):
@@ -514,15 +611,18 @@ class AwayReply:
             msg.get("group_event")
             or msg.get("deleted")
             or msg.get("auto")
+            or str(msg.get("text") or "").lstrip().startswith(MARKER)
             or msg.get("sender_bot")
             or msg.get("sender_unknown")
         ):
             return
-        if str(msg.get("text") or "").lstrip().startswith(MARKER):
-            return
         kind = chat.get("kind")
         contacts = setting.get("contacts", [])
         selected = chat_id in contacts
+        if isinstance(provider, MatrixModule):
+            # Old selections have no proof of group consent. Require re-selection.
+            group = chat_id in setting.get("group_contacts", ())
+            selected = selected and group == (kind == "group")
         if isinstance(provider, WahaWhatsAppModule):
             canonical = provider.canonical_chat_id
             chat_id = canonical(chat_id)
@@ -581,7 +681,11 @@ class AwayReply:
         contact = sender.user_id
         if setting is None:
             return
-        if not setting.get("everyone") and contact not in setting.get("contacts", []):
+        if (
+            not setting.get("everyone")
+            and contact not in setting["contacts"]
+            and self._contact_ref(key, contact) not in setting["contacts"]
+        ):
             return
 
         def eligible() -> bool:

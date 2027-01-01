@@ -42,7 +42,7 @@ function box(fields, contacts, mode) {
       return m ? fields[m[1]] || null : null;
     },
     querySelectorAll() {
-      return contacts.map(([id, checked]) => ({ checked, dataset: { awayContact: id } }));
+      return contacts.map(([id, checked, group]) => ({ checked, dataset: { awayContact: id, awayGroup: group } }));
     },
   };
 }
@@ -69,7 +69,7 @@ const MODULE_CHATS = {
   whatsapp: [{ id: 'a@c.us', kind: 'user' }, { id: 'g@g.us', kind: 'group' }, { id: 'n@newsletter', kind: 'channel' }],
   signal: [{ id: '+1', kind: 'user' }, { id: '+2', kind: 'direct' }, { id: 'g:x', kind: 'group' }],
   matrix: [{ id: '!a', kind: 'user' }, { id: '!b', kind: 'direct' }, { id: '!c', kind: 'group' }, { id: '!d', kind: 'user', invite: true }],
-  discord: [{ id: '10', kind: 'user' }, { id: '11', kind: 'direct' }, { id: '12', kind: 'group' }, { id: '13', kind: 'channel' }],
+  discord: [{ id: '10', kind: 'user' }, { id: '11', kind: 'direct' }, { id: '12', kind: 'group' }, { id: '13', kind: 'channel' }, { id: '14', kind: 'group', server_channel: true }],
 };
 
 test('every module offers its single chats and groups, never bots or channels', () => {
@@ -98,4 +98,12 @@ test('saved contacts the list does not show are kept', () => {
   const contacts = { people: [{ id: '1' }], groups: [{ id: 'g' }] };
   assert.deepEqual(h.caAwayMissing({ contacts: ['1', 'g', 'far', 7] }, contacts), ['far', '7']);
   assert.deepEqual(h.caAwayMissing({}, { people: [], groups: [], failed: true }), []);
+});
+
+test('Matrix keeps group consent separate when saving or disabling replies', () => {
+  const setting = h.caAwayFormValue(box({ groups: { checked: true } },
+    [['one', true], ['team', true, 'true'], ['club', false, 'true']], 'away'), 'matrix');
+  assert.deepEqual(setting.contacts, ['one', 'team']);
+  assert.deepEqual(setting.group_contacts, ['team']);
+  assert.deepEqual(h.caAwayPick(setting).group_contacts, ['team']);
 });

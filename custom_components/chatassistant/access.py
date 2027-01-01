@@ -218,6 +218,7 @@ EVENTS: dict[str, frozenset[str]] = {
     "friends_changed": frozenset({CALLS, CHAT}),
     "chat_message": frozenset({CALLS, CHAT}),
     "chat_e2ee_consent": frozenset({CHAT}),
+    "away_reply_updated": frozenset({CHAT}),
     "chat_auto_reply": frozenset({CHAT}),
     "ai_summary_ready": frozenset({CALLS, PHONE, HISTORY}),
     "transcript_suggestions": frozenset({CALLS, PHONE, HISTORY}),

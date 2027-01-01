@@ -303,7 +303,10 @@ rules:
       Direktchats nach dem Neuladen wieder erscheinen.
       AwayReply.stop entzieht vor dem Entladen der Plattformen die
       Sendefreigabe und entfernt die Listener. async_stop wartet auf
-      abgebrochene Aufgaben. test_away_reply.py prüft auch den Neustart
+      abgebrochene Versandaufgaben und laufende Speicherbestätigungen.
+      test_pending_setting_during_unload prüft, dass fehlgeschlagene
+      Bestätigungen nach Entfernen oder Neuladen keine Daten zurückschreiben.
+      test_away_reply.py prüft auch den Neustart
       bei abgelehntem Entladen und die Löschung des privaten Speichers
       beim Entfernen des Eintrags (#698).
       PhoneManager.async_stop beendet auch SIP-Tunnel im Aufbau und wartet
@@ -611,10 +614,13 @@ rules:
       Versand ohne Wiederholung, den Zeitraum, den eigenen Chat zwischen
       zwei Karten und die Rechte der Befehle. Weitere Tests prüfen fehlende
       Speicherbestätigungen, Kontowechsel, Widerruf, WhatsApp-Aliasse,
-      Matrix-Mitgliedschaft und Stationspräsenz beim Neustart.
+      getrennte Matrix-Gruppenfreigaben, beschreibbare Discord-Kanäle,
+      widersprüchliche WAHA-Konten, Brückennachrichten mit Emoji, ungültige
+      Speicherdaten und Stationspräsenz bei Abmeldung und Neustart.
       test_card_away_reply.js prüft Markierung, Ortszeit und Kontaktauswahl.
       ui.test.mjs prüft Einrichtung, Rechteentzug, Ausschalten, den
-      Live-Hinweis, ältere Gegenstellen und Ladefehler.
+      Live-Hinweis, ältere Gegenstellen, Gruppenwechsel und das Ausschalten
+      nach einem Ladefehler.
       Für #661 prüft test_phonebook_boundaries.py auch die Entfernung der
       letzten Quelle während eines laufenden Speichervorgangs. Die Tests
       in test_phone_connections.py entladen SIP-Tunnel beim Verbinden,
@@ -768,6 +774,9 @@ rules:
       Die privaten Einstellungen und Empfänger von AwayReply fehlen in
       der Diagnose. test_away_reply.py prüft, dass auch bei Versandfehlern
       keine Nachrichtentexte oder Kontaktdaten protokolliert werden (#698).
+      Lokale Kontakte erscheinen mit benutzerbezogenen Referenzen. Der
+      Aktualisierungshinweis an andere berechtigte Karten enthält keine Daten
+      zu Konto oder Einstellung (test_refresh_other_cards).
       Die Freigaben fehlen in der Positivliste der Diagnose. Die Spiegel
       nutzen undurchsichtige IDs, damit die Registrierung keine Namen loggt.
       test_diagnostics.py prüft den Verbindungszustand der Telefon-App

@@ -60,7 +60,7 @@ async def ws_away_get(
     own = _target(connection, CHAT)
     user_id = own.split(":", 1)[1]
     result: dict[str, Any] = {
-        "chat": away.describe(own),
+        "chat": away.card_setting(own),
         "revisions": {CHAT: away.revision(own)},
         # Contacts of the own chat: people whose stations this user sees anyway
         "people": away.people(user_id),
@@ -114,7 +114,11 @@ async def ws_away_set(
             msg["id"], "invalid_format", await async_error_text(hass, err)
         )
         return
-    connection.send_result(msg["id"], {"setting": away.describe(target)})
+    result: dict[str, Any] = {"setting": away.card_setting(target)}
+    if msg["setting"] is not None:
+        result["revision"] = away.revision(target)
+    connection.send_result(msg["id"], result)
+    away.notify_cards(target, connection)
 
 
 def async_setup_away_websocket(hass: HomeAssistant) -> None:

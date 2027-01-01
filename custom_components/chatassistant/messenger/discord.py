@@ -775,7 +775,10 @@ class DiscordModule(MessengerModule):
             "last_out": bool(last and str((last.get("author") or {}).get("id")) == self.bot_id),
             "last_ts": _iso_ms(snowflake_time(channel.last_id)) if channel.last_id else None,
             "last_message_id": str(channel.last_id) if channel.last_id else None,
-            "kind": channel.kind,
+            # Existing cards treat "channel" as read-only. Server text channels
+            # remain writable groups, with a separate automatic-reply exclusion.
+            "kind": "group" if channel.kind == "channel" else channel.kind,
+            **({"server_channel": True} if channel.kind == "channel" else {}),
             "pinned": False,
             "muted": False,
             **({"presence": presence} if presence is not None else {}),

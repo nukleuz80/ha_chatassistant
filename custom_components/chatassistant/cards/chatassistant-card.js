@@ -74,20 +74,20 @@ function caLocalIso(value) {
 function caAwayChats(chats) {
   const out = { people: [], groups: [] };
   for (const c of Array.isArray(chats) ? chats : []) {
-    if (!c || c.invite || c.id == null || !['user', 'direct', 'group'].includes(c.kind)) continue;
+    if (!c || c.invite || c.server_channel || c.id == null || !['user', 'direct', 'group'].includes(c.kind)) continue;
     (c.kind === 'group' ? out.groups : out.people).push({ id: String(c.id), name: c.name || String(c.id) });
   }
   return out;
 }
 
 // Only the fields the backend stores go back with a change; anything else would be refused
-const CA_AWAY_FIELDS = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'everyone', 'groups'];
+const CA_AWAY_FIELDS = ['enabled', 'text', 'mode', 'start', 'end', 'contacts', 'group_contacts', 'everyone', 'groups'];
 function caAwayPick(setting) {
   return Object.fromEntries(CA_AWAY_FIELDS.filter((k) => setting && setting[k] !== undefined && setting[k] !== null).map((k) => [k, setting[k]]));
 }
 
-function caAwayChecks(list, chosen) {
-  return list.map((c) => `<label class="ca-away-line"><input type="checkbox" data-away-contact="${caEscape(c.id)}" ${chosen.has(c.id) ? 'checked' : ''}> ${caEscape(c.name)}</label>`).join('');
+function caAwayChecks(list, chosen, group = false) {
+  return list.map((c) => `<label class="ca-away-line"><input type="checkbox" data-away-contact="${caEscape(c.id)}" ${group ? 'data-away-group="true"' : ''} ${chosen.has(c.id) ? 'checked' : ''}> ${caEscape(c.name)}</label>`).join('');
 }
 
 // Saved contacts the list does not show right now (not loaded, beyond the limit, station hidden)
@@ -101,7 +101,12 @@ function caAwayForm(target, current, contacts) {
   const box = document.createElement('div');
   box.className = 'ca-away-form';
   const chosen = new Set((current.contacts || []).map(String));
+  // A Matrix room can change kind while retaining its ID. Never check a new
+  // group on the strength of the old one-to-one selection (or vice versa).
+  const chosenGroups = target === 'matrix' ? new Set(current.group_contacts || []) : chosen;
+  const chosenPeople = target === 'matrix' ? new Set([...chosen].filter((id) => !chosenGroups.has(id))) : chosen;
   const missing = caAwayMissing(current, contacts).map((id) => ({ id, name: caT('{0} (nicht gefunden)', id) }));
+  const missingGroups = missing.filter((c) => target === 'matrix' && chosenGroups.has(c.id));
   const period = current.mode === 'period';
   box.innerHTML = `
     <label class="ca-away-line"><input type="checkbox" data-away="enabled" ${current.enabled ? 'checked' : ''}> ${caT('Eingeschaltet')}</label>
@@ -118,11 +123,12 @@ function caAwayForm(target, current, contacts) {
     ${target === 'chat' ? '' : `<label class="ca-away-line"><input type="checkbox" data-away="groups" ${current.groups ? 'checked' : ''}> ${caT('Auch in Gruppen antworten')}</label>`}
     <fieldset class="ca-away-contacts"><legend>${caT('Kontakte')}</legend>
       ${contacts.failed ? `<small class="ca-away-warn">${caT('Kontakte konnten nicht geladen werden. Gewählte Kontakte bleiben erhalten.')}</small>` : ''}
-      ${contacts.people.length ? caAwayChecks(contacts.people, chosen) : (contacts.failed || missing.length ? '' : `<small>${caT('Keine Kontakte gefunden.')}</small>`)}
-      ${caAwayChecks(missing, chosen)}
+      ${contacts.people.length ? caAwayChecks(contacts.people, chosenPeople) : (contacts.failed || missing.length ? '' : `<small>${caT('Keine Kontakte gefunden.')}</small>`)}
+      ${caAwayChecks(missing.filter((c) => !missingGroups.includes(c)), chosenPeople)}
     </fieldset>
     ${target === 'chat' ? '' : `<fieldset class="ca-away-contacts ca-away-groups" ${current.groups ? '' : 'hidden'}><legend>${caT('Gruppen')}</legend>
-      ${contacts.groups.length ? caAwayChecks(contacts.groups, chosen) : (contacts.failed ? '' : `<small>${caT('Keine Gruppen gefunden.')}</small>`)}
+      ${contacts.groups.length ? caAwayChecks(contacts.groups, chosenGroups, true) : (contacts.failed || missingGroups.length ? '' : `<small>${caT('Keine Gruppen gefunden.')}</small>`)}
+      ${caAwayChecks(missingGroups, chosenGroups, true)}
     </fieldset>`}`;
   for (const radio of box.querySelectorAll('[name="ca-away-mode"]')) {
     radio.onchange = () => { box.querySelector('.ca-away-period').hidden = radio.value !== 'period'; };
@@ -137,15 +143,19 @@ function caAwayForm(target, current, contacts) {
 function caAwayFormValue(box, target) {
   const get = (name) => box.querySelector(`[data-away="${name}"]`);
   const mode = box.querySelector('input[name="ca-away-mode"]:checked')?.value || 'away';
+  const selected = [...box.querySelectorAll('[data-away-contact]')].filter((el) => el.checked);
   const setting = {
     enabled: Boolean(get('enabled')?.checked),
     text: String(get('text')?.value || '').trim().slice(0, 500),
     mode,
     // Hidden groups stay chosen: switching groups off and on again keeps them
-    contacts: [...box.querySelectorAll('[data-away-contact]')].filter((el) => el.checked).map((el) => el.dataset.awayContact),
+    contacts: selected.map((el) => el.dataset.awayContact),
     everyone: Boolean(get('everyone')?.checked),
     groups: target !== 'chat' && Boolean(get('groups')?.checked),
   };
+  if (target === 'matrix') {
+    setting.group_contacts = selected.filter((el) => el.dataset.awayGroup).map((el) => el.dataset.awayContact);
+  }
   if (mode === 'period') {
     setting.start = caLocalIso(get('start')?.value);
     setting.end = caLocalIso(get('end')?.value);
@@ -17738,8 +17748,9 @@ class ChatAssistantCard extends HTMLElement {
     let state;
     try {
       state = await this._hass.callWS({ type: 'chatassistant/away_reply/get' });
-    } catch {
-      // Older backends do not offer these settings.
+    } catch (err) {
+      // A transient failure does not invalidate a previously confirmed setting.
+      if (!['unknown_command', 'unauthorized'].includes(err?.code)) return;
       state = null;
     }
     if (this._awayRequest !== request || !this._may('chat')) return;
@@ -17765,7 +17776,15 @@ class ChatAssistantCard extends HTMLElement {
 
   async _saveAwayReply(target, setting, revision) {
     try {
-      await this._hass.callWS({ type: 'chatassistant/away_reply/set', target, setting, revision });
+      const saved = await this._hass.callWS({ type: 'chatassistant/away_reply/set', target, setting, revision });
+      const away = this._away;
+      if (away && this._may('chat') && away.revisions[target] === revision) {
+        if (target === 'chat') away.chat = saved.setting;
+        else away.messengers = { ...away.messengers, [target]: saved.setting };
+        if (saved.revision) away.revisions[target] = saved.revision;
+        this._renderHeaderBadges();
+        this._updateView();
+      }
       await this._loadAwayReply();
       return true;
     } catch (err) {
@@ -18519,6 +18538,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'chat_message':
         this._receiveChatMessage(event);
+        break;
+
+      case 'away_reply_updated':
+        this._loadAwayReply();
         break;
 
       case 'chat_auto_reply':
