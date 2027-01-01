@@ -871,5 +871,9 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Türklingel** | Flüssiger sprechen über Reolink-Kameras, Tür-Ton als eigenes Paket (31.12., #817, #818, #819) | – | Integration | 🧪 Test `1.1.0-rc.47` |
 | **P3 – Türklingel** | Kameralautsprecher knackt leicht vor dem Sprechen (31.12., akzeptabel) | – | Integration | 💡 Idee |
 | **P3 – Türklingel** | Sprechen über den go2rtc-Rückkanal: geprüft, nicht gebaut, weil Home Assistant keine offizielle Schnittstelle bietet (31.12., #809) | – | Integration | ⏸️ Zurückgestellt |
+| **P2 – Babyphone** | Drei Bildschirmschoner (Dachshöhle, Tiefsee-Bullauge, Äffchen in der heißen Quelle) und zwei Träume für die Traumgläser (Roter Panda, Karussell) (31.12., #824, #826) | – | Karte | 🧪 Test `1.1.0-rc.49` |
+| **P2 – Kameras** | Laufzeit des Livebilds pro Gerät einstellbar, Zeitgrenze für ein vergessenes Mikrofon an der Türklingel (01.01., #827, #828) | – | Karte | 🧪 Test `1.1.0-rc.49` |
+| **P3 – Türklingel** | Code des Türassistenten in ein eigenes Paket umgezogen, ohne Änderung für Nutzer (31.12., #822) | – | Integration | 🧪 Test `1.1.0-rc.49` |
+| **P2 – Türklingel** | Bild von Hand aufnehmen, auf Wunsch per Push oder Chat senden, Bilder verwalten, auch für Kameras (01.01., #829) | – | Integration, Karte | 🔵 In Arbeit |
 | **P2 – Türklingel** | Türassistent: Besuch live verfolgen, übernehmen oder beenden, einfachere Einrichtung, schnellere Antworten (31.12., #658, #702) | – | Integration, Karte | 🧪 Test `1.1.0-rc.45` |
 | **P1 – Fehler** | Klingel und Kamera blieben mit Nabu-Casa-Stimmen stumm (31.12., #811, #812, auch 1.0.x) | – | Integration | 🧪 Test `1.1.0-rc.45` |

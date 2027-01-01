@@ -833,5 +833,9 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Doorbell** | Smoother speech through Reolink cameras, door audio as its own package (31 Dec, #817, #818, #819) | – | Integration | 🧪 Testing `1.1.0-rc.47` |
 | **P3 – Doorbell** | Camera speaker crackles slightly before speech (31 Dec, acceptable) | – | Integration | 💡 Idea |
 | **P3 – Doorbell** | Speaking through the go2rtc backchannel: checked, not built, because Home Assistant has no official interface for it (31 Dec, #809) | – | Integration | ⏸️ Postponed |
+| **P2 – Baby monitor** | Three screensavers (badger burrow, deep-sea porthole, hot-spring monkeys) and two dreams for the dream jars (red panda, carousel) (31 Dec, #824, #826) | – | Card | 🧪 Testing `1.1.0-rc.49` |
+| **P2 – Cameras** | Duration of the live view can be set per device, time limit for a forgotten microphone at the doorbell (1 Jan, #827, #828) | – | Card | 🧪 Testing `1.1.0-rc.49` |
+| **P3 – Doorbell** | Code of the door assistant moved into its own package, no change for users (31 Dec, #822) | – | Integration | 🧪 Testing `1.1.0-rc.49` |
+| **P2 – Doorbell** | Take a picture by hand, send it by push or chat on request, manage pictures, also for cameras (1 Jan, #829) | – | Integration, card | 🔵 In progress |
 | **P2 – Doorbell** | Door assistant: follow, take over or end a visit live, simpler setup, faster answers (31 Dec, #658, #702) | – | Integration, card | 🧪 Testing `1.1.0-rc.45` |
 | **P1 – Bug** | Doorbell and camera stayed silent with Nabu Casa voices (31 Dec, #811, #812, also 1.0.x) | – | Integration | 🧪 Testing `1.1.0-rc.45` |

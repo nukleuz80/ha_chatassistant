@@ -5,6 +5,20 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.49] - 2027-01-01
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Three new screensavers for the baby monitor:** A badger and a mouse sleep by the warm stove in the **badger burrow**, fish and jellyfish drift past the **deep-sea porthole**, and two monkeys doze in the **hot spring**. Every one to two minutes there is something small to discover.
+- **Two new dreams for the dream jars:** red panda and carousel, also for the dream jar post.
+- **Watch the live view for longer:** Under **Settings → Device → Live view runs for** you choose per device whether the live view in the camera tab pauses after 2 minutes, after 10 minutes, or not at all while the view is open. The default is still 2 minutes.
+
+### 🔧 Improved
+- **Talk without interruption:** The live view no longer pauses while you talk through the camera. A forgotten microphone at the doorbell closes after five minutes.
+
+---
+
 ## [1.1.0-rc.48] - 2026-12-31
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
