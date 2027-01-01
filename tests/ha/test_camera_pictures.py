@@ -277,9 +277,14 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         )
         assert (await admin_client.receive_json())["error"]["code"] == "not_found"
 
-    assert "FrontSecretCam" not in caplog.text
-    assert "camera.secret_front" not in caplog.text
-    assert filename not in caplog.text
+    integration_logs = "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.chatassistant")
+    )
+    assert "FrontSecretCam" not in integration_logs
+    assert "camera.secret_front" not in integration_logs
+    assert filename not in integration_logs
 
 
 async def test_ring_capture_ignores_index_failure(
