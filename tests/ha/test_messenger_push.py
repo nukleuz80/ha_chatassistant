@@ -419,7 +419,7 @@ async def test_unload_and_off(hass: HomeAssistant, phones: Phones) -> None:
 
 
 async def test_push_icon_per_module_and_static_route(
-    hass: HomeAssistant, phones: Phones, aiohttp_client
+    hass: HomeAssistant, phones: Phones, hass_client_no_auth: Any
 ) -> None:
     """Every messenger module sends its own versioned icon_url served publicly."""
     from custom_components.chatassistant.const import (
@@ -429,7 +429,7 @@ async def test_push_icon_per_module_and_static_route(
     )
 
     _, hub, _ = await _start(hass)
-    client = await aiohttp_client(hass.http.app)
+    client = await hass_client_no_auth()
 
     for idx, mod_key in enumerate(MESSENGER_PUSH_MODULES):
         mod = SimpleNamespace(
