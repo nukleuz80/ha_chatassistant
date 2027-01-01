@@ -76,7 +76,12 @@ def save_door_snapshot_with_pruned(
         raise ValueError("Invalid ring ID")
     _write_atomic(path, image)
     removed = _prune(
-        path.parent, "door_*", DOOR_MAX_FILES, 0, None, keep_names=keep_names
+        path.parent,
+        "door_*",
+        DOOR_MAX_FILES,
+        0,
+        None,
+        keep_names={*keep_names, path.name},
     )
     return snapshot_url(path.name), removed
 
@@ -119,7 +124,12 @@ def save_cam_snapshot(
         raise ValueError("Invalid picture ID")
     _write_atomic(path, image)
     removed = _prune(
-        path.parent, "cam_*", CAM_MAX_FILES, 0, None, keep_names=keep_names
+        path.parent,
+        "cam_*",
+        CAM_MAX_FILES,
+        0,
+        None,
+        keep_names={*keep_names, path.name},
     )
     return path.name, snapshot_url(path.name), removed
 
@@ -252,20 +262,26 @@ def _prune(
     return removed
 
 
-def clear_snapshots(hass: HomeAssistant) -> int:
-    """Delete every stored visitor snapshot."""
+def clear_snapshots_removed(hass: HomeAssistant) -> tuple[int, list[str]]:
+    """Delete stored snapshots and return (count, removed_filenames)."""
     directory = snapshot_dir(hass)
     if not directory.is_dir():
-        return 0
-    removed = 0
+        return 0, []
+    removed_names: list[str] = []
     for path in directory.iterdir():
         if not re.fullmatch(SNAPSHOT_FILENAME_RE, path.name):
             continue
         try:
             path.unlink()
-            removed += 1
+            removed_names.append(path.name)
         except OSError as err:
             _LOGGER.warning("Could not delete snapshot (%s)", type(err).__name__)
+    return len(removed_names), removed_names
+
+
+def clear_snapshots(hass: HomeAssistant) -> int:
+    """Delete every stored visitor snapshot."""
+    removed, _ = clear_snapshots_removed(hass)
     return removed
 
 

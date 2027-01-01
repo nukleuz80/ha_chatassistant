@@ -669,6 +669,7 @@ def _payload(
         "ring_changed_at": changed,
         "adapter": profile.adapter,
         "prepare": adapter_action,
+        "can_picture": True,
     }
 
 
