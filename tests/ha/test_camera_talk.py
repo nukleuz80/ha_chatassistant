@@ -562,7 +562,7 @@ async def test_invalid_speaker_reply(hass: HomeAssistant, prefix: str) -> None:
 async def test_live_microphone_slow_connection_no_drop_and_counters(
     hass: HomeAssistant,
 ) -> None:
-    """Slow ACKs on a live talk do not drop packets at normal speed and update counters."""
+    """Keep live packets without drops on slow ACKs and track counters."""
     wire = FakeWire()
     ack_calls = 0
     no_ack_calls = 0
