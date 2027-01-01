@@ -1138,16 +1138,15 @@ async def test_quiet_speech_on_quiet_background_detected(
     hass: HomeAssistant,
 ) -> None:
     """Quiet -64 dBFS speech on a -105 dBFS background is detected."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
     q: asyncio.Queue[bytes] = asyncio.Queue()
-    proc = _fake_ffmpeg_proc(q)
-    entity_id = "camera.front_door"
-    _setup_reolink_camera(hass, entity_id)
-
-    # -105 dBFS ambient (~5.6e-6 RMS), then -64 dBFS speech (~0.00063 RMS) for 4 chunks
+    proc = FakeSubprocess([_f32_chunk(0.0000056)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
     for _ in range(8):
         q.put_nowait(_f32_chunk(0.0000056))
     with (
-        patch.object(door_camera_audio, "get_stream_url", AsyncMock(return_value="rtsp://cam/stream")),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(
@@ -1171,15 +1170,15 @@ async def test_quiet_speech_on_loud_background_ignored(
     hass: HomeAssistant,
 ) -> None:
     """On a noisy background (-46 dBFS), -64 dBFS sound stays below threshold."""
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
     q: asyncio.Queue[bytes] = asyncio.Queue()
-    proc = _fake_ffmpeg_proc(q)
-    entity_id = "camera.front_door"
-    _setup_reolink_camera(hass, entity_id)
-
+    proc = FakeSubprocess([_f32_chunk(0.005)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
     for _ in range(8):
         q.put_nowait(_f32_chunk(0.005))
     with (
-        patch.object(door_camera_audio, "get_stream_url", AsyncMock(return_value="rtsp://cam/stream")),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(
@@ -1206,20 +1205,19 @@ async def test_short_click_ignored_while_eufy_vad_unchanged(
     """A single 64 ms click does not count as speech; default Vad() is unchanged."""
     from custom_components.chatassistant.door.audio.base import Vad
 
-    # Eufy default Vad() still triggers on a single active frame
     eufy_vad = Vad()
     eufy_vad.feed(_f32_chunk(0.05))
     assert eufy_vad.end > 0.0
 
+    wire = FakeWire()
+    _, entity_id = await _register_camera(hass, wire)
     q: asyncio.Queue[bytes] = asyncio.Queue()
-    proc = _fake_ffmpeg_proc(q)
-    entity_id = "camera.front_door"
-    _setup_reolink_camera(hass, entity_id)
-
+    proc = FakeSubprocess([_f32_chunk(0.0000056)], chunk_delay_s=0.0, hang=True)
+    proc.live_queue = q
     for _ in range(8):
         q.put_nowait(_f32_chunk(0.0000056))
     with (
-        patch.object(door_camera_audio, "get_stream_url", AsyncMock(return_value="rtsp://cam/stream")),
+        _stream_source(return_value=STREAM_URL),
         patch.object(asyncio, "create_subprocess_exec", return_value=proc),
     ):
         async with open_camera_audio(
