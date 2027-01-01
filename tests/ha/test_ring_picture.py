@@ -610,3 +610,103 @@ async def test_ring_rechecks_each_recipient(hass, change):
         hass, targets, "ring", None, allowed=lambda: manager._ring_allowed(item)
     ) == ["sent", "failed"]
     assert wa.sent == [("c1", "text", "ring")]
+
+
+async def test_eufy_whole_second_image_and_waking_camera(hass, monkeypatch):
+    fetch = AsyncMock(return_value=picture("blue"))
+    monkeypatch.setattr(image, "async_get_image", fetch)
+    monkeypatch.setattr(camera, "async_get_image", AsyncMock(side_effect=OSError))
+    now = dt_util.utcnow()
+    started = now.timestamp()
+    hass.states.async_set("image.demo", (now - timedelta(seconds=60)).isoformat())
+    stop = asyncio.Event()
+    task = asyncio.create_task(doorbell._ring_picture(hass, profile(), started, stop))
+    await asyncio.sleep(0.02)
+    # Stale timestamp (60s old) must be ignored even if state updates.
+    hass.states.async_set(
+        "image.demo", (now - timedelta(seconds=60)).isoformat(), {"bump": 1}
+    )
+    await asyncio.sleep(0.02)
+    fetch.assert_not_called()
+    # Whole-second truncated / slightly pre-ring Eufy timestamp after wake is accepted.
+    hass.states.async_set("image.demo", (now - timedelta(seconds=1)).isoformat())
+    assert (await task).data == picture("blue").content
+    fetch.assert_awaited_once()
+
+    # Sleeping camera (unavailable -> transient error -> baseline -> live frame).
+    item = profile()
+    item.image_entity = ""
+    hass.states.async_set("camera.demo", "unavailable")
+    calls = 0
+
+    async def waking(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("waking")
+        if calls == 2:
+            return picture("red")
+        return picture("green")
+
+    monkeypatch.setattr(camera, "async_get_image", waking)
+    cam_task = asyncio.create_task(doorbell._ring_picture(hass, item, started, stop))
+    await asyncio.sleep(0.02)
+    assert not cam_task.done()
+    hass.states.async_set("camera.demo", "idle")
+    assert (await cam_task).data == picture("green").content
+
+
+async def test_late_eufy_snapshot_backfill_and_missing_reasons(
+    hass, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 0.02)
+    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 0.15)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda hass: tmp_path)
+    monkeypatch.setattr(camera, "async_get_image", AsyncMock(side_effect=OSError))
+    monkeypatch.setattr(
+        image, "async_get_image", AsyncMock(return_value=picture("white"))
+    )
+
+    now = dt_util.utcnow()
+    hass.states.async_set("image.demo", "unknown")
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.camera_entity = ""
+    item.notify_targets = ["mobile_app_mock"]
+    pushes = phone(hass)
+    events = []
+    hass.bus.async_listen(
+        doorbell.EVENT_DOORBELL, callback(lambda e: events.append(dict(e.data)))
+    )
+
+    _, push = manager._ring(item, {"ring_changed_at": now.timestamp()}, test=False)
+    await push
+    assert len(pushes) == 1 and "image" not in pushes[0].data["data"]
+    # Wait past RING_TIMEOUT (0.02s), then arrive inside RING_LATE_TIMEOUT (0.15s).
+    await asyncio.sleep(0.04)
+    assert not list(tmp_path.glob("door_*"))
+    hass.states.async_set("image.demo", (now + timedelta(seconds=1)).isoformat())
+    await asyncio.gather(*manager.listeners)
+    assert len(list(tmp_path.glob("door_*"))) == 1
+    assert len(pushes) == 2 and pushes[1].data["data"]["image"].endswith(".jpg")
+    snap_events = [e for e in events if e.get("action") == "snapshot"]
+    assert snap_events[-1]["status"] == "saved"
+
+    # Timeout emits snapshot status="timeout".
+    events.clear()
+    hass.states.async_set("image.demo", "unknown")
+    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 0.02)
+    manager._ring(item, {"ring_changed_at": now.timestamp()}, test=False)
+    await asyncio.gather(*manager.listeners)
+    assert [e for e in events if e.get("action") == "snapshot"][-1][
+        "status"
+    ] == "timeout"
+
+    # Missing camera/image entity emits status="no_camera".
+    events.clear()
+    item.image_entity = ""
+    manager._ring(item, {"ring_changed_at": now.timestamp()}, test=False)
+    await asyncio.gather(*manager.listeners)
+    assert [e for e in events if e.get("action") == "snapshot"][-1][
+        "status"
+    ] == "no_camera"

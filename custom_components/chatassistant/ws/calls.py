@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 import logging
 import re
+import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
@@ -46,6 +47,8 @@ from ..door_flow import vocabulary
 from ..doorbell import (
     ADAPTER_EUFY,
     EVENT_DOORBELL,
+    RING_LATE_TIMEOUT,
+    RING_TIMEOUT,
     DoorbellManager,
     DoorbellProfile,
     DoorVisit,
@@ -982,6 +985,9 @@ async def ws_camera_ring(
     connection.send_result(msg["id"])
 
 
+_SNAPSHOT_REASONS = frozenset({"timeout", "superseded", "no_camera", "save_failed"})
+
+
 def _camera_history(
     hass: HomeAssistant, profile_id: str, admin: bool = False
 ) -> list[dict[str, Any]]:
@@ -1012,7 +1018,7 @@ def _camera_history(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
                 data["action"].as_string().in_(
-                    ("ring", "test_ring", "push", "messenger")
+                    ("ring", "test_ring", "push", "messenger", "snapshot")
                 ),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
@@ -1028,17 +1034,26 @@ def _camera_history(
             | ((Events.time_fired_ts == oldest) & (Events.event_id >= first_id))
         )
         events = []
+        snapshot_status: dict[str, str] = {}
+        now = time.time()
         for timestamp, _, raw in session.execute(query):
             event = json.loads(raw)
-            row = {"timestamp": timestamp, "action": event["action"]}
+            action = event["action"]
+            if action == "snapshot":
+                if isinstance(ring_id := event.get("ring_id"), str) and isinstance(
+                    status := event.get("status"), str
+                ):
+                    snapshot_status.setdefault(ring_id, status)
+                continue
+            row = {"timestamp": timestamp, "action": action}
             if isinstance(event.get("ring_id"), str):
                 row["ring_id"] = event["ring_id"]
-            if event["action"] == "messenger":
+            if action == "messenger":
                 row["results"] = [
                     result if result in ("sent", "duplicate") else "failed"
                     for result in event.get("results", [])
                 ]
-            elif event["action"] == "push":
+            elif action == "push":
                 result = event.get("result")
                 row["result"] = (
                     result if result in ("sent", "failed", "missing") else None
@@ -1047,10 +1062,31 @@ def _camera_history(
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
-                if admin and "ring_id" in row and (
-                    url := door_snapshot_url(hass, row["ring_id"])
-                ):
-                    row["snapshot"] = url
+                if admin:
+                    if "ring_id" in row and (
+                        url := door_snapshot_url(hass, row["ring_id"])
+                    ):
+                        row["snapshot"] = url
+                    else:
+                        ring_picture = event.get("ring_picture")
+                        status = snapshot_status.get(row.get("ring_id", ""))
+                        if action == "test_ring":
+                            reason = "test_ring"
+                        elif ring_picture is False:
+                            reason = "disabled"
+                        elif status == "saved":
+                            reason = "removed"
+                        elif status in _SNAPSHOT_REASONS:
+                            reason = status
+                        elif (
+                            ring_picture is True
+                            and now - timestamp
+                            <= RING_TIMEOUT + RING_LATE_TIMEOUT + 5
+                        ):
+                            reason = "pending"
+                        else:
+                            reason = "unavailable"
+                        row["snapshot_reason"] = reason
             events.append(row)
         return events
 

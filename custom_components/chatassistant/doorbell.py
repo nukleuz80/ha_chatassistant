@@ -1747,7 +1747,10 @@ class DoorVisit:
 # Keep monotonic timestamps across config entry reloads, scoped to this HA run.
 _RING_SENT: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_ring_sent")
 RING_TIMEOUT = 15
+RING_LATE_TIMEOUT = 30
+RING_IMAGE_CLOCK_SKEW = 5.0
 RING_FRAME_INTERVAL = 1.0
+RING_CAMERA_RETRIES = 3
 RING_TEXT_LIMIT = 1000
 
 
@@ -1756,48 +1759,88 @@ async def _ring_picture(
     profile: DoorbellProfile,
     started: float,
     superseded: asyncio.Event,
+    timeout: float | None = None,
 ) -> OutgoingMedia | None:
     """Race the live camera against a newly published event image."""
     from .messenger_action import async_validate_picture
 
+    limit = RING_TIMEOUT if timeout is None else timeout
+
     async def read(entity: str, event: bool) -> OutgoingMedia | None:
-        try:
-            if event:
-                while True:
-                    state = hass.states.get(entity)
-                    stamp = dt_util.parse_datetime(state.state) if state else None
-                    if (
-                        state
-                        and stamp
-                        and stamp.timestamp() > started
-                        and state.last_updated.timestamp() > started
-                    ):
-                        break
-                    await asyncio.sleep(0.25)
-                from homeassistant.components.image import (
-                    async_get_image as event_image,
-                )
-
-                picture = await event_image(hass, entity, timeout=RING_TIMEOUT)
-                return await async_validate_picture(
-                    hass, picture.content, picture.content_type
-                )
-            from homeassistant.components.camera import async_get_image
-
-            # HA stills have no timestamp. Generic cameras can return the last
-            # successful frame on cache hits and connection errors. Never send
-            # the first sample or a repeat of it, even on a camera-only door.
-            baseline = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
+        if event:
+            initial = hass.states.get(entity)
+            initial_state = initial.state if initial else None
+            initial_updated = initial.last_updated.timestamp() if initial else started
+            errors = 0
             while True:
-                await asyncio.sleep(RING_FRAME_INTERVAL)
-                live = await async_get_image(hass, entity, timeout=RING_TIMEOUT)
-                if live.content != baseline.content:
-                    return await async_validate_picture(
-                        hass, live.content, live.content_type
+                state = hass.states.get(entity)
+                stamp = dt_util.parse_datetime(state.state) if state else None
+                updated = state.last_updated.timestamp() if state else 0.0
+                fresh = bool(
+                    state
+                    and stamp
+                    and updated > started
+                    and (
+                        stamp.timestamp() > started
+                        or (
+                            (updated > initial_updated or state.state != initial_state)
+                            and stamp.timestamp() >= started - RING_IMAGE_CLOCK_SKEW
+                        )
                     )
-        except Exception as err:  # noqa: BLE001 - third-party camera providers
-            _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
-            return None
+                )
+                if fresh:
+                    try:
+                        from homeassistant.components.image import (
+                            async_get_image as event_image,
+                        )
+
+                        picture = await event_image(hass, entity, timeout=limit)
+                        media = await async_validate_picture(
+                            hass, picture.content, picture.content_type
+                        )
+                        if media is not None:
+                            return media
+                    except Exception as err:  # noqa: BLE001 - third-party camera providers
+                        errors += 1
+                        _LOGGER.debug(
+                            "Ring event image unavailable (%s)", type(err).__name__
+                        )
+                        if errors >= RING_CAMERA_RETRIES:
+                            return None
+                await asyncio.sleep(0.25)
+
+        from homeassistant.components.camera import async_get_image
+
+        # HA stills have no timestamp. Generic cameras can return the last
+        # successful frame on cache hits and connection errors. Never send
+        # the first sample or a repeat of it, even on a camera-only door.
+        baseline = None
+        errors = 0
+        attempt_timeout = min(limit, 5.0)
+        while True:
+            state = hass.states.get(entity)
+            if state and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                await asyncio.sleep(RING_FRAME_INTERVAL)
+                continue
+            try:
+                frame = await async_get_image(hass, entity, timeout=attempt_timeout)
+            except Exception as err:  # noqa: BLE001 - third-party camera providers
+                errors += 1
+                _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
+                if errors >= RING_CAMERA_RETRIES:
+                    return None
+                await asyncio.sleep(RING_FRAME_INTERVAL)
+                continue
+            errors = 0
+            if baseline is None:
+                baseline = frame
+            elif frame.content != baseline.content:
+                media = await async_validate_picture(
+                    hass, frame.content, frame.content_type
+                )
+                if media is not None:
+                    return media
+            await asyncio.sleep(RING_FRAME_INTERVAL)
 
     tasks = [
         asyncio.create_task(read(entity, event))
@@ -1809,7 +1852,7 @@ async def _ring_picture(
     ]
     cancel = asyncio.create_task(superseded.wait())
     try:
-        for future in asyncio.as_completed([*tasks, cancel], timeout=RING_TIMEOUT):
+        for future in asyncio.as_completed([*tasks, cancel], timeout=limit):
             result = await future
             if superseded.is_set():
                 return None
@@ -2272,6 +2315,7 @@ class DoorbellManager:
                 "camera_entity": profile.camera_entity,
                 "stations": stations,
                 "push_targets": list(profile.notify_targets),
+                **({} if test else {"ring_picture": profile.ring_picture}),
             },
         )
         _LOGGER.info(
@@ -2453,22 +2497,23 @@ class DoorbellManager:
         try:
             picture = None
             url = ""
+            snapshot_status: str | None = None
             if profile.ring_picture:
-                picture = await _ring_picture(self.hass, profile, started, current)
-            if picture:
-                try:
-                    write = self.hass.async_add_executor_job(
-                        save_door_snapshot, self.hass, ring_id, picture.data
+                if not profile.camera_entity and not profile.image_entity:
+                    snapshot_status = "no_camera"
+                else:
+                    picture = await _ring_picture(
+                        self.hass, profile, started, current
                     )
-                    try:
-                        url = await asyncio.shield(write)
-                    except asyncio.CancelledError:
-                        # Cancellation cannot stop a running executor thread.
-                        # Drain it before unload permits a subsequent deletion.
-                        await asyncio.gather(write, return_exceptions=True)
-                        raise
-                except OSError:
-                    _LOGGER.warning("Could not store door picture")
+                    if picture:
+                        try:
+                            url = await self._save_ring_snapshot(ring_id, picture.data)
+                            snapshot_status = "saved"
+                        except OSError:
+                            _LOGGER.warning("Could not store door picture")
+                            snapshot_status = "save_failed"
+                    elif current.is_set():
+                        snapshot_status = "superseded"
             async with asyncio.TaskGroup() as group:
                 if push and url:
                     group.create_task(
@@ -2495,9 +2540,63 @@ class DoorbellManager:
                             "results": results,
                         },
                     )
+            if (
+                profile.ring_picture
+                and snapshot_status is None
+                and not current.is_set()
+                and (
+                    profile.image_entity
+                    or (
+                        profile.camera_entity
+                        and self.hass.states.get(profile.camera_entity) is not None
+                    )
+                )
+            ):
+                late = await _ring_picture(
+                    self.hass,
+                    profile,
+                    started,
+                    current,
+                    timeout=RING_LATE_TIMEOUT,
+                )
+                if late:
+                    try:
+                        url = await self._save_ring_snapshot(ring_id, late.data)
+                        snapshot_status = "saved"
+                        if push and url:
+                            await self._update_push(profile, payload, push, token, url)
+                    except OSError:
+                        _LOGGER.warning("Could not store door picture")
+                        snapshot_status = "save_failed"
+                else:
+                    snapshot_status = "superseded" if current.is_set() else "timeout"
+            elif profile.ring_picture and snapshot_status is None:
+                snapshot_status = "superseded" if current.is_set() else "timeout"
+            if profile.ring_picture and snapshot_status:
+                self.hass.bus.async_fire(
+                    EVENT_DOORBELL,
+                    {
+                        "action": "snapshot",
+                        "profile_id": profile.id,
+                        "ring_id": ring_id,
+                        "status": snapshot_status,
+                    },
+                )
         finally:
             if self._captures.get(profile.id) is current:
                 del self._captures[profile.id]
+
+    async def _save_ring_snapshot(self, ring_id: str, data: bytes) -> str:
+        write = self.hass.async_add_executor_job(
+            save_door_snapshot, self.hass, ring_id, data
+        )
+        try:
+            return await asyncio.shield(write)
+        except asyncio.CancelledError:
+            # Cancellation cannot stop a running executor thread.
+            # Drain it before unload permits a subsequent deletion.
+            await asyncio.gather(write, return_exceptions=True)
+            raise
 
     async def _update_push(
         self,
