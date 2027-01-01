@@ -277,6 +277,8 @@ rules:
       beim Versand und das Nachholen der Löschung nach erneutem Start.
       FacebookModule nutzt den abbrechbaren Sync-Task von MatrixModule.
       test_reauth in test_messenger_facebook.py stoppt den Hub im Wartezustand.
+      test_unload_during_429_wait_keeps_sync_cursor prüft den Task-Abbruch
+      beim Neuladen des Eintrags und den erneuten Import ohne alte Räume.
       test_stop_during_send prüft den Abbruch vor dem Upload, nach dem Upload
       und vor einem erneuten Sendeversuch.
       async_unload_entry bricht Messenger-Aktionen vor dem Entladen der Plattformen ab.
@@ -521,7 +523,12 @@ rules:
       test_revocations_and_leaves_applied_before_throttled_join und
       test_unload_during_429_wait_keeps_sync_cursor prüfen den
       429-Wiederanlauf, sofortigen Widerruf vor gedrosselten Joins und den
-      Abbruch beim Entladen. test_own_edits,
+      Abbruch beim Entladen. test_retry_requires_fresh_portal und
+      test_revocation_after_invalid_room prüfen die Kontobindung nach
+      Teilfehlern. test_mark_read_waits_for_room_processing und
+      test_late_read_response_preserves_new_unread prüfen parallele
+      Verlaufsabrufe und verspätete Lesebestätigungen. test_throttled_batch_warns_once
+      prüft die einmalige Warnung bei mehreren Einladungen. test_own_edits,
       test_bot_redaction und test_read_marker_for_hidden_video prüfen
       Änderungen, Löschungen und Lesebestätigungen bei ausgeblendeten Medien.
       ui.test.mjs prüft Text und Foto über

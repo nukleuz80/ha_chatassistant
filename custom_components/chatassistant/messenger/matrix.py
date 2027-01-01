@@ -367,7 +367,7 @@ class MatrixClient:
                     if (
                         isinstance(raw_retry, (int, float))
                         and not isinstance(raw_retry, bool)
-                        and math.isfinite(raw_retry)
+                        and (isinstance(raw_retry, int) or math.isfinite(raw_retry))
                     ):
                         retry_after_ms = max(0, min(int(raw_retry), 300_000))
                     if self.local_bridge:
@@ -2210,7 +2210,9 @@ class MatrixModule(MessengerModule):
             f"/_matrix/client/v3/rooms/{self._r(chat_id)}/read_markers",
             json_body={"m.fully_read": event_id, "m.read": event_id},
         )
-        room.unread = 0
+        # A newer sync may have arrived while the receipt was in flight.
+        if event_id == (room.read_event_id or (room.last_event or {}).get("event_id")):
+            room.unread = 0
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message (authenticated media)."""
