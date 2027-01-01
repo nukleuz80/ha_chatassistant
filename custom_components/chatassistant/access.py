@@ -55,7 +55,8 @@ def _commands() -> dict[str, frozenset[str]]:
             ("automations/list automations/prepare automations/mark"
             " babyphone_server babyphone_stats/clear"
             " bridge/list bridge/save bridge/delete bridge/send"
-            " call_log/clear delete_snapshot door_flow door_settings door_visit"
+            " call_log/clear delete_snapshot door_flow door_settings door_translate"
+            " door_visit"
             " door_sign/list door_sign/save door_sign/change"
             " doorbell_setup/options doorbell_setup/test doorbell_setup/save"
             " error_report my_addresses phone/contacts_refresh"
@@ -81,7 +82,12 @@ def _commands() -> dict[str, frozenset[str]]:
             " transcript_consent transcription"),
         ),
         # chat_message is narrowed further by the state of the sending station
-        (frozenset({CHAT, CALLS}), "chat_message friends/list ping_remote"),
+        (
+            frozenset({CHAT, CALLS}),
+            "chat_message friends/list friends/display friends/control ping_remote",
+        ),
+        # Own chat for everyone with the chat; messengers need an administrator
+        (frozenset({CHAT}), "away_reply/get away_reply/set"),
         (
             frozenset({PHONE}),
             ("phone/config phone/contacts phone/dialing phone/answered phone/hold"
@@ -92,9 +98,12 @@ def _commands() -> dict[str, frozenset[str]]:
             frozenset({BABYPHONE}),
             "babyphone babyphone_music babyphone_search babyphone_stats/list",
         ),
+        # Releasing, keeping and the settings are checked for administrators
+        (frozenset({BABYPHONE}), "dream_post"),
         (
             frozenset({CAMERAS}),
             ("cameras camera_prepare camera_unlock camera_ring camera_history"
+            " camera_talk camera_talk_audio"
             " door_sign/call door_sign/messages"),
         ),
         (frozenset({CAMERAS, CALLS}), "save_snapshot"),
@@ -133,6 +142,7 @@ def _commands() -> dict[str, frozenset[str]]:
         (
             _ADMIN,
             ("messenger/participants messenger/send_location messenger/send_contact"
+            " messenger/send_once_text"
             " messenger/send_sticker messenger/react messenger/edit"
             " messenger/delete_for_all messenger/forward messenger/delete_many"
             " messenger/forward_many messenger/copy_many messenger/reaction_details"
@@ -144,11 +154,12 @@ def _commands() -> dict[str, frozenset[str]]:
             " messenger/calls messenger/call_reject messenger/status_list"
             " messenger/status_send messenger/status_delete"
             " messenger/group_leave messenger/poll_create messenger/poll_vote"
-            " messenger/qr messenger/contacts messenger/new_chat messenger/typing"
+            " messenger/qr messenger/restart_pairing messenger/contacts"
+            " messenger/new_chat messenger/typing"
             " messenger/schedule messenger/scheduled messenger/schedule_update"
             " messenger/archive/stats messenger/archive/chats"
             " messenger/archive/search messenger/archive/import_whatsapp"
-            " messenger/archive/clear"),
+            " messenger/archive/clear messenger/archived_chats/set"),
         ),
         (
             frozenset({XPLORA}),
@@ -207,6 +218,8 @@ EVENTS: dict[str, frozenset[str]] = {
     "friends_changed": frozenset({CALLS, CHAT}),
     "chat_message": frozenset({CALLS, CHAT}),
     "chat_e2ee_consent": frozenset({CHAT}),
+    "away_reply_updated": frozenset({CHAT}),
+    "chat_auto_reply": frozenset({CHAT}),
     "ai_summary_ready": frozenset({CALLS, PHONE, HISTORY}),
     "transcript_suggestions": frozenset({CALLS, PHONE, HISTORY}),
     "phone_transfer": frozenset({PHONE}),

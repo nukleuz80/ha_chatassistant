@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from ..const import SIGNAL_MESSENGER_EVENT
+from ..const import SIGNAL_ARCHIVED_CHATS, SIGNAL_MESSENGER_EVENT
 from ..mute_store import MUTE_KIND_CHATS
 from ..runtime_data import get_runtime_data, require_runtime_data
 from .base import STATUS_CONNECTED, MessengerModule
@@ -24,7 +24,7 @@ MAX_AGE = 600
 
 
 class UnreadCounter:
-    """Share provider counts across tabs, applying personal mutes on delivery."""
+    """Share provider counts across tabs, without each user's muted and archived chats."""
 
     def __init__(self, hub: MessengerHub) -> None:
         self._hub = hub
@@ -67,6 +67,7 @@ class UnreadCounter:
         self._listeners = [
             mutes.async_listen(self._schedule),
             async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, self._event),
+            async_dispatcher_connect(hass, SIGNAL_ARCHIVED_CHATS, self._archived),
         ]
         self._load()
 
@@ -88,13 +89,21 @@ class UnreadCounter:
         return task
 
     def _total(self, uid: str) -> int:
-        mutes = require_runtime_data(self._hub.hass).session_manager.user_mutes
+        data = require_runtime_data(self._hub.hass)
+        mutes = data.session_manager.user_mutes
+        archived = data.archived_chats
         return sum(
             count
             for key, chats in self._counts.items()
             for cid, count in chats.items()
-            if count and not mutes.is_muted(uid, MUTE_KIND_CHATS, f"{key}:{cid}")
+            if count
+            and not mutes.is_muted(uid, MUTE_KIND_CHATS, f"{key}:{cid}")
+            and not (archived and archived.is_archived(uid, key, cid))
         )
+
+    @callback
+    def _archived(self, _uid: str, _event: dict[str, Any]) -> None:
+        self._schedule()
 
     def _schedule(self) -> None:
         if not self._timer:

@@ -1,4 +1,5 @@
 """Service actions for ChatAssistant."""
+
 from __future__ import annotations
 
 import asyncio
@@ -8,6 +9,7 @@ import logging
 from pathlib import Path
 import secrets
 import stat
+import statistics
 import time
 from typing import TYPE_CHECKING, Any, cast
 
@@ -30,14 +32,16 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import slugify
 
-from . import door_audio, door_dialog
+from . import camera_talk, door_audio, door_camera_audio, door_dialog
 from .access import CALLS, HISTORY, PHONE
 from .announce import async_announce
 from .babyphone import SERVICE_SCHEMA as BABYPHONE_SCHEMA
+from .babyphone_review import RATED
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .door_dialog import REPLIES
 from .door_flow import default_flow
 from .messenger.base import MessengerError
+from .messenger_action import async_setup_messenger_action
 from .models import StationInfo
 from .privacy import redact_sensitive_text
 from .push import ACTION_EVENT
@@ -45,6 +49,7 @@ from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
 from .runtime_data import require_runtime_data
 from .session_manager import SessionManager
+from .speech import voice_options
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 from .transcripts import BUILTIN_AGENTS, search_transcripts
 from .weekly_review import SERVICE_WEEKLY_REVIEW
@@ -121,7 +126,9 @@ SET_PRESENCE_SCHEMA = vol.Schema(
 BROADCAST_SCHEMA = vol.Schema(
     {
         vol.Required("message"): vol.All(cv.string, vol.Length(min=1, max=2000)),
-        vol.Optional("sender", default="System"): vol.All(cv.string, vol.Length(max=64)),
+        vol.Optional("sender", default="System"): vol.All(
+            cv.string, vol.Length(max=64)
+        ),
         vol.Optional("platform", default="system"): vol.In(
             ["whatsapp", "signal", "telegram", "system"]
         ),
@@ -311,6 +318,7 @@ async def _announce_with_replies(
 
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the service actions (once, in async_setup)."""
+    async_setup_messenger_action(hass)
 
     async def handle_announcement(call: ServiceCall) -> ServiceResponse:
         runtime = require_runtime_data(hass)
@@ -334,11 +342,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
-    async def handle_learning(call: ServiceCall) -> None:
-        await _manager(hass).babyphones.learn(reset=call.service == "babyphone_reset")
+    async def handle_retrain(call: ServiceCall) -> None:
+        await _manager(hass).babyphones.learn()
 
-    for action in ("babyphone_retrain", "babyphone_reset"):
-        async_register_admin_service(hass, DOMAIN, action, handle_learning)
+    async def handle_reset(call: ServiceCall) -> None:
+        await _manager(hass).babyphones.learn(reset=call.data["sound"])
+
+    async_register_admin_service(hass, DOMAIN, "babyphone_retrain", handle_retrain)
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "babyphone_reset",
+        handle_reset,
+        vol.Schema({vol.Optional("sound", default="all"): vol.In(["all", *RATED])}),
+    )
 
     async def handle_babyphone(call: ServiceCall) -> None:
         monitors = _manager(hass).babyphones
@@ -550,7 +567,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         modules = call.data.get("modules") or None
         if modules and any(key not in runtime.messenger_hub.modules for key in modules):
             raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="messenger_module_unavailable"
+                translation_domain=DOMAIN,
+                translation_key="messenger_module_unavailable",
             )
         try:
             count = await async_read_unread(
@@ -577,7 +595,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return {"chats": count}
 
     hass.services.async_register(DOMAIN, SERVICE_CALL, handle_call, CALL_SCHEMA)
-    hass.services.async_register(DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_SET_QUIET, handle_set_quiet, SET_QUIET_SCHEMA
     )
@@ -587,7 +607,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async_register_admin_service(
         hass, DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA
     )
-    hass.services.async_register(DOMAIN, SERVICE_SUMMARY, handle_summary, SUMMARY_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SUMMARY, handle_summary, SUMMARY_SCHEMA
+    )
     async_register_admin_service(
         hass,
         DOMAIN,
@@ -714,7 +736,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 if not pipeline.tts_engine or not pipeline.tts_language:
                     raise ValueError
                 speaker = door_dialog.get_speaker(hass, pipeline.tts_engine)
-                options = {"voice": pipeline.tts_voice} if pipeline.tts_voice else {}
+                options = voice_options(speaker, pipeline.tts_voice)
                 async with asyncio.timeout(10):
                     _, audio = await speaker.async_get_tts_audio(
                         call.data["text"], pipeline.tts_language, options
@@ -777,6 +799,134 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 ),
             }
         ),
+    )
+
+    def _rounded_median(values: list[float]) -> float | None:
+        return round(statistics.median(values), 2) if values else None
+
+    async def handle_door_camera_audio_test(call: ServiceCall) -> ServiceResponse:
+        manager = _manager(hass)
+        doors = manager.doorbells
+        camera_entity: str = call.data["camera_entity"]
+        camera = next(
+            (c for c in manager.cameras if c.get("camera_entity") == camera_entity),
+            None,
+        )
+        speaker = camera and camera_talk.find_speaker(hass, camera)
+        if not camera or not speaker:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="camera_audio_unknown"
+            )
+        key = (speaker.entry.entry_id, speaker.channel)
+        if doors.visit or doors.dialog_tasks or key in manager.camera_talks:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="camera_audio_busy"
+            )
+        voice = camera.get("talk_pipeline") or doors.pipeline
+        default_text = (
+            "Dies ist ein kurzer Sprachtest."
+            if (hass.config.language or "").lower().startswith("de")
+            else "This is a short audio test."
+        )
+        text: str = call.data.get("text") or default_text
+        repeat: int = call.data["repeat"]
+        results: list[door_camera_audio.CameraAudioMetrics] = []
+
+        async def run_probe() -> None:
+            async with asyncio.timeout(30 + repeat * 25):
+                audio = await camera_talk.synthesize(hass, text, voice)
+                async with door_camera_audio.open_camera_audio(
+                    hass,
+                    camera["camera_entity"],
+                    talk_entity=camera.get("talk_entity"),
+                ) as channel:
+                    for index in range(repeat):
+                        if index > 0:
+                            await asyncio.sleep(1.0)
+                        results.append(await channel.measure(audio))
+
+        task: asyncio.Task[None] = asyncio.create_task(run_probe())
+        manager.camera_talks[key] = (camera_talk.CameraTalk(hass, speaker), task)
+        doors.dialog_tasks.add(task)
+        doors.listeners.add(task)
+
+        @callback
+        def cancel() -> None:
+            if not task.cancelling():
+                task.cancel()
+
+        unsubscribe = speaker.entry.async_on_state_change(cancel)
+        try:
+            await task
+        except Exception as err:  # noqa: BLE001 - shield TTS and stream details
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="camera_audio_test_failed",
+                translation_placeholders={
+                    "error": redact_sensitive_text(type(err).__name__)
+                },
+            ) from None
+        finally:
+            unsubscribe()
+            manager.camera_talks.pop(key, None)
+            doors.listeners.discard(task)
+            doors.dialog_tasks.discard(task)
+
+        return {
+            "stream_start_s": round(results[0].stream_start_s, 2),
+            "measurements": [
+                {
+                    "time_to_first_audio_s": round(m.time_to_first_audio_s, 2),
+                    "stream_delay_s": (
+                        round(m.stream_delay_s, 2)
+                        if m.stream_delay_s is not None
+                        else None
+                    ),
+                    "echo_tail_s": (
+                        round(m.echo_tail_s, 2) if m.echo_tail_s is not None else None
+                    ),
+                    "ambient_rms": round(m.ambient_rms, 6),
+                    "speaking_peak_rms": round(m.speaking_peak_rms, 6),
+                    "post_speak_peak_rms": round(m.post_speak_peak_rms, 6),
+                    "threshold_rms": round(m.threshold_rms, 6),
+                    "speaking_chunks": m.speaking_chunks,
+                    "expected_duration_s": round(m.expected_duration_s, 2),
+                    "packet_wait_median_s": round(m.packet_wait_median_s, 3),
+                    "packet_wait_max_s": round(m.packet_wait_max_s, 3),
+                    "ring_overflowed": m.ring_overflowed,
+                }
+                for m in results
+            ],
+            "median": {
+                "time_to_first_audio_s": _rounded_median(
+                    [m.time_to_first_audio_s for m in results]
+                ),
+                "stream_delay_s": _rounded_median(
+                    [m.stream_delay_s for m in results if m.stream_delay_s is not None]
+                ),
+                "echo_tail_s": _rounded_median(
+                    [m.echo_tail_s for m in results if m.echo_tail_s is not None]
+                ),
+            },
+        }
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "door_camera_audio_test",
+        handle_door_camera_audio_test,
+        vol.Schema(
+            {
+                vol.Required("camera_entity"): vol.All(str, vol.Strip, cv.entity_id),
+                vol.Optional("text"): vol.All(
+                    str, vol.Strip, vol.Length(min=1, max=300)
+                ),
+                vol.Optional("repeat", default=3): vol.All(
+                    talkback_integer, vol.Range(min=1, max=5)
+                ),
+            }
+        ),
+        supports_response=SupportsResponse.ONLY,
     )
 
     async def handle_test_doorbell(call: ServiceCall) -> ServiceResponse:

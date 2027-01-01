@@ -11,12 +11,14 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -61,6 +63,71 @@ async def _card(hass_ws_client: Any, station_id: str, name: str, **client: Any) 
     sub = await card.cmd("chatassistant/subscribe_events", station_id=station_id)
     assert sub["success"], sub
     return card
+
+
+@pytest.mark.parametrize("save", [False, True])
+@pytest.mark.parametrize("request_notice", [False, True])
+@pytest.mark.parametrize("answer_notice", [False, True])
+async def test_call_summary_requires_both_analysis_notices(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    save: bool,
+    request_notice: bool,
+    answer_notice: bool,
+) -> None:
+    """Automatic captions never authorize AI, even without transcript storage."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={"save_transcripts": save, "ai_summary_enabled": True},
+        unique_id=DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[DOMAIN]["session_manager"]
+    a = await _card(hass_ws_client, "st_a", "Station A")
+    b = await _card(hass_ws_client, "st_b", "Station B")
+    sdp = {"type": "offer", "sdp": "v=0"}
+    offer = await a.cmd(
+        "chatassistant/call_offer", caller_id="st_a", target_id="st_b", sdp=sdp
+    )
+    assert offer["success"]
+    accepted = await b.cmd(
+        "chatassistant/call_answer", callee_id="st_b", target_id="st_a", sdp=sdp
+    )
+    assert accepted["success"]
+    for card, action, notice in (
+        (a, "request", request_notice),
+        (b, "accept", answer_notice),
+    ):
+        result = await card.cmd(
+            "chatassistant/transcript_consent",
+            station_id=card.station_id,
+            action=action,
+            analysis_notice=notice,
+        )
+        assert result["result"]["delivered"] == 1
+    line = await a.cmd(
+        "chatassistant/transcription",
+        sender_id="st_a",
+        target_id="st_b",
+        text="Test",
+        is_final=True,
+    )
+    assert line["success"]
+    with patch.object(
+        manager, "async_generate_call_summary", new_callable=AsyncMock
+    ) as summary:
+        ended = await a.cmd("chatassistant/call_end", sender_id="st_a", target_id="st_b")
+        assert ended["success"]
+        await hass.async_block_till_done()
+        if request_notice and answer_notice:
+            summary.assert_awaited_once()
+        else:
+            summary.assert_not_called()
+    await a.drain()
+    assert bool(a.of("call_transcript")) is save
 
 
 async def test_conference_transcripts_live(

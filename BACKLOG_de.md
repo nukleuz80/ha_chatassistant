@@ -413,7 +413,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Erledigt (v2.7.0) |
 | **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Erledigt (v2.7.0) |
 | **P2 – Sicherheit** | **Sicherheitsnummer vergleichen** | Schlüssel-Fingerabdruck (Direktchat-ECDH + DTLS-Fingerprint im Anruf) als Ziffern/QR auf beiden Geräten anzeigen und abgleichen; Warnung, wenn sich der Schlüssel eines Kontakts ändert. Schützt gegen Schlüsseltausch über den HA-Server | – | 🆕 Neu (13.12.) |
-| **P2 – Sicherheit** | **Backup-Plattform (`backup.py`)** | `async_pre_backup`: Archiv-SQLite (WAL) per Checkpoint abschließen und Schreiben kurz anhalten, Stores speichern; `async_post_backup` gibt frei. Sonst kann ein HA-Backup eine halbe Archivdatei enthalten. Test: Backup während laufendem Import | – | 🆕 Neu (13.12.) |
+| **P2 – Sicherheit** | **Backup-Plattform (`backup.py`)** | `async_pre_backup`: Archiv-SQLite (WAL) per Checkpoint abschließen und Schreiben kurz anhalten, Stores speichern; `async_post_backup` gibt frei. Sonst kann ein HA-Backup eine halbe Archivdatei enthalten. Test: Backup während laufendem Import | – | ✅ Erledigt (13.12.) |
 | **P2 – Sicherheit** | **Geräteschlüssel sichern/übertragen** | Privater Chat-Schlüssel liegt nur im Browser; bei strengem E2EE sind die Verläufe nach Browser-Reset/neuem Handy unlesbar, auch mit HA-Backup. Export als Datei, mit Passwort verschlüsselt (wie HA-Notfallkit), Import auf neuem Gerät; Hinweis beim Einschalten von strengem E2EE | – | 🆕 Neu (13.12.) |
 | **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Erledigt (v2.7.0; `cards/` war schon ausgenommen) |
 | **P2 – Funktion** | Xplora: Uhr-Aktionen, Nachrichten löschen, Emojis/Videos, Zonen/XCoins, Zeitplan-Sammelaktionen, Automations-Auslöser (live in HA gebaut, gesichert in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Erledigt `v2.66.0` |
@@ -679,7 +679,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P1 – Alleinstellung** | Systemcheck mit Verbesserungsvorschlägen: vergleicht Einstellungen mit Gerät, Netz und HA-System und sagt, was zu ändern ist (Auflösung, Bilder pro Sekunde, WLAN-Empfang …), möglichst mit Knopf zum Übernehmen (Jan 24.12.) | Integration, Karte | 🔵 In Arbeit (Stufe 1 „dieses Gerät“ in `v1.1.0-rc.5`) |
 | **P1 – Türklingel** | Reolink-Kameras sowie Reolink- und Ring-Türklingeln: 1. Klingeln, Livebild und Sprechen über die HA-Kamera (HA-Funktion „Two-way audio“), 2. autonomer Türassistent auf Reolink, 3. Ring prüfen. Dazu jede beliebige Kamera mit eigenem Klingelknopf und optionalem Türöffner als Türklingel anlegen (✅ in `v1.1.0-beta.9`; Sprechen, Reolink und Ring folgen) (Jan 24.12.) | Integration, Karte | 🔵 In Arbeit |
 | **P3 – Technik** | Quality Scale Platin: FRITZ!Box-Telefonbuch asynchron abrufen statt über fritzconnection, letzte offene Platin-Regel (async-dependency), Chat Assistant 2 (Jan 25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.4` |
-| **P1 – Alleinstellung** | Anruf mit Untertiteln für Schwerhörige: große Schrift, Lichtblitz beim Klingeln, getippte Antworten werden vorgelesen, auch am Festnetz (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
+| **P1 – Alleinstellung** | Anruf mit Untertiteln für Schwerhörige: große Schrift, Lichtblitz beim Klingeln, getippte Antworten werden vorgelesen, auch am Festnetz (Idee, Jan 24.12.) | Integration, Karte | 🧪 Test `1.1.0-rc.46` |
 | **P1 – Alleinstellung** | Der Anruf, der das Haus kennt: Beim Anruf zeigt die Karte passende Infos aus HA und Knöpfe wie Licht oder Garage (Idee, Jan 24.12.); Konzept und Entwurf fertig (#611), zurückgestellt (Jan 25.12.) | Integration, Karte | 💡 Idee |
 | **P2 – Alleinstellung** | Vorlesen aus der Ferne: gemeinsame Buchseiten im Videoanruf, danach Licht dimmen und Einschlafmusik (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
 | **P2 – Alleinstellung** | Notfall-Ablauf bei Rauch- oder Wasseralarm: Alarm auf allen Geräten, Livebild, „Bin in Sicherheit“, wer nicht antwortet, wird angerufen (ersetzt keinen Notruf) (Idee, Jan 24.12.) | Integration, Karte | 💡 Idee |
@@ -758,7 +758,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Fix** | Festnetz: Beim Neuladen während des Klingelns verschwindet die Anruf-Meldung vom Handy, dafür kommt die zum verpassten Anruf (25.12.) | Integration | ✅ Erledigt `v1.1.0-rc.9` |
 | **P2 – Fix** | Status: Große Fotos werden vor dem Veröffentlichen verkleinert, statt mit „HTTP 413“ zu scheitern (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.10` |
 | **P2 – Fix** | Einmal ansehen: eigener Eintrag im Büroklammer-Menü, beschrifteter Knopf, auch für HEIC-Fotos; zu große Fotos werden nach einer Ablehnung durch den Server verkleinert (25.12.) | Karte | ✅ Erledigt `v1.1.0-rc.11` |
-| **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate; frühestens nach 1.3.0 (Jan 25.12.) | Integration | 💡 Idee |
+| **P4 – Idee** | PlayStation-Chat als Messenger-Modul (Text und Bilder); inoffizielle Schnittstelle, Abruf in Abständen, Anmeldung etwa alle 2 Monate (25.12., #766), Test mit echtem Konto offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.29` |
 | **P1 – Fix** | Babyphone übersteht einen HA-Neustart: Die Fristen laufen erst, wenn HA fertig gestartet ist, eine nicht zugestellte Ausfallwarnung wird wiederholt, und ein Kindergerät, das sich erst später zurückmeldet, überwacht weiter (Jan 25.12.) | Integration + Karte | ✅ Erledigt `v1.1.0-rc.12` |
 | **P2 – Fix** | Babyphone: Warnungen zu Akku und Raumklima gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
 | **P1 – Fix** | Babyphone am Elterngerät: Das Feld „Alarm per Mobile-App für diesen Sender“ war leer, kein Handy wählbar; die Handyliste landete in der Motiv-Auswahl (Jan 26.12.) | Karte | ✅ Erledigt `v1.1.0-rc.13` |
@@ -772,3 +772,111 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fix** | Nachtlicht: Neuladen während eines Lampenbefehls und beschädigte Lampendaten stören das Babyphone nicht mehr (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
 | **P2 – Sicherheit** | Telefonbuch, verbundene Häuser und Telefon-App: Zugangsdaten nur an die eingetragene Adresse, neue externe Adressen nur mit HTTPS, Zeitgrenze für die Anmeldung (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
 | **P2 – Fix** | Neu laden der Integration: Klingel- und Wiederverbindungsfristen, Nicht stören, Ruhezeit und markierte Nachrichten bleiben erhalten (26.12.) | Integration | ✅ Erledigt `v1.1.0-rc.14` |
+| **P2 – Bedienung** | **Stationen aus der Ferne neu laden** | Idee Jan 26.12.: Nach einem Update der Karte alle oder einzelne Stationen per Knopf oder Aktion neu laden, statt an jedes Gerät zu gehen. Nie während Anruf, Babyphone oder Klingeln, dann erst danach; dazu die geladene Kartenversion je Station anzeigen | – | 💡 Idee |
+| **P2 – Chat** | **Automatische Antwort bei Abwesenheit** | Idee Jan 26.12.: Wer während der Abwesenheit schreibt, bekommt eine eigene Nachricht zurück. Messenger und Chat auswählbar, Text und Zeitraum einstellbar, je Kontakt einmal pro Abwesenheit, Gruppen ab Werk aus, keine Antwort auf automatische Antworten, auf Wunsch nur für bestimmte Kontakte | – | 💡 Idee |
+| **P3 – Fehler** | Karte vergleicht Vorabversionen als Text: `rc.9` gilt als neuer als `rc.14`, der Hinweis auf eine veraltete Seite ist dann falsch herum und ohne Knopf (26.12., nur Beta) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
+| **P2 – Fehler** | Messenger-Chat: Eine Lesebestätigung entfernt Stern und „bearbeitet“ (26.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
+| **P3 – Fehler** | Direkter Chat zeigt keine Zeilenumbrüche (26.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
+| **P1 – Fehler** | Babyphone auf dem iPhone: direkt nach dem Start kein Ton, Meldung „Geräuscherkennung ausgefallen“ trotz laufendem Modell; repariert sich jetzt selbst (Jan 26.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
+| **P3 – Fehler** | Raum-Chat: nicht gesendete Fotos und Sprachnachrichten als fehlgeschlagen markieren (26.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.15` |
+| **P3 – Fehler** | Telefonbuch: Nummern mit „+49 (0)30“ erkennen (26.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.15` |
+| **P3 – Chat** | Nachrichteninfo: anzeigen, wann eine Nachricht zugestellt wurde, nicht nur gesendet und gelesen (26.12.) | – | Karte + Integration | 💡 Idee |
+| **P2 – Chat** | Feinschliff der Messenger-Chats: Anhang-Menü mit runden Symbolen, Eingabeleiste mit Kamera-Knopf, „Mehr lesen“, alle Emojis als Reaktion, Weiterleiten-Knopf, Nachrichteninfo, Blasen mit Spitze (Jan 26.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.16` |
+| **P2 – Babyphone** | Laufendes Babyphone als Kachel auf der Startseite, ein Tipp öffnet Bild und Ton (Jan 27.12., #704) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
+| **P2 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen statt der internen Kennung (Jan 27.12.) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.17` |
+| **P2 – Babyphone** | Mehrere Babyphones und Geräuschwächter gleichzeitig überwachen: gemeinsame Ansicht für bis zu vier Räume, Raumname in Push und Ansage (Jan 27.12., geplant für 1.2.0) | – | Karte + Integration | 🧪 Test `1.1.0-rc.44` |
+| **P1 – Datenschutz** | Mitschreiben in der Konferenz ab drei Personen startet je Gerät erst nach der eigenen Zustimmung (27.12., #707, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.18` |
+| **P2 – Anrufe** | Klingelnde Karte nach kurzem Verbindungsabbruch: Hat der Anrufer inzwischen aufgelegt, klingelt sie weiter (27.12., #709, auch 1.0.x) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.18` |
+| **P2 – Babyphone** | Raumklima: in der Auswahl den aktuellen Wert zeigen und Sensoren ohne Wert kennzeichnen, damit man keinen toten Sensor wählt (27.12.) | – | Karte | 💡 Idee |
+| **P1 – Babyphone** | Im System stumm geschaltetes Mikrofon gilt nicht mehr als „Aktiv“, eindeutige Fälle melden sich bei den Eltern (Jan 27.12., #710, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P1 – Ton** | Nach einem Popup geht das Mikrofon in AI Sessions nicht mehr: Karte gibt ihre stille Tonausgabe frei (Jan 27.12., #711, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P3 – Babyphone** | Lautstärke der Elternstimme im Kinderzimmer einstellbar (Jan 27.12.) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P2 – Tür** | Türassistent bricht ab, wenn die Klingel langsam streamt; Ausfall wird jetzt angezeigt (Jan 27.12., #715, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.19` |
+| **P2 – Babyphone** | Fünf 3D-Bildschirmschoner: Trauminseln, Traumgläser, Steinzeitnacht, Nachtriff, Schneekugel (Jan 26.12., vorgezogen 27.12., #660, #693) | – | Karte | ✅ Erledigt `v1.1.0-rc.19` |
+| **P3 – Sicherheit** | Schalter „Einstellungen ausblenden“ je Benutzer, zum Beispiel für Kinderkonten (Jan 27.12., Ziel 1.2.0) | – | Integration, Karte | 💡 Idee |
+| **P3 – Sicherheit** | Erlaubte Bereiche: beim ersten Einschränken ist nichts angehakt, und die Freigabe der Xplora-Uhr lässt sich gleich im selben Schritt setzen (27.12.) | – | Integration | 💡 Idee |
+| **P2 – Fix** | Benutzer ohne Bereich „Festnetz“ sehen im Anrufbuch trotzdem Festnetzanrufe (Jan 27.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.20` |
+| **P3 – Fix** | Karte fragt für Benutzer ohne freigegebene Kontakte den Kinder-Messenger ab und erzeugt „Unauthorized“ im Log (27.12.) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.20` |
+| **P2 – Babyphone** | Neu angemeldetes Gerät desselben Benutzers sieht ein laufendes Babyphone nicht und bekommt keinen Hinweis, warum (Jan 27.12.) | – | Integration, Karte | ❌ Verworfen (Jan 28.12.: nur ausgewählte Geräte) |
+| **P2 – Babyphone** | Stopp bei fehlender Verbindung geht verloren und zählt als Ausfall (Jan 27.12., #720, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.20` |
+| **P2 – Babyphone** | Nach dem Stopp bleibt die Ausfallwarnung ohne Entwarnung stehen (Jan 27.12., #718, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.20` |
+| **P3 – Fix** | Discord-Reiter ohne Symbol (Jan 27.12., #719, auch 1.0.x) | – | Karte | ✅ Erledigt `v1.1.0-rc.20` |
+| **P2 – Babyphone** | Nach dem Speichern der Optionen startet der Sender die Aufnahme neu. Hängt oder scheitert die Kamera dabei, braucht es ein Zeitlimit und neue Versuche statt eines Abbruchs (27.12.) | – | Integration, Karte | ⏳ Offen |
+| **P1 – Fix** | WhatsApp koppeln: QR-Code bleibt leer (Jan 27.12., #725, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
+| **P1 – Fix** | Vorgeschlagene Adresse der WAHA- und Signal-App stimmt bei Installation über das Repository nicht (Jan 27.12., #724, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.21` |
+| **P2 – Fix** | WhatsApp: Knopf für einen neuen QR-Code, wenn der alte abgelaufen ist (Jan 27.12., #726, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
+| **P2 – Design** | Einheitliche Icons für alle ChatAssistant-Apps (Jan 27.12., #727) | – | Apps | ✅ Erledigt `v1.1.0-rc.22` |
+| **P4 – Idee** | PlayStation-Party: Sprachchat aus ChatAssistant, als eigene App auf Basis von [chiaki-ng-core](https://github.com/chiaki-ng/chiaki-ng-core) (AGPL). Kann laut Quelltext Partys beitreten, Stimmen empfangen und das Mikrofon senden, ohne laufende Konsole; nicht selbst getestet. Zuerst kleiner Versuch mit Zweitkonto. Risiko: inoffizieller Zugang, Sperre möglich. Frühestens nach 1.3.0 (Jan 27.12.) | – | App, Integration | 💡 Idee |
+| **P2 – Chat** | Archivierte Chats: archivieren und zurückholen, eigene Zeile über der Liste, je Benutzer (Jan 28.12., #732) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
+| **P2 – Chat** | WhatsApp-Profilbilder in Chatliste und Chat (Jan 27.12., #730) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.22` |
+| **P1 – Fix** | Matrix, Discord und Telegram: elf Fehler bei Einrichtung und Anmeldung (#731, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: Antwort beim Senden richtig auswerten (#729, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.22` |
+| **P1 – Fix** | Signal: Verlauf gehört zum angemeldeten Konto, beim Kontowechsel wird nichts vermischt (#737, auch 1.0.x) | – | Integration | 🔎 Im PR |
+| **P2 – Fix** | Signal-App: Nachrichten warten beim Server, solange Home Assistant nicht zuhört (#734, auch 1.0.x) | – | App | 🔎 Im PR |
+| **P2 – Fix** | Geplante Nachrichten: unklares Ergebnis wird nicht erneut gesendet, Karte zeigt es an (#735, #736, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | Signal: Koppeln, mehrere Konten, PIN- und SMS-Fehler (#738, #739, #740, #750, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Babyphone: Zeitlimit, neue Versuche und andere Kamera, wenn die Kamera hängt (#741, #748) | – | Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | WhatsApp: Einrichtung nennt Passkey, falsche Adresse und QR-Ladefehler (#742, #749, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Fix** | Discord: große Anhänge kommen vollständig an (#733, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.23` |
+| **P3 – Fix** | Messenger: Sendefehler übersetzt (#743), erste Chatliste wird erneut geladen (#744) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: offener Chat schließt sich bei einem Kontowechsel (#745, auch 1.0.x) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.23` |
+| **P2 – Babyphone** | Push „Hört nicht mehr mit“, wenn die Live-Ansicht ungewollt endet und kein anderes Gerät zuhört (#751) | – | Karte, Integration | ✅ Erledigt `v1.1.0-rc.23` |
+| **P1 – Fix** | Messenger: Nachrichtenarchiv trennt nach einem Kontowechsel nicht zwischen den Konten (Fund aus #737) | – | Integration | ⏳ Offen |
+| **P3 – Bedienung** | Messenger: Fehlermeldung verdeckt am PC bis zu 4 Sekunden die Büroklammer (Fund aus #744) | – | Karte | ⏳ Offen |
+| **P1 – Fix** | Babyphone: Kehrt ein Handy unter neuer Kennung zurück, führt der Tipp auf den Push trotzdem in die Live-Ansicht, danach erscheint auch die Kachel (28.12.) | – | Integration | ✅ Erledigt `v1.1.0-rc.24` |
+| **P1 – Babyphone** | Laufendes Babyphone auf allen Geräten der Empfänger-Konten zeigen, Alarme nur auf den angehakten; umschaltbar in den Feineinstellungen (28.12.) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.25` |
+| **P2 – Babyphone** | Alarme nachträglich bewerten: Liste auf der Startseite (Wunsch 28.12., #754) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Hundegebell lernt aus den Bewertungen (Wunsch 28.12., #755) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Rauschfilter beim Zuhören, in der Live-Ansicht schaltbar (Wunsch 28.12., #753) | – | Karte | ✅ Erledigt `v1.1.0-rc.26` |
+| **P1 – Fix** | WhatsApp: eine Unterhaltung erscheint als mehrere Chats, einer heißt „None“ (#756, auch 1.0.x) | – | Integration | ✅ Erledigt `v1.1.0-rc.26` |
+| **P2 – Babyphone** | Traumglas-Post: gesprochener Gruß im goldenen Glas (#688), Test am Gerät offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Türklingel** | An der Tür live übersetzen, z. B. für Paketboten (Wunsch 28.12., #759), Test an der Klingel offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.27` |
+| **P2 – Chat** | Einmal-Text für alle Messenger (Wunsch 28.12., #757) | – | Karte + Integration | 🔎 Im PR |
+| **P2 – Chat** | Knopf „Videoanruf einladen“: Einladungslink an den Chatpartner (28.12., für 1.2.0) | – | Karte + Integration | ⏳ Offen |
+| **P3 – Fix** | WhatsApp, seltener Fall: direkt nach einem Neustart gelöschte Nachricht bleibt im Archiv lesbar (Fund aus #756) | – | Integration | ⏳ Offen |
+| **P3 – Freunde** | Nachbarschaftsnetz: Rauchalarm oder Paket gezielt an Nachbarn melden | – | Integration | 💡 Idee |
+| **P3 – Telefon** | Telefon-Türsteher: laufendes Gespräch in der Karte übernehmen | – | Karte + Integration | 💡 Idee |
+| **P2 – Chat** | Messenger-Nachrichten direkt aus der Push beantworten (Wunsch 29.12., #760), Test am iPhone offen | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
+| **P2 – Chat** | Gemeinsamer Posteingang als Option (Wunsch 29.12., #761) | – | Karte | ✅ Erledigt `v1.1.0-rc.28` |
+| **P4 – Idee** | Nachrichten eines Messengers im Lieblings-Messenger empfangen und dort beantworten (29.12.); WhatsApp meldet eigene Nachrichten nicht, bräuchte zweite Nummer | – | Integration | 💡 Idee |
+| **P1 – Architektur** | Nur öffentliche Schnittstellen von Xplora und Telegram-Bot, kein automatisches Neuladen (29.12., #762, #765) | – | Karte + Integration | ✅ Erledigt `v1.1.0-rc.28` |
+| **P1 – Fehler** | PlayStation-Chat: Chatliste lud nicht, weil die Sprachangabe fehlte; Fehlergrund in Karte und Protokoll (29.12., #767). Verlauf, Senden und Bilder mit echtem Konto noch offen | – | Integration + Karte | ✅ Erledigt `v1.1.0-rc.30` |
+| **P1 – Fehler** | PlayStation-Chat: Einzelchats fehlten in der Liste, weil ihre Kennung `~` und einen Punkt enthält (29.12., #768). Liste und Verlauf mit echtem Konto geprüft, Senden und Bilder noch offen | – | Integration | ✅ Erledigt `v1.1.0-rc.31` |
+| **P2 – Fix** | Babyphone: Warnungen zum Akku gelten schon vor dem Versand als gesendet. Scheitert der Versand, werden sie nicht wiederholt (26.12.) | Integration | ⏳ Offen |
+| **P2 – Anrufe** | Abgebrochene Anrufe geben die Kamera frei, verspätete Ablehnungen und altes Klingeln stören nicht mehr (27.12., #709) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P3 – Babyphone** | Gemerkte Geräte zeigen beim Schlafen ihren Namen (27.12., #706) | Karte + Integration | ✅ Erledigt `v1.0.5` |
+| **P2 – Messenger** | WhatsApp: ein Chat pro Person, QR-Code neu anfordern (29.12., #725, #726, #742, #756) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Messenger** | Signal: eigener Verlauf je Konto, klare PIN- und SMS-Fehler (29.12., #729, #737–#739) | Integration | ✅ Erledigt `v1.0.6` |
+| **P2 – Babyphone** | Kamera hängt beim Start, Stoppen nach Verbindungsabbruch (29.12., #721, #722, #741) | Karte + Integration | ✅ Erledigt `v1.0.6` |
+| **P1 – Chat** | Bilder im Chat als begrenzte Vorschau statt in Originalgröße (30.12., #789) | Karte | ✅ Erledigt `v1.0.8` |
+| **P1 – Marketplace** | Eigener FRITZ!Box-Zugang, keine Telefonnummern in Sensor-Attributen (30.12., #782) | Integration | ✅ Erledigt `v1.0.7` |
+| **P2 – Babyphone** | Kurze Verbindungslücken abwarten (30.12., #777) | Karte | ✅ Erledigt `v1.0.7` |
+| **P2 – Freunde** | Einladungsdialog am Handy scrollt, Code und PIN kopierbar (30.12., #779) | Karte | ✅ Erledigt `v1.0.7` |
+| **P2 – Messenger** | Facebook Messenger als Versuch über eine eigene Brücken-App, Test mit echtem Konto offen (30.12., #770) | – | Integration, Karte, App | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Automation** | Aktion „Messenger-Nachricht senden“ mit Text und Kamerabild (30.12., #772) | – | Integration | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Messenger** | Einmal-Text für Passwörter in allen Messengern (31.12., #757) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Türklingel** | Klingelbild privat speichern und mit einer Nachricht an ausgewählte Chats senden (30.12., #775) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Freunde** | Entitäten freigeben, auf Wunsch schaltbar, Kacheln im Chat, persönlichen Freund für alle freigeben (30.12., #781, #784, #787, #790) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Freunde** | Heimnetz-Adressen einzeln erlauben, beide Richtungen prüfen (30.12., #778) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P3 – Babyphone** | Kindergerät zeigt „Pausiert“, solange ein Elternteil spricht (30.12., #793) | – | Karte | ✅ Erledigt `v1.1.0-rc.41` |
+| **P2 – Kamera** | Durch Reolink-Kameras sprechen, live oder als getippter Satz; Test an der Kamera offen (31.12., #799) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.42` |
+| **P2 – Babyphone** | Weinalarm mit Tasten und Kamerabild, Dringlichkeit je Konto (31.12., #696) | – | Integration, Karte | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Babyphone** | Meldungen nennen den Raum, erster Teil der Überwachung mehrerer Räume (31.12., #705) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Kamera** | Getippte Sätze langsamer, größerer Tonvorrat; Hörtest an der Kamera offen (31.12., #801) | – | Integration | ✅ Erledigt `v1.1.0-rc.43` |
+| **P3 – Babyphone** | Einstellungen unter der Live-Ansicht als einheitliche Liste (31.12., #802) | – | Karte | ✅ Erledigt `v1.1.0-rc.43` |
+| **P2 – Türklingel** | Klingelknopf und Türsummer im Kamera-Reiter (31.12., #803) | – | Integration, Karte | 🧪 Test `1.1.0-rc.46` |
+| **P3 – Babyphone** | Idee: Weinalarm auch auf HomePod, Google Nest und anderen Lautsprechern ansagen; Echo-Geräuscherkennung als Zusatzmelder (31.12.) | – | Integration | 📋 Geplant |
+| **P1 – Türklingel** | Autonomer Türassistent für jede Kamera mit Sprechfunktion, als eigenes Modul (31.12., Plan #809) | – | Integration, Karte | 🧪 Test `1.1.0-rc.48` |
+| **P2 – Türklingel** | Kameraton und Echo an Reolink-Kameras messen (31.12., #807, #808) | – | Integration | 🧪 Test `1.1.0-rc.44` |
+| **P2 – Türklingel** | Flüssiger sprechen über Reolink-Kameras, Tür-Ton als eigenes Paket (31.12., #817, #818, #819) | – | Integration | 🧪 Test `1.1.0-rc.47` |
+| **P3 – Türklingel** | Kameralautsprecher knackt leicht vor dem Sprechen (31.12., akzeptabel) | – | Integration | 💡 Idee |
+| **P3 – Türklingel** | Sprechen über den go2rtc-Rückkanal: geprüft, nicht gebaut, weil Home Assistant keine offizielle Schnittstelle bietet (31.12., #809) | – | Integration | ⏸️ Zurückgestellt |
+| **P2 – Babyphone** | Drei Bildschirmschoner (Dachshöhle, Tiefsee-Bullauge, Äffchen in der heißen Quelle) und zwei Träume für die Traumgläser (Roter Panda, Karussell) (31.12., #824, #826) | – | Karte | 🧪 Test `1.1.0-rc.49` |
+| **P2 – Kameras** | Laufzeit des Livebilds pro Gerät einstellbar, Zeitgrenze für ein vergessenes Mikrofon an der Türklingel (01.01., #827, #828) | – | Karte | 🧪 Test `1.1.0-rc.49` |
+| **P3 – Türklingel** | Code des Türassistenten in ein eigenes Paket umgezogen, ohne Änderung für Nutzer (31.12., #822) | – | Integration | 🧪 Test `1.1.0-rc.49` |
+| **P2 – Türklingel** | Bild von Hand aufnehmen, auf Wunsch per Push oder Chat senden, Bilder verwalten, auch für Kameras (01.01., #829) | – | Integration, Karte | 🔵 In Arbeit |
+| **P2 – Fehler** | Sprechen über Reolink-Kameras knackt und rauscht (01.01., #834, #836) | – | Integration, Karte | 🧪 Test `1.1.0-rc.50` |
+| **P2 – Fehler** | Türassistent erkennt leise Kameramikrofone nicht (01.01., #833, #835) | – | Integration | 🧪 Test `1.1.0-rc.50` |
+| **P2 – Fehler** | Klingelformular ohne Feldnamen seit rc.45 (01.01., #832) | – | Integration | 🧪 Test `1.1.0-rc.50` |
+| **P2 – Türklingel** | Türassistent: Besuch live verfolgen, übernehmen oder beenden, einfachere Einrichtung, schnellere Antworten (31.12., #658, #702) | – | Integration, Karte | 🧪 Test `1.1.0-rc.45` |
+| **P1 – Fehler** | Klingel und Kamera blieben mit Nabu-Casa-Stimmen stumm (31.12., #811, #812, auch 1.0.x) | – | Integration | 🧪 Test `1.1.0-rc.45` |

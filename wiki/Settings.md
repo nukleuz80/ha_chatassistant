@@ -14,10 +14,10 @@ Expand **Advanced** for classic AI assistant transcripts, the conference announc
 
 | Main menu | Pages and step IDs |
 | --- | --- |
-| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
+| 🏠 Intercom & card | 🧩 Show the card (sidebar page or dashboard) (`card`) · 🌐 Reachability on all HA pages (`reachability`) · 🖥️ Screen sharing (`screen_share`) · 👶 Baby monitor (experimental) (`babyphone`) · 🛟 Grandparents network (beta) (`family_alerts`) · 📡 Share entities (`shared_entities`) · 📷 Cameras (`cameras`) · 🖼️ Wake wall tablets (Browser Mod) (`tablet_wake`, only with Browser Mod) |
 | 🔔 Notifications & announcements | 📱 Push to phones (with reply buttons) (`push`) · 📢 Echo announcements & user names (`announce`) · 🔊 Read aloud (voice & speakers) (`read_aloud`) |
-| 🚪 Door assistant | 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`) · 🤖 Classic AI assistant at the station (`door_assistant`) · 💬 Custom autonomous conversation (`door_dialog`) |
-| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) |
+| 🚪 Door assistant | 🔔 Doorbells and operating mode (`doorbell`) · 💬 Autonomous (doorbell): conversation flow (`door_dialog`) · 🤖 Classic AI (station) (`door_assistant`) |
+| 💬 Messengers | ✈️ Telegram (your own account) (`telegram`) · 🟢 WhatsApp (linked device) (`whatsapp`) · 💬 Signal (new number or linked device) (`signal`) · 🟩 Matrix (any homeserver, also bridges) (`matrix`) · 🎮 Discord (your own bot) (`discord`) · 🧒 Child messenger (`child_messenger`) · ⌚ Xplora sharing (`xplora_access`) · 🤖 Contacts for automations (`action_contacts`, see [Services and Events](Services-and-Events#chatassistantsend_messenger_message)) |
 | 📞 Phone | ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`) · 🤵 Phone doorman (`phone_guard`, only with the landline) |
 | 🌍 Friends & remote access | 🌐 Remote connection & room code (advanced) (`remote`) |
 | 🤖 AI & transcription | 📝 Transcription (captions & voice messages) (`transcription`) · 🤖 AI assistant (summaries & protocols) (`ai`) · 📅 Weekly review (`weekly_review`) |
@@ -74,6 +74,7 @@ The system check shows what can be improved on this device. In the card, open **
 
 * **Measuring:** Values are taken during video calls while the page is visible. A call counts from one minute of video. A suggestion only appears once two of the last three calls were conspicuous.
 * **Apply** turns on **Economical camera picture**. From the next video call the device asks its camera for 640 × 360 and 15 frames per second instead of 1280 × 720. Use **Undo** or the switch under **Device** to go back. Some cameras deliver other sizes. The system check shows the real value after the next call.
+* **Live view runs for** (**Settings → Device**): Sets per device how long the live view in the camera tab (doorbells included) runs: **2 minutes** (default), **10 minutes**, or **While the view is open**. It always pauses when the app goes to the background or when you leave the view.
 * **Hide** hides a suggestion until its value gets clearly worse. Bring it back under **Hidden**.
 * **Not measurable** means neither good nor bad. No browser reports the Wi-Fi strength. Safari and Firefox do not report every value.
 * **Privacy:** Measurements stay in this browser, at most ten calls and 30 days, without names or addresses. **Delete measurements** removes them at once.
@@ -148,6 +149,18 @@ In independent mode, only alert routes stay active when the camera disconnects. 
 | **Send to this friend** (`send`) | Off | Reports when one of the following sensors changes from off to on. |
 | **Help button (binary sensor)** (`help`), **Smoke detector (binary sensor)** (`smoke`) | None | One `binary_sensor` each. |
 
+### 📡 Share entities (`shared_entities`)
+
+[Set up or revoke sharing](Friends-and-Remote-Connections#share-entities)
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Household (`friend`) | None | Only administrators can select a shared HA friend. |
+| Share states (`entities`) | None | Up to 50 numeric sensors, binary sensors or supported devices per friend. Everyone in the receiving home can see their states. |
+| Also allow control (`controls`) | None | Select individual devices again to allow this household to switch them. Clear this field to keep sharing states only. |
+| Allow HA actions and automations (`expose`) | None | In the receiving home, select incoming controls for use outside Chat. Voice assistants also require exposure in Home Assistant. |
+| Share through (`until`) | Empty | Optional last day in your time zone. Clear the shared states selection to revoke sharing. |
+
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
 Tapping a call notification opens ChatAssistant. A quick reply sends text and declines the call. Missed-call notifications offer **Call back**. Android shows up to three buttons. On iOS, press and hold the notification to see all buttons.
@@ -160,6 +173,9 @@ Tapping a call notification opens ChatAssistant. A quick reply sends text and de
 | **Reply buttons (one per line)** (`push_replies`) | “Can’t talk right now”, “Out shopping”, “On my way”, “I’ll call you right back” | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
 | **Notify about Xplora messages** (`xplora_notify`) | Off | Sends alerts for new watch messages outside Echo quiet hours. The phone user must have read access to the watch chat. Alerts pause while that user has the chat open. |
 | **Phones for Xplora messages** (`xplora_notify_targets`) | None | Choose phones with the Companion app separately from call alerts. With none selected, no Xplora alerts are sent to phones. 🌍 The watch name and message text may pass through Apple or Google. You can hide both under **Privacy**. |
+| **Phones for messenger messages** (`messenger_push_targets`) | None | Notifies about new messenger messages. You answer right in the notification, and the reply goes back through the same messenger. Only for phones of administrators. 🌍 Name and message text pass through Apple or Google. You can hide both under **Privacy**, then there is no reply field. |
+| **Messages from** (`messenger_push_modules`) | All | Chooses the messengers. Leave out those whose own app already notifies you on the phone. |
+| **Groups and channels too** (`messenger_push_groups`) | Off | Off: groups only notify you when somebody mentions you. |
 
 ## 5. 📢 Echo announcements & user names (`announce`)
 
@@ -226,7 +242,7 @@ You can also read unread chats and individual messages aloud on the device where
 <a name="5--doorbell-image--live-view-doorbell"></a>
 <a name="7--doorbell-image--live-view-doorbell"></a>
 
-## 7. 🔔 Doorbells, operating mode and autonomous dialogue (`doorbell`)
+## 7. 🔔 Doorbells and operating mode (`doorbell`)
 
 Set up one profile per doorbell. The wizard can suggest a ring signal, event image and provider profile based on the camera.
 
@@ -234,7 +250,7 @@ Set up one profile per doorbell. The wizard can suggest a ring signal, event ima
 | --- | --- | --- |
 | **Doorbell to configure** (`profile_action`) | **➕ Add doorbell** | Opens the camera picker for a new profile or goes directly to the form for an existing profile. |
 
-### 🤖 Classic AI assistant at the station (`door_assistant`)
+### 🤖 Classic AI (station) (`door_assistant`)
 
 **🧪 Experimental** · A station at the door talks to the visitor. All texts and switches are on this page and apply to all doorbell profiles.
 
@@ -253,7 +269,7 @@ Expandable sections for the [visit types](#visit-types) follow below.
 
 1. Select a dedicated local Assist pipeline. Use Wyoming for recognition and speech output and Ollama with device control and tools disabled. Check that all three services run locally. Turn on **Enable classic AI**.
 2. Open **Unknown visitors and default texts**. Under **Information for the door**, enter one complete public answer per line. Set up **Quick replies** the same way. Each list accepts twelve lines of up to 200 characters each. Save.
-3. Open **🔔 Doorbells, operating mode and autonomous dialogue** and set **Door assistant (experimental)** to **Classic AI (station)** in the doorbell profile.
+3. Open **🔔 Doorbells and operating mode** and set **Door assistant (experimental)** to **Classic AI (station)** in the doorbell profile.
 4. When the doorbell rings, tap **Let AI answer** on the station **at the door** and allow microphone access. Keep the card open. It uses this browser’s microphone and speaker. A camera alone cannot provide two-way audio.
 
 Examples for **Information for the door**
@@ -270,9 +286,9 @@ The assistant introduces itself, listens in six-second intervals and selects a m
 
 **Two-way audio.** During an AI conversation, tap **Answer** on a second registered admin station targeted by the doorbell. The assistant and transcription stop immediately. Allow microphone access. You hear the visitor first. Switch between **Speak** and **Listen**. Closing either station or losing the connection ends the conversation. Answering without a second station or before the assistant starts leaves only the camera view.
 
-**Snapshot and transcript.** With the snapshot enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a Telegram chat, the transcript appears, if enabled, in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. ChatAssistant does not save audio.
+**Snapshot and transcript.** With the snapshot enabled, after the announcement and first spoken response the assistant requests a JPEG from the doorbell camera. It skips the photo on a stop request, if no image is available or if there is no summary destination. Without a Telegram chat, the transcript appears, if enabled, in an HA notification visible to all users with notification access. It expires after 24 hours or on reload or restart, whichever comes first. To send a photo via a Telegram bot, ChatAssistant temporarily saves it in an allowed media folder and deletes it after the send attempt. Without a suitable folder, the bot sends text only. ChatAssistant does not save audio.
 
-**Optional Telegram access.** Under **Telegram destination chat**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (shown with @botname), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the selected chat and choose **Telegram destination chat** under **Notification** for each relevant visit type. With **Off**, nothing is sent for that visit type.
+**Optional Telegram access.** Under **Telegram destination chat**, choose an allowed Home Assistant Telegram bot chat using polling or webhooks (listed by integration entry name and chat ID), or load chats from the connected Telegram user account. User accounts require local messenger archiving to be off. Check the selected chat and choose **Telegram destination chat** under **Notification** for each relevant visit type. With **Off**, nothing is sent for that visit type.
 
 Everyone in the chat sees one continuously updated message with the transcript, quick replies and optional photo. The direct contact can reply. For groups, enter a comma-separated list of approved residents’ numeric Telegram user IDs. Only these users can speak at the door. A bot shows buttons for the current visit type, a user account shows a numbered list. Use **Reply** on that exact message to send a number such as **1** or a short sentence. Correcting the visit type updates the available replies. Telegram has its own retention. Local deletion does not remove Telegram copies.
 
@@ -294,7 +310,7 @@ Speech takes priority over sensors and time windows. For Frigate, choose an HA s
 
 External routes default to off. Companion App push and Alexa Media Player announcements only send the visit type with a fixed title. Choose a target for each. Telegram sharing starts with the triggering utterance, or the next turn after a manual selection. Switching away stops sharing. The summary title also includes the visit type.
 
-### 💬 Custom autonomous conversation (`door_dialog`)
+### 💬 Autonomous (doorbell): conversation flow (`door_dialog`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -327,8 +343,8 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Profile enabled** (`enabled`) | On for new profiles | Enables the profile. An active profile requires a camera and a valid ring signal. |
 | **Doorbell name** (`name`) | Selected camera name, falling back to the entity ID | Names the profile in the card and in notifications. |
 | **Provider profile** (`adapter`) | Detected provider, otherwise `generic` | Selects the generic Home Assistant integration or Eufy-specific stream preparation. |
-| **Ring entity** (`trigger_entity`) | Detected entity or empty | Selects the event entity, binary sensor or button that signals a ring. Stays empty if only the button in the card rings. |
-| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
+| **Doorbell button** (`trigger_entity`) | Detected entity or empty | Choose an event entity, binary sensor, button, switch or toggle helper. Stays empty if only the button in the card rings. |
+| **Ring type** (`trigger_kind`) | Detected type, otherwise `binary_sensor` | Chooses what rings: an event (`event`), a state (`binary_sensor`), a change from off to on (`switch`, `input_boolean`), a button press (`button`, `input_button`) or only the button in the card (`card`). |
 | **Ring button in the card** (`card_button`) | Off | Shows the **Ring** button in the camera tab. Every signed-in user who may see the camera can ring. This camera view then has no door opener. |
 | **Ring state** (`trigger_state`) | `on` | Sets the binary sensor state that triggers the doorbell. |
 | **Event type** (`trigger_event_type`) | Detected event type or empty | Filters events by an exact type listed in the event entity's `event_types`. Empty accepts any event type from that entity. |
@@ -336,10 +352,19 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Event image** (`image_entity`) | Detected image entity or empty | Sets the still image for the doorbell event. With no image entity, the camera supplies it. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
 | **Prepare stream script (optional)** (`prepare_script`) | Empty | Optionally selects a Home Assistant script to wake the stream. The script must never trigger the door release. |
-| **Door opener: script or lock (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe script or a lock (`lock.*`). The script must handle pulse duration, safeguards and logging. A lock only opens from the card after a question, never from the push notification. Locks that ask for a code are not supported. |
+| **Door opener (optional)** (`unlock_script`) | Empty | Selects a dashboard-safe script, switch, button, helper button or lock (`lock.*`). The script must handle pulse duration, safeguards and logging. A lock only opens from the card after a question, never from the push notification. Locks that ask for a code are not supported. |
+| **Pulse length for switches** (`pulse_s`) | 3 seconds | Switches only, 1–10 seconds. A hardware pulse in the device is safer if Home Assistant crashes. |
 | **Pull the door open instead of only unlocking** (`lock_open`) | Off | Pulls the door open with locks that support it. Otherwise the lock is only unlocked. |
 | **Close overlay after** (`timeout_s`) | 45 seconds | Closes the doorbell overlay after 10 to 180 seconds. |
 | **Only these stations (empty = all open stations)** (`target_stations`) | No selection, all open local stations | Limits the overlay to selected stations. The field appears when local stations are available to select. |
+| **Take a picture when the doorbell rings** (`ring_picture`) | Off | Saves up to one picture per real ring, up to 50 across all doorbells. Record only your own entrance. [Pictures and delivery](Doorbell#doorbell-pictures) |
+| **Messenger contacts for rings** (`ring_targets`) | None | Choose chats approved under [Contacts for automations](#-contacts-for-automations-action_contacts). After an account change, approve and select them again. 🌍 The messenger receives the text and any picture. |
+| **Ring message** (`ring_text`) | Doorbell name and time | Up to 500 characters. Use `{doorbell}` for the name, `{time}` for local time, `{person}` for the approved form of address and `{visitor}` for the last known statement with transcription consent. Missing values are blank. |
+| **Add a sign-in link to the door view** (`ring_link`) | Off | Save the opener first, then reopen the profile. The link to the door view carries no token and needs an external URL. 🌍 The messenger receives the external address and the door and ring IDs. |
+| **Seconds between messages** (`ring_cooldown`) | 60 | Applies per doorbell to chat delivery only. Set to 0 to disable the cooldown. The shared automation rate limit still applies. |
+| **Only when all selected people or groups are away** (`ring_away`) | None | If any selected person or group is home or has unknown status, chat delivery is blocked. |
+| **Send from** (`ring_start`) | 00:00 | Start of the local chat delivery window. It can span midnight. |
+| **Send until** (`ring_end`) | 00:00 | Delivery stops at this time. Equal start and end times allow all day. |
 | **Push to phones (Companion app)** (`notify_targets`) | None | Sends doorbell alerts with a picture to Companion app devices, even when no HA page is open. The field appears when push destinations are available or already saved. 🌍 A push service may deliver the alert. |
 | **"Open door" button in the push** (`notify_unlock`) | Off | Adds a door-release button to the push notification. Requires a push destination and a door-release script. The action is valid only while ringing, up to three minutes. iOS requires the device to be unlocked. |
 | **Door assistant (experimental)** (`dialog_mode`) | **Off** | **Classic AI (station)** uses a station's microphone and speaker. **Autonomous (doorbell)** talks directly through a Eufy doorbell. [Autonomous door assistant](Autonomous-Door-Assistant) |
@@ -347,7 +372,7 @@ External routes default to off. Companion App push and Alexa Media Player announ
 | **Eufy WS URL** (`dialog_url`) | Empty | Address of `eufy-security-ws` using `ws://` or `wss://`, without credentials. |
 | **Eufy doorbell serial number** (`dialog_serial`) | Empty | Selects the doorbell used for the conversation. |
 | **Assist pipeline for autonomous mode** (`dialog_pipeline`) | Empty or the saved pipeline | Provides speech recognition and speech output. 🌍 Cloud services receive audio or text depending on the step. |
-| **Conversation flow (experimental)** (`dialog_flow`) | **Default** | **Custom** uses the steps from **💬 Custom autonomous conversation**. The default applies until you save your own flow. |
+| **Conversation flow (experimental)** (`dialog_flow`) | **Default** | **Custom** uses the steps from **💬 Autonomous (doorbell): conversation flow**. The default applies until you save your own flow. |
 | **Indoor alerts after each reply** (`dialog_targets`) | None | Selects mobile push, Echo or media players in the house. Speakers only announce when someone is home. Quiet hours apply. 🌍 Push and Echo use external services. |
 | **Presence entities** (`dialog_presence`) | None | When nobody is home, the visitor can leave a message. [Message when nobody is home](Autonomous-Door-Assistant#message-when-nobody-is-home) |
 | **Known faces** (`dialog_faces`, `dialog_face_names`, `dialog_face_seconds`) | None, 20 seconds | Greets people by name when an existing face recognition reports them. Only appears if there is a suitable entity. Never opens the door. [Greet known faces](Autonomous-Door-Assistant#greet-known-faces) |
@@ -367,6 +392,7 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 | **Camera** (`camera_entity`) | No preselection | Selects the Home Assistant camera for the new tab. |
 | **Tab name (optional)** (`name`) | Empty | Sets a custom tab name. Empty uses the camera name. |
 | **go2rtc stream name (optional)** (`stream`) | Empty | Uses an existing go2rtc stream. Empty uses the Home Assistant camera directly. |
+| **Use as doorbell** (`use_doorbell`) | Off | Opens the second page for the ring button, door opener, stations and push phones. Turning it off disables the profile and keeps its settings. |
 
 ### ✏️ Edit or remove a camera (`camera_choose`)
 
@@ -381,9 +407,16 @@ Adds existing Home Assistant cameras as tabs in the card. **✏️ Edit or remov
 | **Camera** (`camera_entity`) | Saved camera | Changes the Home Assistant camera for this tab. |
 | **Tab name (optional)** (`name`) | Saved name or empty | Changes the tab name. Empty uses the camera name. |
 | **go2rtc stream name (optional)** (`stream`) | Saved stream name or empty | Changes the go2rtc stream for this tab. Empty uses the Home Assistant camera directly. |
+| **Use as doorbell** (`use_doorbell`) | Off | Opens the second page for the ring button, door opener, stations and push phones. Turning it off disables the profile and keeps its settings. |
 | **Remove this tab** (`delete`) | Off | Removes the tab when you save. The camera remains available in Home Assistant. |
 
+### Use camera as doorbell (`camera_doorbell`)
+
+Use **Link existing profile** (`link_profile`) to select a matching profile. The remaining fields match the doorbell profile. The selected entity determines the ring type. When you select a new event entity, ChatAssistant filters for a recognised ring event if available. Check the event type in the profile if the entity also reports motion. To change the camera of a linked profile, use **Door assistant**. Removing the tab deletes only a profile created here.
+
 ## 9. 📝 Transcription (captions & voice messages) (`transcription`)
+
+In the card, open **Settings → Calls & sound** to enable [Calls to read along](Transcription-Transcripts-and-AI#calls-to-read-along-for-hearing-loss). Large captions, the light signal and spoken replies are off by default for each account and browser.
 
 The form shows the available speech recognition engine and its language. Open saved transcripts from **Transcript** in the call history. This also applies to landline calls with transcription enabled.
 
@@ -440,7 +473,7 @@ This module shows chats from your own Telegram account in the card. Get the API 
 | **API ID** (`tg_api_id`) | Empty | Identifies the Telegram API application. Use digits only when enabling the module. |
 | **API hash** (`tg_api_hash`) | Empty | Supplies the same application's API hash for Telegram login. |
 | **Phone number (with country code, e.g. +49…)** (`tg_phone`) | Empty | Identifies the account to sign in to. The number must begin with a plus sign and country code. |
-| **Log out and delete the session** (`tg_logout`) | Off | Removes the Telegram session from Home Assistant and disables the module. |
+| **Log out and delete the session** (`tg_logout`) | Off | Ends this session on Telegram, deletes it locally and disables the module. If the connection fails, the session stays saved so you can retry. |
 
 ### Telegram login code (`telegram_code`)
 
@@ -461,7 +494,7 @@ The local **WAHA WhatsApp (ChatAssistant)** app provides the connection. After s
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **WhatsApp module enabled** (`messenger_whatsapp_enabled`) | Off | Enables the module. ChatAssistant checks its connection to the WAHA app when you enable it. |
-| **WAHA app address** (`waha_url`) | `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. |
+| **WAHA app address** (`waha_url`) | detected app, otherwise `http://local-waha:3000` | Sets the WAHA app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-waha:3000`). A saved address is never changed. |
 | **WAHA app API key** (`waha_api_key`) | Empty | Authenticates ChatAssistant with WAHA when WAHA is configured with an API key. |
 | **Subscribe to contact typing and presence** (`waha_subscribe_presence`) | Off | Subscribes to typing and presence updates. 🌍 This may cause your own account to appear online on WhatsApp. |
 | **Log out of WhatsApp (unlink)** (`wa_logout`) | Off | Unlinks the account through the reachable WAHA app and disables the module. |
@@ -473,7 +506,7 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Signal module enabled** (`messenger_signal_enabled`) | Off | Enables the module. The Signal app must be reachable through its JSON-RPC interface. |
-| **Address of the Signal app** (`signal_url`) | `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. |
+| **Address of the Signal app** (`signal_url`) | detected app, otherwise `http://local-signal:8080` | Sets the Signal app's HTTP or HTTPS address reachable from Home Assistant. With no saved address, the form proposes the installed app on HA OS (from a repository, for example `http://1a2b3c4d-signal:8080`). A saved address is never changed. |
 | **Phone number (+49…)** (`signal_number`) | Empty | Identifies the number with country code. Required for registration. Leave empty when linking. |
 | **Action** (`signal_action`) | **Save only (number already registered)** | Saves the settings, registers a number by SMS or call, or starts linking by QR code. A new registration proceeds to the captcha. |
 
@@ -491,6 +524,17 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 | **Profile name (visible to your contacts)** (`profile_name`) | Home Assistant | Sets the registered account's profile name visible to contacts. |
 | **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Optionally sets a 4–20 character Signal PIN to help protect the number from being registered again by someone else. |
 
+After the code, ChatAssistant sets the profile name and the PIN separately. If both work, you are done. Otherwise the next step appears.
+
+### Signal: name and PIN (`signal_finish`)
+
+This step appears only if the profile name or the PIN could not be set. The number is already registered and saved at this point, even if you close the window. The field shows what did not work.
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Profile name (visible to your contacts)** (`profile_name`) | Suggested: the name that could not be set | Tries again. If you clear the field, the name is skipped. |
+| **Signal PIN (optional, 4–20 characters)** (`pin`) | Empty | Enter the PIN again. An empty field skips it. Without a PIN, anyone who receives an SMS for this number can take it over. If the Signal app gave no answer, it is unclear whether the PIN is set already, and the field says so. Set the same PIN again or check it in a Signal app. |
+
 ## 16. 🟩 Matrix (any homeserver, also bridges) (`matrix`)
 
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
@@ -500,9 +544,9 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Matrix module enabled** (`messenger_matrix_enabled`) | Off | Enables the module using an existing session, a password login or an access token. |
 | **Homeserver** (`matrix_homeserver`) | Empty | Sets the Matrix server. A full Matrix ID can supply the server when this field is empty. |
 | **Matrix ID or user name** (`matrix_user`) | Empty | Identifies the account for password login. A full Matrix ID also contains the server domain. |
-| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. |
+| **Password (only for logging in)** (`matrix_password`) | Empty | Signs in using the Matrix ID or username. The password is not stored. Leave both password and token empty to keep an existing session. Sign in again if you change accounts or homeservers. |
 | **Access token (instead of a password)** (`matrix_token`) | Empty | Signs in with an existing access token, for example with single sign-on. Home Assistant keeps the token in private storage. |
-| **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
+| **Sign out of Matrix in ChatAssistant** (`mx_logout`) | Off | Disables the module. ChatAssistant signs out its own password sessions on the server. It removes imported tokens and older tokens of unknown origin only from local storage. |
 
 ## 17. 🎮 Discord (your own bot) (`discord`)
 
@@ -537,11 +581,20 @@ Sharing requires a configured Xplora integration with an enabled message sensor 
 | --- | --- | --- |
 | **Watch and Xplora account** (`watch`) | No preselection | Selects the watch chat under the correct Xplora account. |
 
-### Users for the selected watch (`xplora_users`)
+### Users and phone number for the selected watch (`xplora_users`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Home Assistant users** (`users`) | No additional access granted | Shares the selected watch chat with chosen active, non-system users without administrator rights. Saving an empty selection removes additional access to that watch. |
+| **Phone number of the watch** (`phone`) | Empty | This number appears when you tap **Call** in the watch chat. Leave it empty if you do not call the watch. |
+
+### 🤖 Contacts for automations (`action_contacts`)
+
+By default, the [messenger action](Services-and-Events#chatassistantsend_messenger_message) cannot send to anyone. An administrator can open **Configure → 💬 Messengers → 🤖 Contacts for automations**, select chats and save. Check the messenger and chat ID before approving a name. All signed-in users can see approved names and IDs in the action editor.
+
+Approvals are bound to the connected account using a local fingerprint. After switching accounts or upgrading from a version that saved approvals without a fingerprint, select the chats again while connected. Sending stays blocked until the account matches.
+
+The list offers up to 200 recent chats per connected messenger and keeps previous selections available offline. To revoke access, deselect a chat and save. Clearing the list blocks all sends through this action. Voice messaging has its own settings.
 
 ## 19. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
@@ -554,11 +607,10 @@ The **Telefon (ChatAssistant)** app registers with the FRITZ!Box as an IP phone.
 | **Secret (as in the app)** (`phone_secret`) | Empty | Sets the shared secret of at least 16 characters. Empty retains the saved secret. |
 | **Manager port (AMI)** (`phone_ami_port`) | 5038 | Port for the Telefon app's Asterisk Manager interface. Must match the app configuration. |
 | **WebSocket port** (`phone_ws_port`) | 8188 | Port for the Telefon app's WebSocket connection. Must match the app configuration. |
-| **Phone book from** (`phonebook_entry`) | **—** (no FRITZ!Box phone book) | Uses a **FRITZ!Box Tools** entry with a saved password or your own credentials via **✏️ …**. The phone book supplies caller names and search results when dialing. It refreshes every six hours and retains the last results if the connection fails. |
-| **FRITZ!Box address (✏️ only)** (`phonebook_host`) | Empty | Address of the FRITZ!Box when configuring it manually via **✏️ …**. |
-| **FRITZ!Box user (✏️ only)** (`phonebook_user`) | Empty | User for the manual FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
-| **FRITZ!Box password (✏️ only)** (`phonebook_password`) | Empty | Password for manual FRITZ!Box access. Empty retains the saved password. |
-| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. |
+| **FRITZ!Box address (phone book)** (`phonebook_host`) | Empty | Address of the FRITZ!Box for the phone book; empty = none. It supplies caller names and search results when dialing, refreshes every six hours and retains the last results if the connection fails. |
+| **FRITZ!Box user** (`phonebook_user`) | Empty | User for the FRITZ!Box phone book. In the FRITZ!Box, the user needs permission for settings or for voice messages, faxes, FRITZ!App Fon and the call list. |
+| **FRITZ!Box password** (`phonebook_password`) | Empty | Password for the FRITZ!Box phone book. Empty retains the saved password. |
+| **CardDAV URL (without FRITZ!Box)** (`carddav_url`) | Empty | Sets the URL of a CardDAV address book for contact search, including when no FRITZ!Box phone book is configured. Use an address with `https://`; with `http://` the user and password cross the network unencrypted. ChatAssistant only sends them to this server (with iCloud also to other iCloud servers). If the address redirects elsewhere, even just from `http://` to `https://`, enter the target address instead. |
 | **CardDAV user / email** (`carddav_user`) | Empty | Username or email address for the CardDAV account. |
 | **CardDAV password / app password** (`carddav_password`) | Empty | Password or app-specific password required by the CardDAV provider. Empty retains the saved password. |
 
@@ -579,10 +631,11 @@ For fixed partner connections, fixed room codes and your own TURN server. You ca
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
+| **Allow friends in the home network** (`friend_origins`) | Empty (off) | Admins only. Enter one HTTPS host per entry, with port (default 443). Both sides must allow each other. Paths, HTTP, wildcards and networks are refused. Only friend requests can use these grants. |
 | **Turn on fixed partner connection** (`remote_enabled`) | Off | Enables a fixed connection to another Home Assistant instance without an invitation code. |
 | **Connection type** (`remote_provider`) | Nabu Casa or detected from your own external URL | Sets how to reach the partner. Available options are Nabu Casa, Cloudflare Tunnel, Tailscale and a custom URL. |
 | **Partner name** (`remote_name`) | `Buddy (remote)` | Names the fixed partner in the station list. |
-| **Partner address** (`remote_url`) | Empty | Address of the reachable partner Home Assistant instance, starting with `http://` or `https://`. |
+| **Partner address** (`remote_url`) | Empty | Address where the partner's Home Assistant can be reached, with `https://`. For a new address, `http://` only works with an IP address from the home network or Tailscale, not with a name. An `http://` address that is already saved keeps working. |
 | **Shared key** (`shared_secret`) | Empty | Authenticates the fixed connection. Both sides enter the same key. |
 
 ### Own addresses
@@ -645,7 +698,7 @@ These fields use existing Home Assistant services for call alerts and visitor ph
 | **Keep visitor snapshots for** (`snapshot_retention_days`) | 14 days | Deletes older visitor snapshots. A value of 0 disables time-based deletion. |
 | **Keep call transcripts for** (`transcript_retention_days`) | 30 days | Deletes older saved call transcripts. A value of 0 disables time-based deletion. |
 | **Hide call summaries in HA sensor** (`summary_sensor_privacy`) | Off | Hides caller names and AI summaries from the Home Assistant sensor and its attributes. |
-| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. For Xplora, a generic alert replaces the watch name and message text. |
+| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. For incoming Xplora messages, a generic alert replaces the watch name and message text. Baby monitor alerts on phones, Echo and Xplora omit device names. |
 | **Send messenger read receipts** (`messenger_send_read_receipts`) | Off | 🌍 Sends read receipts to chat partners on supported messenger modules. |
 | **Send messenger typing indicators** (`messenger_send_typing`) | Off | 🌍 Shows chat partners when you are typing on supported messenger modules. The draft stays local. |
 | **Archive messenger chats in SQLite database** (`messenger_archive_enabled`) | Off | Stores incoming, outgoing and viewed messenger messages locally in `.storage/chatassistant_archive.sqlite3` for history and search. |

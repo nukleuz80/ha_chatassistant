@@ -232,7 +232,7 @@ class TranscriptCoordinator:
         entries = self._mgr._session_transcripts.pop(key, [])
         if not entries:
             return
-        if self._mgr.ai_summary_enabled:
+        if self._mgr.ai_summary_enabled and analysis_allowed:
             full_transcript = "\n".join(
                 f"{entry['sender']}: {entry['text']}" for entry in entries
             )

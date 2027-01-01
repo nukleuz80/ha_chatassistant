@@ -11,11 +11,13 @@ import hmac
 import json
 import logging
 import platform
+import re
 import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import brainstorm_bridge
@@ -30,6 +32,7 @@ from .announce import (
 from .babyphone import Babyphones
 from .call_log import CallLog
 from .call_media import prune_media
+from .camera_talk import CameraTalk
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -67,6 +70,8 @@ from .const import (
     CONF_PHONE_HOST,
     CONF_PHONE_SECRET,
     CONF_PHONE_WS_PORT,
+    CONF_PHONEBOOK_ENTRY,
+    CONF_PHONEBOOK_HOST,
     CONF_PUSH_EVENTS,
     CONF_PUSH_OWN_USER_ONLY,
     CONF_PUSH_REPLIES,
@@ -155,6 +160,7 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
+_PHONE_NUMBER = re.compile(r"[+*#()\d\s/.-]{3,}")
 
 # Characters of a transcript sent to the conversation agent and kept on the sensor
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
@@ -258,6 +264,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._asymmetric_poll_task: asyncio.Task[None] | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
         self.cameras: list[dict[str, str]] = []
+        self.camera_talks: dict[
+            tuple[str, int], tuple[CameraTalk, asyncio.Task[None]]
+        ] = {}
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -508,9 +517,24 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             str(options.get(CONF_PHONE_SECRET) or "").strip(),
         )
         self.phone.phonebook.configure(
-            login_from_options(self.hass, options) if self.phone.enabled else None,
+            login_from_options(options) if self.phone.enabled else None,
             carddav_from_options(options),
         )
+        if (
+            self.phone.enabled
+            and options.get(CONF_PHONEBOOK_ENTRY)
+            and not options.get(CONF_PHONEBOOK_HOST)
+        ):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                "phonebook_login_needed",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="phonebook_login_needed",
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, "phonebook_login_needed")
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, False)
         self.brainstorm_auto_suggestions = bool(
@@ -824,9 +848,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             )
             if summary and not summary.startswith("Sorry, I had a problem"):
                 _LOGGER.debug("AI call summary generated (%d characters)", len(summary))
+                # Sensor attribute and event are recorded: never a phone number
+                public_caller = (
+                    "Unbekannt" if _PHONE_NUMBER.fullmatch(caller_name) else caller_name
+                )
                 self.last_call_summary = {
                     "summary": summary,
-                    "caller": caller_name,
+                    "caller": public_caller,
                     "timestamp": time.time(),
                     "agent_used": self.conversation_agent or "default",
                 }
@@ -836,7 +864,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.hass.bus.async_fire(
                     f"{DOMAIN}_ai_summary_ready",
                     {
-                        "caller": caller_name,
+                        "caller": public_caller,
                         "timestamp": self.last_call_summary["timestamp"],
                     },
                 )
@@ -1266,7 +1294,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         own_calls = [
             rec
-            for rec in self.call_log.records(None, user_id, is_admin=False)
+            for rec in self.call_log.records(
+                None, user_id, is_admin=False, areas=self.access.areas(user_id)
+            )
             if any(
                 not p.get("remote")
                 and (
@@ -1418,6 +1448,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for source in list(self.babyphones.sessions):
             self.babyphones.stop(source)
         await self.babyphones.stop_music()
+        if talks := [task for _, task in self.camera_talks.values()]:
+            for task in talks:
+                if not task.cancelling():
+                    task.cancel()
+            await asyncio.gather(*talks, return_exceptions=True)
         self.brainstorm_auto_suggestions = False
         if self.scheduled_announcements:
             await self.scheduled_announcements.async_stop()

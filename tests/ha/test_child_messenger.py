@@ -34,6 +34,7 @@ async def test_child_messenger(
     hass_ws_client: Any,
     hass_read_only_user: Any,
     hass_read_only_access_token: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Exercise the options flow, the card API and a still-open subscription."""
     assert await async_setup_component(hass, "websocket_api", {})
@@ -89,7 +90,12 @@ async def test_child_messenger(
         assert saved["type"] == "create_entry"
         await hass.async_block_till_done()
 
-    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    # Reading the modules without contacts is quiet: no tab, no logged error
+    assert (await command("modules"))["result"] == []
+    assert "Unauthorized" not in caplog.text
+    for action in ("subscribe", "chats"):
+        response = await command(action)
+        assert response["error"]["code"] == "unauthorized", response
     uid = hass_read_only_user.id
     await configure(user=uid, contacts=["11"])
     assert entry.options[CONF_CHILD_MESSENGER] == {
@@ -259,9 +265,9 @@ async def test_child_messenger(
     assert "private" not in str(event)
     assert not hub.child_contacts("different-user", 55)
     module._user_id = None
-    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    assert (await command("modules"))["result"] == []
     module._user_id = 99
-    assert (await command("modules"))["error"]["code"] == "unauthorized"
+    assert (await command("modules"))["result"] == []
     module._user_id = 55
     await configure(user=uid, contacts=[])
     emit()
@@ -487,7 +493,10 @@ async def test_child_unread(
         return (await asyncio.wait_for(child.receive_json(), 3))["event"]["total"]
 
     emit()
-    assert (await command("subscribe_unread"))["error"]["code"] == "unauthorized"
+    # Without contacts the sidebar counter subscribes quietly and hears nothing
+    assert (await command("subscribe_unread"))["success"]
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(child.receive_json(), 0.2)
     grant()
     emit()
     assert (await command("subscribe_unread"))["success"]

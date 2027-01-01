@@ -31,6 +31,8 @@
 
 **Hilfe**
 - [Fehlerbehebung & FAQ](Fehlerbehebung-und-FAQ)
+- [Discord](https://discord.gg/DEp8PMKRex)
+- [Matrix](https://matrix.to/#/#chatassistant:matrix.org)
 
 </details>
 
@@ -65,5 +67,7 @@
 
 **Help**
 - [Troubleshooting & FAQ](Troubleshooting-and-FAQ)
+- [Discord](https://discord.gg/DEp8PMKRex)
+- [Matrix](https://matrix.to/#/#chatassistant:matrix.org)
 
 </details>

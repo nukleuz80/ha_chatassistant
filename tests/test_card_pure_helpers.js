@@ -65,12 +65,51 @@ for (const name of [
   'caMsgHighlight',
   'caMsgSearchSnippet',
   'caMsgInitials',
+  'caPhoneNumber',
+  'caLocalImagePath',
+  'caKidsContacts',
+  'caKidsPhoto',
   'caMsgLinksOf',
   'caMsgHost',
   'caMsgFileIcon',
 ]) {
   vm.runInContext(extractFn(name), sandbox);
 }
+
+vm.runInContext(src.match(/const CA_PHONE_NUMBER_RE = .*;/)[0], sandbox);
+
+test('Kids contacts keep only individual targets in the configured order', () => {
+  assert.equal(sandbox.caKidsContacts({ station: 'one' }).length, 0);
+  const items = sandbox.caKidsContacts([
+    null, {}, { station: '  ' }, { number: 'no' }, { number: ['42'] }, { station: 'all' },
+    { station: 'one', number: '42' }, { number: '1'.repeat(33) },
+    { station: ' one ', name: ' First ', photo: 'person.demo' },
+    { number: '+1 (202) 555-0101', mode: 'video' },
+    { station: 'remote_f_demo', mode: 'audio' },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items)), [
+    { station: 'one', number: '', name: 'First', photo: 'person.demo', mode: 'video' },
+    { station: '', number: '+12025550101', name: '', photo: '', mode: 'audio' },
+    { station: 'remote_f_demo', number: '', name: '', photo: '', mode: 'audio' },
+  ]);
+  assert.equal(sandbox.caKidsContacts(Array.from({ length: 25 }, (_, i) => ({ station: String(i) }))).length, 24);
+});
+
+test('Kids photos only use local paths, including pictures resolved from entities', () => {
+  const hass = {
+    hassUrl: (path) => '/base' + path,
+    states: {
+      'image.demo': { attributes: { entity_picture: '/api/image/demo' } },
+      'person.demo': { attributes: { entity_picture: 'https://example.invalid/photo' } },
+    },
+  };
+  assert.equal(sandbox.caKidsPhoto(hass, 'image.demo'), '/base/api/image/demo');
+  assert.equal(sandbox.caKidsPhoto(hass, '/local/photo.jpg'), '/base/local/photo.jpg');
+  for (const value of ['person.demo', 'person.missing', 'https://example.invalid', '//example.invalid',
+    '/\\example.invalid', '/\n/example.invalid', '/\t/example.invalid', 'data:image/png;base64,AA==']) {
+    assert.equal(sandbox.caKidsPhoto(hass, value), '');
+  }
+});
 
 test('caEscape handles HTML/script payloads, nullish values, and long texts', () => {
   assert.equal(sandbox.caEscape(null), '');
@@ -173,7 +212,22 @@ test('caCompareVersions, caDoorbellDelays, and caQuietUntil cover boundaries', (
   assert.equal(sandbox.caCompareVersions('2.76.0-beta.1', '2.76.0'), -1);
   assert.equal(sandbox.caCompareVersions('2.76.0', '2.76.0-beta.1'), 1);
   assert.equal(sandbox.caCompareVersions('1.10.0', '1.2.0'), 1);
-  assert.equal(sandbox.caCompareVersions('', '0.0.1'), -1);
+  assert.ok(Number.isNaN(sandbox.caCompareVersions('', '0.0.1')));
+  // Pre-releases by SemVer, numbers as numbers (Brainstorm 996e327d).
+  const cmp = sandbox.caCompareVersions;
+  assert.equal(cmp('1.1.0-rc.9', '1.1.0-rc.14'), -1);
+  assert.equal(cmp('1.1.0-rc.14', '1.1.0-rc.9'), 1);
+  assert.equal(cmp('1.1.0-beta.9', '1.1.0-rc.1'), -1);
+  assert.equal(cmp('1.1.0-rc.14', '1.1.0'), -1);
+  assert.equal(cmp('1.1.0', '1.1.0-rc.14'), 1);
+  assert.equal(cmp('1.1.0-rc.14', '1.1.0-rc.14'), 0);
+  assert.equal(cmp('1.1.0-rc', '1.1.0-rc.1'), -1);
+  assert.equal(cmp('1.1.0-rc.1', '1.1.0-rc.x'), -1);
+  assert.equal(cmp('v1.0.3', '1.0.3+build.5'), 0);
+  for (const junk of ['Unsinn', '1.1', '1.1.0-', '1.1.0-rc..1', null, undefined, '1.x.0']) {
+    assert.ok(Number.isNaN(cmp(junk, '1.1.0')), String(junk));
+    assert.ok(Number.isNaN(cmp('1.1.0', junk)), String(junk));
+  }
 
   assert.deepEqual(JSON.parse(JSON.stringify(sandbox.caDoorbellDelays(5))), { fallback: 6000, giveUp: 8000 });
   assert.deepEqual(JSON.parse(JSON.stringify(sandbox.caDoorbellDelays(45))), { fallback: 15000, giveUp: 25000 });
@@ -187,4 +241,36 @@ test('caCompareVersions, caDoorbellDelays, and caQuietUntil cover boundaries', (
   assert.equal(sandbox.caQuietUntil('morning', base), new Date(2026, 11, 15, 7, 0, 0, 0).getTime());
   assert.equal(sandbox.caQuietUntil('always', base), null);
   assert.equal(sandbox.caQuietUntil('unknown', base), null);
+});
+
+test('the old-version note follows SemVer and stays quiet for unreadable versions', () => {
+  const at = src.indexOf('  _selfVersionNote() {');
+  const end = src.indexOf('\n  }\n', at) + 4;
+  assert.ok(at > 0 && end > at);
+  const note = (card, integ, protocol = {}) => {
+    const ctx = {
+      CA_VERSION: card, CA_PROTOCOL: 2, CA_MIN_PROTOCOL: 1,
+      caCompareVersions: sandbox.caCompareVersions, caEscape: sandbox.caEscape,
+      caT: (text, ...args) => text.replace(/\{(\d)\}/g, (_, i) => args[i]),
+    };
+    vm.createContext(ctx);
+    const fn = vm.runInContext(`(function ${src.slice(at + 2, end)})`, ctx);
+    return fn.call({ _integrationInfo: { version: integ, ...protocol } });
+  };
+  // rc.9 → rc.14: the page is old and offers the reload button.
+  const older = note('1.1.0-rc.9', '1.1.0-rc.14');
+  assert.match(older, /Installiert ist v1\.1\.0-rc\.14/);
+  assert.match(older, /btnReloadCard/);
+  // rc.14 card on a rc.9 integration: waiting for the restart, no button.
+  const newer = note('1.1.0-rc.14', '1.1.0-rc.9');
+  assert.match(newer, /Nach dem nächsten Neustart/);
+  assert.doesNotMatch(newer, /btnReloadCard/);
+  assert.match(note('1.1.0-beta.9', '1.1.0-rc.1'), /btnReloadCard/);
+  assert.match(note('1.1.0-rc.14', '1.1.0'), /btnReloadCard/);
+  assert.equal(note('1.1.0', '1.1.0'), '');
+  assert.equal(note('1.1.0', 'Unsinn'), '');
+  assert.equal(note('dev', '1.1.0'), '');
+  // A protocol break still shows, its direction taken from the protocol.
+  assert.match(note('dev', '1.1.0', { min_protocol: 3 }), /btnReloadCard/);
+  assert.doesNotMatch(note('dev', '1.1.0', { protocol: 0 }), /btnReloadCard/);
 });
