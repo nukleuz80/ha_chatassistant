@@ -989,7 +989,9 @@ class Dialog:
                     await self.visit.manager.save(
                         self.entries, set(), "", self.t["title"], set(), notify=False
                     )
-            if ask and self.visit.profile.opener:
+            if ask and (
+                self.visit.profile.opener or self.settings.get("flow") == "custom"
+            ):
                 self.ensure_active()
                 self.stage = "finish/decision"
                 await self.ask_inside()

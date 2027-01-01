@@ -444,7 +444,7 @@ async def test_finish_after_conversation(
     profile.unlock_script = "script.door_open"
     profile.timeout_s = 0.05
     steps = []
-    hass.bus.async_listen(
+    unsub = hass.bus.async_listen(
         "chatassistant_door_step", callback(lambda e: steps.append(e.data["step"]))
     )
 
@@ -484,57 +484,131 @@ async def test_finish_after_conversation(
     else:
         assert f"finish/{slow} (TimeoutError)" in caplog.text
         assert ("save_failed" if slow == "save" else "delivery_failed") in steps
+    unsub()
+    assert manager.visit is manager.dialog is None
+    await manager.unload()
 
 
 @pytest.mark.parametrize("language", ["de", "en"])
-@pytest.mark.parametrize("has_opener", [False, True])
+@pytest.mark.parametrize("mode", ["no_opener", "opener", "custom_no_opener"])
 async def test_no_open_question_without_opener(
-    hass: HomeAssistant, language: str, has_opener: bool
+    hass: HomeAssistant, language: str, mode: str
 ) -> None:
-    """Only profiles with a door opener ask whether to open the door."""
+    """Standard flow skips the open-door question without opener; custom keeps it."""
+    hass.config.language = language
     manager = DoorbellManager(hass, lambda *_: 0)
     raw = deepcopy(PROFILE)
-    if has_opener:
+    raw["assistant"] = {
+        **raw["assistant"],
+        "targets": ["notify.mobile_app_example", "media_player.example"],
+    }
+    if mode == "opener":
         raw["actions"] = {"unlock_script": "script.door_open"}
+    elif mode == "custom_no_opener":
+        raw["assistant"] = {**raw["assistant"], "flow": "custom"}
     profile = manager.configure({"doorbell_profiles": [raw]})[0]
-    decisions: list[str] = []
-    hass.bus.async_listen(
-        "chatassistant_door_decision",
-        callback(lambda e: decisions.append(e.data["state"])),
+    hass.states.async_set("person.example", "home")
+    woke: list[tuple[str, float]] = []
+    manager.on_question = lambda prof, seconds: woke.append((prof.id, seconds))
+    messages: list[str] = []
+    spoken_inside: list[str] = []
+    hass.services.async_register(
+        "notify", "mobile_app_example", lambda c: messages.append(c.data["message"])
     )
+    hass.services.async_register(
+        "tts", "speak", lambda c: spoken_inside.append(c.data["message"])
+    )
+    decisions: list[str] = []
+
+    async def decide(event: Any) -> None:
+        decisions.append(event.data["state"])
+        if event.data["state"] == "requested" and manager.dialog:
+            manager.dialog.decide(event.data["session"], True)
+
+    unsub_dec = hass.bus.async_listen("chatassistant_door_decision", decide)
     pipeline = SimpleNamespace(
         id="test",
         language=language,
         tts_engine="tts.test",
         tts_language=language,
+        tts_voice=None,
         stt_engine="stt.test",
         stt_language=language,
     )
-    vocab = Identity()
+    played: list[str] = []
 
-    async def talk(*_: Any) -> bool:
-        return True
+    async def play(data: bytes, started: Callable[[], None]) -> None:
+        started()
+        played.append(data.decode())
 
-    async def decide(self: door_dialog.Dialog) -> None:
-        self.hass.bus.async_fire(
-            "chatassistant_door_decision",
-            {"session": self.session, "state": "requested"},
+    async def synthesize(text: str, *args: Any) -> tuple[str, bytes]:
+        return "wav", text.encode()
+
+    speaker = MagicMock()
+    speaker.get_entity.return_value.async_get_tts_audio = synthesize
+    audio = AsyncMock()
+    audio.play.side_effect = play
+    audio.listen.return_value = (b"pcm", time.time())
+    answers = ["Max Mustermann", "Anna"] if language == "de" else ["John Doe", "Anna"]
+    if mode == "custom_no_opener":
+        custom_flow = {
+            "start": "wait",
+            "steps": [
+                {
+                    "id": "wait",
+                    "text": "Wait here" if language == "en" else "Bitte warten",
+                    "expect": "end",
+                    "decision": True,
+                }
+            ],
+        }
+        manager.flows = SimpleNamespace(
+            access=AsyncMock(return_value={"flow": custom_flow})
         )
 
-    with (
-        patch.object(_dialog, "get_pipeline", return_value=pipeline),
-        patch.object(_dialog, "vocabulary", return_value=vocab),
-        patch.object(_dialog, "open_audio"),
-        patch.object(_dialog.Dialog, "interactive", talk),
-        patch.object(_dialog.Dialog, "ask_inside", decide),
-    ):
-        manager._ring(profile, {"event_id": "ring"}, test=False)
-        await asyncio.gather(*manager.dialog_tasks)
-        await hass.async_block_till_done()
+    try:
+        with (
+            patch.object(_dialog, "get_pipeline", return_value=pipeline),
+            patch.object(_dialog, "get_speaker", speaker.get_entity),
+            patch.object(_dialog, "open_audio") as transport,
+            patch.object(_dialog, "Transcriber") as transcriber,
+        ):
+            transport.return_value.__aenter__.return_value = audio
+            transcriber.return_value.async_transcribe_stream = AsyncMock(
+                side_effect=answers
+            )
+            manager._ring(profile, {"event_id": "ring"}, test=False)
+            await asyncio.gather(*manager.dialog_tasks)
+            await hass.async_block_till_done()
 
-    assert bool(decisions) is has_opener
-    assert manager.visit is manager.dialog is None
-    await manager.unload()
+        open_text = (
+            "Should the door be opened?"
+            if language == "en"
+            else "Soll die Tür geöffnet werden?"
+        )
+        wait_text = (
+            "Wait here"
+            if mode == "custom_no_opener" and language == "en"
+            else "Bitte warten"
+            if mode == "custom_no_opener"
+            else "Please wait a moment."
+            if language == "en"
+            else "Bitte warten Sie einen Moment."
+        )
+        assert played[-1] == wait_text
+        assert all(
+            "open" not in line.casefold() and "geöffnet" not in line.casefold()
+            for line in played
+        )
+        expect_question = mode in ("opener", "custom_no_opener")
+        assert (open_text in messages) is expect_question
+        assert (open_text in spoken_inside) is expect_question
+        assert decisions == (["requested", "yes"] if expect_question else [])
+        assert woke == ([("front", _dialog.QUESTION_S)] if expect_question else [])
+    finally:
+        unsub_dec()
+        assert manager.visit is manager.dialog is None
+        await manager.unload()
 
 
 @pytest.mark.parametrize("reason", ["unload", "accept", "timeout"])
