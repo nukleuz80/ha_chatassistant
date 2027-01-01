@@ -166,18 +166,19 @@ def _soft_limit(value: float, threshold: float = 0.6, ceiling: float = 0.7) -> f
 class _LiveAudioFilter:
     """Lightweight streaming filter for live microphone audio (no look-ahead)."""
 
-    def __init__(self, rate: int = 16000) -> None:
+    def __init__(self, rate: int = 16000, *, gain: float = 1.0) -> None:
         dt = 1.0 / max(1, rate)
         rc_hp = 1.0 / (2.0 * math.pi * 160.0)
         rc_lp = 1.0 / (2.0 * math.pi * 4500.0)
         self._alpha_hp = rc_hp / (rc_hp + dt)
         self._alpha_lp = dt / (rc_lp + dt)
+        self._gain = gain
         self._hp_x = 0.0
         self._hp_y = 0.0
         self._lp_y = 0.0
 
     def process(self, pcm: bytes) -> bytes:
-        """Apply high-pass, treble roll-off, and soft peak limiting."""
+        """Apply high-pass, treble roll-off, optional gain, and soft peak limiting."""
         if not pcm:
             return pcm
         samples = array("h", pcm)
@@ -185,6 +186,7 @@ class _LiveAudioFilter:
             samples.byteswap()
         alpha_hp = self._alpha_hp
         alpha_lp = self._alpha_lp
+        gain = self._gain
         hp_x = self._hp_x
         hp_y = self._hp_y
         lp_y = self._lp_y
@@ -193,7 +195,7 @@ class _LiveAudioFilter:
             hp_y = alpha_hp * (hp_y + x - hp_x)
             hp_x = x
             lp_y += alpha_lp * (hp_y - lp_y)
-            out = _soft_limit(lp_y)
+            out = _soft_limit(lp_y * gain)
             samples[idx] = max(-32768, min(32767, round(out * 32767.0)))
         self._hp_x = hp_x
         self._hp_y = hp_y
@@ -218,6 +220,25 @@ def _measure_pcm(pcm: bytes) -> tuple[float, int]:
         if mag >= 32767:
             clipped += 1
     return peak / 32768.0, clipped
+
+
+def _soft_start_pcm(pcm: bytes, rate: int) -> bytes:
+    """Prepend 20 ms silence and apply 15 ms fade-in/out to avoid switch-on clicks."""
+    if not pcm:
+        return pcm
+    samples = array("h", pcm)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    fade = min(len(samples) // 2, max(1, int(rate * 0.015)))
+    for i in range(fade):
+        scale = i / fade
+        samples[i] = round(samples[i] * scale)
+        samples[-1 - i] = round(samples[-1 - i] * scale)
+    lead_zeros = array("h", [0] * max(1, int(rate * 0.020)))
+    combined = lead_zeros + samples
+    if sys.byteorder == "big":
+        combined.byteswap()
+    return combined.tobytes()
 
 
 class CameraTalk:
@@ -392,7 +413,8 @@ class CameraTalk:
         if not pcm:
             raise ValueError("no speech")
         raw_peak, _ = _measure_pcm(pcm)
-        pcm = _LiveAudioFilter(self.rate).process(pcm)
+        pcm = _LiveAudioFilter(self.rate, gain=0.45).process(pcm)
+        pcm = _soft_start_pcm(pcm, self.rate)
         filtered_peak, clipped = _measure_pcm(pcm)
         self.expected_duration_s = len(pcm) / 2 / self.rate
         size = self.samples * 2
@@ -455,7 +477,7 @@ class CameraTalk:
         phase = "ended"
         failed: Exception | None = None
         try:
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(15):
                 await self._open()
             if audio is None and self.rate != 16000:
                 raise ValueError("unsupported microphone rate")

@@ -683,3 +683,8 @@ async def test_reolink_speak_uses_live_filter_paces_and_logs(
     # Debug telemetry logged without spoken text
     assert "Reolink spoken sentence:" in caplog.text
     assert "clipped=0" in caplog.text
+    # First encoded block starts with silent lead-in (zero sample) to prevent click
+    assert wire.blocks[0][:2] == b"\x00\x00"
+    # Lower gain keeps sentence peak clearly below 0.5
+    filtered = array("h", reolink._LiveAudioFilter(16000, gain=0.45).process(hot_pcm))
+    assert max(abs(x) for x in filtered) / 32768.0 < 0.5
