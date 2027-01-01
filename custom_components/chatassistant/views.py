@@ -226,6 +226,22 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         exists = await self.hass.async_add_executor_job(path.is_file)
         if not exists:
             return web.Response(status=404)
+        if restricted and request.query.get("thumb") == "1":
+            from .snapshots import make_preview_bytes
+
+            preview = await self.hass.async_add_executor_job(
+                make_preview_bytes, self.hass, filename
+            )
+            if preview is None:
+                return web.Response(status=404)
+            return web.Response(
+                body=preview,
+                headers={
+                    "Cache-Control": "no-store",
+                    "Content-Type": "image/jpeg",
+                    "X-Content-Type-Options": "nosniff",
+                },
+            )
         return web.FileResponse(
             path,
             headers={

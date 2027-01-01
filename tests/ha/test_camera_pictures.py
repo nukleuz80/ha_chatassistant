@@ -488,3 +488,118 @@ async def test_camera_picture_toggles_in_options_flow(hass: HomeAssistant) -> No
     assert result["type"] == "create_entry"
     saved_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_opt")
     assert saved_cam["take_pictures"] is False
+
+
+async def test_camera_pictures_manage_list_thumb_keep_and_bulk_delete(
+    hass: HomeAssistant,
+    hass_ws_client,
+    hass_client,
+    hass_read_only_access_token: str,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from custom_components.chatassistant.const import (
+        CAM_KEEP_MAX,
+        CONF_SNAPSHOT_RETENTION_DAYS,
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={CONF_SNAPSHOT_RETENTION_DAYS: 21},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_mgr",
+            "name": "FrontMgr",
+            "kind": "doorbell",
+            "live": {"camera_entity": "camera.front_mgr"},
+            "enabled": True,
+        }
+    )
+    manager.doorbells.profiles = [prof]
+
+    admin_client = await hass_ws_client(hass)
+    user_client = await hass_ws_client(hass, hass_read_only_access_token)
+    await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+    await user_client.send_json({"id": 2, "type": "chatassistant/register", "station_id": "st2", "name": "User"})
+    assert (await user_client.receive_json())["success"]
+
+    jpg = _jpeg_bytes()
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        c1, _, _ = snapshots.save_cam_snapshot(hass, "1" * 32, jpg)
+        d1_url, _ = snapshots.save_door_snapshot_with_pruned(hass, "2" * 32, jpg)
+        d1 = d1_url.rsplit("/", 1)[-1]
+        # Unindexed file on disk (missing index entry)
+        u1, _, _ = snapshots.save_cam_snapshot(hass, "3" * 32, jpg)
+
+        await manager.snapshot_index.async_add(c1, "bell_mgr", "manual", 1000.0)
+        await manager.snapshot_index.async_add(d1, "deleted_cam", "ring", 2000.0)
+
+        # Non-admin rejected for all management commands
+        await user_client.send_json({"id": 3, "type": "chatassistant/camera_pictures", "station_id": "st2"})
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+        await user_client.send_json(
+            {"id": 4, "type": "chatassistant/camera_picture_keep", "station_id": "st2", "filename": c1, "kept": True}
+        )
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+        await user_client.send_json(
+            {"id": 5, "type": "chatassistant/camera_pictures_delete", "station_id": "st2", "filenames": [c1]}
+        )
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+
+        # Paginated list (limit=2)
+        await admin_client.send_json(
+            {"id": 6, "type": "chatassistant/camera_pictures", "station_id": "st1", "offset": 0, "limit": 2}
+        )
+        res1 = await admin_client.receive_json()
+        assert res1["success"]
+        assert len(res1["result"]["items"]) == 2
+        assert res1["result"]["total"] == 3
+        assert res1["result"]["has_more"] is True
+        assert res1["result"]["stats"]["retention_days"] == 21
+        assert res1["result"]["stats"]["keep_max"] == CAM_KEEP_MAX
+
+        # Filter by kind=ring includes deleted camera picture
+        await admin_client.send_json(
+            {"id": 7, "type": "chatassistant/camera_pictures", "station_id": "st1", "kind": "ring"}
+        )
+        ring_res = await admin_client.receive_json()
+        assert ring_res["success"]
+        assert [i["filename"] for i in ring_res["result"]["items"]] == [d1]
+
+        # Thumbnail preview via HTTP view without writing extra disk files
+        http_client = await hass_client()
+        thumb_resp = await http_client.get(f"/api/chatassistant/snapshot/{c1}?thumb=1")
+        assert thumb_resp.status == 200
+        assert thumb_resp.headers["Cache-Control"] == "no-store"
+        assert thumb_resp.content_type == "image/jpeg"
+        assert len(list(tmp_path.iterdir())) == 3
+
+        # Keep & keep limit
+        await admin_client.send_json(
+            {"id": 8, "type": "chatassistant/camera_picture_keep", "station_id": "st1", "filename": u1, "kept": True}
+        )
+        assert (await admin_client.receive_json())["result"] == {"filename": u1, "kept": True}
+        for i in range(CAM_KEEP_MAX - 1):
+            await manager.snapshot_index.async_add(f"cam_{i:032x}.jpg", "bell_mgr", "manual", float(i), kept=True)
+        await admin_client.send_json(
+            {"id": 9, "type": "chatassistant/camera_picture_keep", "station_id": "st1", "filename": c1, "kept": True}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "keep_limit"
+
+        # Bulk delete
+        await admin_client.send_json(
+            {"id": 10, "type": "chatassistant/camera_pictures_delete", "station_id": "st1", "filenames": [c1, d1]}
+        )
+        del_res = await admin_client.receive_json()
+        assert del_res["success"]
+        assert del_res["result"]["count"] == 2
+        assert not (tmp_path / c1).exists()
+        assert not (tmp_path / d1).exists()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from io import BytesIO
 import logging
 import os
 from pathlib import Path
@@ -161,6 +162,49 @@ def delete_snapshot(hass: HomeAssistant, filename: str) -> bool:
         _LOGGER.warning("Could not delete snapshot (%s)", type(err).__name__)
         return False
     return True
+
+
+def list_cam_and_door_files(hass: HomeAssistant) -> list[tuple[str, int, float]]:
+    """Return (filename, size_bytes, mtime) for stored cam_* and door_* files."""
+    directory = snapshot_dir(hass)
+    if not directory.is_dir():
+        return []
+    result: list[tuple[str, int, float]] = []
+    for entry in directory.iterdir():
+        name = entry.name
+        if not name.startswith(("cam_", "door_")):
+            continue
+        if not re.match(SNAPSHOT_FILENAME_RE, name):
+            continue
+        try:
+            stat = entry.stat()
+        except OSError:
+            continue
+        if entry.is_file():
+            result.append((name, stat.st_size, stat.st_mtime))
+    return result
+
+
+def make_preview_bytes(
+    hass: HomeAssistant, filename: str, *, max_size: int = 360
+) -> bytes | None:
+    """Generate an in-memory JPEG thumbnail in the executor without disk writes."""
+    raw = read_snapshot_bytes(hass, filename)
+    if raw is None:
+        return None
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(BytesIO(raw)) as img:
+            transposed = ImageOps.exif_transpose(img)
+            transposed.thumbnail((max_size, max_size))
+            if transposed.mode not in ("RGB", "L"):
+                transposed = transposed.convert("RGB")
+            out = BytesIO()
+            transposed.save(out, format="JPEG", quality=75)
+            return out.getvalue()
+    except Exception:  # noqa: BLE001 - invalid/unsupported image bytes
+        return None
 
 
 def prune_snapshots_removed(

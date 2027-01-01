@@ -245,3 +245,86 @@ test("caBindCameraPictureSettings saves toggles via WS and triggers update", asy
   assert.equal(camera.ring_picture, true);
   assert.equal(updated, 2);
 });
+
+test("caOpenPicturesDialog loads pages, filters, and bulk deletes", async () => {
+  const calls = [];
+  const makeNode = (id = "") => ({
+    id,
+    hidden: false,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    textContent: "",
+    value: "",
+    style: {},
+    children: [],
+    onclick: null,
+    onchange: null,
+    append(...nodes) { this.children.push(...nodes); },
+    addEventListener() {},
+    close() {},
+    remove() {},
+    showModal() {},
+    querySelector(sel) { return nodes[sel] || makeNode(sel); },
+    querySelectorAll() { return []; },
+  });
+  const nodes = {
+    ".modal-close": makeNode("close"),
+    "#picsStats": makeNode("stats"),
+    "#picsFilterCam": makeNode("cam"),
+    "#picsFilterKind": makeNode("kind"),
+    "#picsSelectBtn": makeNode("select"),
+    "#picsDeleteSelBtn": makeNode("delSel"),
+    "#picsGrid": makeNode("grid"),
+    "#picsMoreBtn": makeNode("more"),
+  };
+  const dialogEl = makeNode("dialog");
+  dialogEl.querySelector = (sel) => nodes[sel] || makeNode(sel);
+  const shadowRoot = { append() {} };
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      if (msg.type === "chatassistant/camera_pictures") {
+        return {
+          items: [
+            {
+              filename: "cam_1.jpg",
+              url: "/api/chatassistant/snapshot/cam_1.jpg",
+              thumb_url: "/api/chatassistant/snapshot/cam_1.jpg?thumb=1",
+              profile_id: "cam1",
+              camera_name: "Front",
+              kind: "manual",
+              timestamp: 1700000000,
+              kept: false,
+              size_bytes: 1024,
+            },
+          ],
+          total: 1,
+          filtered_total: 1,
+          has_more: false,
+          stats: { total_count: 1, total_bytes: 1024, kept_count: 0, keep_max: 50, retention_days: 14 },
+          cameras: [{ id: "cam1", name: "Front" }],
+        };
+      }
+      return {};
+    },
+  };
+  const context = {
+    caT: (t, ...args) => t.replace(/\{(\d+)\}/g, (_, i) => args[i] ?? ""),
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: async () => true,
+    caSignedUrls: () => ({ get: async (_h, url) => `${url}?authSig=ok` }),
+    document: { createElement: (tag) => (tag === "dialog" ? dialogEl : makeNode(tag)) },
+  };
+  const { caOpenPicturesDialog } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caOpenPicturesDialog })`,
+    context,
+  );
+
+  await caOpenPicturesDialog({ hass, shadowRoot, stationId: "st1" });
+  assert.equal(calls[0].type, "chatassistant/camera_pictures");
+  assert.equal(calls[0].limit, 24);
+  assert.match(nodes["#picsStats"].textContent, /1 Bilder/);
+  assert.equal(nodes["#picsMoreBtn"].hidden, true);
+});
