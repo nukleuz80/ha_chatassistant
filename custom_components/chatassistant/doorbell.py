@@ -1765,6 +1765,8 @@ async def _ring_picture(
     from .messenger_action import async_validate_picture
 
     limit = RING_TIMEOUT if timeout is None else timeout
+    event_interval = min(0.25, max(0.005, limit / 4))
+    fetch_timeout = max(1, int(limit))
 
     async def read(entity: str, event: bool) -> OutgoingMedia | None:
         if event:
@@ -1794,7 +1796,7 @@ async def _ring_picture(
                             async_get_image as event_image,
                         )
 
-                        picture = await event_image(hass, entity, timeout=limit)
+                        picture = await event_image(hass, entity, timeout=fetch_timeout)
                         media = await async_validate_picture(
                             hass, picture.content, picture.content_type
                         )
@@ -1807,7 +1809,7 @@ async def _ring_picture(
                         )
                         if errors >= RING_CAMERA_RETRIES:
                             return None
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(event_interval)
 
         from homeassistant.components.camera import async_get_image
 
@@ -1816,7 +1818,7 @@ async def _ring_picture(
         # the first sample or a repeat of it, even on a camera-only door.
         baseline = None
         errors = 0
-        attempt_timeout = min(limit, 5.0)
+        attempt_timeout = max(1, min(int(limit), 5))
         while True:
             state = hass.states.get(entity)
             if state and state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
@@ -2315,7 +2317,7 @@ class DoorbellManager:
                 "camera_entity": profile.camera_entity,
                 "stations": stations,
                 "push_targets": list(profile.notify_targets),
-                **({} if test else {"ring_picture": profile.ring_picture}),
+                **({"ring_picture": True} if not test and profile.ring_picture else {}),
             },
         )
         _LOGGER.info(

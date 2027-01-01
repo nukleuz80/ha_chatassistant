@@ -1072,15 +1072,14 @@ def _camera_history(
                         status = snapshot_status.get(row.get("ring_id", ""))
                         if action == "test_ring":
                             reason = "test_ring"
-                        elif ring_picture is False:
-                            reason = "disabled"
                         elif status == "saved":
                             reason = "removed"
                         elif status in _SNAPSHOT_REASONS:
                             reason = status
+                        elif ring_picture is not True:
+                            reason = "disabled"
                         elif (
-                            ring_picture is True
-                            and now - timestamp
+                            now - timestamp
                             <= RING_TIMEOUT + RING_LATE_TIMEOUT + 5
                         ):
                             reason = "pending"

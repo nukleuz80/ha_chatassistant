@@ -380,8 +380,21 @@ async def test_camera_history_is_filtered_and_bounded(
     assert "private" not in json.dumps(events)
 
 
-async def test_camera_history_snapshot_reasons_admin_only(hass: HomeAssistant) -> None:
+async def test_camera_history_snapshot_reasons_admin_only(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
     """Missing ring snapshots expose a concise reason only to administrators."""
+    async_initialize_recorder(hass)
+    assert await async_setup_component(
+        hass,
+        "recorder",
+        {
+            "recorder": {
+                "db_url": f"sqlite:///{tmp_path / 'history.db'}",
+                "commit_interval": 0,
+            }
+        },
+    )
     await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
     from custom_components.chatassistant.ws.calls import _camera_history
 
