@@ -1,9 +1,11 @@
 """Tests for manual camera/doorbell picture capture, storage index, and sending."""
 from __future__ import annotations
 
+import asyncio
 from io import BytesIO
 import sys
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
@@ -237,8 +239,12 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         )
         assert (await admin_client.receive_json())["error"]["code"] == "picture_failed"
 
-        # Targets + Send
+        # Targets + Send (push via mobile_app notifier, off the HA event bus)
         hass.services.async_register("notify", "mobile_app_phone1", AsyncMock())
+        notifier = SimpleNamespace(async_send_message=AsyncMock())
+        hass.data.setdefault("mobile_app", {})["notify"] = notifier
+        bus_events: list[dict[str, Any]] = []
+        hass.bus.async_listen("call_service", lambda e: bus_events.append(dict(e.data)))
         await admin_client.send_json(
             {"id": 10, "type": "chatassistant/camera_picture_targets", "station_id": "st1"}
         )
@@ -246,23 +252,33 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         assert tgt_res["success"]
         assert tgt_res["result"]["phones"][0]["id"] == "notify.mobile_app_phone1"
 
-        await admin_client.send_json(
-            {
-                "id": 11,
-                "type": "chatassistant/camera_picture_send",
-                "station_id": "st1",
-                "profile_id": "front_cam",
-                "filename": filename,
-                "targets": ["notify.mobile_app_phone1", "notify.mobile_app_missing", "unknown:target"],
-            }
-        )
-        send_res = await admin_client.receive_json()
+        with patch(
+            "custom_components.chatassistant.ws.calls.xplora_phone_registrations",
+            side_effect=lambda _h, targets: (
+                {"wh1": SimpleNamespace(data={})}
+                if "notify.mobile_app_phone1" in targets
+                else {}
+            ),
+        ):
+            await admin_client.send_json(
+                {
+                    "id": 11,
+                    "type": "chatassistant/camera_picture_send",
+                    "station_id": "st1",
+                    "profile_id": "front_cam",
+                    "filename": filename,
+                    "targets": ["notify.mobile_app_phone1", "notify.mobile_app_missing", "unknown:target"],
+                }
+            )
+            send_res = await admin_client.receive_json()
         assert send_res["success"]
         assert send_res["result"]["results"] == [
             {"target": "notify.mobile_app_phone1", "status": "sent"},
             {"target": "notify.mobile_app_missing", "status": "failed"},
             {"target": "unknown:target", "status": "unsupported"},
         ]
+        notifier.async_send_message.assert_awaited_once()
+        assert not any(filename in str(ev) or "FrontSecretCam" in str(ev) for ev in bus_events)
 
         # Sending under wrong profile_id rejected
         await admin_client.send_json(
@@ -503,3 +519,138 @@ async def test_camera_picture_toggles_in_options_flow(hass: HomeAssistant) -> No
     assert result["type"] == "create_entry"
     saved_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_opt")
     assert saved_cam["take_pictures"] is False
+
+
+async def test_standalone_camera_shared_lock_and_fallback_on_stale(
+    hass: HomeAssistant, hass_ws_client, tmp_path, monkeypatch
+) -> None:
+    """Standalone cameras take pictures, share lock by camera_entity, and fall back on stale."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    manager.cameras = [
+        {"id": "cam_only", "name": "Garden", "camera_entity": "camera.shared"},
+    ]
+    manager.doorbells.profiles = [
+        doorbell.DoorbellProfile.from_dict(
+            {
+                "id": "bell_shared",
+                "name": "BellShared",
+                "kind": "doorbell",
+                "live": {"camera_entity": "camera.shared"},
+                "poster": {"image_entity": "image.shared_event"},
+                "target_stations": ["other_st"],
+                "enabled": True,
+            }
+        )
+    ]
+    hass.states.async_set("camera.shared", "idle")
+    admin_client = await hass_ws_client(hass)
+    await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+
+    jpg = _jpeg_bytes()
+    png = _png_bytes()
+    cam_mod = SimpleNamespace(
+        async_get_image=AsyncMock(return_value=SimpleNamespace(content=jpg, content_type="image/jpeg"))
+    )
+    img_mod = SimpleNamespace(
+        async_get_image=AsyncMock(return_value=SimpleNamespace(content=png, content_type="image/png"))
+    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.camera", cam_mod)
+    monkeypatch.setitem(sys.modules, "homeassistant.components.image", img_mod)
+
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        # Standalone camera succeeds
+        await admin_client.send_json(
+            {"id": 2, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "cam_only"}
+        )
+        res = await admin_client.receive_json()
+        assert res["success"], res
+        fname = res["result"]["filename"]
+
+        # Repeated frame on camera_entity falls back to image_entity on bell_shared
+        manager._camera_picture_locks.clear()
+        bell = manager.doorbells.profiles[0]
+        bell.target_stations = []
+        await admin_client.send_json(
+            {"id": 3, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_shared"}
+        )
+        res2 = await admin_client.receive_json()
+        assert res2["success"]
+        assert res2["result"]["filename"].endswith(".png")
+
+        # Cooldown shares camera_entity across profiles
+        await admin_client.send_json(
+            {"id": 4, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "cam_only"}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "too_soon"
+
+        # Stale image entity (>300s old) rejected when camera fails
+        manager._camera_picture_locks.clear()
+        cam_mod.async_get_image = AsyncMock(side_effect=OSError("down"))
+        hass.states.async_set("image.shared_event", "2020-01-01T00:00:00+00:00")
+        await admin_client.send_json(
+            {"id": 5, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_shared"}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
+
+        # Delete checks station visibility
+        bell.target_stations = ["other_st"]
+        await manager.snapshot_index.async_add(fname, "bell_shared", "manual", 100.0)
+        await admin_client.send_json(
+            {"id": 6, "type": "chatassistant/delete_snapshot", "station_id": "st1", "filename": fname}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "not_found"
+
+
+async def test_capture_aborts_on_unload_and_cleanup_resilience(
+    hass: HomeAssistant, hass_ws_client, tmp_path, monkeypatch
+) -> None:
+    """Unload aborts in-flight capture; failed delete/index error does not break cleanup."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        f1, _, _ = snapshots.save_cam_snapshot(hass, "a" * 32, _jpeg_bytes())
+        await manager.snapshot_index.async_add(f1, "p1", "manual", 100.0)
+
+        # Failed delete keeps index entry
+        with patch("pathlib.Path.unlink", side_effect=OSError("locked")):
+            await manager.async_clear_snapshots()
+        assert await manager.snapshot_index.async_get(f1) is not None
+
+        # Index read error does not block transcript cleanup
+        monkeypatch.setattr(manager.snapshot_index, "async_kept", AsyncMock(side_effect=OSError("corrupt")))
+        with patch("custom_components.chatassistant.session_manager.prune_transcripts", return_value=[]) as pt:
+            await manager.async_prune_privacy_files()
+        pt.assert_called_once()
+
+    # Unload during capture does not write file
+    manager.cameras = [{"id": "c_unload", "name": "C", "camera_entity": "camera.u"}]
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_cam(*_a, **_kw):
+        entered.set()
+        await release.wait()
+        return SimpleNamespace(content=_jpeg_bytes(), content_type="image/jpeg")
+
+    monkeypatch.setitem(sys.modules, "homeassistant.components.camera", SimpleNamespace(async_get_image=slow_cam))
+    admin_client = await hass_ws_client(hass)
+    await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        await admin_client.send_json(
+            {"id": 2, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "c_unload"}
+        )
+        await asyncio.wait_for(entered.wait(), 2)
+        await hass.config_entries.async_unload(entry.entry_id)
+        release.set()
+    assert len(list(tmp_path.glob("cam_*"))) == 1
