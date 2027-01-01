@@ -2201,7 +2201,13 @@ async def ws_camera_picture_settings(
     cameras = [dict(c) for c in entry.options.get(CONF_CAMERAS, [])]
     cam_raw = next((c for c in cameras if c.get("id") == profile_id), None)
     cam_mem = next((c for c in manager.cameras if c.get("id") == profile_id), None)
-    if cam_raw is None or cam_mem is None:
+    if (
+        cam_raw is None
+        or cam_mem is None
+        or not connection.user.permissions.check_entity(
+            cam_mem["camera_entity"], POLICY_READ
+        )
+    ):
         connection.send_error(msg["id"], "not_found", "Camera profile not available")
         return
     if "take_pictures" in msg:
