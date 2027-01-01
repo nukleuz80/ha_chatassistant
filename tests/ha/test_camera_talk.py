@@ -557,3 +557,83 @@ async def test_invalid_speaker_reply(hass: HomeAssistant, prefix: str) -> None:
     await camera_talk.CameraTalk(hass, _speaker(wire), phases.append).run(None)
     assert phases == [{"phase": "failed"}]
     assert wire.commands == [11, 10, 11]
+
+
+async def test_live_microphone_slow_connection_no_drop_and_counters(
+    hass: HomeAssistant,
+) -> None:
+    """Keep live packets without drops on slow ACKs and track counters."""
+    wire = FakeWire()
+    ack_calls = 0
+    no_ack_calls = 0
+    orig_send = wire._connection.send
+    orig_no_wait = wire._connection.send_without_wait
+
+    async def slow_send(
+        data: bytes, cmd_id: int, full_mess_id: int, channel: int | None = None
+    ) -> object:
+        nonlocal ack_calls
+        ack_calls += 1
+        await asyncio.sleep(0.15)
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    async def fast_no_wait(
+        data: bytes, cmd_id: int | None = None, timeout: float = 0.0
+    ) -> object:
+        nonlocal no_ack_calls
+        no_ack_calls += 1
+        return await orig_no_wait(data, cmd_id, timeout)
+
+    wire._connection.send = slow_send
+    wire._connection.send_without_wait = fast_no_wait
+    phases: list[dict[str, Any]] = []
+    talk = camera_talk.CameraTalk(hass, _speaker(wire), phases.append)
+    with patch.object(reolink, "SILENCE_S", 0.05):
+        task = hass.async_create_task(talk.run(None))
+        for _ in range(10):
+            assert talk.feed(bytes(camera_talk.PACKET))
+            await asyncio.sleep(0.02)
+        await task
+    assert phases == [{"phase": "live"}, {"phase": "ended"}]
+    assert talk.sent_packets == 10
+    assert talk.dropped_packets == 0
+    assert talk.late_packets >= 1
+    assert ack_calls == 2
+    assert no_ack_calls == 8
+    assert len(wire.blocks) == 20
+
+    # Queue overflow increments dropped_packets
+    talk2 = camera_talk.CameraTalk(hass, _speaker(wire))
+    for _ in range(8):
+        assert talk2.feed(bytes(camera_talk.PACKET))
+    assert not talk2.feed(bytes(camera_talk.PACKET))
+    assert talk2.dropped_packets == 1
+
+
+def test_live_audio_filter_highpass_treble_limiter_and_silence() -> None:
+    """Live audio filter removes rumble/hiss, limits peaks, and never boosts silence."""
+    flt = reolink._LiveAudioFilter(16000)
+    assert flt.process(b"") == b""
+    assert flt.process(bytes(4096)) == bytes(4096)
+
+    quiet = array("h", [40] * 2048)
+    quiet_out = array("h", flt.process(quiet.tobytes()))
+    assert max(abs(x) for x in quiet_out) <= 40
+
+    loud = array("h", [32767 if i % 2 == 0 else -32768 for i in range(2048)])
+    loud_out = array("h", reolink._LiveAudioFilter(16000).process(loud.tobytes()))
+    assert max(abs(x) for x in loud_out) <= int(0.7 * 32767) + 1
+
+    def _sine_rms(freq_hz: float) -> float:
+        pcm = array(
+            "h",
+            [
+                int(10000 * math.sin(2.0 * math.pi * freq_hz * i / 16000))
+                for i in range(2048)
+            ],
+        )
+        out = array("h", reolink._LiveAudioFilter(16000).process(pcm.tobytes()))
+        return math.sqrt(sum(x * x for x in out[256:]) / (len(out) - 256))
+
+    assert _sine_rms(500.0) > _sine_rms(40.0) * 2.0
+    assert _sine_rms(500.0) > _sine_rms(7000.0) * 1.3

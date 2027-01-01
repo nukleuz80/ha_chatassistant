@@ -17,10 +17,10 @@ function section(start, end) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function fixture() {
-  const tracks = [], requests = [], packets = [], errors = [];
+function fixture({ sampleRate = 16000, useWorklet = false, workletFails = false } = {}) {
+  const tracks = [], requests = [], packets = [], errors = [], contextOpts = [], workletEvents = [];
   const connection = new EventTarget();
-  let stopped = 0, processor;
+  let stopped = 0, processor, workletNode;
   connection.subscribeMessage = async (update, message) => {
     requests.push(message);
     connection.update = update;
@@ -42,13 +42,42 @@ function fixture() {
     AbortController, DOMException, setTimeout, clearTimeout, btoa,
     caT: String, caToast: (_, message) => errors.push(message),
     AudioContext: class {
+      constructor(opts) {
+        contextOpts.push(opts);
+        this.sampleRate = sampleRate;
+        if (useWorklet) {
+          this.audioWorklet = {
+            async addModule(url) {
+              workletEvents.push(['addModule', url]);
+              if (workletFails) throw new Error('worklet failed');
+            },
+          };
+        }
+      }
       async resume() {}
       async close() {}
+      createGain() { return { gain: { value: 1 }, connect(dest) { return dest; }, disconnect() {} }; }
       createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
       createScriptProcessor() { return processor = this.createMediaStreamSource(); }
     },
+    Blob,
+    URL: {
+      createObjectURL: () => 'blob:mock-worklet',
+      revokeObjectURL: url => workletEvents.push(['revoke', url]),
+    },
+    AudioWorkletNode: useWorklet ? class {
+      constructor(_ctx, name) {
+        workletEvents.push(['node', name]);
+        this.port = { onmessage: null };
+        workletNode = this;
+      }
+      connect(dest) { return dest; }
+      disconnect() {}
+    } : undefined,
   };
   const { card, call, dock } = vm.runInNewContext(`
+    ${section('const CA_STT_RATE =', 'class CaVad')}
+    ${section('const CA_STT_WORKLET =', 'class CaSttSegment')}
     ${section('function caBytesToBase64(', 'class CaChatE2ee')}
     ${section('function caSpeakThroughCamera(', 'class CaCameraPlayer')}
     ${section('function caPlaybackSession(', 'function caDoorSign(')}
@@ -77,9 +106,11 @@ function fixture() {
   card._bindCameraSpeech(view, talk);
   return {
     call, dock, connection, tracks, mediaDevices, requests, errors, packets, input, send, talk, player,
+    contextOpts, workletEvents,
     pause: () => card._pauseCameraView(),
     stopped: () => stopped,
-    frame: () => processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(2048).fill(1) } }),
+    frame: (samples = new Float32Array(2048).fill(1)) => processor.onaudioprocess({ inputBuffer: { getChannelData: () => samples } }),
+    workletFrame: (samples = new Float32Array(2048).fill(0.5)) => workletNode.port.onmessage({ data: samples }),
     submit: () => form.onsubmit({ preventDefault() {} }),
     phase: phase => connection.update({ phase }),
   };
@@ -214,4 +245,30 @@ test('doorbell and camera keep the first microphone in either order', async () =
     else f.talk.onclick();
     assert.equal(f.tracks[0].readyState, 'ended');
   }
+});
+
+test('camera microphone uses native sample rate with AudioWorklet and ScriptProcessor fallback', async () => {
+  const worklet = fixture({ sampleRate: 48000, useWorklet: true });
+  worklet.talk.onclick();
+  await settle();
+  assert.equal(worklet.contextOpts[0], undefined);
+  worklet.phase('live');
+  worklet.workletFrame(new Float32Array(6144).fill(0.5));
+  assert.equal(worklet.packets.length, 1);
+  assert.equal(Buffer.from(worklet.packets[0].pcm, 'base64').length, 4096);
+  assert.deepEqual(worklet.workletEvents, [
+    ['addModule', 'blob:mock-worklet'],
+    ['revoke', 'blob:mock-worklet'],
+    ['node', 'ca-stt-tap'],
+  ]);
+  worklet.talk.onclick();
+
+  const fallback = fixture({ sampleRate: 48000, useWorklet: true, workletFails: true });
+  fallback.talk.onclick();
+  await settle();
+  fallback.phase('live');
+  fallback.frame(new Float32Array(6144).fill(0.25));
+  assert.equal(fallback.packets.length, 1);
+  assert.equal(Buffer.from(fallback.packets[0].pcm, 'base64').length, 4096);
+  fallback.talk.onclick();
 });
