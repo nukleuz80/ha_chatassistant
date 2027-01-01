@@ -432,8 +432,8 @@ async def test_camera_history_snapshot_reasons_admin_only(
     from homeassistant.core import Event
 
     described = {}
-    async_describe_events(hass, lambda _d, _e, fn: described.setdefault("fn", fn))
-    entry = described["fn"](
+    async_describe_events(hass, lambda _d, event_name, fn: described.__setitem__(event_name, fn))
+    entry = described[EVENT_DOORBELL](
         Event(
             EVENT_DOORBELL,
             {"action": "snapshot", "profile_name": "Door", "status": "no_camera"},
