@@ -616,20 +616,20 @@ async def test_eufy_whole_second_image_and_waking_camera(hass, monkeypatch):
     fetch = AsyncMock(return_value=picture("blue"))
     monkeypatch.setattr(image, "async_get_image", fetch)
     monkeypatch.setattr(camera, "async_get_image", AsyncMock(side_effect=OSError))
-    now = dt_util.utcnow()
+    now = dt_util.utcnow().replace(microsecond=500_000)
     started = now.timestamp()
-    hass.states.async_set("image.demo", (now - timedelta(seconds=60)).isoformat())
+    hass.states.async_set("image.demo", (now - timedelta(seconds=3)).isoformat())
     stop = asyncio.Event()
     task = asyncio.create_task(doorbell._ring_picture(hass, profile(), started, stop))
     await asyncio.sleep(0.02)
-    # Stale timestamp (60s old) must be ignored even if state updates.
+    # Previous visitor's timestamp (3s old) must be ignored even if state updates.
     hass.states.async_set(
-        "image.demo", (now - timedelta(seconds=60)).isoformat(), {"bump": 1}
+        "image.demo", (now - timedelta(seconds=3)).isoformat(), {"bump": 1}
     )
     await asyncio.sleep(0.02)
     fetch.assert_not_called()
-    # Whole-second truncated / slightly pre-ring Eufy timestamp after wake is accepted.
-    hass.states.async_set("image.demo", (now - timedelta(seconds=1)).isoformat())
+    # Whole-second truncated Eufy timestamp after wake is accepted.
+    hass.states.async_set("image.demo", now.replace(microsecond=0).isoformat())
     assert (await task).data == picture("blue").content
     fetch.assert_awaited_once()
 
@@ -710,3 +710,66 @@ async def test_late_eufy_snapshot_backfill_and_missing_reasons(
     assert [e for e in events if e.get("action") == "snapshot"][-1][
         "status"
     ] == "no_camera"
+
+
+async def test_ring_picture_regression_unload_invalid_and_quick_errors(
+    hass, monkeypatch, tmp_path
+):
+    from test_messenger_action import _ready, _wa
+
+    # 1) Unload completes promptly even if a provider ignores cancellation.
+    async def stubborn(*_args, **_kwargs):
+        while True:
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                await asyncio.sleep(10)
+
+    monkeypatch.setattr(camera, "async_get_image", stubborn)
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 5.0)
+    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 5.0)
+    hass.states.async_set("camera.demo", "idle")
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    item.image_entity = ""
+    manager._ring(item, {}, test=False)
+    await asyncio.sleep(0.01)
+    await asyncio.wait_for(manager.unload(), timeout=2.5)
+
+    # 2) Invalid camera image does not abort _capture (text + fallback + snapshot event).
+    wa = _wa()
+    entry, _ = await _ready(hass, wa)
+    account = entry.runtime_data.messenger_hub.action_account(wa)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda _hass: tmp_path)
+    monkeypatch.setattr(doorbell, "RING_TIMEOUT", 0.05)
+    monkeypatch.setattr(doorbell, "RING_LATE_TIMEOUT", 0.05)
+    cam_calls = 0
+
+    async def bad_then_good_camera(*_args, **_kwargs):
+        nonlocal cam_calls
+        cam_calls += 1
+        if cam_calls == 1:
+            return picture("red")
+        return SimpleNamespace(content=b"not-an-image", content_type="image/jpeg")
+
+    monkeypatch.setattr(camera, "async_get_image", bad_then_good_camera)
+    monkeypatch.setattr(
+        image, "async_get_image", AsyncMock(return_value=picture("green"))
+    )
+    now = dt_util.utcnow()
+    hass.states.async_set("image.demo", "unknown")
+    manager2 = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item2 = profile()
+    item2.ring_message = {"text": "ring", "targets": [f"{account}:whatsapp:c1"]}
+    events = []
+    hass.bus.async_listen(
+        doorbell.EVENT_DOORBELL, callback(lambda e: events.append(dict(e.data)))
+    )
+    manager2._ring(item2, {"ring_changed_at": now.timestamp()}, test=False)
+    await asyncio.sleep(0.03)
+    # Trigger image fallback after 4+ invalid/failed camera attempts.
+    assert cam_calls >= 4
+    hass.states.async_set("image.demo", (now + timedelta(seconds=1)).isoformat())
+    await asyncio.gather(*manager2.listeners)
+    assert wa.sent and wa.sent[-1][0] == "c1"
+    assert [e for e in events if e.get("action") == "snapshot"][-1]["status"] == "saved"

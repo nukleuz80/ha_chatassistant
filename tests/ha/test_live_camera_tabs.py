@@ -403,6 +403,7 @@ async def test_camera_history_snapshot_reasons_admin_only(
         [
             ("test_ring", "t" * 32, {}),
             ("ring", "d" * 32, {"ring_picture": False}),
+            ("ring", "l" * 32, {}),
             ("ring", "o" * 32, {"ring_picture": True}),
             ("snapshot", "o" * 32, {"status": "timeout"}),
             ("ring", "r" * 32, {"ring_picture": True}),
@@ -421,10 +422,24 @@ async def test_camera_history_snapshot_reasons_admin_only(
     assert reasons == {
         "t" * 32: "test_ring",
         "d" * 32: "disabled",
+        "l" * 32: "unavailable",
         "o" * 32: "timeout",
         "r" * 32: "removed",
     }
     assert all(row["action"] != "snapshot" for row in admin_rows)
+
+    from custom_components.chatassistant.logbook import async_describe_events
+    from homeassistant.core import Event
+
+    described = {}
+    async_describe_events(hass, lambda _d, _e, fn: described.setdefault("fn", fn))
+    entry = described["fn"](
+        Event(
+            EVENT_DOORBELL,
+            {"action": "snapshot", "profile_name": "Door", "status": "no_camera"},
+        )
+    )
+    assert "no_camera" not in entry["message"] and "camera" not in entry["message"].lower()
 
     public_rows = await hass.async_add_executor_job(
         _camera_history, hass, RESTRICTED, False

@@ -31,11 +31,7 @@ _TEXTS = {
         "failed": "Push an {target} fehlgeschlagen: {error}",
         "missing": "Push an {target} nicht möglich: Dienst notify.{target} fehlt",
         "unlock": "Tür öffnen angefordert",
-        "snapshot_saved": "Klingelbild gespeichert",
-        "snapshot_timeout": "kein neues Klingelbild innerhalb des Zeitlimits",
-        "snapshot_superseded": "Klingelbild durch nächstes Klingeln ersetzt",
-        "snapshot_no_camera": "kein Klingelbild: keine Kamera eingerichtet",
-        "snapshot_save_failed": "Klingelbild konnte nicht gespeichert werden",
+        "snapshot": "Klingelbild-Status aktualisiert",
         "test": " (Test)",
     },
     "en": {
@@ -46,11 +42,7 @@ _TEXTS = {
         "failed": "push to {target} failed: {error}",
         "missing": "push to {target} not possible: service notify.{target} is missing",
         "unlock": "door unlock requested",
-        "snapshot_saved": "ring picture saved",
-        "snapshot_timeout": "no new ring picture within timeout",
-        "snapshot_superseded": "ring picture replaced by next ring",
-        "snapshot_no_camera": "no ring picture: no camera configured",
-        "snapshot_save_failed": "ring picture could not be saved",
+        "snapshot": "ring picture status updated",
         "test": " (test)",
     },
 }
@@ -84,8 +76,7 @@ def async_describe_events(
         elif action == "unlock":
             message = texts["unlock"]
         elif action == "snapshot":
-            status = str(data.get("status") or "")
-            message = texts.get(f"snapshot_{status}", action)
+            message = texts["snapshot"]
         else:
             message = action
         entry: dict[str, Any] = {

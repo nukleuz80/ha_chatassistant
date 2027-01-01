@@ -26242,6 +26242,7 @@ class ChatAssistantCard extends HTMLElement {
       this._refreshTabBar();
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
+    view.pendingRefreshCount = 0;
     // Allow the Recorder's regular commit to make the ring available.
     view.historyTimer = setTimeout(() => {
       this._loadCameraHistory(view);
@@ -26354,7 +26355,7 @@ class ChatAssistantCard extends HTMLElement {
       if (rings.some(r => r.messages)) {
         status.textContent += ' ' + caT('Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.');
       }
-      if (rings.some(r => r.snapshot_reason === 'pending') && (view.pendingRefreshCount || 0) < 3) {
+      if (rings.some(r => r.snapshot_reason === 'pending') && (view.pendingRefreshCount || 0) < 6) {
         view.pendingRefreshCount = (view.pendingRefreshCount || 0) + 1;
         clearTimeout(view.historyTimer);
         view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 10000);

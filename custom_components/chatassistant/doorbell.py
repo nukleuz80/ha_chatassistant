@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import AsyncIterator, Callable, Hashable, Mapping
+import contextlib
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from functools import partial
@@ -1772,12 +1773,18 @@ async def _ring_picture(
         if event:
             initial = hass.states.get(entity)
             initial_state = initial.state if initial else None
+            initial_stamp = dt_util.parse_datetime(initial_state) if initial_state else None
             initial_updated = initial.last_updated.timestamp() if initial else started
+            min_stamp = float(int(started))
             errors = 0
             while True:
                 state = hass.states.get(entity)
                 stamp = dt_util.parse_datetime(state.state) if state else None
                 updated = state.last_updated.timestamp() if state else 0.0
+                newer_than_initial = (
+                    initial_stamp is None
+                    or (stamp is not None and stamp.timestamp() > initial_stamp.timestamp())
+                )
                 fresh = bool(
                     state
                     and stamp
@@ -1785,8 +1792,9 @@ async def _ring_picture(
                     and (
                         stamp.timestamp() > started
                         or (
-                            (updated > initial_updated or state.state != initial_state)
-                            and stamp.timestamp() >= started - RING_IMAGE_CLOCK_SKEW
+                            newer_than_initial
+                            and (updated > initial_updated or state.state != initial_state)
+                            and stamp.timestamp() >= min_stamp
                         )
                     )
                 )
@@ -1807,7 +1815,7 @@ async def _ring_picture(
                         _LOGGER.debug(
                             "Ring event image unavailable (%s)", type(err).__name__
                         )
-                        if errors >= RING_CAMERA_RETRIES:
+                        if state is None and errors >= RING_CAMERA_RETRIES:
                             return None
                 await asyncio.sleep(event_interval)
 
@@ -1826,22 +1834,20 @@ async def _ring_picture(
                 continue
             try:
                 frame = await async_get_image(hass, entity, timeout=attempt_timeout)
+                if baseline is None:
+                    baseline = frame
+                elif frame.content != baseline.content:
+                    media = await async_validate_picture(
+                        hass, frame.content, frame.content_type
+                    )
+                    if media is not None:
+                        return media
+                errors = 0
             except Exception as err:  # noqa: BLE001 - third-party camera providers
                 errors += 1
                 _LOGGER.debug("Ring picture unavailable (%s)", type(err).__name__)
-                if errors >= RING_CAMERA_RETRIES:
+                if state is None and errors >= RING_CAMERA_RETRIES:
                     return None
-                await asyncio.sleep(RING_FRAME_INTERVAL)
-                continue
-            errors = 0
-            if baseline is None:
-                baseline = frame
-            elif frame.content != baseline.content:
-                media = await async_validate_picture(
-                    hass, frame.content, frame.content_type
-                )
-                if media is not None:
-                    return media
             await asyncio.sleep(RING_FRAME_INTERVAL)
 
     tasks = [
@@ -1867,7 +1873,11 @@ async def _ring_picture(
     finally:
         for task in [*tasks, cancel]:
             task.cancel()
-        await asyncio.gather(*tasks, cancel, return_exceptions=True)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(
+                asyncio.gather(*tasks, cancel, return_exceptions=True),
+                timeout=1.0,
+            )
     return None
 
 
@@ -2496,17 +2506,42 @@ class DoorbellManager:
     ) -> None:
         from .messenger_action import async_send_ring
 
+        pic_task: asyncio.Task[OutgoingMedia | None] | None = None
         try:
             picture = None
             url = ""
             snapshot_status: str | None = None
+            can_late_wait = bool(
+                profile.image_entity
+                or (
+                    profile.camera_entity
+                    and self.hass.states.get(profile.camera_entity) is not None
+                )
+            )
             if profile.ring_picture:
                 if not profile.camera_entity and not profile.image_entity:
                     snapshot_status = "no_camera"
                 else:
-                    picture = await _ring_picture(
-                        self.hass, profile, started, current
+                    total_timeout = (
+                        RING_TIMEOUT + RING_LATE_TIMEOUT
+                        if can_late_wait
+                        else RING_TIMEOUT
                     )
+                    pic_task = asyncio.create_task(
+                        _ring_picture(
+                            self.hass,
+                            profile,
+                            started,
+                            current,
+                            timeout=total_timeout,
+                        )
+                    )
+                    try:
+                        picture = await asyncio.wait_for(
+                            asyncio.shield(pic_task), timeout=RING_TIMEOUT
+                        )
+                    except TimeoutError:
+                        picture = None
                     if picture:
                         try:
                             url = await self._save_ring_snapshot(ring_id, picture.data)
@@ -2545,22 +2580,11 @@ class DoorbellManager:
             if (
                 profile.ring_picture
                 and snapshot_status is None
+                and pic_task is not None
                 and not current.is_set()
-                and (
-                    profile.image_entity
-                    or (
-                        profile.camera_entity
-                        and self.hass.states.get(profile.camera_entity) is not None
-                    )
-                )
+                and can_late_wait
             ):
-                late = await _ring_picture(
-                    self.hass,
-                    profile,
-                    started,
-                    current,
-                    timeout=RING_LATE_TIMEOUT,
-                )
+                late = await pic_task
                 if late:
                     try:
                         url = await self._save_ring_snapshot(ring_id, late.data)
@@ -2585,6 +2609,13 @@ class DoorbellManager:
                     },
                 )
         finally:
+            if pic_task is not None and not pic_task.done():
+                pic_task.cancel()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(
+                        asyncio.gather(pic_task, return_exceptions=True),
+                        timeout=1.0,
+                    )
             if self._captures.get(profile.id) is current:
                 del self._captures[profile.id]
 
@@ -2902,6 +2933,8 @@ class DoorbellManager:
         self._unlocks.clear()
         self._active.clear()
         self._last_rings.clear()
+        for event in self._captures.values():
+            event.set()
         self._captures.clear()
         self._last_events.clear()
 

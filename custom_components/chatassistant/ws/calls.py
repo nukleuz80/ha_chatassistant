@@ -1076,10 +1076,11 @@ def _camera_history(
                             reason = "removed"
                         elif status in _SNAPSHOT_REASONS:
                             reason = status
-                        elif ring_picture is not True:
+                        elif ring_picture is False:
                             reason = "disabled"
                         elif (
-                            now - timestamp
+                            ring_picture is True
+                            and now - timestamp
                             <= RING_TIMEOUT + RING_LATE_TIMEOUT + 5
                         ):
                             reason = "pending"
