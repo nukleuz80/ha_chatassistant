@@ -73,7 +73,9 @@ from .notify_channels import xplora_phone_registrations
 from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
-from .snapshots import save_door_snapshot, save_door_snapshot_with_pruned
+from .snapshots import save_door_snapshot
+
+_ORIG_SAVE_DOOR = save_door_snapshot
 from .texts import home_text, preset
 from .transcription import Transcriber
 from .transcripts import (
@@ -2469,13 +2471,20 @@ class DoorbellManager:
                         )
                 removed_door: list[str] = []
                 try:
-                    write = self.hass.async_add_executor_job(
-                        lambda: save_door_snapshot_with_pruned(
-                            self.hass, ring_id, picture.data, keep_names=kept
-                        )
-                    )
+                    def _save_door() -> str:
+                        if save_door_snapshot is _ORIG_SAVE_DOOR:
+                            return save_door_snapshot(
+                                self.hass,
+                                ring_id,
+                                picture.data,
+                                keep_names=kept,
+                                pruned_out=removed_door,
+                            )
+                        return save_door_snapshot(self.hass, ring_id, picture.data)
+
+                    write = self.hass.async_add_executor_job(_save_door)
                     try:
-                        url, removed_door = await asyncio.shield(write)
+                        url = await asyncio.shield(write)
                     except asyncio.CancelledError:
                         # Cancellation cannot stop a running executor thread.
                         # Drain it before unload permits a subsequent deletion.

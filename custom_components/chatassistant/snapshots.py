@@ -87,11 +87,14 @@ def save_door_snapshot(
     image: bytes,
     *,
     keep_names: Collection[str] = (),
+    pruned_out: list[str] | None = None,
 ) -> str:
     """Use the random ring ID so no image URL goes on the bus."""
-    url, _ = save_door_snapshot_with_pruned(
+    url, removed = save_door_snapshot_with_pruned(
         hass, ring_id, image, keep_names=keep_names
     )
+    if pruned_out is not None:
+        pruned_out.extend(removed)
     return url
 
 
