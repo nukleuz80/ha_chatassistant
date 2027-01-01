@@ -4743,3 +4743,40 @@ test('Babyphone auf dem Handy: ohne Ton vom Mikrofon heilt es selbst, warnt ehrl
     .find(el => el.shadowRoot?.querySelector('dialog.baby-sender')).shadowRoot.querySelector('[data-audio]').textContent));
   await page.$eval(card, el => el._babyphoneController().close());
 });
+
+test('Messenger tabs recover after empty module list on reconnect or reload', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.setViewport(viewports.desktop);
+  await page.goto(`${origin}/?theme=light&messengers`);
+  await waitForStart(page);
+  await page.waitForSelector(inCard('#tabChat_telegram'), { visible: true });
+
+  await page.evaluate(() => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    const origCallWS = el._hass.callWS.bind(el._hass);
+    window._emptyModules = true;
+    el._hass.callWS = async (msg) => {
+      if (msg.type === 'chatassistant/messenger/modules' && window._emptyModules) return [];
+      return origCallWS(msg);
+    };
+    el._rt.engine._stopMessenger();
+    el._updateView();
+  });
+  await page.waitForSelector(inCard('#tabChat_telegram'), { hidden: true });
+
+  await page.evaluate(() => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    el._rt.syncModuleNeeds();
+  });
+  // Wait for _initMessenger() to finish receiving the empty module list.
+  await new Promise((r) => setTimeout(r, 150));
+
+  await page.evaluate(() => {
+    const el = document.querySelector('home-assistant chatassistant-card');
+    window._emptyModules = false;
+    el._hass.connection.dispatchEvent(new Event('ready'));
+  });
+
+  await page.waitForSelector(inCard('#tabChat_telegram'), { visible: true, timeout: 3000 });
+});

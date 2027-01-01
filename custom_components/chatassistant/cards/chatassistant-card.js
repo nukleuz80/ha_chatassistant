@@ -7520,6 +7520,12 @@ class ChatAssistantRuntime {
     if (this.booted && this.engine && !this.state._modulesReady && hass.connection) {
       this.engine._initModules();
     }
+    if (hass.connection && this._readyConnection !== hass.connection) {
+      this._readyConnection?.removeEventListener?.('ready', this._onConnectionReady);
+      this._readyConnection = hass.connection;
+      this._onConnectionReady = () => this.syncModuleNeeds();
+      hass.connection.addEventListener?.('ready', this._onConnectionReady);
+    }
   }
 
   updateStationTabs() {
@@ -14232,6 +14238,15 @@ class ChatAssistantCard extends HTMLElement {
     return signaling?.destroy();
   }
 
+  _scheduleMessengerRetry(delay = 30000) {
+    if (this._messengerRetry) return;
+    this._messengerRetry = setTimeout(() => {
+      this._messengerRetry = null;
+      this._messengerRequest = null;
+      if (this._modulesReady && !this._messengerEl) this._initMessenger();
+    }, delay);
+  }
+
   async _initMessenger() {
     // Chats tab only for admins with at least one enabled messenger module
     if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
@@ -14242,17 +14257,23 @@ class ChatAssistantCard extends HTMLElement {
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
-      // Not for non-admins; otherwise (Home Assistant still starting) once more
-      if (err && err.code !== 'unauthorized' && this._messengerRequest === request) {
-        this._messengerRetry = setTimeout(() => {
-          this._messengerRetry = null;
-          this._messengerRequest = null;
-          if (this._modulesReady && !this._messengerEl) this._initMessenger();
-        }, 30000);
+      // Not for non-admins; otherwise (Home Assistant still starting) retry later
+      if (this._messengerRequest === request) {
+        this._messengerRequest = null;
+        if (err && err.code !== 'unauthorized') {
+          this._scheduleMessengerRetry(30000);
+        }
       }
       return;
     }
-    if (this._messengerRequest !== request || !modules.length) return;
+    if (this._messengerRequest !== request) return;
+    if (!modules.length) {
+      this._messengerRequest = null;
+      this._scheduleMessengerRetry(10000);
+      return;
+    }
+    clearTimeout(this._messengerRetry);
+    this._messengerRetry = null;
     this._messengerAvailable = true;
     // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
     const order = Object.keys(CA_MESSENGER_MODULES);
