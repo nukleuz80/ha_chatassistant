@@ -894,7 +894,7 @@ export function islands() {
 const COLUMNS = 6, ROWS = 3, STEP = 3, RISE = 4.1;
 const TURN = 46; // seconds from one dream to the next
 const place = i => [((i % COLUMNS) - (COLUMNS - 1) / 2) * STEP + 0.22 * sin(i * 5.1), (floor(i / COLUMNS) - 1) * RISE, 0.25 * sin(i * 2.7)];
-const GLOWS = [[0.42, 0.55, 1], [1, 0.72, 0.38], [1, 0.45, 0.36], [0.62, 0.95, 0.5], [1, 0.62, 0.25], [1, 0.5, 0.62], [0.72, 0.5, 1], [1, 0.86, 0.5], [0.4, 0.85, 0.85]];
+const GLOWS = [[0.42, 0.55, 1], [1, 0.72, 0.38], [1, 0.45, 0.36], [0.62, 0.95, 0.5], [1, 0.62, 0.25], [1, 0.5, 0.62], [0.72, 0.5, 1], [1, 0.86, 0.5], [0.4, 0.85, 0.85], [1, 0.56, 0.34], [1, 0.78, 0.45]];
 
 function smoothLathe(mesh, rings, sides, color) {
   const slope = i => { const [a, b] = [rings[max(0, i - 1)], rings[min(rings.length - 1, i + 1)]]; return unit([b[1] - a[1], a[0] - b[0], 0]); };
@@ -992,6 +992,72 @@ function sea(mesh) { // little waves around the boat
   }
 }
 const onIsland = (radius, build) => mesh => { island(mesh, radius, radius * 0.95, 2.1, (x, z) => 0.05 * sin(x * 2 + z), [C.grass, C.moss, C.meadow]); build(mesh); };
+
+function redPandaBranch(mesh) {
+  const fur = rgb('c95a2b'), darkFur = rgb('3a1c13');
+  // Gnarled branch with a small leafy twig
+  mesh.place(chain(move(-1.25, 0.05, 0), turnZ(-1.42)), () => mesh.lathe([[0.18, 0], [0.16, 1.3], [0.14, 2.5]], 8, C.bark, { rough: 0.06 }));
+  mesh.place(chain(move(1.15, 0.38, 0.08), turnZ(-0.7), turnY(0.3)), () => mesh.lathe([[0.05, 0], [0.025, 0.65]], 6, C.bark));
+  mesh.place(chain(move(1.52, 0.75, 0.16), turnZ(-0.4)), () => mesh.ball(0.14, 0.08, 0.05, C.leafy, {}, 4));
+  // Tucked dark belly & paws on the branch
+  mesh.place(move(-0.08, 0.28, 0), () => mesh.ball(0.56, 0.22, 0.34, darkFur, {}, 6));
+  // Curled rusty-chestnut body
+  mesh.place(chain(move(0.05, 0.45, 0), turnZ(-0.08)), () => mesh.ball(0.62, 0.36, 0.4, fur, {}, 7));
+  // Head resting on paws (with pointed white-rimmed ears, cream face mask, dark tear stripes)
+  mesh.place(chain(move(-0.56, 0.56, 0.04), turnY(0.25), turnZ(0.1)), () => {
+    mesh.ball(0.34, 0.28, 0.3, fur, {}, 7);
+    mesh.place(move(-0.22, -0.05, 0.16), () => mesh.ball(0.12, 0.09, 0.09, C.cream, {}, 5)); // muzzle
+    mesh.place(move(-0.32, -0.03, 0.21), () => mesh.ball(0.04, 0.035, 0.03, darkFur, {}, 4)); // nose
+    for (const s of [-1, 1]) {
+      // Pointed ears: rusty back + cream inside
+      mesh.place(chain(move(0.02, 0.27, s * 0.21), turnX(s * 0.32), turnZ(-0.2)), () => {
+        mesh.lathe([[0.12, 0], [0.06, 0.16], [0, 0.24]], 6, fur);
+        mesh.place(move(-0.03, 0.02, 0), () => mesh.lathe([[0.07, 0], [0.03, 0.12], [0, 0.18]], 5, C.cream));
+      });
+      // Cream cheek patch & dark tear-track + closed sleeping eye
+      mesh.place(move(-0.18, -0.04, s * 0.17), () => mesh.ball(0.11, 0.08, 0.08, C.cream, {}, 5));
+      mesh.place(chain(move(-0.16, 0.02, s * 0.21), turnZ(0.35)), () => mesh.ball(0.04, 0.09, 0.035, darkFur, {}, 4));
+      mesh.place(move(-0.2, 0.05, s * 0.22), () => mesh.ball(0.05, 0.015, 0.02, darkFur, {}, 4));
+    }
+  });
+}
+
+function redPandaTail(mesh) {
+  const fur = rgb('c95a2b'), darkFur = rgb('3a1c13');
+  for (let i = 0; i < 7; i++) {
+    const k = i / 6, x = i * 0.18, y = -k * k * 0.32, r = 0.17 * (1 - k * 0.3);
+    mesh.place(move(x, y, 0), () => mesh.ball(0.14, r, r, i % 2 ? darkFur : fur, {}, 5));
+  }
+}
+
+function dreamCarousel(mesh) {
+  mesh.lathe([[1.05, 0], [1.08, 0.14], [0, 0.18]], 18, i => i % 2 ? C.beam : C.gold);
+  mesh.lathe([[0.12, 0.14], [0.09, 1.52]], 10, C.gold, { glow: 0.25 });
+  mesh.lathe([[1.16, 1.48], [1.18, 1.58], [0.64, 1.92], [0, 2.2]], 14, i => i % 2 ? C.cream : C.roof);
+  mesh.place(move(0, 2.26, 0), () => mesh.ball(0.1, 0.1, 0.1, C.lamp, { glow: 1.3 }, 5));
+  for (let i = 0; i < 12; i++) {
+    const a = i * TAU / 12;
+    mesh.place(move(cos(a) * 1.12, 1.48, sin(a) * 1.12), () => mesh.ball(0.05, 0.05, 0.05, C.lamp, { glow: 1.2 }, 4));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3;
+    mesh.place(move(cos(a) * 0.72, 0.14, sin(a) * 0.72), () => mesh.lathe([[0.024, 0], [0.024, 1.36]], 6, C.gold, { glow: 0.3 }));
+  }
+}
+
+function carouselHorse(mesh) {
+  const coat = C.cream, saddle = C.roof, mane = C.gold;
+  mesh.place(move(0, 0.22, 0), () => mesh.ball(0.13, 0.14, 0.28, coat, {}, 6)); // body
+  mesh.place(move(0, 0.31, -0.01), () => mesh.ball(0.135, 0.06, 0.12, saddle, {}, 5)); // saddle
+  mesh.place(chain(move(0, 0.36, 0.19), turnX(-0.55)), () => mesh.ball(0.075, 0.16, 0.085, coat, {}, 5)); // neck
+  mesh.place(chain(move(0, 0.49, 0.27), turnX(0.45)), () => mesh.ball(0.068, 0.07, 0.13, coat, {}, 5)); // head
+  mesh.place(chain(move(0, 0.42, 0.13), turnX(-0.55)), () => mesh.ball(0.035, 0.13, 0.04, mane, {}, 4)); // mane
+  mesh.place(chain(move(0, 0.22, -0.28), turnX(0.45)), () => mesh.ball(0.035, 0.14, 0.045, mane, {}, 4)); // tail
+  for (const sx of [-0.065, 0.065]) for (const [sz, ang] of [[0.15, -0.35], [-0.16, 0.3]]) {
+    mesh.place(chain(move(sx, 0.11, sz), turnX(ang)), () => mesh.ball(0.03, 0.13, 0.03, coat, {}, 4));
+  }
+}
+
 const DREAMS = [
   [4.6, 0, null], // whale and calf
   [2.9, 0.1, onIsland(2.3, () => {})], // sheep jump over the fence
@@ -1002,10 +1068,12 @@ const DREAMS = [
   [2.3, 0.6, onIsland(1.7, mesh => { for (const [x, z, h] of [[0, 0, 2.1], [-0.9, 0.5, 1.2], [0.85, 0.45, 1.4], [0.1, 1.15, 0.7]]) mesh.place(move(x, 0, z), () => mushroom(mesh, h, h > 2 ? C.plum : C.cap)); })],
   [2.1, 0, mesh => mesh.place(turnZ(-0.3), () => crescent(mesh))],
   [2.9, 1.1, mesh => { boat(mesh); sea(mesh); }],
+  [2.6, 0.45, redPandaBranch],
+  [2.6, 1.05, null], // carousel with three horses turning slowly
 ];
 
 // The names a dream jar of the family post is saved with, in the order of DREAMS.
-export const DREAM_NAMES = ['whale', 'sheep', 'balloon', 'tree', 'windmill', 'cottage', 'mushrooms', 'moon', 'boat'];
+export const DREAM_NAMES = ['whale', 'sheep', 'balloon', 'tree', 'windmill', 'cottage', 'mushrooms', 'moon', 'boat', 'redpanda', 'carousel'];
 const GOLD = [1.5, 0.92, 0.3], GOLDEN = COLUMNS + 2; // its place on the middle shelf
 
 const ROOM_F = `${HEAD}${LIGHT}
@@ -1120,6 +1188,7 @@ export function jars() {
     for (const x of [-0.45, 0.45]) mesh.place(move(x, -0.1, 0), () => mesh.box(0.1, 0.85, 0.1, C.beam));
     for (const y of [0.2, 0.5]) mesh.place(move(0, y, 0), () => mesh.box(1.2, 0.1, 0.07, C.beam));
   });
+  const pandaTail = model(redPandaTail), merry = model(dreamCarousel), pony = model(carouselHorse);
   const mother = buffer(whale(false).data, 3, 3, 3, 2), child = buffer(whale(true).data, 3, 3, 3, 2);
   const random = randomizer(5150), motes = [];
   for (let i = 0; i < 380; i++) {
@@ -1128,7 +1197,7 @@ export function jars() {
   }
   const dust = buffer(motes, 3, 3), empty = gl.createVertexArray();
   const count = COLUMNS * ROWS, places = Array.from({ length: count }, (_, i) => place(i));
-  const kind = i => (i * 4 + floor(i / COLUMNS) * 2) % DREAMS.length;
+  const kind = i => (i * 7 + floor(i / COLUMNS) * 3) % DREAMS.length;
   const glows = new Float32Array(places.flatMap((_, i) => GLOWS[kind(i)]));
   let golden = 0, opened = 0, shine = 0, letter = 7, before; // the golden jar, each fades from 0 to 1
 
@@ -1148,6 +1217,15 @@ export function jars() {
         put(at, lamb, chain(m, move(x, hop, z - 0.9), turnY(-a - TAU / 4), turnZ(jump ? (k < 0.25 ? 0.3 : -0.3) * (1 - jump) : 0), size(0.72)));
       }
     } else if (which === 4) put(at, wings, chain(m, move(0, 3.35, 1.12), turnZ(-t * 0.35)));
+    else if (which === 9) put(at, pandaTail, chain(m, move(0.55, 0.46, 0), turnZ(-0.2 + 0.08 * sin(t * 0.9))));
+    else if (which === 10) {
+      const spin = chain(m, turnY(t * 0.25));
+      put(at, merry, spin);
+      for (let i = 0; i < 3; i++) {
+        const a = i * TAU / 3, bob = 0.48 + 0.14 * sin(t * 1.3 + i * TAU / 3);
+        put(at, pony, chain(spin, move(cos(a) * 0.72, bob, sin(a) * 0.72), turnY(-a)));
+      }
+    }
   };
 
   const draw = (w, h, t, post = null) => {

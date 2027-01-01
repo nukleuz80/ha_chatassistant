@@ -106,7 +106,7 @@ test('Nachtlicht und Raumklima wählen, am Elterngerät sehen und schalten', asy
       return typeof drawTitle;
     }, await readFile(new URL('../../custom_components/chatassistant/cards/babyphone/scenes.mjs', import.meta.url), 'utf8'));
     assert.equal(overlaps, 'function');
-    const names = ['dragon', 'fireflies', 'sheep', 'mushrooms', 'train', 'whale', 'fox', 'lighthouse', 'space', 'sleigh', 'owls', 'balloons', 'pond', 'nighttrain', 'polarbears', 'dinos', 'treehouse', 'turtle', 'lanterns', 'hedgehogs', 'kitten', 'koalas', 'sailboat', 'penguins', 'unicorn'];
+    const names = ['dragon', 'fireflies', 'sheep', 'mushrooms', 'train', 'whale', 'fox', 'lighthouse', 'space', 'sleigh', 'owls', 'balloons', 'pond', 'nighttrain', 'polarbears', 'dinos', 'treehouse', 'turtle', 'lanterns', 'hedgehogs', 'kitten', 'koalas', 'sailboat', 'penguins', 'unicorn', 'burrow', 'porthole', 'hotspring'];
     for (const [width, height] of [[390, 844], [844, 390], [320, 568], [1024, 768]]) {
       await page.setViewport({ width, height, isMobile: true, hasTouch: true });
       const found = await page.evaluate(async (scenes) => {
