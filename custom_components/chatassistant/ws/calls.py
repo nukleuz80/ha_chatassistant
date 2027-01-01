@@ -1666,10 +1666,14 @@ async def _capture_camera_picture(
         try:
             async with asyncio.timeout(remaining):
                 if is_image:
-                    img_pic = await event_image(hass, entity_id, timeout=remaining)
+                    img_pic = await event_image(
+                        hass, entity_id, timeout=max(1, int(remaining))
+                    )
                     content, content_type = img_pic.content, img_pic.content_type
                 else:
-                    cam_pic = await async_get_image(hass, entity_id, timeout=remaining)
+                    cam_pic = await async_get_image(
+                        hass, entity_id, timeout=max(1, int(remaining))
+                    )
                     content, content_type = cam_pic.content, cam_pic.content_type
                 media = await async_validate_picture(hass, content, content_type)
                 return media.data

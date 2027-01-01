@@ -2468,7 +2468,7 @@ class DoorbellManager:
                         await asyncio.gather(write, return_exceptions=True)
                         raise
                     if url:
-                        from .runtime import get_runtime_data
+                        from .runtime_data import get_runtime_data
 
                         if (rd := get_runtime_data(self.hass)) is not None:
                             await rd.manager.snapshot_index.async_add(
