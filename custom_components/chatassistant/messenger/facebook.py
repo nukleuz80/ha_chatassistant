@@ -245,6 +245,7 @@ class FacebookModule(MatrixModule):
         self._management = ""
         self._skipped: set[str] = set()
         self._pending_reads: dict[str, str] = {}
+        self._uncommitted_rooms: set[str] = set()
         self._throttle_warned = False
 
     @property
@@ -347,10 +348,11 @@ class FacebookModule(MatrixModule):
             self._hub.emit_typing(self.key, room_id, {}, replace=True)
             self._hub.emit_presence(self.key, room_id, None)
         if initial:
-            for room_id in list(self._rooms):
+            for room_id in list(self._uncommitted_rooms):
                 if room_id not in joined:
                     self._rooms.pop(room_id, None)
                     self._pending_reads.pop(room_id, None)
+                    self._uncommitted_rooms.discard(room_id)
         self._prepare_joined_rooms(joined)
         data.pop("presence", None)
         data.pop("account_data", None)
@@ -376,13 +378,14 @@ class FacebookModule(MatrixModule):
                 for room_id in list(self._rooms):
                     if room_id not in before_rooms:
                         self._rooms.pop(room_id, None)
+                        self._uncommitted_rooms.discard(room_id)
             raise
         self._throttle_warned = False
 
     def _prepare_joined_rooms(self, joined: dict[object, object]) -> None:
         """Validate joined portal rooms and drop revoked or hidden entries."""
         for room_id, batch in list(joined.items()):
-            if not isinstance(room_id, str):
+            if not isinstance(room_id, str) or not isinstance(batch, dict):
                 del joined[room_id]
                 continue
             state = _sync_events(batch, "state")
@@ -416,6 +419,8 @@ class FacebookModule(MatrixModule):
             ):
                 reason = "unmatched account"
             else:
+                if self._since is None and room_id not in self._rooms:
+                    self._uncommitted_rooms.add(room_id)
                 room = self._room(room_id, pending=True)
                 room.direct = bridge.get("com.beeper.room_type.v2") == "dm"
                 room.name = channel.get("displayname") or room.name
@@ -431,6 +436,7 @@ class FacebookModule(MatrixModule):
                 del joined[room_id]
                 self._rooms.pop(room_id, None)
                 self._pending_reads.pop(room_id, None)
+                self._uncommitted_rooms.discard(room_id)
                 continue
             visible = []
             for event in timeline:
@@ -469,6 +475,7 @@ class FacebookModule(MatrixModule):
         )
 
     def _usable(self, events: list[object], room_id: str) -> list[dict[str, object]]:
+        self._uncommitted_rooms.discard(room_id)
         if (
             (read_id := self._pending_reads.pop(room_id, None))
             and (room := self._rooms.get(room_id)) is not None
