@@ -658,7 +658,7 @@ async def ws_cameras(
                 "take_pictures": camera.get("take_pictures") is not False,
             }
         )
-    connection.send_result(msg["id"], {"cameras": cameras})
+    connection.send_result(msg["id"], {"cameras": cameras, "can_picture": True})
 
 
 @ws_decorators.websocket_command(

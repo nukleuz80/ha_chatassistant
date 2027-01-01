@@ -81,7 +81,8 @@ def save_door_snapshot_with_pruned(
         DOOR_MAX_FILES,
         0,
         None,
-        keep_names={*keep_names, path.name},
+        keep_names=keep_names,
+        newest_name=path.name,
     )
     return snapshot_url(path.name), removed
 
@@ -129,7 +130,8 @@ def save_cam_snapshot(
         CAM_MAX_FILES,
         0,
         None,
-        keep_names={*keep_names, path.name},
+        keep_names=keep_names,
+        newest_name=path.name,
     )
     return path.name, snapshot_url(path.name), removed
 
@@ -234,22 +236,25 @@ def _prune(
     now: float | None,
     *,
     keep_names: Collection[str] = (),
+    newest_name: str | None = None,
 ) -> list[str]:
     protected = set(keep_names)
-    files: list[tuple[float, Path]] = []
+    files: list[tuple[bool, float, Path]] = []
     for path in directory.glob(pattern):
         if not re.fullmatch(SNAPSHOT_FILENAME_RE, path.name):
             continue
         if path.name in protected:
             continue
         try:
-            files.append((path.stat().st_mtime, path))
+            files.append((path.name == newest_name, path.stat().st_mtime, path))
         except FileNotFoundError:
             # Another door or the history view already removed this picture.
             continue
     cutoff = (now or time.time()) - retention_days * 86400
     removed: list[str] = []
-    for index, (modified, path) in enumerate(sorted(files, reverse=True)):
+    for index, (is_newest, modified, path) in enumerate(sorted(files, reverse=True)):
+        if is_newest:
+            continue
         if index < maximum and (retention_days <= 0 or modified >= cutoff):
             continue
         try:
