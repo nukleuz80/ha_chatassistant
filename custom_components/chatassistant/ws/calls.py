@@ -2177,7 +2177,7 @@ async def ws_camera_pictures(
         if kept:
             kept_count += 1
         total_bytes += size_bytes
-        cam_name = names.get(pid) or (deleted_label if pid else deleted_label)
+        cam_name = names.get(pid) or deleted_label
         if pid and pid not in seen_cameras:
             seen_cameras[pid] = deleted_label
         url = snapshot_url(filename)
