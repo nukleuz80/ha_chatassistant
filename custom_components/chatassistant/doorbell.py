@@ -74,8 +74,6 @@ from .privacy import redact_sensitive_text
 from .push import phone_targets
 from .runtime_data import get_runtime_data
 from .snapshots import save_door_snapshot
-
-_ORIG_SAVE_DOOR = save_door_snapshot
 from .texts import home_text, preset
 from .transcription import Transcriber
 from .transcripts import (
@@ -2472,15 +2470,13 @@ class DoorbellManager:
                 removed_door: list[str] = []
                 try:
                     def _save_door() -> str:
-                        if save_door_snapshot is _ORIG_SAVE_DOOR:
-                            return save_door_snapshot(
-                                self.hass,
-                                ring_id,
-                                picture.data,
-                                keep_names=kept,
-                                pruned_out=removed_door,
-                            )
-                        return save_door_snapshot(self.hass, ring_id, picture.data)
+                        return save_door_snapshot(
+                            self.hass,
+                            ring_id,
+                            picture.data,
+                            keep_names=kept,
+                            pruned_out=removed_door,
+                        )
 
                     write = self.hass.async_add_executor_job(_save_door)
                     try:

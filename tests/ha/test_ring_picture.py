@@ -267,7 +267,7 @@ async def test_picture_delivery_failures(hass, monkeypatch, caplog):
     item.notify_targets = ["mobile_app_missing"]
     live_camera(monkeypatch, AsyncMock(return_value=picture()))
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("private")
 
     monkeypatch.setattr(doorbell, "save_door_snapshot", fail)
@@ -458,10 +458,10 @@ async def test_unload_drains_snapshot_write_before_clear(hass, monkeypatch, tmp_
     monkeypatch.setattr(snapshots, "snapshot_dir", lambda hass: tmp_path)
     live_camera(monkeypatch, AsyncMock(return_value=picture()))
 
-    def delayed(*args):
+    def delayed(*args, **kwargs):
         hass.loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
-        return snapshots.save_door_snapshot(*args)
+        return snapshots.save_door_snapshot(*args, **kwargs)
 
     monkeypatch.setattr(doorbell, "save_door_snapshot", delayed)
     manager = doorbell.DoorbellManager(hass, lambda *_: 0)

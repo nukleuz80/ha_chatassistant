@@ -209,19 +209,19 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         # Identical cached image rejected as stale_picture
         manager._camera_picture_locks.clear()
         await admin_client.send_json(
-            {"id": 60, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 6, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
 
         await admin_client.send_json(
-            {"id": 6, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "too_soon"
 
         # Doorbell fallback to image_entity when camera_entity fails
         cam_mod.async_get_image = AsyncMock(side_effect=OSError("offline"))
         await admin_client.send_json(
-            {"id": 7, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_1"}
+            {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "bell_1"}
         )
         res_bell = await admin_client.receive_json()
         assert res_bell["success"]
@@ -233,14 +233,14 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         )
         manager._camera_picture_locks.clear()
         await admin_client.send_json(
-            {"id": 8, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
+            {"id": 9, "type": "chatassistant/camera_picture", "station_id": "st1", "profile_id": "front_cam"}
         )
         assert (await admin_client.receive_json())["error"]["code"] == "picture_failed"
 
         # Targets + Send
         hass.services.async_register("notify", "mobile_app_phone1", AsyncMock())
         await admin_client.send_json(
-            {"id": 9, "type": "chatassistant/camera_picture_targets", "station_id": "st1"}
+            {"id": 10, "type": "chatassistant/camera_picture_targets", "station_id": "st1"}
         )
         tgt_res = await admin_client.receive_json()
         assert tgt_res["success"]
@@ -248,7 +248,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
 
         await admin_client.send_json(
             {
-                "id": 10,
+                "id": 11,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "front_cam",
@@ -267,7 +267,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         # Sending under wrong profile_id rejected
         await admin_client.send_json(
             {
-                "id": 11,
+                "id": 12,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "bell_1",

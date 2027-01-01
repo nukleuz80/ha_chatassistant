@@ -1748,7 +1748,6 @@ async def ws_camera_picture(
         if removed:
             await manager.snapshot_index.async_remove_many(removed)
         manager._camera_picture_hashes[profile.id] = digest
-        manager._camera_picture_locks[profile.id] = time.monotonic()
         connection.send_result(
             msg["id"],
             {"filename": filename, "url": url, "timestamp": timestamp},
@@ -1757,6 +1756,7 @@ async def ws_camera_picture(
         _LOGGER.warning("Could not store manual camera picture")
         connection.send_error(msg["id"], "store_failed", "Could not store picture")
     finally:
+        manager._camera_picture_locks[profile.id] = time.monotonic()
         manager._camera_picture_active.discard(profile.id)
 
 
