@@ -4,7 +4,7 @@ import asyncio
 import logging
 import re
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -358,7 +358,7 @@ class FacebookModule(MatrixModule):
             ):
                 await self._join_invite_with_retry(room_id)
 
-    def _prepare_joined_rooms(self, joined: dict[str, object]) -> None:
+    def _prepare_joined_rooms(self, joined: dict[str, Any]) -> None:
         """Validate joined portal rooms and drop revoked or hidden entries."""
         for room_id, batch in list(joined.items()):
             state = _sync_events(batch, "state")

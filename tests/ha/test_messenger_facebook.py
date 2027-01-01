@@ -857,7 +857,7 @@ async def test_revocations_and_leaves_applied_before_throttled_join(
 ) -> None:
     """Revoked or left portals are dropped before waiting on a throttled join."""
     module = await connected_portal(hass)
-    module._rooms["!left:meta.local"] = matrix._Room(name="Left")
+    module._rooms["!left:meta.local"] = matrix._Room()
     assert ROOM in module._rooms
 
     rooms_during_wait: dict[str, bool] = {}
