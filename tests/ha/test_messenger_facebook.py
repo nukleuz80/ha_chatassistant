@@ -849,3 +849,113 @@ def test_gateway_configure_updates_existing_homeserver(
     assert updated["rc_joins"]["local"]["burst_count"] == 1000
     assert updated["rc_message"]["burst_count"] == 1000
     assert updated["rc_login"]["address"]["burst_count"] == 1000
+    assert "failed_attempts" not in updated["rc_login"]
+
+
+async def test_revocations_and_leaves_applied_before_throttled_join(
+    hass: HomeAssistant,
+) -> None:
+    """Revoked or left portals are dropped before waiting on a throttled join."""
+    module = await connected_portal(hass)
+    module._rooms["!left:meta.local"] = matrix._Room(name="Left")
+    assert ROOM in module._rooms
+
+    rooms_during_wait: dict[str, bool] = {}
+
+    async def fake_request(method: str, path: str, **kwargs):
+        if path.startswith("/_matrix/client/v3/join/"):
+            rooms_during_wait["revoked"] = ROOM in module._rooms
+            rooms_during_wait["left"] = "!left:meta.local" in module._rooms
+            raise matrix.MatrixApiError(429, "M_LIMIT_EXCEEDED", "", retry_after_ms=500)
+        return {}
+
+    module._client.request = AsyncMock(side_effect=fake_request)
+    moved_portal = portal("dm")
+    moved_portal["state"]["events"][0]["content"]["channel"]["fi.mau.receiver"] = "other"
+    data = {
+        "next_batch": "b2",
+        "rooms": {
+            "invite": {
+                "!inv0:meta.local": {
+                    "invite_state": {
+                        "events": [
+                            {
+                                "type": "m.room.member",
+                                "state_key": fb.USER,
+                                "sender": fb.BOT,
+                                "content": {"membership": "invite"},
+                            }
+                        ]
+                    }
+                }
+            },
+            "join": {ROOM: moved_portal},
+            "leave": {"!left:meta.local": {}},
+        },
+    }
+    with (
+        patch.object(fb.asyncio, "sleep", side_effect=asyncio.CancelledError),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await module._prepare_sync(data)
+
+    assert rooms_during_wait == {"revoked": False, "left": False}
+
+
+async def test_429_switches_from_error_app_missing_to_loading_chats(
+    hass: HomeAssistant,
+) -> None:
+    """Initial import switches from an earlier error/app_missing to loading_chats."""
+    from custom_components.chatassistant.messenger.base import STATUS_ERROR
+
+    module = await connected_portal(hass)
+    module._since = None
+    module._set_status(STATUS_ERROR, "app_missing")
+    await module._prepare_sync({"rooms": {"invite": {}, "join": {}, "leave": {}}})
+    assert module.status == STATUS_STARTING
+    assert module.error == "loading_chats"
+
+
+async def test_429_retries_log_debug_only_and_final_failure_warns_once(
+    hass: HomeAssistant, caplog
+) -> None:
+    """Handled 429 retries log at debug; final failure warns once."""
+    import logging
+
+    module = await connected_portal(hass)
+    module._client.request = AsyncMock(
+        side_effect=matrix.MatrixApiError(429, "M_LIMIT_EXCEEDED", "", retry_after_ms=200)
+    )
+    with (
+        caplog.at_level(logging.WARNING, logger="custom_components.chatassistant.messenger"),
+        patch.object(fb.asyncio, "sleep", new_callable=AsyncMock),
+        pytest.raises(matrix.MatrixApiError),
+    ):
+        await module._join_invite_with_retry("!inv0:meta.local")
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "HTTP 429" in warnings[0].getMessage()
+
+
+async def test_non_finite_retry_after_ms_does_not_hide_401(hass: HomeAssistant) -> None:
+    """A non-finite retry_after_ms must not raise OverflowError and hide 401."""
+    fake_resp = MagicMock(status=401)
+    fake_resp.__aenter__ = AsyncMock(return_value=fake_resp)
+    fake_resp.__aexit__ = AsyncMock(return_value=False)
+    fake_resp.json = AsyncMock(
+        return_value={"errcode": "M_UNKNOWN_TOKEN", "retry_after_ms": float("inf")}
+    )
+    session = MagicMock()
+    session.request = MagicMock(return_value=fake_resp)
+    client = matrix.MatrixClient(hass, "https://example.org")
+    client.local_bridge = True
+    with (
+        patch.object(matrix, "async_get_clientsession", return_value=session),
+        pytest.raises(matrix.MatrixApiError) as err_info,
+    ):
+        await client.request("POST", "/_matrix/client/v3/join/!r:meta.local")
+
+    assert err_info.value.status == 401
+    assert err_info.value.errcode == "M_UNKNOWN_TOKEN"
+    assert err_info.value.retry_after_ms is None

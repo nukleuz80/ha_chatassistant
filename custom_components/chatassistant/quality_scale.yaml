@@ -516,7 +516,12 @@ rules:
       test_invalid_portal_state und test_stale_invitation prüfen ungültige
       Raumdaten und verfallene Einladungen. test_parallel_sync prüft beide
       Konten mit derselben Raumkennung. test_late_history_after_revocation
-      prüft beide Verlaufsabfragen nach einem Kontowechsel. test_own_edits,
+      prüft beide Verlaufsabfragen nach einem Kontowechsel.
+      test_initial_sync_burst_and_429_retry_unupdated_app,
+      test_revocations_and_leaves_applied_before_throttled_join und
+      test_unload_during_429_wait_keeps_sync_cursor prüfen den
+      429-Wiederanlauf, sofortigen Widerruf vor gedrosselten Joins und den
+      Abbruch beim Entladen. test_own_edits,
       test_bot_redaction und test_read_marker_for_hidden_video prüfen
       Änderungen, Löschungen und Lesebestätigungen bei ausgeblendeten Medien.
       ui.test.mjs prüft Text und Foto über

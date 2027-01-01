@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import logging
+import math
 import re
 import time
 from typing import TYPE_CHECKING, Any, cast
@@ -343,7 +344,12 @@ class MatrixClient:
                     and resp.status >= 300
                     and path not in ("/whoami", "/_matrix/client/v3/sync")
                 ):
-                    _LOGGER.warning("Local bridge request failed (HTTP %d)", resp.status)
+                    if resp.status == 429:
+                        _LOGGER.debug("Local bridge request throttled (HTTP 429)")
+                    else:
+                        _LOGGER.warning(
+                            "Local bridge request failed (HTTP %d)", resp.status
+                        )
                 if send and resp.status in (502, 504):
                     # A proxy lost the answer: the event may exist
                     raise MessengerSendUnconfirmedError(f"Matrix error {resp.status}")
@@ -358,10 +364,12 @@ class MatrixClient:
                         err.get("retry_after_ms") if isinstance(err, dict) else None
                     )
                     retry_after_ms: int | None = None
-                    if isinstance(raw_retry, (int, float)) and not isinstance(
-                        raw_retry, bool
+                    if (
+                        isinstance(raw_retry, (int, float))
+                        and not isinstance(raw_retry, bool)
+                        and math.isfinite(raw_retry)
                     ):
-                        retry_after_ms = max(0, int(raw_retry))
+                        retry_after_ms = max(0, min(int(raw_retry), 300_000))
                     if self.local_bridge:
                         raise MatrixApiError(
                             resp.status, code, "", retry_after_ms=retry_after_ms

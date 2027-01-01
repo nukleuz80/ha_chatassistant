@@ -12,6 +12,7 @@ from homeassistant.helpers.storage import Store
 
 from ..const import CONF_MSG_FACEBOOK_ENABLED, DOMAIN
 from .base import (
+    STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_STARTING,
     STATUS_UNAUTHORIZED,
@@ -314,13 +315,14 @@ class FacebookModule(MatrixModule):
                 raw_ms = err.retry_after_ms
                 delay = 2.0 if raw_ms is None else max(0.2, min(raw_ms / 1000.0, 30.0))
                 await asyncio.sleep(delay)
+        _LOGGER.warning("Local bridge join failed after retries (HTTP 429)")
         raise MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
 
     async def _prepare_sync(self, data: dict[str, object]) -> None:
         if (
             self._since is None
-            and self.status == STATUS_STARTING
-            and self.error != "loading_chats"
+            and self.status != STATUS_CONNECTED
+            and not (self.status == STATUS_STARTING and self.error == "loading_chats")
         ):
             self._set_status(STATUS_STARTING, "loading_chats")
         rooms = data.get("rooms", {})
@@ -328,11 +330,18 @@ class FacebookModule(MatrixModule):
             raise TypeError("Invalid bridge rooms")
         invites = rooms.pop("invite", {})
         joined = rooms.get("join", {})
-        if not all(
-            isinstance(group, dict)
-            for group in (invites, joined, rooms.get("leave", {}))
-        ):
+        leave = rooms.get("leave", {})
+        if not all(isinstance(group, dict) for group in (invites, joined, leave)):
             raise TypeError("Invalid bridge room list")
+        # Process leaves and portal revocations before any throttled invite
+        # joins so moved or removed chats cannot be read/written while waiting.
+        for room_id in leave:
+            self._rooms.pop(room_id, None)
+            self._hub.emit_typing(self.key, room_id, {}, replace=True)
+            self._hub.emit_presence(self.key, room_id, None)
+        self._prepare_joined_rooms(joined)
+        data.pop("presence", None)
+        data.pop("account_data", None)
         # Stripped invite state often lacks m.bridge. Join only local bridge
         # invitations, then require the full portal state before publishing.
         for room_id, invite in invites.items():
@@ -348,6 +357,9 @@ class FacebookModule(MatrixModule):
                 for e in events
             ):
                 await self._join_invite_with_retry(room_id)
+
+    def _prepare_joined_rooms(self, joined: dict[str, object]) -> None:
+        """Validate joined portal rooms and drop revoked or hidden entries."""
         for room_id, batch in list(joined.items()):
             state = _sync_events(batch, "state")
             timeline = _sync_events(batch, "timeline")
@@ -410,8 +422,6 @@ class FacebookModule(MatrixModule):
                     visible.append(event)
             batch["timeline"] = {"events": visible}
             batch.pop("ephemeral", None)
-        data.pop("presence", None)
-        data.pop("account_data", None)
 
     def _sender_name(self, room: _Room | None, user_id: str) -> str:
         return (room.members.get(user_id) if room else None) or self.name

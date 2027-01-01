@@ -39,7 +39,6 @@ HOMESERVER_RATE_LIMITS: dict[str, object] = {
     "rc_login": {
         "address": {"per_second": 100, "burst_count": 1000},
         "account": {"per_second": 100, "burst_count": 1000},
-        "failed_attempts": {"per_second": 100, "burst_count": 1000},
     },
 }
 
