@@ -20,6 +20,7 @@ from custom_components.chatassistant.messenger import (
 )
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
+    STATUS_STARTING,
     OutgoingMedia,
 )
 from homeassistant.components.hassio import SupervisorError
