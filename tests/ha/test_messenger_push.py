@@ -449,7 +449,7 @@ async def test_push_icon_per_module_and_static_route(
     # Opting into all seven enables them
     hub.push.start(
         {
-            "messenger_push_targets": [phones.service],
+            "messenger_push_targets": list(hub.push._targets),
             CONF_MESSENGER_PUSH_MODULES: list(seven_keys),
         }
     )
