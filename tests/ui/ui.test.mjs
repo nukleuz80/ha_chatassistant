@@ -1249,6 +1249,91 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+async function reconnectWithEmptyMessenger(t) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger');
+  await waitForCard(page, '#tabChat_telegram');
+  await page.$eval(card, async (el) => {
+    const hass = el._hass;
+    const modules = await hass.callWS({ type: 'chatassistant/messenger/modules' });
+    const saved = modules.splice(0);
+    window.restoreModules = () => modules.push(...saved);
+    const parent = el.parentNode;
+    window.attachCard = () => parent.append(el);
+    el.remove();
+  });
+  await page.waitForFunction(() => !window.uiMock.messengerSubscribed);
+  await page.evaluate(() => {
+    window.uiMock.wsCommands.length = 0;
+    window.attachCard();
+  });
+  await page.waitForFunction(() => window.__caRuntime.engine._messengerRequest?.empty);
+  await page.evaluate(() => window.__caRuntime.state._hass.connection.dispatchEvent(new Event('ready')));
+  await page.waitForFunction(() => window.uiMock.wsCommands.includes('chatassistant/register')
+    && window.__caRuntime.engine._messengerRequest?.empty);
+  assert.equal(await moduleQueries(page), 2);
+  assert.equal(await page.$(inCard('#tabChat_telegram')), null);
+  return page;
+}
+
+function moduleQueries(page) {
+  return page.evaluate(() => window.uiMock.wsCommands.filter((type) => type === 'chatassistant/messenger/modules').length);
+}
+
+async function advanceTimers(page, budget) {
+  const session = await page.createCDPSession();
+  const elapsed = new Promise((resolve) => session.once('Emulation.virtualTimeBudgetExpired', resolve));
+  await session.send('Emulation.setVirtualTimePolicy', { policy: 'advance', budget });
+  await elapsed;
+  await session.detach();
+}
+
+test('Messenger-Reiter erscheinen nach zwei leeren Antworten ohne weiteres ready', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await page.evaluate(() => window.restoreModules());
+  await advanceTimers(page, 31000);
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), true);
+  assert.equal(await page.$eval(card, (el) => el.shadowRoot.querySelectorAll('[id^="tabChat_"]').length), 3);
+});
+
+test('Messenger fragt bei dauerhaft leerer Liste nur einmal verzögert nach', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await advanceTimers(page, 95000);
+  assert.equal(await moduleQueries(page), 3);
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), false);
+});
+
+test('Messenger verwirft die verzögerte Antwort nach dem Entladen', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await page.evaluate(() => {
+    const hass = window.__caRuntime.state._hass;
+    const { callWS } = hass;
+    hass.callWS = (msg) => {
+      if (msg.type !== 'chatassistant/messenger/modules') return callWS(msg);
+      return new Promise((resolve) => {
+        window.finishQuery = () => resolve([{ key: 'signal', name: 'Signal' }]);
+      });
+    };
+  });
+  await advanceTimers(page, 31000);
+  assert.equal(await page.evaluate(() => typeof window.finishQuery), 'function');
+  await page.evaluate(() => window.uiMock.leaveCard());
+  await advanceTimers(page, 100);
+  await page.evaluate(() => window.finishQuery());
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), false);
+});
+
+test('Messenger räumt die geplante Nachfrage beim Schließen der Seite ab', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  assert.equal(await page.evaluate(() => window.__caRuntime.state._messengerRetry != null), true);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  assert.equal(await page.evaluate(() => window.__caRuntime.state._messengerRetry), null);
+  await advanceTimers(page, 31000);
+  assert.equal(await moduleQueries(page), 2);
+});
+
 test('Messenger-Reiter kommen nach leerem Start und bei späteren Modulen hinzu', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());

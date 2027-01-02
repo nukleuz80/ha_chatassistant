@@ -7849,6 +7849,7 @@ class ChatAssistantRuntime {
       try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
       try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
       try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
+      this.engine._stopMessenger();
     }
   }
 }
@@ -14232,31 +14233,36 @@ class ChatAssistantCard extends HTMLElement {
     return signaling?.destroy();
   }
 
-  async _initMessenger() {
-    // Chats tab only for admins with at least one enabled messenger module
+  async _initMessenger(afterEmpty = false) {
+    if (this._rt?._shuttingDown) return;
     if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
-    // An empty result can precede module startup. Recheck on registration or card attach.
+    // Registration or card attachment can supersede a pending empty-list retry.
     const wasEmpty = this._messengerRequest?.empty;
     if (this._messengerEl || (this._messengerRequest && !wasEmpty)) return;
+    clearTimeout(this._messengerRetry);
+    this._messengerRetry = null;
     const request = {};
     this._messengerRequest = request;
-    let modules = [];
+    const retryLater = () => {
+      this._messengerRetry = setTimeout(() => {
+        if (this._messengerRequest !== request) return;
+        this._messengerRetry = null;
+        if (!request.empty) this._messengerRequest = null;
+        if (this._modulesReady) this._initMessenger(afterEmpty || request.empty);
+      }, 30000);
+    };
+    let modules;
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
-      // Not for non-admins; otherwise (Home Assistant still starting) once more
-      if (err && err.code !== 'unauthorized' && this._messengerRequest === request) {
-        this._messengerRetry = setTimeout(() => {
-          this._messengerRetry = null;
-          this._messengerRequest = null;
-          if (this._modulesReady && !this._messengerEl) this._initMessenger();
-        }, 30000);
-      }
+      if (err && err.code !== 'unauthorized' && this._messengerRequest === request) retryLater();
       return;
     }
     if (this._messengerRequest !== request || this._rt?._shuttingDown) return;
     if (!modules.length) {
+      // The hub may start after registration. Guests can also get [] permanently.
       request.empty = true;
+      if (!afterEmpty) retryLater();
       return;
     }
     this._messengerAvailable = true;
