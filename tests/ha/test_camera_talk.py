@@ -795,6 +795,7 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
     )[0]
     visit = DoorVisit(manager, profile, "ev")
     dlg = _dialog.Dialog(visit)
+    dlg.first = False
     dlg.pipeline = SimpleNamespace(
         tts_engine="tts.test", tts_language="de", tts_voice=None
     )
@@ -806,7 +807,7 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
         patch.object(reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)),
         pytest.raises(TimeoutError),
     ):
-        await dlg.say(audio_sp, "Hallo", phase="reply")
+        await dlg.say(audio_sp, "Hallo")
     assert dlg.stage == "reply/talkback/open"
 
     # Reload mid-play raises CameraUnavailableError without waiting for timeout.
