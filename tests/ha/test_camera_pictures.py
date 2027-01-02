@@ -443,7 +443,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         send_res = await admin_client.receive_json()
         assert send_res["success"]
         assert send_res["result"]["results"] == [
-            {"target": "notify.mobile_app_phone1", "status": "sent"},
+            {"target": "notify.mobile_app_phone1", "status": "submitted"},
             {"target": "notify.mobile_app_missing", "status": "failed"},
             {"target": "unknown:target", "status": "unsupported"},
         ]
@@ -860,7 +860,7 @@ async def test_send_stops_after_reload_and_deleted_picture(
         assert res_del["success"]
         assert sent_targets == [["wh1"]]
         assert res_del["result"]["results"] == [
-            {"target": "notify.mobile_app_p1", "status": "sent"},
+            {"target": "notify.mobile_app_p1", "status": "submitted"},
             {"target": "notify.mobile_app_p2", "status": "failed"},
         ]
 
@@ -1003,7 +1003,8 @@ async def test_capture_outage_mid_loop_and_unload_during_write_and_failed_push(
         await unload_task
         assert list(tmp_path.glob("cam_*")) == []
 
-    # 3) Failed phone notifier (returning False) reports status == "failed"
+    # 3) Real-style mobile_app notifier returning None reports "submitted" (not "sent");
+    #    returning False reports "failed".
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     manager = entry.runtime_data.session_manager
@@ -1039,3 +1040,44 @@ async def test_capture_outage_mid_loop_and_unload_during_write_and_failed_push(
         assert send_res["result"]["results"] == [
             {"target": "notify.mobile_app_pf", "status": "failed"}
         ]
+        # 4) Unload between file write and snapshot_index.async_add deletes file and replies "unloaded"
+        manager._camera_picture_locks.clear()
+        monkeypatch.setattr(ws_calls, "save_cam_snapshot", orig_save)
+        monkeypatch.setitem(
+            sys.modules,
+            "homeassistant.components.camera",
+            SimpleNamespace(
+                async_get_image=AsyncMock(
+                    side_effect=[
+                        SimpleNamespace(content=jpg1, content_type="image/jpeg"),
+                        SimpleNamespace(content=jpg2, content_type="image/jpeg"),
+                    ]
+                )
+            ),
+        )
+        in_index = asyncio.Event()
+        release_index = asyncio.Event()
+
+        async def slow_add(*_args, **_kwargs):
+            in_index.set()
+            await release_index.wait()
+
+        monkeypatch.setattr(manager.snapshot_index, "async_add", slow_add)
+        await client2.send_json(
+            {
+                "id": 3,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "c_edge",
+            }
+        )
+        await asyncio.wait_for(in_index.wait(), 2)
+        unload_task2 = asyncio.create_task(
+            hass.config_entries.async_unload(entry.entry_id)
+        )
+        await asyncio.sleep(0.02)
+        release_index.set()
+        await unload_task2
+        res_unloaded = await asyncio.wait_for(client2.receive_json(), 2)
+        assert res_unloaded["error"]["code"] == "unloaded"
+        assert list(tmp_path.glob("cam_*")) == [tmp_path / fname]
