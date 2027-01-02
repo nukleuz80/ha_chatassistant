@@ -478,3 +478,83 @@ test("caBindCameraPicture closes stale send dialog when a newer picture is shown
   await viewLoad;
   assert.equal(btn.disabled, false);
 });
+
+test("caBindCameraPicture unlocks buttons after aborted capture or failed preview URL", async () => {
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    dataset: {},
+    style: {},
+    onclick: null,
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let mode = "abort";
+  const toasts = [];
+  const hass = {
+    async callWS() {
+      if (mode === "abort") {
+        const err = new Error("unloaded");
+        err.code = "unloaded";
+        throw err;
+      }
+      return { filename: "cam_ok.jpg", url: "/api/chatassistant/snapshot/cam_ok.jpg", timestamp: 1 };
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast: (_root, msg) => toasts.push(msg),
+    caDialog: async () => false,
+    caSignedUrls: () => ({
+      get: async (_h, url) => {
+        if (mode === "view_fail") throw new Error("network");
+        return `${url}?sig=1`;
+      },
+    }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot: { append() {}, querySelector: () => null, querySelectorAll: () => [] },
+  });
+
+  await btn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, true);
+  assert.equal(sendBtn.disabled, true);
+  assert.equal(toasts.length, 1);
+
+  mode = "ok";
+  await btn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, false);
+  assert.equal(sendBtn.disabled, false);
+
+  mode = "view_fail";
+  await viewBtn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, false);
+  assert.equal(sendBtn.disabled, false);
+  assert.equal(toasts.length, 2);
+});

@@ -9199,6 +9199,11 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
     if (sendBtn) sendBtn.disabled = busy || !last;
   };
   const closeSendDialog = () => {
+    const dlgs = shadowRoot.querySelectorAll?.('.ca-send-pic-dialog');
+    if (dlgs?.length) {
+      dlgs.forEach((dlg) => { dlg.close?.(); dlg.remove?.(); });
+      return;
+    }
     const dlg = shadowRoot.querySelector?.('.ca-send-pic-dialog');
     dlg?.close?.();
     dlg?.remove?.();
@@ -9265,6 +9270,9 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
       let image;
       try {
         image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
+      } catch {
+        caToast(shadowRoot, caT('Bild konnte nicht geladen werden.'), 'error');
+        return;
       } finally {
         opening -= 1;
         syncButtons();
@@ -41259,6 +41267,7 @@ function caEnTexts() {
     'Empfänger konnten nicht geladen werden.': 'Could not load recipients.',
     'Bitte kurz warten, bevor du das nächste Bild aufnimmst.': 'Please wait a moment before taking the next picture.',
     'Bild konnte nicht aufgenommen werden.': 'Could not take picture.',
+    'Bild konnte nicht geladen werden.': 'Could not load picture.',
     'Gesendet': 'Sent',
     'Fehlgeschlagen': 'Failed',
     'Nicht unterstützt': 'Not supported',
