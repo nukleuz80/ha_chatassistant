@@ -14235,7 +14235,9 @@ class ChatAssistantCard extends HTMLElement {
   async _initMessenger() {
     // Chats tab only for admins with at least one enabled messenger module
     if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
-    if (this._messengerRequest) return;
+    // An empty result can precede module startup. Recheck on registration or card attach.
+    const wasEmpty = this._messengerRequest?.empty;
+    if (this._messengerEl || (this._messengerRequest && !wasEmpty)) return;
     const request = {};
     this._messengerRequest = request;
     let modules = [];
@@ -14252,16 +14254,27 @@ class ChatAssistantCard extends HTMLElement {
       }
       return;
     }
-    if (this._messengerRequest !== request || !modules.length) return;
+    if (this._messengerRequest !== request || this._rt?._shuttingDown) return;
+    if (!modules.length) {
+      request.empty = true;
+      return;
+    }
     this._messengerAvailable = true;
     // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
     const order = Object.keys(CA_MESSENGER_MODULES);
     const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
-    this._messengerTabs = modules
-      .map((m) => ({ key: m.key, name: m.name || (CA_MESSENGER_MODULES[m.key] || {}).label || m.key }))
-      .sort((a, b) => rank(a.key) - rank(b.key));
+    const tabFor = ({ key, name }) => ({ key, name: name || CA_MESSENGER_MODULES[key]?.label || key });
+    this._messengerTabs = modules.map(tabFor).sort((a, b) => rank(a.key) - rank(b.key));
     this._messengerUnread = {};
     this._messengerEl = document.createElement('chatassistant-messenger');
+    this._messengerEl.onModules = (available) => {
+      if (this._messengerRequest !== request || this._rt?._shuttingDown) return;
+      const count = this._messengerTabs.length;
+      for (const mod of available) {
+        if (!this._messengerTabs.some((tab) => tab.key === mod.key)) this._messengerTabs.push(tabFor(mod));
+      }
+      if (this._messengerTabs.length > count) this._rt.broadcastUi('_insertMessengerTabs');
+    };
     this._messengerEl.onIncomingMessage = (message, chat) => this._showMessengerMessage(message, chat);
     this._messengerEl.canDialContact = () => this._phoneEnabled() || !!this._rt?.tabs?.phoneEnabled;
     this._messengerEl.onDialContact = (number) => this._phoneDial(number);
@@ -14287,7 +14300,7 @@ class ChatAssistantCard extends HTMLElement {
     this._messengerEl.onNewBridge = () => this._editBridge(null);
     this._messengerEl.hass = this._hass;
     await this._loadBridges();
-    if (this._rt) this._rt.broadcastUi('_updateView');
+    if (this._rt) this._rt.broadcastUi(wasEmpty ? '_insertMessengerTabs' : '_updateView');
     else this._updateView();
   }
 
@@ -14363,6 +14376,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _loadStationUi(registered = false) {
     if (!this._rt?.uiCards().length || (!registered && (!this._signaling?._subscribed || this._stationUiLoaded))) return;
+    if (registered && this._messengerRequest?.empty && !this._rt._shuttingDown) this._initMessenger();
     this._stationUiLoaded = true;
     this._loadTranscripts();
     this._loadCallLog();
@@ -23190,7 +23204,22 @@ class ChatAssistantCard extends HTMLElement {
     return tabs;
   }
 
-  _homeTabs({ tabs: all, hidden } = this._navigation()) {
+  _insertMessengerTabs() {
+    // Walk backwards so each new button has an anchor without moving existing tabs.
+    let next = this.shadowRoot.getElementById('tabSettings');
+    if (!next) return;
+    for (const tab of this._visibleHomeTabs().reverse()) {
+      const current = this.shadowRoot.getElementById(tab.el);
+      if (current) next = current;
+      else if (tab.id.startsWith('chat:')) {
+        next.insertAdjacentHTML('beforebegin', this._homeTabHtml(tab));
+        next = next.previousElementSibling;
+        next.onclick = () => this._goHomeTab(tab.id);
+      }
+    }
+  }
+
+  _visibleHomeTabs({ tabs: all, hidden } = this._navigation()) {
     // Keep an opened temporary tab accessible until the user leaves its panel.
     const tabs = all.filter((t) => {
       t.ringing = t.camera && (this._rt?.dock?._doorbellEvents?.has(t.camera.id)
@@ -23199,18 +23228,24 @@ class ChatAssistantCard extends HTMLElement {
       return !hidden.has(t.id) || t.temporary || this._currentTab === t.id;
     });
     tabs.push({ id: 'settings', el: 'tabSettings', icon: 'mdi:cog-outline', label: caT('Einstellungen') });
+    return tabs;
+  }
+
+  _homeTabs(navigation) {
     return `<div class="ca-tabs" role="tablist">
-      ${tabs.map((t) => {
-        const selected = this._currentTab === t.id;
-        const ringing = t.ringing;
-        const label = t.experimental ? `${t.label} (${caT('Experimentell')})` : t.label;
-        const unreadXplora = t.id === 'xplora' && t.count;
-        const missedPhone = t.id === 'phone' && t.count;
-        return `<button type="button" class="ca-tab ${t.temporary ? 'ca-temporary ' : ''}${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}${missedPhone ? ' ca-phone-unread' : ''}"
-          id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
-          title="${caEscape(label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', label) : label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}${t.experimental ? ` ${caExperimentalBadge()}` : ''}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
-      }).join('')}
+      ${this._visibleHomeTabs(navigation).map((t) => this._homeTabHtml(t)).join('')}
     </div>`;
+  }
+
+  _homeTabHtml(t) {
+    const selected = this._currentTab === t.id;
+    const ringing = t.ringing;
+    const label = t.experimental ? `${t.label} (${caT('Experimentell')})` : t.label;
+    const unreadXplora = t.id === 'xplora' && t.count;
+    const missedPhone = t.id === 'phone' && t.count;
+    return `<button type="button" class="ca-tab ${t.temporary ? 'ca-temporary ' : ''}${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}${missedPhone ? ' ca-phone-unread' : ''}"
+      id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
+      title="${caEscape(label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', label) : label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}${t.experimental ? ` ${caExperimentalBadge()}` : ''}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
   }
 
   _homeHtml(localStations, remoteStations) {
@@ -25236,12 +25271,12 @@ class ChatAssistantCard extends HTMLElement {
   _bindTabBar(container) {
     const tabList = container.querySelector('.ca-tabs');
     this._bindNavDrag(tabList);
-    const tabs = Array.from(tabList.querySelectorAll('[data-home-tab]'));
     const selected = tabList.querySelector('[aria-selected="true"]');
     if (selected) container.querySelector('#caHomePanel').setAttribute('aria-labelledby', selected.id);
-    for (const tab of tabs) tab.onclick = () => this._goHomeTab(tab.dataset.homeTab);
+    for (const tab of tabList.querySelectorAll('[data-home-tab]')) tab.onclick = () => this._goHomeTab(tab.dataset.homeTab);
     tabList.onkeydown = (ev) => {
       if (ev.key === 'Escape') this._cancelNavDrag?.();
+      const tabs = Array.from(tabList.querySelectorAll('[data-home-tab]'));
       const current = tabs.indexOf(ev.target);
       if (current < 0) return;
       const offsets = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: tabs.length - 1 };
@@ -27601,6 +27636,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._renderList();
       return;
     }
+    this.onModules?.(this._modules);
     try {
       this._stt = await this._hass.callWS({ type: 'chatassistant/stt/info' });
     } catch (err) {
@@ -27785,6 +27821,7 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
       this._checkAccount(event);
+      this.onModules?.([mod]);
       if (mod.status !== 'connected') {
         for (const chat of [...this._chats, this._open].filter((c) => c?.module === mod.key)) {
           delete chat.presence;

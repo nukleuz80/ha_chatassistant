@@ -1249,6 +1249,45 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+test('Messenger-Reiter kommen nach leerem Start und bei späteren Modulen hinzu', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'start');
+  await page.evaluate(async () => {
+    const hass = window.__caRuntime.state._hass;
+    const modules = await hass.callWS({ type: 'chatassistant/messenger/modules' });
+    modules.push({ key: 'telegram', name: 'Telegram', status: 'connected' });
+    hass.connection.dispatchEvent(new Event('ready'));
+  });
+  await page.locator(inCard('#tabChat_telegram')).click();
+  await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
+  await page.locator(inMessenger('.composer textarea')).fill('Entwurf');
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    const root = el.shadowRoot;
+    const tabs = [...root.querySelectorAll('.ca-tab')];
+    const chat = el._messengerEl;
+    const open = chat._open;
+    const { callWS } = chat._hass;
+    chat._hass = { ...chat._hass, callWS: async (msg) => msg.type === 'chatassistant/messenger/modules'
+      ? [{ key: 'signal', name: 'Signal', status: 'connected' }] : callWS(msg) };
+    await chat._reload();
+    chat._onEvent({ type: 'status', key: 'matrix', name: 'Matrix', status: 'connected' });
+    chat._onEvent({ type: 'status', key: 'matrix', name: 'Matrix', status: 'connected' });
+    return {
+      kept: tabs.every((tab) => root.getElementById(tab.id) === tab),
+      chat: chat === el._messengerEl && chat._open === open && chat.isConnected,
+      draft: chat.shadowRoot.querySelector('.composer textarea').value,
+      ids: [...root.querySelectorAll('[id^="tabChat_"]')].map((tab) => tab.id),
+    };
+  }), { kept: true, chat: true, draft: 'Entwurf', ids: ['tabChat_telegram', 'tabChat_signal', 'tabChat_matrix'] });
+  await page.focus(inCard('#tabChat_telegram'));
+  await page.keyboard.press('ArrowRight');
+  await waitForCard(page, '#tabChat_signal.active');
+  await page.locator(inCard('#tabChat_matrix')).click();
+  await waitForCard(page, '#tabChat_matrix.active');
+});
+
 test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachricht', async (t) => {
   for (const theme of ['light', 'dark']) {
     const page = await openMessengerChat(t, 'telegram', theme, viewports.mobile);
