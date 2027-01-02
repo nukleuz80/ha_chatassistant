@@ -102,15 +102,29 @@ def pcm_frame(chunk: bytes) -> bytes:
     return pcm.tobytes()
 
 
-MIN_ACTIVE_RATIO = 0.25
+SUBFRAME_SAMPLES = 8 * RATE // 1000
+MIN_CHUNK_ACTIVE_SAMPLES = 3 * SUBFRAME_SAMPLES
 
 
 def _active_samples(chunk: bytes, threshold: float) -> tuple[array[float], int]:
-    """Decode mono f32le PCM and count samples reaching threshold."""
+    """Decode mono f32le PCM and count samples in active 8 ms sub-frames."""
     samples = array("f", chunk)
     if sys.byteorder != "little":
         samples.byteswap()
-    return samples, sum(1 for x in samples if abs(x) >= threshold)
+    thr_sq = threshold * threshold
+    active = 0
+    for offset in range(0, len(samples), SUBFRAME_SAMPLES):
+        frame = samples[offset : offset + SUBFRAME_SAMPLES]
+        if frame and sum(x * x for x in frame) >= len(frame) * thr_sq:
+            active += len(frame)
+    return samples, active
+
+
+def _is_chunk_active(sample_count: int, active: int) -> bool:
+    """Require at least 24 ms (or half of a short tail chunk) to ignore clicks."""
+    return bool(sample_count) and active >= min(
+        sample_count, max(SUBFRAME_SAMPLES, MIN_CHUNK_ACTIVE_SAMPLES)
+    )
 
 
 class SpeechActivity:
@@ -131,7 +145,7 @@ class SpeechActivity:
         count = len(samples)
         if not count:
             return False
-        if active >= max(1, int(count * MIN_ACTIVE_RATIO)):
+        if _is_chunk_active(count, active):
             if self._first_candidate is None:
                 self._first_candidate = chunk_at
             self._active_samples += active
@@ -165,9 +179,7 @@ class Vad:
         self.audio.extend(chunk)
         samples, active = _active_samples(chunk, self.threshold)
         if self._min_active_samples > 0:
-            is_active = bool(samples) and active >= max(
-                1, int(len(samples) * MIN_ACTIVE_RATIO)
-            )
+            is_active = _is_chunk_active(len(samples), active)
             counted = active
         else:
             is_active = sum(x * x for x in samples) >= len(samples) * self.threshold**2
