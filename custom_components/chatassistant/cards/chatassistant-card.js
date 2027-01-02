@@ -8756,8 +8756,9 @@ function caCameraStatusHtml() {
 
 const CA_CAMERA_CSS = `
   .ca-camera-actions { display: grid; gap: 10px; min-width: 0; }
-  .ca-camera-actions button[hidden], .ca-camera-actions:not(:has(button:not([hidden]))),
-  .ca-camera-actions section:not(:has(button:not([hidden]))),
+  .ca-camera-actions button[hidden],
+  .ca-camera-actions:not(:has(button:not([hidden]), ha-switch:not([hidden]))),
+  .ca-camera-actions section:not(:has(button:not([hidden]), ha-switch:not([hidden]))),
   .ca-camera-actions:has(#cameraSound[hidden]):not(:has(#cameraSay)) .ca-listen-option { display: none; }
   .ca-camera-actions .ca-section-title {
     display: flex; align-items: center; justify-content: space-between;
@@ -8935,12 +8936,12 @@ function caCameraSayHtml() {
     </section>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false, picture = false, canTogglePictures = false, takePictures = true, ringPicture = false }) {
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false, picture = false, pictureHidden = false, canTogglePictures = false, takePictures = true, ringPicture = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
     ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
       <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}
-    ${picture ? `<section>
-      <button type="button" class="ca-quick-tile" id="cameraTakePicture" style="width:100%">
+    ${picture ? `<section${pictureHidden ? ' hidden' : ''}>
+      <button type="button" class="ca-quick-tile" id="cameraTakePicture" style="width:100%"${pictureHidden ? ' hidden' : ''}>
         <ha-icon icon="mdi:camera"></ha-icon>${caT('Bild aufnehmen')}
       </button>
       <div class="ca-camera-picture-res" id="cameraPictureResult" hidden>
@@ -9211,6 +9212,11 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
     if (sendBtn) sendBtn.disabled = busy || !last;
   };
   const closeSendDialog = () => {
+    const dlgs = shadowRoot.querySelectorAll?.('.ca-send-pic-dialog');
+    if (dlgs?.length) {
+      dlgs.forEach((dlg) => { dlg.close?.(); dlg.remove?.(); });
+      return;
+    }
     const dlg = shadowRoot.querySelector?.('.ca-send-pic-dialog');
     dlg?.close?.();
     dlg?.remove?.();
@@ -9277,6 +9283,9 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
       let image;
       try {
         image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
+      } catch {
+        caToast(shadowRoot, caT('Bild konnte nicht geladen werden.'), 'error');
+        return;
       } finally {
         opening -= 1;
         syncButtons();
@@ -11101,7 +11110,8 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
-          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false,
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false),
+          pictureHidden: this._doorbell.take_pictures === false,
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -41692,6 +41702,7 @@ function caEnTexts() {
     'Empfänger konnten nicht geladen werden.': 'Could not load recipients.',
     'Bitte kurz warten, bevor du das nächste Bild aufnimmst.': 'Please wait a moment before taking the next picture.',
     'Bild konnte nicht aufgenommen werden.': 'Could not take picture.',
+    'Bild konnte nicht geladen werden.': 'Could not load picture.',
     'Gesendet': 'Sent',
     'Fehlgeschlagen': 'Failed',
     'Nicht unterstützt': 'Not supported',

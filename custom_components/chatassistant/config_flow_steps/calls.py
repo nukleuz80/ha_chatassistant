@@ -583,10 +583,11 @@ class CallsOptionsMixin(_OptionsBase):
         profiles = [dict(p) for p in self._camera_profiles()] if link else []
         linked = next((p for p in profiles if p.get("id") == link), None)
         enabled = bool(linked and linked.get("enabled", True))
+        active_linked = linked if enabled else None
         errors: dict[str, str] = {}
         if user_input is None:
-            if selected and linked:
-                self._camera_take_initial = linked.get("take_pictures") is not False
+            if selected and active_linked:
+                self._camera_take_initial = active_linked.get("take_pictures") is not False
             elif selected:
                 self._camera_take_initial = selected.get("take_pictures") is not False
             else:
@@ -623,8 +624,8 @@ class CallsOptionsMixin(_OptionsBase):
             talk_pipeline = user_input.get("talk_pipeline") or ""
             if not errors:
                 current_take = (
-                    (linked.get("take_pictures") is not False)
-                    if linked
+                    (active_linked.get("take_pictures") is not False)
+                    if active_linked
                     else (selected.get("take_pictures") is not False)
                     if selected
                     else True
@@ -799,10 +800,25 @@ class CallsOptionsMixin(_OptionsBase):
                         ),
                     },
                 }
-                if camera.get("take_pictures") is False:
-                    updated["take_pictures"] = False
+                current_cam = next(
+                    (c for c in cameras if c.get("id") == self._camera_id), None
+                )
+                current_source = existing if existing is not None else current_cam
+                if (
+                    current_source is not None
+                    and self._camera_take_initial is not None
+                    and (current_source.get("take_pictures") is not False)
+                    != self._camera_take_initial
+                ):
+                    take_val = current_source.get("take_pictures") is not False
                 else:
+                    take_val = camera.get("take_pictures") is not False
+                if take_val:
+                    camera.pop("take_pictures", None)
                     updated.pop("take_pictures", None)
+                else:
+                    camera["take_pictures"] = False
+                    updated["take_pictures"] = False
                 if trigger != model.trigger_entity:
                     updated["trigger"] = {
                         "entity_id": trigger,
@@ -1303,21 +1319,28 @@ class CallsOptionsMixin(_OptionsBase):
             self._doorbell_ring_initial = model.ring_picture
         if user_input is not None:
             self._read_form(user_input)
+            current_raw = next(
+                (item for item in raw_profiles if str(item.get("id")) == model.id),
+                None,
+            )
+            current_model = (
+                DoorbellProfile.from_dict(current_raw) if current_raw else model
+            )
             take_pictures = (
-                model.take_pictures
+                current_model.take_pictures
                 if (
                     self._doorbell_take_initial is not None
-                    and model.take_pictures != self._doorbell_take_initial
+                    and current_model.take_pictures != self._doorbell_take_initial
                 )
-                else bool(user_input.get("take_pictures", model.take_pictures))
+                else bool(user_input.get("take_pictures", current_model.take_pictures))
             )
             ring_picture = (
-                model.ring_picture
+                current_model.ring_picture
                 if (
                     self._doorbell_ring_initial is not None
-                    and model.ring_picture != self._doorbell_ring_initial
+                    and current_model.ring_picture != self._doorbell_ring_initial
                 )
-                else bool(user_input.get("ring_picture", model.ring_picture))
+                else bool(user_input.get("ring_picture", current_model.ring_picture))
             )
             opener = str(user_input.get("unlock_script") or "").strip()
             trigger_kind = str(user_input["trigger_kind"])

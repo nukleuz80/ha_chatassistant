@@ -685,7 +685,18 @@ test("old backend without can_picture keeps take-picture button and hides toggle
   assert.equal(captured.canTogglePictures, false, "old backend hides toggles");
 });
 
-test("syncDoorbellPicture hides button and closes dialog when take_pictures turns false", () => {
+test("CA_CAMERA_CSS keeps sections with visible ha-switch visible", () => {
+  assert.match(
+    source,
+    /\.ca-camera-actions section:not\(:has\(button:not\(\[hidden\]\), ha-switch:not\(\[hidden\]\)\)\)/,
+  );
+  assert.match(
+    source,
+    /\.ca-camera-actions:not\(:has\(button:not\(\[hidden\]\), ha-switch:not\(\[hidden\]\)\)\)/,
+  );
+});
+
+test("syncDoorbellPicture hides and re-enables button on an open ring window", () => {
   const sectionEl = { hidden: false };
   const btn = { hidden: false, closest: (sel) => (sel === "section" ? sectionEl : null) };
   const box = { hidden: false };
@@ -707,6 +718,91 @@ test("syncDoorbellPicture hides button and closes dialog when take_pictures turn
   assert.equal(sectionEl.hidden, true);
   assert.equal(box.hidden, true);
   assert.equal(closed, true);
+
+  fn.call(dock, [{ id: "bell1", take_pictures: true }]);
+  assert.equal(dock._doorbell.take_pictures, true);
+  assert.equal(btn.hidden, false);
+  assert.equal(sectionEl.hidden, false);
+});
+
+test("caBindCameraPicture unlocks buttons after aborted capture or failed preview URL", async () => {
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    dataset: {},
+    style: {},
+    onclick: null,
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let mode = "abort";
+  const toasts = [];
+  const hass = {
+    async callWS() {
+      if (mode === "abort") {
+        const err = new Error("unloaded");
+        err.code = "unloaded";
+        throw err;
+      }
+      return { filename: "cam_ok.jpg", url: "/api/chatassistant/snapshot/cam_ok.jpg", timestamp: 1 };
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast: (_root, msg) => toasts.push(msg),
+    caDialog: async () => false,
+    caSignedUrls: () => ({
+      get: async (_h, url) => {
+        if (mode === "view_fail") throw new Error("network");
+        return `${url}?sig=1`;
+      },
+    }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot: { append() {}, querySelector: () => null, querySelectorAll: () => [] },
+  });
+
+  await btn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, true);
+  assert.equal(sendBtn.disabled, true);
+  assert.equal(toasts.length, 1);
+
+  mode = "ok";
+  await btn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, false);
+  assert.equal(sendBtn.disabled, false);
+
+  mode = "view_fail";
+  await viewBtn.onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(viewBtn.disabled, false);
+  assert.equal(sendBtn.disabled, false);
+  assert.equal(toasts.length, 2);
 });
 
 test("caOpenPicturesDialog snapshots delete set, ignores stale filter responses, caches thumbs, guards failed download, and formats retention_days=0", async () => {

@@ -884,12 +884,12 @@ async def test_linked_camera_sync_visibility_and_stale_options_form(
         flow["flow_id"], {"next_step_id": "doors"}
     )
     flow = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"next_step_id": "doorbells"}
+        flow["flow_id"], {"next_step_id": "doorbell"}
     )
     flow = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"profile_id": "bell_link"}
+        flow["flow_id"], {"profile_action": "bell_link"}
     )
-    assert flow["step_id"] == "doorbell_profile"
+    assert flow["step_id"] == "doorbell_edit"
 
     # Toggle off from the card while the options form is open
     await client.send_json(
@@ -930,6 +930,142 @@ async def test_linked_camera_sync_visibility_and_stale_options_form(
     assert saved_bell["take_pictures"] is False
     assert saved_bell["ring_picture"] is False
     assert saved_cam["take_pictures"] is False
+
+
+async def test_disabled_doorbell_link_and_second_camera_page_preserve_toggle_off(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Disabled doorbell links and camera_doorbell step must not overwrite a concurrent switch-off."""
+    from custom_components.chatassistant.const import (
+        CONF_CAMERAS,
+        CONF_DOORBELL_PROFILES,
+    )
+
+    bell_disabled = {
+        "id": "bell_off",
+        "name": "DisabledBell",
+        "kind": "doorbell",
+        "enabled": False,
+        "live": {"camera_entity": "camera.off_bell"},
+    }
+    cam_disabled = {
+        "id": "cam_off",
+        "name": "DisabledCam",
+        "camera_entity": "camera.off_bell",
+        "doorbell_id": "bell_off",
+    }
+    cam_upgrade = {
+        "id": "cam_up",
+        "name": "UpgradeCam",
+        "camera_entity": "camera.upgrade",
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={
+            CONF_DOORBELL_PROFILES: [bell_disabled],
+            CONF_CAMERAS: [cam_disabled, cam_upgrade],
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "A"}
+    )
+    assert (await client.receive_json())["success"]
+
+    # Case 1: Disabled doorbell link; toggle off camera via WS while camera form is open
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "house"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "cameras"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "camera_choose"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"camera_id": "cam_off"}
+    )
+    assert flow["step_id"] == "camera_choose_edit"
+
+    await client.send_json(
+        {
+            "id": 2,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st1",
+            "profile_id": "cam_off",
+            "take_pictures": False,
+        }
+    )
+    assert (await client.receive_json())["success"]
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {
+            "camera_entity": "camera.off_bell",
+            "name": "DisabledCam",
+            "take_pictures": True,
+            "use_doorbell": False,
+        },
+    )
+    assert result["type"] == "create_entry"
+    assert (
+        next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_off")[
+            "take_pictures"
+        ]
+        is False
+    )
+
+    # Case 2: Toggle off camera while on second camera options page (camera_doorbell)
+    flow2 = await hass.config_entries.options.async_init(entry.entry_id)
+    flow2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"], {"next_step_id": "house"}
+    )
+    flow2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"], {"next_step_id": "cameras"}
+    )
+    flow2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"], {"next_step_id": "camera_choose"}
+    )
+    flow2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"], {"camera_id": "cam_up"}
+    )
+    flow2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"],
+        {
+            "camera_entity": "camera.upgrade",
+            "name": "UpgradeCam",
+            "take_pictures": True,
+            "use_doorbell": True,
+        },
+    )
+    assert flow2["step_id"] == "camera_doorbell"
+
+    await client.send_json(
+        {
+            "id": 3,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st1",
+            "profile_id": "cam_up",
+            "take_pictures": False,
+        }
+    )
+    assert (await client.receive_json())["success"]
+    result2 = await hass.config_entries.options.async_configure(
+        flow2["flow_id"],
+        {"trigger_entity": "binary_sensor.up_bell"},
+    )
+    assert result2["type"] == "create_entry"
+    saved_up = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_up")
+    saved_up_bell = next(
+        p for p in entry.options[CONF_DOORBELL_PROFILES] if p["id"] == saved_up["doorbell_id"]
+    )
+    assert saved_up["take_pictures"] is False
+    assert saved_up_bell["take_pictures"] is False
 
 
 async def test_standalone_camera_shared_lock_and_fallback_on_stale(
@@ -1278,6 +1414,10 @@ async def test_send_stops_after_reload_and_deleted_picture(
         res_del = await client.receive_json()
         assert res_del["success"]
         assert sent_targets == [["wh1"]]
+        assert res_del["result"]["results"] == [
+            {"target": "notify.mobile_app_p1", "status": "sent"},
+            {"target": "notify.mobile_app_p2", "status": "failed"},
+        ]
 
         # Case 2: Reload + delete mid-send (even if first push swallows cancellation) -> target 2 is not sent
         sent_targets.clear()
@@ -1423,3 +1563,137 @@ async def test_gallery_visibility_keep_races_missing_files_and_bulk_unload(
             await client.receive_json()
         assert len(deleted_names) == 1
         assert (tmp_path / f_vis2).exists()
+
+
+async def test_capture_outage_mid_loop_and_unload_during_write_and_failed_push(
+    hass: HomeAssistant, hass_ws_client, tmp_path, monkeypatch
+) -> None:
+    """Cover mid-capture camera outage, unload during write, and failed phone push."""
+    from custom_components.chatassistant.ws import calls as ws_calls
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    manager.cameras = [{"id": "c_edge", "name": "Edge", "camera_entity": "camera.e"}]
+    hass.states.async_set("camera.e", "idle")
+    monkeypatch.setattr(ws_calls, "_CAMERA_PICTURE_FRAME_INTERVAL", 0.01)
+    monkeypatch.setattr(ws_calls, "_CAMERA_PICTURE_TIMEOUT", 0.2)
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "A"}
+    )
+    assert (await client.receive_json())["success"]
+
+    # 1) Camera goes unavailable between baseline frame and second frame -> stale_picture
+    jpg1 = _jpeg_bytes((10, 20, 30))
+    jpg2 = _jpeg_bytes((90, 100, 110))
+    call_idx = 0
+
+    async def cam_drops(*_a, **_kw):
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 2:
+            hass.states.async_set("camera.e", "unavailable")
+            return SimpleNamespace(content=jpg2, content_type="image/jpeg")
+        return SimpleNamespace(content=jpg1, content_type="image/jpeg")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.camera",
+        SimpleNamespace(async_get_image=cam_drops),
+    )
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        await client.send_json(
+            {
+                "id": 2,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "c_edge",
+            }
+        )
+        res_outage = await client.receive_json()
+        assert res_outage["error"]["code"] == "stale_picture"
+        assert list(tmp_path.glob("cam_*")) == []
+
+    # 2) Unload while save_cam_snapshot runs leaves no unindexed file on disk
+    hass.states.async_set("camera.e", "idle")
+    manager._camera_picture_locks.clear()
+    cam_ok = SimpleNamespace(
+        async_get_image=AsyncMock(
+            side_effect=[
+                SimpleNamespace(content=jpg1, content_type="image/jpeg"),
+                SimpleNamespace(content=jpg2, content_type="image/jpeg"),
+            ]
+        )
+    )
+    monkeypatch.setitem(sys.modules, "homeassistant.components.camera", cam_ok)
+    orig_save = snapshots.save_cam_snapshot
+    import threading
+
+    writing = threading.Event()
+    allow_finish = threading.Event()
+
+    def slow_save(*args, **kwargs):
+        writing.set()
+        allow_finish.wait(timeout=2.0)
+        return orig_save(*args, **kwargs)
+
+    monkeypatch.setattr(ws_calls, "save_cam_snapshot", slow_save)
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        await client.send_json(
+            {
+                "id": 3,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "c_edge",
+            }
+        )
+        await hass.async_add_executor_job(writing.wait, 2.0)
+        unload_task = asyncio.create_task(
+            hass.config_entries.async_unload(entry.entry_id)
+        )
+        await asyncio.sleep(0.02)
+        allow_finish.set()
+        await unload_task
+        assert list(tmp_path.glob("cam_*")) == []
+
+    # 3) Failed phone notifier (returning False) reports status == "failed"
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = entry.runtime_data.session_manager
+    manager.cameras = [{"id": "c_edge", "name": "Edge", "camera_entity": "camera.e"}]
+    hass.services.async_register("notify", "mobile_app_pf", AsyncMock())
+    hass.data["mobile_app"] = {
+        "config_entries": {"whf": MockConfigEntry(data={"device_name": "PF"})},
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_pf": "whf"},
+            async_send_message=AsyncMock(return_value=False),
+        ),
+    }
+    client2 = await hass_ws_client(hass)
+    await client2.send_json(
+        {"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "A"}
+    )
+    assert (await client2.receive_json())["success"]
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        fname, _, _ = snapshots.save_cam_snapshot(hass, "f" * 32, jpg2)
+        await manager.snapshot_index.async_add(fname, "c_edge", "manual", 100.0)
+        await client2.send_json(
+            {
+                "id": 2,
+                "type": "chatassistant/camera_picture_send",
+                "station_id": "st1",
+                "profile_id": "c_edge",
+                "filename": fname,
+                "targets": ["notify.mobile_app_pf"],
+            }
+        )
+        send_res = await client2.receive_json()
+        assert send_res["success"]
+        assert send_res["result"]["results"] == [
+            {"target": "notify.mobile_app_pf", "status": "failed"}
+        ]
