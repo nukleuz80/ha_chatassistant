@@ -486,6 +486,11 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      PR #680 prüft in tests/test_chat_e2ee.js und tests/test_station_adopt.js
+      Kontotrennung, Stationsübernahme, beschädigte Dateien, Speicherfehler
+      und die Reihenfolge im Verlauf. tests/ui/ui.test.mjs prüft den Import
+      in einen zweiten Browser, die lesbare Nachricht bei unverändertem
+      Geräteschlüssel, Abbruch, Kontowechsel und das Löschen lokaler Daten.
       test_camera_doorbell.py prüft für #803 Klingelsignale, Berechtigungen,
       Öffner, Fehler beim Schalten und die gemeinsame Kameraansicht.
       test_doorbell_fallback.js prüft die Rückfrage und den einzelnen Reiter.
@@ -814,6 +819,9 @@ rules:
   docs-known-limitations:
     status: done
     comment: >-
+      Die Dashboard-Wikiseiten (DE/EN) erklären für PR #680 das fehlende
+      Passwort-Reset, die Grenze von 20 Schlüsseln, den bisherigen gemeinsamen
+      Schlüssel und die Folgen des Löschens für alle Konten im Browser.
       Die Messenger-Wikiseiten beschreiben für #698 den unverschlüsselten
       Live-Hinweis im eigenen Chat, die Beschränkung auf lokale Stationen,
       Matrix-Räume und das Stundenlimit.
@@ -843,6 +851,9 @@ rules:
   docs-supported-functions:
     status: done
     comment: >-
+      Die Dashboard-Wikiseiten (DE/EN) zeigen für PR #680 die manuelle
+      Schlüsselsicherung und das Einlesen unter Datenschutz. PRIVACY.md
+      und PRIVACY_de.md beschreiben den lokalen Speicher und die geschützte Datei.
       PR #691 beschreibt Lichtsignal, große Untertitel und vorgelesene
       Antworten im Transkriptions-Wiki (DE/EN). PRIVACY_de.md und PRIVACY.md
       trennen flüchtige Festnetzuntertitel von gespeicherten Protokollen.

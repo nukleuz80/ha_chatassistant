@@ -137,6 +137,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     return request.abort();
   });
   const sceneQuery = {
+    en: '&en',
     'report-logs': '&cameras&phone',
     'chat-tiles': '&shared_sensors&xplora_viewer&areas=chat,calls',
     'chat-only': '&shared_sensors=few&xplora_viewer&areas=chat&en',
@@ -2911,6 +2912,188 @@ async function openMockCall(t, {
   });
   return page;
 }
+
+for (const [size, theme] of [['desktop', 'dark'], ['mobile', 'light']]) {
+  test(`Chat-Schlüssel sichern und auf neuem Gerät einlesen (${size}, ${theme})`, async (t) => {
+    const context = await browser.createBrowserContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await openMock(page, theme, viewports[size]);
+    const shot = async (name) => process.env.CA_UI_SHOTS
+      && page.screenshot({ path: join(process.env.CA_UI_SHOTS, `key-${name}-${size}-${theme}.png`) });
+    const press = (selector) => page.$eval(inCard(selector), (el) => el.click());
+    const fill = (values) => page.$$eval(inCard('.ca-key-form input'), (inputs, list) => {
+      inputs.forEach((input, index) => { input.value = list[index]; });
+    }, values);
+    const says = (text) => page.waitForFunction((host, value) => document.querySelector(host).shadowRoot
+      .querySelector('.ca-key-error')?.textContent.includes(value), {}, card, text);
+    const openPrivacy = async () => {
+      await press('#tabSettings');
+      await press('#setTab-privacy');
+      await page.waitForSelector(inCard('#btnKeyExport'), { visible: true });
+    };
+    await openPrivacy();
+    for (const id of ['#btnKeyExport', '#btnKeyImport']) {
+      assert.ok(await page.$eval(inCard(id), (el) => el.offsetHeight >= 44 && el.hasAttribute('aria-label')));
+    }
+    await shot('settings');
+    // Catch the file instead of writing it to the disk.
+    await page.evaluate(() => {
+      const create = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => { window.savedBackup = blob.text(); return create(blob); };
+      HTMLAnchorElement.prototype.click = function click() { window.savedName = this.download; };
+    });
+    await press('#btnKeyExport');
+    await page.waitForSelector(inCard('.ca-key-form input'), { visible: true });
+    assert.equal(await page.$eval(inCard('.ca-key-form input'), (el) => el.getRootNode().activeElement === el && el.type), 'password');
+    assert.ok(await page.$$eval(inCard('.ca-dialog :is(input, button)'), (controls) =>
+      controls.every((el) => el.offsetHeight >= 44)));
+    await shot('export');
+    await fill(['kurz', 'kurz']);
+    await press('.ca-dialog [data-act="ok"]');
+    await says('mindestens 12 Zeichen');
+    await fill(['Demo-Passwort 1', 'Demo-Passwort 2']);
+    await press('.ca-dialog [data-act="ok"]');
+    await says('verschieden');
+    await fill(['Demo-Passwort 1', 'Demo-Passwort 1']);
+    await press('.ca-dialog [data-act="ok"]');
+    await page.waitForSelector(inCard('.ca-key-form'), { hidden: true });
+    const { text, name, encrypted } = await page.$eval(card, async (el) => {
+      const keys = el._chatCrypto;
+      const session = await keys.prepare({ [el._stationId]: await keys.publicKey() });
+      const text = await window.savedBackup;
+      if (text.includes(JSON.parse(localStorage.getItem(keys.ownName)).d)) throw new Error('Unprotected key');
+      return { text, name: window.savedName, encrypted: await keys.seal(session, { text: 'Archivtest' }) };
+    });
+    assert.match(name, /^chatassistant-schluessel-.*\.json$/);
+    assert.equal(text.includes('Archivtest'), false);
+
+    // A new browser: other station key, the file comes from the old one.
+    const other = await browser.createBrowserContext();
+    t.after(() => other.close());
+    const second = await other.newPage();
+    await openMock(second, theme, viewports[size]);
+    const pick = (content) => second.$eval(inCard('#keyBackupFile'), (input, value) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([value], 'backup.json', { type: 'application/json' }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change'));
+    }, content);
+    const tap = (selector) => second.$eval(inCard(selector), (el) => el.click());
+    const toast = (value) => second.waitForFunction((host, expected) => document.querySelector(host).shadowRoot
+      .textContent.includes(expected), {}, card, value);
+    const identity = await second.$eval(card, async (el, envelope) => {
+      el._signaling.getDirectChatHistory = async () => ({
+        e2ee_enabled: true, messages: [{ mid: 'archived', encrypted: envelope }],
+      });
+      el._initChat();
+      await el._loadDirectChatHistory('ui_demo_workshop');
+      return el._chatCrypto.publicKey();
+    }, encrypted);
+    await toast('Ältere Nachrichten');
+    await tap('#tabSettings');
+    await tap('#setTab-privacy');
+    const [chooser] = await Promise.all([second.waitForFileChooser(), tap('#btnKeyImport')]);
+    await chooser.cancel();
+    await pick(text.slice(0, 60));
+    await toast('Die Datei ist beschädigt');
+    await pick(text);
+    await second.waitForSelector(inCard('.ca-key-form input'), { visible: true });
+    if (size === 'desktop') {
+      // Cancel in the same task as the confirmation, while Web Crypto is pending.
+      await second.$eval(card, (el) => {
+        const keys = el._chatCrypto;
+        const run = keys.importKeys.bind(keys);
+        keys.importKeys = (...args) => (window.pendingImport = run(...args));
+        const root = el.shadowRoot;
+        root.querySelector('.ca-key-form input').value = 'Demo-Passwort 1';
+        root.querySelector('.ca-dialog [data-act="ok"]').click();
+        root.querySelector('.ca-dialog [data-act="cancel"]').click();
+      });
+      assert.equal(await second.evaluate(() => window.pendingImport), 0);
+      assert.equal(await second.$eval(card, (el) => el._chatCrypto.formerKeys().length), 0);
+      await pick(text);
+      await second.waitForSelector(inCard('.ca-key-form input'), { visible: true });
+    }
+    await second.type(inCard('.ca-key-form input'), 'Falsches Passwort');
+    await second.keyboard.press('Enter');
+    await toast('passt nicht zu dieser Datei');
+    if (process.env.CA_UI_SHOTS) await second.screenshot({ path: join(process.env.CA_UI_SHOTS, `key-wrong-${size}-${theme}.png`) });
+    await second.$eval(inCard('.ca-key-form input'), (el) => { el.value = 'Demo-Passwort 1'; });
+    await tap('.ca-dialog [data-act="ok"]');
+    await toast('Schlüssel eingelesen');
+    assert.deepEqual(await second.$eval(card, (el) => el._chatCrypto.publicKey()), identity);
+    await tap('#tabStations');
+    if (size === 'mobile') await tap(peerActions);
+    await tap(peerChat);
+    await second.waitForSelector(inCard('#chatList .chat-text'), { visible: true });
+    assert.equal(await second.$eval(inCard('#chatList .chat-text'), (el) => el.textContent), 'Archivtest');
+  });
+}
+
+test('Chat-Schlüssel beim Kontowechsel bis zum Neuladen sperren', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.desktop, 'en');
+  for (const id of ['#tabSettings', '#setTab-privacy', '#btnKeyExport']) {
+    await page.$eval(inCard(id), (el) => el.click());
+  }
+  assert.equal(await page.$eval(inCard('.ca-dialog h3'), (el) => el.textContent), 'Back up chat key');
+  const result = await page.$eval(card, (el) => {
+    const input = el.shadowRoot.querySelector('.ca-key-form input');
+    input.value = 'Demo password';
+    el._rt.setHass({ ...el._hass, user: { id: 'other' } });
+    el.shadowRoot.querySelector('#btnKeyExport').click();
+    return [input.value, Boolean(el.shadowRoot.querySelector('.ca-key-form'))];
+  });
+  assert.deepEqual(result, ['', false]);
+});
+
+test('Lokale Gerätedaten löschen: neuer Chat-Schlüssel wird gemeldet, Passwortfeld bleibt nirgends stehen', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.mobile);
+  const press = (selector) => page.$eval(inCard(selector), (el) => el.click());
+  await page.waitForFunction((host) => document.querySelector(host)._signaling?._subscribed, {}, card);
+  const before = await page.$eval(card, async (el) => {
+    window.registered = [];
+    const { connection } = el._hass;
+    const send = connection.sendMessagePromise.bind(connection);
+    connection.sendMessagePromise = (message) => {
+      if (message.type === 'chatassistant/register') window.registered.push(message.public_key);
+      return send(message);
+    };
+    return el._chatCrypto.publicKey();
+  });
+  await press('#tabSettings');
+  await press('#setTab-privacy');
+  await press('#btnKeyExport');
+  await page.waitForSelector(inCard('.ca-key-form input'), { visible: true });
+  const left = await page.$eval(card, (el) => {
+    const inputs = [...el.shadowRoot.querySelectorAll('.ca-key-form input')];
+    inputs.forEach((input) => { input.value = 'Demo-Passwort 1'; });
+    const parent = el.parentNode;
+    el.remove();
+    const values = inputs.map((input) => input.value);
+    parent.append(el);
+    return values;
+  });
+  assert.deepEqual(left, ['', '']);
+  assert.equal(await page.$(inCard('.ca-key-form')), null);
+  await press('#tabSettings');
+  await press('#setTab-privacy');
+  await press('#btnOpenPrivacyModal');
+  await page.waitForSelector(inCard('#btnClearLocalData'));
+  await press('#btnClearLocalData');
+  await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'), { visible: true });
+  await press('.ca-dialog [data-act="ok"]');
+  await page.waitForFunction(() => window.registered.length === 1);
+  const [sent, now] = await page.$eval(card, async (el) => [window.registered[0], await el._chatCrypto.publicKey()]);
+  assert.deepEqual(sent, now);
+  assert.notDeepEqual(now, before);
+});
 
 async function mockKidsPhone(page) {
   await page.$eval(card, (el) => {

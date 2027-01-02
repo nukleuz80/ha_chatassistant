@@ -161,6 +161,22 @@ Tapping **`⋯`** opens a persistent second row above it:
 * **Snapshot (`📸`):** Capture a manual visitor snapshot.
 * **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
 
+### Back up and transfer the chat key
+
+With strict encryption, you need the original device key to read the history on a new phone or after clearing browser data. Home Assistant backups do not include browser keys. Create the key file yourself while you still have access to the device. This requires HTTPS and a browser with Web Crypto.
+
+1. On the old device, open **Settings → Privacy → Back up key**. Enter a strong password of at least 12 characters twice. Choose **Save file** and check your downloads for the JSON file.
+2. On the new device, sign in to the same Home Assistant account. Open **Settings → Privacy → Import backup**, select the file and enter the password. If you mistype it, you can retry in the same dialog.
+3. Reopen the chat. The card uses imported keys to read history still available in Home Assistant. The new device keeps its own key for new messages.
+
+> **Keep the file and password separate.** A lost password cannot be reset. Anyone with both can read messages encrypted for the backed-up keys, including later messages. Copies cannot be revoked.
+
+The file contains the current key and all previously imported keys for this account and station. It contains no messages. A device can hold 20 keys including its own. If an import would exceed that limit, nothing is added. Reimporting the same key takes no extra space.
+
+Each account has a separate key in the browser. After the update, the first account to use the station takes over the previously shared key. Other accounts can still read their own older messages with it but cannot include it in a backup. Use separate browser profiles on shared devices.
+
+If a backup is exposed, you can replace the active key on the original device under **Settings → Privacy → Privacy & transparency → Delete local device data (browser)**. This clears ChatAssistant data for **all accounts in this browser**, including imported keys. Check your backups first. This operation cannot protect messages already encrypted for the old key.
+
 ### Share your screen
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.

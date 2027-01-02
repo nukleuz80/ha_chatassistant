@@ -161,6 +161,22 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 * **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
 * **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
 
+### Chat-Schlüssel sichern und übertragen
+
+Bei strikter Verschlüsselung brauchst du auf einem neuen Handy oder nach dem Löschen der Browserdaten den bisherigen Geräteschlüssel, um den Verlauf zu lesen. Ein Home-Assistant-Backup enthält keine Browserschlüssel. Erstelle die Schlüsseldatei selbst, solange du noch Zugriff auf das Gerät hast. Du brauchst dafür HTTPS und einen Browser mit Web Crypto.
+
+1. Öffne auf dem bisherigen Gerät **Einstellungen → Datenschutz → Schlüssel sichern**. Gib zweimal ein starkes Passwort mit mindestens 12 Zeichen ein. Wähle **Datei speichern** und prüfe, ob die JSON-Datei in deinen Downloads liegt.
+2. Melde dich auf dem neuen Gerät mit demselben Home-Assistant-Konto an. Öffne **Einstellungen → Datenschutz → Sicherung einlesen**, wähle die Datei und gib das Passwort ein. Bei einem Tippfehler kannst du es im selben Dialog erneut versuchen.
+3. Öffne den Chat erneut. Die Karte liest mit den eingelesenen Schlüsseln den Verlauf, der in Home Assistant noch verfügbar ist. Für neue Nachrichten behält das neue Gerät seinen eigenen Schlüssel.
+
+> **Bewahre Datei und Passwort getrennt auf.** Ein vergessenes Passwort lässt sich nicht zurücksetzen. Wer beides hat, kann auch spätere Nachrichten lesen, die für die gesicherten Schlüssel verschlüsselt wurden. Kopien lassen sich nicht widerrufen.
+
+Die Datei enthält den aktuellen und alle zuvor eingelesenen Schlüssel für dieses Konto und diese Station. Sie enthält keine Nachrichten. Pro Gerät sind einschließlich des eigenen Schlüssels 20 Schlüssel möglich. Würde das Einlesen diese Grenze überschreiten, kommt kein Schlüssel hinzu. Erneutes Einlesen desselben Schlüssels belegt keinen weiteren Platz.
+
+Jedes Konto hat im Browser einen eigenen Schlüssel. Nach dem Update übernimmt das erste Konto, das die Station nutzt, den bisher gemeinsamen Schlüssel. Andere Konten können damit weiter ihre eigenen älteren Nachrichten lesen, ihn aber nicht mitsichern. Nutzt auf gemeinsam verwendeten Geräten getrennte Browserprofile.
+
+Gerät eine Sicherung in fremde Hände, kannst du den aktiven Schlüssel am ursprünglichen Gerät unter **Einstellungen → Datenschutz → Datenschutz & Transparenz → Lokale Gerätedaten (Browser) löschen** ersetzen. Dabei werden die ChatAssistant-Daten **aller Konten in diesem Browser** einschließlich der eingelesenen Schlüssel gelöscht. Prüfe deshalb zuerst deine Sicherungen. Bereits für den alten Schlüssel verschlüsselte Nachrichten bleiben mit diesem lesbar.
+
 ### Bildschirm teilen
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
