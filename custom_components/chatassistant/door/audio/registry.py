@@ -22,6 +22,7 @@ from .base import (
     DoorAudio,
     MediaPlayerUnavailableError,
     MissingAudioTrackError,
+    SpeechActivity,
 )
 from .eufy import LIVESTREAM_START_S, open_audio as open_eufy_audio
 from .media_player import MediaPlayerAudioSpeaker, supports_announce
@@ -30,8 +31,8 @@ from .stream import (
     DEFAULT_ECHO_TAIL_S,
     DEFAULT_STREAM_DELAY_S,
     MAX_AMBIENT_RMS,
+    MIN_SPEECH_ACTIVE_SAMPLES,
     StreamAudioListener,
-    chunk_rms,
     open_stream_listener,
 )
 
@@ -288,8 +289,7 @@ async def _probe_listener(
 
     threshold = listener.camera_threshold(ambient_rms)
     too_loud = ambient_rms >= MAX_AMBIENT_RMS
-    t_stream_first: float | None = None
-    t_stream_last: float | None = None
+    activity = SpeechActivity(threshold, MIN_SPEECH_ACTIVE_SAMPLES)
     quiet_chunks = 0
     try:
         async with asyncio.timeout(MAX_CHECK_DELAY_S + 2.0):
@@ -297,13 +297,10 @@ async def _probe_listener(
                 chunk_at, chunk = await listener.next_chunk()
                 if chunk_at < t_started:
                     continue
-                rms = chunk_rms(chunk)
-                if not too_loud and rms >= threshold:
-                    if t_stream_first is None:
-                        t_stream_first = chunk_at
-                    t_stream_last = chunk_at
-                    quiet_chunks = 0
-                elif t_stream_first is not None:
+                if not too_loud and activity.feed(chunk_at, chunk):
+                    if activity.first is not None:
+                        quiet_chunks = 0
+                elif activity.first is not None:
                     quiet_chunks += 1
                     if quiet_chunks >= 8 and time.monotonic() >= ended_at + 1.0:
                         break
@@ -317,13 +314,13 @@ async def _probe_listener(
 
     if too_loud:
         return AudioCheckResult(ok=False, error_key="dialog_too_loud")
-    if t_stream_first is None or t_stream_last is None:
+    if activity.first is None or activity.last is None:
         return AudioCheckResult(ok=False, error_key="dialog_not_heard")
 
-    stream_delay_s = max(0.0, t_stream_first - t_started)
+    stream_delay_s = max(0.0, activity.first - t_started)
     if stream_delay_s > MAX_CHECK_DELAY_S:
         return AudioCheckResult(ok=False, error_key="dialog_delay_too_high")
-    echo_tail_s = max(0.0, (t_stream_last - ended_at) - stream_delay_s)
+    echo_tail_s = max(0.0, (activity.last - ended_at) - stream_delay_s)
     return AudioCheckResult(
         ok=True,
         stream_delay_s=round(stream_delay_s, 2),

@@ -102,6 +102,52 @@ def pcm_frame(chunk: bytes) -> bytes:
     return pcm.tobytes()
 
 
+MIN_ACTIVE_RATIO = 0.25
+
+
+def _active_samples(chunk: bytes, threshold: float) -> tuple[array[float], int]:
+    """Decode mono f32le PCM and count samples reaching threshold."""
+    samples = array("f", chunk)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return samples, sum(1 for x in samples if abs(x) >= threshold)
+
+
+class SpeechActivity:
+    """Confirm sustained sound (>= min_active_samples) while ignoring clicks."""
+
+    def __init__(self, threshold: float, min_active_samples: int) -> None:
+        self._threshold = threshold
+        self._min_active_samples = max(0, min_active_samples)
+        self._active_samples = 0
+        self._quiet_samples = 0
+        self._first_candidate: float | None = None
+        self.first: float | None = None
+        self.last: float | None = None
+
+    def feed(self, chunk_at: float, chunk: bytes) -> bool:
+        """Feed one chunk; return True if this chunk counts as active sound."""
+        samples, active = _active_samples(chunk, self._threshold)
+        count = len(samples)
+        if not count:
+            return False
+        if active >= max(1, int(count * MIN_ACTIVE_RATIO)):
+            if self._first_candidate is None:
+                self._first_candidate = chunk_at
+            self._active_samples += active
+            self._quiet_samples = 0
+            if self._active_samples >= self._min_active_samples:
+                if self.first is None:
+                    self.first = self._first_candidate
+                self.last = chunk_at
+            return True
+        self._quiet_samples += count
+        if self.first is None and self._quiet_samples >= 200 * RATE // 1000:
+            self._active_samples = 0
+            self._first_candidate = None
+        return False
+
+
 class Vad:
     """Track the last active frame and normalize only after speech ends."""
 
@@ -117,13 +163,19 @@ class Vad:
 
     def feed(self, chunk: bytes) -> bool:
         self.audio.extend(chunk)
-        samples = array("f", chunk)
-        if sys.byteorder != "little":
-            samples.byteswap()
-        if sum(x * x for x in samples) >= len(samples) * self.threshold**2:
-            self._active_samples += len(samples)
-            self.quiet = 0
+        samples, active = _active_samples(chunk, self.threshold)
+        if self._min_active_samples > 0:
+            is_active = bool(samples) and active >= max(
+                1, int(len(samples) * MIN_ACTIVE_RATIO)
+            )
+            counted = active
+        else:
+            is_active = sum(x * x for x in samples) >= len(samples) * self.threshold**2
+            counted = len(samples)
+        if is_active:
+            self._active_samples += counted
             if self._active_samples >= self._min_active_samples:
+                self.quiet = 0
                 self.peak = max(self.peak, max(map(abs, samples)))
                 self.monotonic_end = time.monotonic()
                 self.end = time.time()
