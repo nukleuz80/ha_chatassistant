@@ -222,3 +222,103 @@ test("a forgotten microphone at a doorbell closes after five minutes", () => {
   assert.equal(view.live, null);
   assert.equal(timers.size, 0, "stopping by hand clears the limit");
 });
+
+test("history retries initial and pending requests and stops on completion", async () => {
+  const timers = new Set();
+  const table = { querySelectorAll: () => [] };
+  const view = { root: { querySelector: s => s === ".ca-camera-events" ? table : {} } };
+  const card = vm.runInNewContext(`({${section("  async _loadCameraHistory(view)", "  async _ringCamera(view, button)")}})`, {
+    caFmt: () => ({ format: () => "" }),
+    caEscape: x => x,
+    caT: x => x,
+    CA_SNAPSHOT_PREFIX: "/api/",
+    setTimeout: fn => { timers.add(fn); return fn; },
+    clearTimeout: fn => timers.delete(fn),
+  });
+  card._cameraView = view;
+  let calls = 0;
+  card._cameraCommand = async () => {
+    if (++calls === 1 || calls === 3) throw Error();
+    return { events: [
+      { action: "ring", timestamp: 1, snapshot_reason: calls === 2 ? "pending" : "timeout" },
+      { action: "ring", timestamp: 2, snapshot_reason: "save_failed" },
+    ] };
+  };
+  await card._loadCameraHistory(view);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(timers.size, 1);
+    const [retry] = timers;
+    timers.delete(retry);
+    await retry();
+  }
+  assert.equal(timers.size, 0);
+  assert.match(table.innerHTML, /Kein neues Bild rechtzeitig/);
+  assert.match(table.innerHTML, /Bild konnte nicht gespeichert werden/);
+
+  // An older request must not restore a pending row after a newer response.
+  let finish;
+  card._cameraCommand = () => new Promise(resolve => { finish = resolve; });
+  const slow = card._loadCameraHistory(view);
+  card._cameraCommand = async () => ({ events: [] });
+  await card._loadCameraHistory(view);
+  finish({ events: [{ action: "ring", timestamp: 1, snapshot_reason: "pending" }] });
+  await slow;
+  assert.equal(table.innerHTML, "");
+  assert.equal(timers.size, 0);
+});
+
+for (const initial of ["pending", "offline"]) {
+  test(`ring history keeps late delivery refresh after ${initial}`, async () => {
+    let now = 0;
+    const timers = new Map();
+    const calls = [];
+    const table = { querySelectorAll: () => [] };
+    const view = {
+      camera: { kind: "doorbell", id: "door" },
+      root: { isConnected: true, querySelector: s => s === ".ca-camera-events" ? table : {} },
+    };
+    const card = vm.runInNewContext(`({
+      ${section("  _disposeCameraView() {", "  _showCameraRing(event) {")},
+      ${section("  _showCameraRing(event) {", "  async _loadCameraHistory(view)")},
+      ${section("  async _loadCameraHistory(view)", "  async _ringCamera(view, button)")}
+    })`, {
+      document: { hidden: false },
+      caFmt: () => ({ format: () => "" }),
+      caEscape: x => x,
+      caT: x => x,
+      CA_SNAPSHOT_PREFIX: "/api/",
+      setTimeout: (fn, delay) => { timers.set(fn, now + delay); return fn; },
+      clearTimeout: fn => timers.delete(fn),
+    });
+    card._cameraView = view;
+    card._refreshTabBar = card._pauseCameraView = () => {};
+    card._cameraCommand = async () => {
+      calls.push(now);
+      if (initial === "offline" && now < 10000) throw Error();
+      const ring = { action: "ring", ring_id: "r", timestamp: 1 };
+      if (initial === "pending") {
+        if (now < 10000) ring.snapshot_reason = "pending";
+        else ring.snapshot = "/api/picture";
+      }
+      const events = [ring];
+      if (now >= 18000) events.push({ action: "messenger", ring_id: "r", results: ["sent"] });
+      return { events };
+    };
+    card._showCameraRing({ profile_id: "door", event_id: "1" });
+    async function tick() {
+      const [fn, time] = [...timers].sort((a, b) => a[1] - b[1])[0];
+      timers.delete(fn);
+      now = time;
+      await fn();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    for (let i = 0; i < 3; i++) await tick();
+    assert.deepEqual(calls, [6000, 16000, 22000]);
+    assert.match(table.innerHTML, /Übergeben/);
+    now = 0;
+    card._showCameraRing({ profile_id: "door", event_id: "2" });
+    await tick();
+    card._disposeCameraView();
+    assert.equal(timers.size, 0);
+  });
+}

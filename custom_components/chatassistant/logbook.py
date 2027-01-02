@@ -31,6 +31,7 @@ _TEXTS = {
         "failed": "Push an {target} fehlgeschlagen: {error}",
         "missing": "Push an {target} nicht möglich: Dienst notify.{target} fehlt",
         "unlock": "Tür öffnen angefordert",
+        "snapshot": "Klingelbild-Status aktualisiert",
         "test": " (Test)",
     },
     "en": {
@@ -41,6 +42,7 @@ _TEXTS = {
         "failed": "push to {target} failed: {error}",
         "missing": "push to {target} not possible: service notify.{target} is missing",
         "unlock": "door unlock requested",
+        "snapshot": "ring picture status updated",
         "test": " (test)",
     },
 }
@@ -73,6 +75,8 @@ def async_describe_events(
                 message += texts["test"]
         elif action == "unlock":
             message = texts["unlock"]
+        elif action == "snapshot":
+            message = texts["snapshot"]
         else:
             message = action
         entry: dict[str, Any] = {

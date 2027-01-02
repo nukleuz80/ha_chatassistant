@@ -24730,6 +24730,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-camera-events th[scope=rowgroup] { background: var(--secondary-background-color); }
           .ca-ring-photo { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
           .ca-ring-photo img { display: block; object-fit: cover; border-radius: 4px; }
+          .ca-ring-no-photo { font-size: 0.85em; color: var(--ca-subtext); }
           .ca-camera-events tr[aria-current] { outline: 2px solid var(--primary-color); outline-offset: -2px; }
           .ca-camera-events td { border-bottom: 1px solid var(--divider-color); }
           .ca-camera-events time { white-space: nowrap; }
@@ -26510,6 +26511,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!view) return;
     this._pauseCameraView();
     clearTimeout(view.historyTimer);
+    clearTimeout(view.pendingHistoryTimer);
     clearTimeout(view.linkTimer);
     clearTimeout(view.ringTimer);
     this._cameraView = null;
@@ -26534,6 +26536,9 @@ class ChatAssistantCard extends HTMLElement {
       this._refreshTabBar();
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
+    clearTimeout(view.pendingHistoryTimer);
+    view.historyRequest = null;
+    view.pendingRefreshCount = 0;
     // Allow the Recorder's regular commit to make the ring available.
     view.historyTimer = setTimeout(() => {
       this._loadCameraHistory(view);
@@ -26546,9 +26551,17 @@ class ChatAssistantCard extends HTMLElement {
   async _loadCameraHistory(view) {
     const status = view.root.querySelector('.ca-camera-history-status');
     const table = view.root.querySelector('.ca-camera-events');
+    const request = view.historyRequest = {};
+    const active = () => view === this._cameraView && view.historyRequest === request;
+    const retryPending = () => {
+      clearTimeout(view.pendingHistoryTimer);
+      if ((view.pendingRefreshCount || 0) >= 6) return;
+      view.pendingRefreshCount = (view.pendingRefreshCount || 0) + 1;
+      view.pendingHistoryTimer = setTimeout(() => this._loadCameraHistory(view), 10000);
+    };
     try {
       const { events = [] } = await this._cameraCommand('history', view);
-      if (view !== this._cameraView) return;
+      if (!active()) return;
       const today = new Date();
       const formatTime = caFmt({ timeStyle: 'short' });
       const formatDate = caFmt({ dateStyle: 'short', timeStyle: 'short' });
@@ -26557,6 +26570,17 @@ class ChatAssistantCard extends HTMLElement {
         sent: caT('Übergeben'),
         missing: caT('Push-Dienst fehlt'),
         failed: caT('Push fehlgeschlagen'),
+      };
+      const snapshotReasons = {
+        pending: caT('Bild wird geladen …'),
+        timeout: caT('Kein neues Bild rechtzeitig'),
+        disabled: caT('Bildaufnahme aus'),
+        no_camera: caT('Keine Kamera eingerichtet'),
+        superseded: caT('Durch nächstes Klingeln ersetzt'),
+        save_failed: caT('Bild konnte nicht gespeichert werden'),
+        removed: caT('Bild entfernt oder bereinigt'),
+        test_ring: caT('Testklingeln (kein Bild)'),
+        unavailable: caT('Kein Bild verfügbar'),
       };
       const rings = events.filter(e => e.action === 'ring' || e.action === 'test_ring')
         .sort((a, b) => b.timestamp - a.timestamp).map(event => ({ ...event, pushes: [] }));
@@ -26592,7 +26616,7 @@ class ChatAssistantCard extends HTMLElement {
         if (!days.has(day)) days.set(day, []);
         days.get(day).push(`<tr${linkedRing && ring.ring_id === linkedRing ? ' aria-current="true"' : ''}>
           <td><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${formatTime.format(date)}</time></td>
-          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" aria-haspopup="dialog" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}</td>
+          <td>${ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) ? `<button type="button" class="ca-ring-photo" aria-label="${caT('Klicken für Großansicht')}" aria-haspopup="dialog" data-path="${caEscape(ring.snapshot)}"><img width="48" height="44" alt="${caT('Schnappschuss')}"></button>` : ''}${ring.action === 'test_ring' ? caT('Testklingeln') : caT('Klingeln')}${!ring.snapshot?.startsWith(CA_SNAPSHOT_PREFIX) && ring.snapshot_reason ? `<div class="ca-ring-no-photo">${caEscape(snapshotReasons[ring.snapshot_reason] || snapshotReasons.unavailable)}</div>` : ''}</td>
           <td>${ring.pushes.map(result => caEscape(results[result] || caT('Push-Ergebnis unbekannt'))).join('<br>') || (ring.messages ? '' : '–')}${(ring.messages || []).map((result, index) =>
             `<div>${caT('Chat')} ${index + 1} · ${result === 'sent' ? caT('Übergeben') : result === 'duplicate' ? caT('Duplikat') : caT('Fehlgeschlagen')}</div>`).join('')}</td>
           <td>${Number(ring.stations)}</td></tr>`);
@@ -26635,8 +26659,16 @@ class ChatAssistantCard extends HTMLElement {
       if (rings.some(r => r.messages)) {
         status.textContent += ' ' + caT('Die Chatnummern entsprechen der Reihenfolge im Klingelprofil.');
       }
+      if (rings.some(r => r.snapshot_reason === 'pending')) {
+        retryPending();
+      } else {
+        if (view.pendingRefreshCount) clearTimeout(view.pendingHistoryTimer);
+        view.pendingRefreshCount = 0;
+      }
     } catch {
-      if (view === this._cameraView) status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
+      if (!active()) return;
+      status.textContent = caT('Klingel-Ereignisse konnten nicht geladen werden.');
+      retryPending();
     }
   }
 
@@ -41871,6 +41903,15 @@ function caEnTexts() {
     'Eintrag konnte nicht gelöscht werden.': 'Entry could not be deleted.',
     'Schnappschuss löschen?': 'Delete snapshot?',
     'Das Bild wird endgültig entfernt.': 'The image will be removed permanently.',
+    'Bild wird geladen …': 'Capturing picture …',
+    'Kein neues Bild rechtzeitig': 'No new picture in time',
+    'Bildaufnahme aus': 'Picture capture off',
+    'Keine Kamera eingerichtet': 'No camera configured',
+    'Durch nächstes Klingeln ersetzt': 'Replaced by next ring',
+    'Bild konnte nicht gespeichert werden': 'Could not save picture',
+    'Bild entfernt oder bereinigt': 'Picture removed or pruned',
+    'Testklingeln (kein Bild)': 'Test ring (no picture)',
+    'Kein Bild verfügbar': 'No picture available',
     '{0} ist online und erreichbar.': '{0} is online and reachable.',
     '{0} ist gerade nicht erreichbar.': '{0} is not reachable right now.',
     'Die Verbindung konnte nicht geprüft werden.': 'The connection could not be checked.',

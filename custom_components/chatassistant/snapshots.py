@@ -50,7 +50,15 @@ def save_door_snapshot(hass: HomeAssistant, ring_id: str, image: bytes) -> str:
     if path is None:
         raise ValueError("Invalid ring ID")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(image)
+    # Keep incomplete images outside the set of servable snapshot names.
+    pending = path.with_name(f".{secrets.token_hex(16)}.tmp")
+    pending.touch(mode=0o600, exist_ok=False)
+    try:
+        if pending.write_bytes(image) != len(image):
+            raise OSError("Incomplete door snapshot")
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
     _prune(path.parent, "door_*", DOOR_MAX_FILES, 0, None)
     return snapshot_url(path.name)
 

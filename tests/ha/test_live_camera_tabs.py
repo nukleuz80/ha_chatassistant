@@ -380,6 +380,104 @@ async def test_camera_history_is_filtered_and_bounded(
     assert "private" not in json.dumps(events)
 
 
+async def test_camera_history_rechecks_access_after_read(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pending Recorder response must not outlive profile access."""
+    from homeassistant.helpers.recorder import DATA_INSTANCE
+
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
+    card = await _card(hass_ws_client, "st_demo_history", "Teststation")
+    ready = hass.loop.create_future()
+    ready.set_result(True)
+
+    async def read(*args: object) -> list[dict[str, str]]:
+        entry.runtime_data.session_manager.doorbells.profiles.clear()
+        return [{"snapshot_reason": "pending"}]
+
+    recorder = SimpleNamespace(async_db_ready=ready, async_add_executor_job=read)
+    monkeypatch.setitem(hass.data, DATA_INSTANCE, recorder)
+    response = await card.cmd(
+        "chatassistant/camera_history",
+        station_id=card.station_id,
+        profile_id=RESTRICTED,
+    )
+    assert not response["success"]
+    assert "result" not in response
+
+
+async def test_camera_history_snapshot_reasons_admin_only(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """Missing ring snapshots expose a concise reason only to administrators."""
+    async_initialize_recorder(hass)
+    assert await async_setup_component(
+        hass,
+        "recorder",
+        {
+            "recorder": {
+                "db_url": f"sqlite:///{tmp_path / 'history.db'}",
+                "commit_interval": 0,
+            }
+        },
+    )
+    await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
+    from custom_components.chatassistant.ws.calls import _camera_history
+
+    now = 1_767_000_000.0
+    for idx, (action, ring_id, extra) in enumerate(
+        [
+            ("test_ring", "t" * 32, {}),
+            ("ring", "d" * 32, {"ring_picture": False}),
+            ("ring", "l" * 32, {}),
+            ("ring", "o" * 32, {"ring_picture": True}),
+            ("snapshot", "o" * 32, {"status": "timeout"}),
+            ("ring", "r" * 32, {"ring_picture": True}),
+            ("snapshot", "r" * 32, {"status": "saved"}),
+            ("ring", "f" * 32, {"ring_picture": True}),
+            ("snapshot", "f" * 32, {"status": "save_failed"}),
+        ]
+    ):
+        hass.bus.async_fire(
+            EVENT_DOORBELL,
+            {"profile_id": RESTRICTED, "action": action, "ring_id": ring_id, **extra},
+            time_fired=now + idx,
+        )
+    await async_wait_recording_done(hass)
+
+    admin_rows = await hass.async_add_executor_job(_camera_history, hass, RESTRICTED, True)
+    reasons = {row["ring_id"]: row.get("snapshot_reason") for row in admin_rows}
+    assert reasons == {
+        "t" * 32: "test_ring",
+        "d" * 32: "disabled",
+        "l" * 32: "unavailable",
+        "o" * 32: "timeout",
+        "r" * 32: "removed",
+        "f" * 32: "save_failed",
+    }
+    assert all(row["action"] != "snapshot" for row in admin_rows)
+
+    from custom_components.chatassistant.logbook import async_describe_events
+    from homeassistant.core import Event
+
+    described = {}
+    async_describe_events(hass, lambda _d, event_name, fn: described.__setitem__(event_name, fn))
+    entry = described[EVENT_DOORBELL](
+        Event(
+            EVENT_DOORBELL,
+            {"action": "snapshot", "profile_name": "Door", "status": "no_camera"},
+        )
+    )
+    assert "no_camera" not in entry["message"] and "camera" not in entry["message"].lower()
+
+    public_rows = await hass.async_add_executor_job(
+        _camera_history, hass, RESTRICTED, False
+    )
+    assert all(
+        "snapshot" not in row and "snapshot_reason" not in row for row in public_rows
+    )
+
+
 async def test_live_speech_without_ring(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:
