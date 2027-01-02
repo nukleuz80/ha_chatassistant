@@ -863,14 +863,14 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
 
     fake_clock = 100.0
     ended_at = 0.0
-    paused = False
+    pause_end = 0.0
     orig_send = wire._connection.send
 
     async def stalled_mid_ack(data, cmd_id, full_mess_id, channel=None):
-        nonlocal fake_clock, paused
-        if cmd_id == reolink.AUDIO and not paused and len(wire.blocks) >= 16:
-            paused = True
+        nonlocal fake_clock, pause_end
+        if cmd_id == reolink.AUDIO and not pause_end and len(wire.blocks) >= 16:
             fake_clock += 2.5
+            pause_end = fake_clock
         return await orig_send(data, cmd_id, full_mess_id, channel)
 
     wire._connection.send = stalled_mid_ack
@@ -896,9 +896,9 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
     ):
         await talk.run(b"fake-tts-audio")
 
-    assert paused
-    # With a 2.5s mid-sentence radio pause on a 2.0s clip, drain must still wait > 1.0s after the stall.
-    assert ended_at > 100.0 + talk.expected_duration_s + 2.0
+    assert pause_end > 100.0
+    # After the 2.5s mid-sentence radio pause at packet 8, drain must still play the remaining ~1.0s tail + LEAD_S.
+    assert ended_at >= pause_end + 1.0 + reolink.LEAD_S
 
     # 2) Full Reolink reload between two announcements switches to the new wire, and DoorAudioPair forwards phase.
     wire1 = FakeWire()

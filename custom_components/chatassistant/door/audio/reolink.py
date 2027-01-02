@@ -431,9 +431,9 @@ class CameraTalk:
         pcm, raw_peak, filtered_peak, clipped = await self.hass.async_add_executor_job(
             _prepare_spoken_pcm, pcm, self.rate
         )
-        self.expected_duration_s = len(pcm) / 2 / self.rate
         size = self.samples * 2
         pcm += bytes(-len(pcm) % size)
+        self.expected_duration_s = len(pcm) / 2 / self.rate
         started = 0.0
         buffered_s = 0.0
         prev_t = loop.time()
@@ -631,8 +631,8 @@ class ReolinkAudioSpeaker:
             if not talk_task.done():
                 talk_task.cancel()
                 await asyncio.gather(talk_task, return_exceptions=True)
-            current = asyncio.current_task()
-            if reloaded and (current is None or not current.cancelling()):
+            current_task = asyncio.current_task()
+            if reloaded and (current_task is None or not current_task.cancelling()):
                 raise CameraUnavailableError("camera speaker unavailable") from err
             raise
         finally:
