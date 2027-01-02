@@ -353,7 +353,9 @@ def migrate_legacy_snapshots(hass: HomeAssistant) -> None:
             old.replace(new)
             moved += 1
         except OSError as err:
-            _LOGGER.warning("Could not move legacy snapshot %s: %s", old, err)
+            _LOGGER.warning(
+                "Could not move legacy snapshot (%s)", type(err).__name__
+            )
     if moved:
         _LOGGER.info(
             "Moved %d visitor snapshots out of the public www folder", moved

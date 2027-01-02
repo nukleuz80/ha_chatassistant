@@ -2167,6 +2167,14 @@ async def ws_camera_picture_send(
     connection.send_result(msg["id"], {"results": results})
 
 
+def _set_take_pictures(target: dict[str, Any], value: bool) -> None:
+    """Store explicit False when disabled and omit the key when enabled."""
+    if value:
+        target.pop("take_pictures", None)
+    else:
+        target["take_pictures"] = False
+
+
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/camera_picture_settings",
@@ -2184,7 +2192,7 @@ async def ws_camera_picture_settings(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Update picture switches for a doorbell or camera tab."""
+    """Update picture switches for a doorbell or camera tab without full reload."""
     manager = _get_manager(hass)
     profile_id = msg["profile_id"]
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -2193,6 +2201,10 @@ async def ws_camera_picture_settings(
         return
     entry = entries[0]
     current = {**entry.data, **entry.options}
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    linked_entities = {
+        c["camera_entity"] for c in manager.cameras if c.get("doorbell_id") in active
+    }
     doorbell_profile = next(
         (
             p
@@ -2215,29 +2227,44 @@ async def ws_camera_picture_settings(
         if target_raw is None:
             connection.send_error(msg["id"], "not_found", "Camera profile not available")
             return
+        cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
+        linked_changed = False
+        take_val = doorbell_profile.take_pictures
+        ring_val = doorbell_profile.ring_picture
         if "take_pictures" in msg:
-            take = bool(msg["take_pictures"])
-            doorbell_profile.take_pictures = take
-            if take:
-                target_raw.pop("take_pictures", None)
-            else:
-                target_raw["take_pictures"] = False
+            take_val = bool(msg["take_pictures"])
+            _set_take_pictures(target_raw, take_val)
+            for cam_raw in cameras:
+                if cam_raw.get("doorbell_id") == profile_id:
+                    _set_take_pictures(cam_raw, take_val)
+                    linked_changed = True
         if "ring_picture" in msg:
-            ring = bool(msg["ring_picture"])
-            doorbell_profile.ring_picture = ring
-            if ring:
+            ring_val = bool(msg["ring_picture"])
+            if ring_val:
                 target_raw["ring_picture"] = True
             else:
                 target_raw.pop("ring_picture", None)
+        new_options = {**entry.options, CONF_DOORBELL_PROFILES: raw_profiles}
+        if linked_changed:
+            new_options[CONF_CAMERAS] = cameras
+        if new_options != entry.options:
+            if entry.update_listeners:
+                manager.skip_next_reload()
+            hass.config_entries.async_update_entry(entry, options=new_options)
+        doorbell_profile.take_pictures = take_val
+        doorbell_profile.ring_picture = ring_val
+        if linked_changed:
+            for cam_mem in manager.cameras:
+                if cam_mem.get("doorbell_id") == profile_id:
+                    _set_take_pictures(cam_mem, take_val)
+        for station_id in manager._local_ids():
+            manager.send_to_station(station_id, {"event_type": "cameras_updated"})
         connection.send_result(
             msg["id"],
             {
                 "take_pictures": doorbell_profile.take_pictures,
                 "ring_picture": doorbell_profile.ring_picture,
             },
-        )
-        hass.config_entries.async_update_entry(
-            entry, options={**entry.options, CONF_DOORBELL_PROFILES: raw_profiles}
         )
         return
 
@@ -2246,48 +2273,71 @@ async def ws_camera_picture_settings(
             msg["id"], "invalid_format", "Only doorbells support ring pictures"
         )
         return
-    cameras = [dict(c) for c in entry.options.get(CONF_CAMERAS, [])]
+    cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
     cam_raw = next((c for c in cameras if c.get("id") == profile_id), None)
     cam_mem = next((c for c in manager.cameras if c.get("id") == profile_id), None)
     if (
         cam_raw is None
         or cam_mem is None
+        or cam_mem["camera_entity"] in linked_entities
         or not connection.user.permissions.check_entity(
             cam_mem["camera_entity"], POLICY_READ
         )
     ):
         connection.send_error(msg["id"], "not_found", "Camera profile not available")
         return
+    take_val = cam_mem.get("take_pictures") is not False
     if "take_pictures" in msg:
-        take = bool(msg["take_pictures"])
-        cam_mem["take_pictures"] = take
-        if take:
-            cam_raw.pop("take_pictures", None)
-        else:
-            cam_raw["take_pictures"] = False
+        take_val = bool(msg["take_pictures"])
+        _set_take_pictures(cam_raw, take_val)
+    new_options = {**entry.options, CONF_CAMERAS: cameras}
+    if new_options != entry.options:
+        if entry.update_listeners:
+            manager.skip_next_reload()
+        hass.config_entries.async_update_entry(entry, options=new_options)
+    _set_take_pictures(cam_mem, take_val)
+    for station_id in manager._local_ids():
+        manager.send_to_station(station_id, {"event_type": "cameras_updated"})
     connection.send_result(
         msg["id"],
         {"take_pictures": cam_mem.get("take_pictures") is not False},
     )
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_CAMERAS: cameras}
-    )
 
 
-def _camera_names_map(hass: HomeAssistant, manager: SessionManager) -> dict[str, str]:
-    """Return known camera/doorbell names by profile_id."""
-    names: dict[str, str] = {}
-    for profile in manager.doorbells.profiles:
-        names[profile.id] = profile.name
+def _visible_camera_ids_and_names(
+    hass: HomeAssistant,
+    manager: SessionManager,
+    connection: ActiveConnection,
+    station_id: str,
+) -> tuple[dict[str, str], set[str]]:
+    """Return (visible_names_by_id, hidden_known_ids) for one station."""
+    visible_names: dict[str, str] = {}
+    for profile in _camera_profiles(manager, connection, station_id):
+        visible_names[profile.id] = profile.name
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    linked_entities = {
+        c["camera_entity"] for c in manager.cameras if c.get("doorbell_id") in active
+    }
+    can_read = connection.user.permissions.check_entity
     for cam in manager.cameras:
         cid = str(cam.get("id") or "")
-        if cid and cid not in names:
-            entity_id = str(cam.get("camera_entity") or "")
-            state = hass.states.get(entity_id) if entity_id else None
-            names[cid] = str(
+        entity_id = str(cam.get("camera_entity") or "")
+        if (
+            cid
+            and entity_id
+            and entity_id not in linked_entities
+            and can_read(entity_id, POLICY_READ)
+            and cid not in visible_names
+        ):
+            state = hass.states.get(entity_id)
+            visible_names[cid] = str(
                 cam.get("name") or (state.name if state else entity_id) or cid
             )
-    return names
+    known_ids = {p.id for p in manager.doorbells.profiles} | {
+        str(c.get("id") or "") for c in manager.cameras if c.get("id")
+    }
+    hidden_ids = known_ids - set(visible_names)
+    return visible_names, hidden_ids
 
 
 @ws_decorators.websocket_command(
@@ -2308,14 +2358,16 @@ async def ws_camera_pictures(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """List stored camera and doorbell pictures with pagination and filters."""
+    """List stored camera and doorbell pictures visible to this station."""
     manager = _get_manager(hass)
     disk_files = await hass.async_add_executor_job(list_cam_and_door_files, hass)
     disk_map = {name: (size, mtime) for name, size, mtime in disk_files}
     indexed = await manager.snapshot_index.async_list()
     index_map = {entry["filename"]: entry for entry in indexed}
 
-    names = _camera_names_map(hass, manager)
+    names, hidden_ids = _visible_camera_ids_and_names(
+        hass, manager, connection, msg["station_id"]
+    )
     is_en = (hass.config.language or "").startswith("en")
     deleted_label = "Deleted camera" if is_en else "Gelöschte Kamera"
 
@@ -2327,7 +2379,11 @@ async def ws_camera_pictures(
     for filename, (size_bytes, mtime) in disk_map.items():
         meta = index_map.get(filename)
         pid = meta["profile_id"] if meta else ""
-        kind = meta["kind"] if meta else ("ring" if filename.startswith("door_") else "manual")
+        if pid in hidden_ids:
+            continue
+        kind = (
+            meta["kind"] if meta else ("ring" if filename.startswith("door_") else "manual")
+        )
         ts = meta["timestamp"] if meta else mtime
         kept = meta["kept"] if meta else False
         if kept:
@@ -2417,11 +2473,19 @@ async def ws_camera_picture_keep(
     if not filename.startswith(("cam_", "door_")) or path is None:
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
-    exists = await hass.async_add_executor_job(path.is_file)
-    if not exists:
+    _, hidden_ids = _visible_camera_ids_and_names(
+        hass, manager, connection, msg["station_id"]
+    )
+    meta = await manager.snapshot_index.async_get(filename)
+    if meta is not None and meta["profile_id"] in hidden_ids:
         connection.send_error(msg["id"], "not_found", "Picture not available")
         return
-    if await manager.snapshot_index.async_get(filename) is None:
+    disk_files = await hass.async_add_executor_job(list_cam_and_door_files, hass)
+    existing_names = {name for name, _, _ in disk_files}
+    if filename not in existing_names:
+        connection.send_error(msg["id"], "not_found", "Picture not available")
+        return
+    if meta is None:
         stat_mtime = await hass.async_add_executor_job(lambda: path.stat().st_mtime)
         await manager.snapshot_index.async_add(
             filename,
@@ -2431,7 +2495,7 @@ async def ws_camera_picture_keep(
         )
     try:
         updated = await manager.snapshot_index.async_set_kept(
-            filename, bool(msg["kept"])
+            filename, bool(msg["kept"]), existing_names=existing_names
         )
     except ValueError:
         connection.send_error(
@@ -2461,14 +2525,33 @@ async def ws_camera_pictures_delete(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Delete one or more stored camera/doorbell pictures."""
+    """Delete one or more visible stored camera/doorbell pictures."""
     manager = _get_manager(hass)
+    _, hidden_ids = _visible_camera_ids_and_names(
+        hass, manager, connection, msg["station_id"]
+    )
+    gen = manager._camera_picture_gen
+    task = asyncio.current_task()
+    if task is not None:
+        manager._camera_picture_tasks.add(task)
     deleted: list[str] = []
-    for filename in msg["filenames"]:
-        if not filename.startswith(("cam_", "door_")) or snapshot_path(hass, filename) is None:
-            continue
-        if await hass.async_add_executor_job(delete_snapshot, hass, filename):
-            deleted.append(filename)
+    try:
+        for filename in msg["filenames"]:
+            if manager._camera_picture_gen != gen:
+                break
+            if (
+                not filename.startswith(("cam_", "door_"))
+                or snapshot_path(hass, filename) is None
+            ):
+                continue
+            meta = await manager.snapshot_index.async_get(filename)
+            if meta is not None and meta["profile_id"] in hidden_ids:
+                continue
+            if await hass.async_add_executor_job(delete_snapshot, hass, filename):
+                deleted.append(filename)
+    finally:
+        if task is not None:
+            manager._camera_picture_tasks.discard(task)
     if deleted:
         await manager.snapshot_index.async_remove_many(deleted)
     connection.send_result(

@@ -609,11 +609,7 @@ async def test_camera_picture_toggles_ws_options_and_refusal(
     assert stored_bell["take_pictures"] is False
     assert stored_bell["ring_picture"] is True
 
-    # Reload from async_update_entry resets stations: re-register st1
-    await admin_client.send_json({"id": 6, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
-    assert (await admin_client.receive_json())["success"]
-
-    # Admin turns off manual pictures for standalone camera
+    # Toggling does NOT reload the entry: st1 stays registered without re-registering.
     await admin_client.send_json(
         {
             "id": 7,
@@ -630,6 +626,13 @@ async def test_camera_picture_toggles_ws_options_and_refusal(
 
     stored_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_toggle")
     assert stored_cam["take_pictures"] is False
+
+    # Reload (simulated restart) preserves the saved False values.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_toggle")["take_pictures"] is False
+    assert next(p for p in entry.options[CONF_DOORBELL_PROFILES] if p["id"] == "bell_toggle")["take_pictures"] is False
 
     await admin_client.send_json({"id": 8, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
     assert (await admin_client.receive_json())["success"]
@@ -819,6 +822,114 @@ async def test_camera_pictures_manage_list_thumb_keep_and_bulk_delete(
         assert del_res["result"]["count"] == 2
         assert not (tmp_path / c1).exists()
         assert not (tmp_path / d1).exists()
+
+
+async def test_linked_camera_sync_visibility_and_stale_options_form(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    """Linked camera & doorbell share take_pictures, hidden cameras are refused, stale forms cannot re-enable."""
+    from custom_components.chatassistant.const import (
+        CONF_CAMERAS,
+        CONF_DOORBELL_PROFILES,
+    )
+
+    bell_raw = {
+        "id": "bell_link",
+        "name": "FrontLink",
+        "kind": "doorbell",
+        "enabled": True,
+        "live": {"camera_entity": "camera.front_link"},
+        "presentation": {"target_stations": ["st_allowed"]},
+        "ring_picture": True,
+    }
+    cam_raw = {
+        "id": "cam_link",
+        "name": "FrontLink",
+        "camera_entity": "camera.front_link",
+        "doorbell_id": "bell_link",
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={
+            CONF_DOORBELL_PROFILES: [bell_raw],
+            CONF_CAMERAS: [cam_raw],
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st_other", "name": "Other"})
+    assert (await client.receive_json())["success"]
+    await client.send_json({"id": 2, "type": "chatassistant/register", "station_id": "st_allowed", "name": "Allowed"})
+    assert (await client.receive_json())["success"]
+
+    # Hidden linked camera cannot be toggled from another station
+    await client.send_json(
+        {
+            "id": 3,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st_other",
+            "profile_id": "cam_link",
+            "take_pictures": False,
+        }
+    )
+    assert (await client.receive_json())["error"]["code"] == "not_found"
+
+    # Open doorbell options form before toggling off via WS
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "doors"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "doorbells"}
+    )
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"profile_id": "bell_link"}
+    )
+    assert flow["step_id"] == "doorbell_profile"
+
+    # Toggle off from the card while the options form is open
+    await client.send_json(
+        {
+            "id": 4,
+            "type": "chatassistant/camera_picture_settings",
+            "station_id": "st_allowed",
+            "profile_id": "bell_link",
+            "take_pictures": False,
+            "ring_picture": False,
+        }
+    )
+    res = await client.receive_json()
+    assert res["success"]
+    assert res["result"] == {"take_pictures": False, "ring_picture": False}
+    assert next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_link")["take_pictures"] is False
+
+    # Submitting the stale options form with True must NOT re-enable the pictures
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {
+            "enabled": True,
+            "name": "FrontLink",
+            "adapter": "generic",
+            "trigger_kind": "card",
+            "card_button": True,
+            "camera_entity": "camera.front_link",
+            "timeout_s": 30,
+            "take_pictures": True,
+            "ring_picture": True,
+        },
+    )
+    assert result["type"] == "create_entry"
+    saved_bell = next(
+        p for p in entry.options[CONF_DOORBELL_PROFILES] if p["id"] == "bell_link"
+    )
+    saved_cam = next(c for c in entry.options[CONF_CAMERAS] if c["id"] == "cam_link")
+    assert saved_bell["take_pictures"] is False
+    assert saved_bell["ring_picture"] is False
+    assert saved_cam["take_pictures"] is False
 
 
 async def test_standalone_camera_shared_lock_and_fallback_on_stale(
@@ -1209,3 +1320,106 @@ async def test_send_stops_after_reload_and_deleted_picture(
         res_reload = await client.receive_json()
         assert res_reload["success"]
         assert sent_targets == [["wh1"]]
+
+
+async def test_gallery_visibility_keep_races_missing_files_and_bulk_unload(
+    hass: HomeAssistant, hass_ws_client, tmp_path
+) -> None:
+    """Gallery respects station visibility, async_add preserves kept, missing files free keep limit, bulk delete stops on unload."""
+    from custom_components.chatassistant.const import CAM_KEEP_MAX
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    hidden_prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_hidden",
+            "name": "Hidden",
+            "kind": "doorbell",
+            "enabled": True,
+            "live": {"camera_entity": "camera.hidden"},
+            "presentation": {"target_stations": ["st_other"]},
+        }
+    )
+    vis_prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_vis",
+            "name": "Visible",
+            "kind": "doorbell",
+            "enabled": True,
+            "live": {"camera_entity": "camera.vis"},
+            "presentation": {"target_stations": ["st_vis"]},
+        }
+    )
+    manager.doorbells.profiles = [hidden_prof, vis_prof]
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st_vis", "name": "Vis"})
+    assert (await client.receive_json())["success"]
+
+    jpg = _jpeg_bytes()
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        f_hidden, _, _ = snapshots.save_cam_snapshot(hass, "a" * 32, jpg)
+        f_vis1, _, _ = snapshots.save_cam_snapshot(hass, "b" * 32, jpg)
+        f_vis2, _, _ = snapshots.save_cam_snapshot(hass, "c" * 32, jpg)
+        await manager.snapshot_index.async_add(f_hidden, "bell_hidden", "manual", 100.0)
+        await manager.snapshot_index.async_add(f_vis1, "bell_vis", "manual", 200.0, kept=True)
+        await manager.snapshot_index.async_add(f_vis2, "bell_vis", "manual", 300.0)
+
+        # async_add(..., kept=False) must NOT clear existing kept=True
+        await manager.snapshot_index.async_add(f_vis1, "bell_vis", "manual", 201.0, kept=False)
+        assert (await manager.snapshot_index.async_get(f_vis1))["kept"] is True
+
+        # Station visibility: gallery, keep, and delete exclude hidden camera pictures
+        await client.send_json({"id": 2, "type": "chatassistant/camera_pictures", "station_id": "st_vis"})
+        res = await client.receive_json()
+        assert res["success"]
+        listed = [i["filename"] for i in res["result"]["items"]]
+        assert f_hidden not in listed
+        assert f_vis1 in listed
+
+        await client.send_json(
+            {"id": 3, "type": "chatassistant/camera_picture_keep", "station_id": "st_vis", "filename": f_hidden, "kept": True}
+        )
+        assert (await client.receive_json())["error"]["code"] == "not_found"
+
+        # Missing kept files must not permanently block keep_limit
+        for i in range(CAM_KEEP_MAX):
+            await manager.snapshot_index.async_add(f"cam_{i:032x}.jpg", "bell_vis", "manual", float(i), kept=True)
+        await client.send_json(
+            {"id": 4, "type": "chatassistant/camera_picture_keep", "station_id": "st_vis", "filename": f_vis2, "kept": True}
+        )
+        keep_res = await client.receive_json()
+        assert keep_res["success"]
+        assert keep_res["result"] == {"filename": f_vis2, "kept": True}
+
+        # Bulk delete stops after unload
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        deleted_names: list[str] = []
+
+        async def tracked_exec(func, *args):
+            if func is snapshots.delete_snapshot:
+                deleted_names.append(args[1])
+                entered.set()
+                await release.wait()
+            return func(*args)
+
+        with patch.object(hass, "async_add_executor_job", side_effect=tracked_exec):
+            await client.send_json(
+                {
+                    "id": 5,
+                    "type": "chatassistant/camera_pictures_delete",
+                    "station_id": "st_vis",
+                    "filenames": [f_vis1, f_vis2],
+                }
+            )
+            await asyncio.wait_for(entered.wait(), 2)
+            await hass.config_entries.async_unload(entry.entry_id)
+            release.set()
+            await client.receive_json()
+        assert len(deleted_names) == 1
+        assert (tmp_path / f_vis2).exists()

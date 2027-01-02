@@ -8165,6 +8165,7 @@ class ChatAssistantRuntime {
       this.canPicture = nextCanPicture;
       if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
+      this.dock?.syncDoorbellPicture?.(cameras);
     } catch (err) {
       if (err?.code !== 'unknown_command') {
         console.debug('[ChatAssistant] Camera tabs unavailable:', err?.code);
@@ -9387,6 +9388,8 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
   const selected = new Set();
   let filterCam = initialProfileId || '';
   let filterKind = '';
+  let loadSeq = 0;
+  const thumbCache = new Map();
   const signer = caSignedUrls(hass);
 
   const close = () => { dialog.close?.(); dialog.remove?.(); };
@@ -9403,8 +9406,13 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
 
   const updateStats = () => {
     if (!stats) return;
-    statsEl.textContent = caT('{0} Bilder · {1} · {2}/{3} behalten · Löschung nach {4} Tagen',
-      stats.total_count, caFormatBytes(stats.total_bytes), stats.kept_count, stats.keep_max, stats.retention_days);
+    if (stats.retention_days > 0) {
+      statsEl.textContent = caT('{0} Bilder · {1} · {2}/{3} behalten · Löschung nach {4} Tagen',
+        stats.total_count, caFormatBytes(stats.total_bytes), stats.kept_count, stats.keep_max, stats.retention_days);
+    } else {
+      statsEl.textContent = caT('{0} Bilder · {1} · {2}/{3} behalten · Keine zeitliche Löschung',
+        stats.total_count, caFormatBytes(stats.total_bytes), stats.kept_count, stats.keep_max);
+    }
   };
 
   const updateDelBtn = () => {
@@ -9457,6 +9465,7 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
     overlay.querySelector('#picDown').onclick = async () => {
       try {
         const resp = await fetch(fullUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const blob = await resp.blob();
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -9503,6 +9512,15 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
     };
   };
 
+  const syncSelectionUi = () => {
+    gridEl.querySelectorAll?.('.ca-pic-tile').forEach((tile) => {
+      const cb = tile.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      cb.hidden = !selectMode;
+      cb.checked = selected.has(tile.dataset?.filename || '');
+    });
+  };
+
   const renderGrid = () => {
     if (!items.length) {
       gridEl.innerHTML = `<p style="opacity:0.75;">${caT('Keine Bilder vorhanden.')}</p>`;
@@ -9524,21 +9542,31 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'ca-pic-tile';
+        if (card.dataset) card.dataset.filename = item.filename;
         card.style.cssText = 'position:relative;padding:0;border:1px solid var(--divider-color,#444);border-radius:8px;overflow:hidden;background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#fff);text-align:left;min-height:110px;cursor:pointer;';
         const timeStr = new Date(item.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const isSel = selected.has(item.filename);
         card.innerHTML = `<img alt="${caEscape(item.camera_name)}" loading="lazy" style="width:100%;height:84px;object-fit:cover;display:block;">
           ${item.kept ? `<span style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.65);color:#ffd54f;border-radius:4px;padding:1px 4px;font-size:11px;">★</span>` : ''}
-          ${selectMode ? `<input type="checkbox" ${isSel ? 'checked' : ''} aria-label="${caEscape(item.filename)}" style="position:absolute;top:4px;left:4px;width:22px;height:22px;pointer-events:none;">` : ''}
+          <input type="checkbox" ${isSel ? 'checked' : ''} ${selectMode ? '' : 'hidden'} aria-label="${caEscape(item.filename)}" style="position:absolute;top:4px;left:4px;width:22px;height:22px;pointer-events:none;">
           <div style="padding:4px 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${caEscape(item.camera_name)} · ${caEscape(timeStr)}</div>`;
         const img = card.querySelector('img');
-        void signer.get(hass, item.thumb_url, 3600).then((u) => { if (img) img.src = u; });
+        const cached = thumbCache.get(item.thumb_url);
+        if (cached) {
+          if (img) img.src = cached;
+        } else {
+          void signer.get(hass, item.thumb_url, 3600).then((u) => {
+            thumbCache.set(item.thumb_url, u);
+            if (img) img.src = u;
+          });
+        }
         card.onclick = () => {
           if (selectMode) {
             if (selected.has(item.filename)) selected.delete(item.filename);
             else selected.add(item.filename);
             updateDelBtn();
-            renderGrid();
+            const cb = card.querySelector('input[type="checkbox"]');
+            if (cb) cb.checked = selected.has(item.filename);
           } else {
             void openLarge(idx);
           }
@@ -9551,6 +9579,7 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
   };
 
   const load = async (reset = false) => {
+    const seq = ++loadSeq;
     const offset = reset ? 0 : items.length;
     const msg = {
       type: 'chatassistant/camera_pictures',
@@ -9561,6 +9590,7 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
     if (filterCam) msg.profile_id = filterCam;
     if (filterKind) msg.kind = filterKind;
     const res = await hass.callWS(msg);
+    if (seq !== loadSeq) return;
     if (reset) items = res.items || [];
     else items = [...items, ...(res.items || [])];
     stats = res.stats || stats;
@@ -9580,14 +9610,14 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
     if (!selectMode) selected.clear();
     selectBtn.textContent = selectMode ? caT('Abbrechen') : caT('Auswählen');
     updateDelBtn();
-    renderGrid();
+    syncSelectionUi();
   };
   delSelBtn.onclick = async () => {
-    if (!selected.size) return;
-    const count = selected.size;
+    const toDelete = [...selected];
+    if (!toDelete.length) return;
     const ok = await caDialog(shadowRoot, {
-      title: caT('{0} Bilder löschen?', count),
-      message: caT('{0} ausgewählte Bilder werden unwiderruflich gelöscht.', count),
+      title: caT('{0} Bilder löschen?', toDelete.length),
+      message: caT('{0} ausgewählte Bilder werden unwiderruflich gelöscht.', toDelete.length),
       confirmText: caT('Löschen'),
       cancelText: caT('Abbrechen'),
     });
@@ -9595,9 +9625,9 @@ async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfil
     await hass.callWS({
       type: 'chatassistant/camera_pictures_delete',
       station_id: stationId,
-      filenames: [...selected],
+      filenames: toDelete,
     });
-    selected.clear();
+    toDelete.forEach((f) => selected.delete(f));
     selectMode = false;
     selectBtn.textContent = caT('Auswählen');
     await load(true);
@@ -11071,7 +11101,7 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
-          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture) && this._doorbell.take_pictures !== false,
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false,
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -11092,6 +11122,27 @@ class ChatAssistantDock extends HTMLElement {
       shadowRoot: this.shadowRoot,
     });
     this._renderDoorbellTabs();
+  }
+
+  syncDoorbellPicture(cameras) {
+    if (!this._doorbell || !Array.isArray(cameras)) return;
+    const match = cameras.find((c) => c.id === this._doorbell.profile_id);
+    if (!match) return;
+    if (typeof match.take_pictures === 'boolean') {
+      this._doorbell.take_pictures = match.take_pictures;
+    }
+    const allowed = Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false;
+    const btn = this.shadowRoot?.getElementById?.('cameraTakePicture');
+    const box = this.shadowRoot?.getElementById?.('cameraPictureResult');
+    if (btn) {
+      btn.hidden = !allowed;
+      const sec = btn.closest?.('section');
+      if (sec) sec.hidden = !allowed;
+    }
+    if (!allowed) {
+      if (box) box.hidden = true;
+      this.shadowRoot?.querySelector?.('.ca-send-pic-dialog')?.close?.();
+    }
   }
 
   _renderDoorbellTabs() {
@@ -18989,7 +19040,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'cameras_updated':
-        if (this._rt?.uiCards().length) this._rt.refreshCameras();
+        if (this._rt?.uiCards().length || this._rt?.dock?._doorbell) this._rt.refreshCameras();
         break;
 
       case 'stations_updated':
@@ -26918,8 +26969,8 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
-        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture) && camera.take_pictures !== false,
-        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture),
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture !== false) && camera.take_pictures !== false,
+        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture === true),
         takePictures: camera.take_pictures !== false,
         ringPicture: Boolean(camera.ring_picture),
       })}
@@ -41627,6 +41678,7 @@ function caEnTexts() {
     '{0} ausgewählte Bilder werden unwiderruflich gelöscht.': '{0} selected pictures will be permanently deleted.',
     'Keine Bilder vorhanden.': 'No pictures available.',
     '{0} Bilder · {1} · {2}/{3} behalten · Löschung nach {4} Tagen': '{0} pictures · {1} · {2}/{3} kept · removed after {4} days',
+    '{0} Bilder · {1} · {2}/{3} behalten · Keine zeitliche Löschung': '{0} pictures · {1} · {2}/{3} kept · No time-based deletion',
     'Bild wird aufgenommen …': 'Taking picture …',
     'Die Kamera liefert kein aktuelles Bild.': 'The camera gives no current picture.',
     'Kamerabild': 'Camera picture',

@@ -92,12 +92,15 @@ class SnapshotIndex:
         """Record or update metadata for one picture file."""
         async with self._lock:
             entries = await self._load()
+            existing = entries.get(filename)
             entry = SnapshotEntry(
                 filename=filename,
                 profile_id=profile_id,
                 kind="ring" if kind == "ring" else "manual",
                 timestamp=float(timestamp),
-                kept=kept,
+                kept=bool(
+                    kept or (existing["kept"] if existing is not None else False)
+                ),
             )
             entries[filename] = entry
             await self._save()
@@ -124,10 +127,22 @@ class SnapshotIndex:
             entries = await self._load()
             return {name for name, item in entries.items() if item["kept"]}
 
-    async def async_set_kept(self, filename: str, kept: bool) -> bool:
+    async def async_set_kept(
+        self,
+        filename: str,
+        kept: bool,
+        *,
+        existing_names: set[str] | None = None,
+    ) -> bool:
         """Protect or unprotect a picture, respecting the CAM_KEEP_MAX limit."""
         async with self._lock:
             entries = await self._load()
+            if existing_names is not None:
+                stale = [name for name in entries if name not in existing_names]
+                if stale:
+                    for name in stale:
+                        entries.pop(name, None)
+                    await self._save()
             entry = entries.get(filename)
             if entry is None:
                 return False

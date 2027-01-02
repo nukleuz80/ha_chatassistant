@@ -658,3 +658,199 @@ test("caBindCameraPicture closes stale send dialog when a newer picture is shown
   await viewLoad;
   assert.equal(btn.disabled, false);
 });
+
+test("old backend without can_picture keeps take-picture button and hides toggles", () => {
+  const htmlSrc = section("_cameraTabHtml(camera) {", "_setHomeContent(container, html) {");
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caCameraStatusHtml: () => "",
+    caCameraTalkHtml: () => "",
+    caCameraActionsHtml: (opts) => opts,
+    safeGetStorage: () => "",
+  };
+  const fn = vm.runInNewContext(`({ ${htmlSrc} })._cameraTabHtml`, context);
+  const self = {
+    _hass: { user: { is_admin: true } },
+    _rt: { dock: {}, canPicture: true },
+    _cameraHistoryKey: () => "k",
+  };
+  const out = fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.match(out, /ca-camera-view/);
+  // Verify exact flags passed to caCameraActionsHtml
+  let captured = null;
+  context.caCameraActionsHtml = (opts) => { captured = opts; return ""; };
+  fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.equal(captured.picture, true, "old backend keeps take-picture button");
+  assert.equal(captured.canTogglePictures, false, "old backend hides toggles");
+});
+
+test("syncDoorbellPicture hides button and closes dialog when take_pictures turns false", () => {
+  const sectionEl = { hidden: false };
+  const btn = { hidden: false, closest: (sel) => (sel === "section" ? sectionEl : null) };
+  const box = { hidden: false };
+  let closed = false;
+  const dlg = { close: () => { closed = true; } };
+  const syncSrc = section("syncDoorbellPicture(cameras) {", "_renderDoorbellTabs() {");
+  const fn = vm.runInNewContext(`({ ${syncSrc} }).syncDoorbellPicture`, {});
+  const dock = {
+    _doorbell: { profile_id: "bell1", can_picture: true, take_pictures: true },
+    _rt: { state: { _hass: { user: { is_admin: true } } } },
+    shadowRoot: {
+      getElementById: (id) => (id === "cameraTakePicture" ? btn : id === "cameraPictureResult" ? box : null),
+      querySelector: (sel) => (sel === ".ca-send-pic-dialog" ? dlg : null),
+    },
+  };
+  fn.call(dock, [{ id: "bell1", take_pictures: false }]);
+  assert.equal(dock._doorbell.take_pictures, false);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
+  assert.equal(closed, true);
+});
+
+test("caOpenPicturesDialog snapshots delete set, ignores stale filter responses, caches thumbs, guards failed download, and formats retention_days=0", async () => {
+  const wsCalls = [];
+  const toasts = [];
+  let resolveFirst;
+  let signedCalls = 0;
+  let confirmResolve;
+  const createdTiles = [];
+
+  const makeEl = (id = "", tag = "div") => {
+    const el = {
+      id,
+      tag,
+      hidden: false,
+      disabled: false,
+      checked: false,
+      value: "",
+      src: "",
+      textContent: "",
+      innerHTML: "",
+      dataset: {},
+      style: {},
+      children: [],
+      onclick: null,
+      onchange: null,
+      addEventListener() {},
+      close() {},
+      remove() {},
+      showModal() {},
+      append(...nodes) { this.children.push(...nodes); },
+      querySelector(sel) {
+        if (sel === "img") return this._img || (this._img = makeEl("img", "img"));
+        if (sel === 'input[type="checkbox"]') return this._cb || (this._cb = makeEl("cb", "input"));
+        if (map[sel]) return map[sel];
+        return makeEl(sel);
+      },
+      querySelectorAll(sel) {
+        if (sel === ".ca-pic-tile") return createdTiles;
+        return [];
+      },
+    };
+    return el;
+  };
+
+  const statsEl = makeEl("picsStats");
+  const camSel = makeEl("picsFilterCam", "select");
+  const kindSel = makeEl("picsFilterKind", "select");
+  const selectBtn = makeEl("picsSelectBtn", "button");
+  const delSelBtn = makeEl("picsDeleteSelBtn", "button");
+  const gridEl = makeEl("picsGrid");
+  const moreBtn = makeEl("picsMoreBtn", "button");
+  const map = {
+    "#picsStats": statsEl,
+    "#picsFilterCam": camSel,
+    "#picsFilterKind": kindSel,
+    "#picsSelectBtn": selectBtn,
+    "#picsDeleteSelBtn": delSelBtn,
+    "#picsGrid": gridEl,
+    "#picsMoreBtn": moreBtn,
+  };
+  let dlgEl;
+  const origAppend = gridEl.append;
+  gridEl.append = (sec) => {
+    origAppend.call(gridEl, sec);
+    sec.children.forEach((grid) => {
+      if (grid.children) grid.children.forEach((tile) => createdTiles.push(tile));
+    });
+  };
+
+  const hass = {
+    async callWS(msg) {
+      wsCalls.push(msg);
+      if (msg.type === "chatassistant/camera_pictures") {
+        if (msg.kind === "ring") {
+          return await new Promise((r) => { resolveFirst = () => r({ items: [{ filename: "cam_stale.jpg", url: "/s/stale", thumb_url: "/s/stale?thumb=1", profile_id: "c1", camera_name: "C1", kind: "ring", timestamp: 1, kept: false, size_bytes: 100 }], stats: { total_count: 1, total_bytes: 100, kept_count: 0, keep_max: 50, retention_days: 0 }, cameras: [{ id: "c1", name: "C1" }], has_more: false }); });
+        }
+        return {
+          items: [
+            { filename: "cam_1.jpg", url: "/s/1", thumb_url: "/s/1?thumb=1", profile_id: "c1", camera_name: "C1", kind: "manual", timestamp: 10, kept: false, size_bytes: 2048 },
+            { filename: "cam_2.jpg", url: "/s/2", thumb_url: "/s/2?thumb=1", profile_id: "c1", camera_name: "C1", kind: "manual", timestamp: 20, kept: false, size_bytes: 2048 },
+          ],
+          stats: { total_count: 2, total_bytes: 4096, kept_count: 0, keep_max: 50, retention_days: 0 },
+          cameras: [{ id: "c1", name: "C1" }],
+          has_more: false,
+        };
+      }
+      return { deleted: msg.filenames, count: msg.filenames?.length || 0 };
+    },
+  };
+
+  let clickedDownload = false;
+  const context = {
+    caT: (t, ...args) => args.reduce((s, v, i) => s.replace(`{${i}}`, String(v)), t),
+    caEscape: (t) => String(t),
+    caToast: (_r, msg) => toasts.push(msg),
+    caDialog: () => new Promise((r) => { confirmResolve = r; }),
+    caSignedUrls: () => ({ get: async (_h, url) => { signedCalls += 1; return `${url}&sig=1`; } }),
+    fetch: async () => ({ ok: false, status: 404, blob: async () => { throw new Error("should not read blob"); } }),
+    URL: { createObjectURL: () => { clickedDownload = true; return "blob:x"; }, revokeObjectURL() {} },
+    document: {
+      createElement: (tag) => {
+        if (tag === "dialog") {
+          dlgEl = makeEl("dialog", "dialog");
+          return dlgEl;
+        }
+        if (tag === "a") return Object.assign(makeEl("a", "a"), { click() { clickedDownload = true; } });
+        return makeEl("", tag);
+      },
+    },
+  };
+
+  const fn = vm.runInNewContext(
+    `${section("function caFormatBytes(", "function caBindCameraSpeech(")}\n({ caOpenPicturesDialog })`,
+    context,
+  ).caOpenPicturesDialog;
+
+  await fn({ hass, shadowRoot: { append() {} }, stationId: "st1" });
+  assert.match(statsEl.textContent, /Keine zeitliche Löschung/);
+  assert.equal(statsEl.textContent.includes("0 Tagen"), false);
+
+  // Stale filter response must not overwrite newer result
+  kindSel.value = "ring";
+  const staleReq = kindSel.onchange();
+  kindSel.value = "manual";
+  await kindSel.onchange();
+  resolveFirst();
+  await staleReq;
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(createdTiles.some((t) => t.dataset.filename === "cam_1.jpg"));
+  assert.equal(createdTiles.some((t) => t.dataset.filename === "cam_stale.jpg"), false);
+
+  // Selection toggles update checkbox in place without re-signing thumbnails
+  const signedBefore = signedCalls;
+  selectBtn.onclick();
+  createdTiles[createdTiles.length - 2].onclick();
+  assert.equal(signedCalls, signedBefore, "selection click must not reload thumbnails");
+
+  // Delete snapshots selection before confirm dialog resolves
+  const delPromise = delSelBtn.onclick();
+  createdTiles[createdTiles.length - 1].onclick(); // change selection after confirm opened
+  confirmResolve(true);
+  await delPromise;
+  const delMsg = wsCalls.find((c) => c.type === "chatassistant/camera_pictures_delete");
+  assert.deepEqual([...delMsg.filenames], ["cam_1.jpg"]);
+  assert.equal(clickedDownload, false);
+});
