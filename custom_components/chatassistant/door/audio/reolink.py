@@ -580,6 +580,9 @@ class ReolinkAudioSpeaker:
         self._hass = hass
         self._speaker = speaker
         self._spec = dict(spec) if spec is not None else None
+        self._entity_id = speaker.entity_id
+        self._entry_id = speaker.entry.entry_id
+        self._channel = speaker.channel
         self.last_ended_at = 0.0
         self.last_expected_duration_s = 0.0
         self.last_packet_wait_median_s = 0.0
@@ -595,7 +598,12 @@ class ReolinkAudioSpeaker:
         speaker = self._speaker
         if self._spec is not None:
             current = find_speaker(self._hass, self._spec)
-            if current is None:
+            if (
+                current is None
+                or current.entity_id != self._entity_id
+                or current.entry.entry_id != self._entry_id
+                or current.channel != self._channel
+            ):
                 raise CameraUnavailableError("camera speaker unavailable")
             speaker = self._speaker = current
         elif speaker.entry.state is not ConfigEntryState.LOADED:

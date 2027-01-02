@@ -1133,3 +1133,48 @@ async def test_reolink_late_first_packet_no_stale_stop_and_bounded_pacing(
     # Must pace packets after refilling SENTENCE_LEAD_S (not blast the entire tail with 0 sleep)
     assert len(post_pause_sleeps) >= 3
     assert max(post_pause_sleeps[:-1]) <= 0.2
+
+
+async def test_reolink_dialog_never_switches_speaker_camera(hass: HomeAssistant) -> None:
+    """A running dialog stays bound to its original (entity_id, entry_id, channel)."""
+    from custom_components.chatassistant.door.audio import reolink
+    from custom_components.chatassistant.door.audio.base import CameraUnavailableError
+
+    entry_a = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_a.add_to_hass(hass)
+    entry_b = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_b.add_to_hass(hass)
+    wire_a1 = FakeWire()
+    wire_a2 = FakeWire()
+    wire_b = FakeWire()
+    speaker_a1 = reolink.Speaker(PICTURE, wire_a1, 0, entry_a)
+    speaker_a2 = reolink.Speaker(PICTURE, wire_a2, 0, entry_a)
+    speaker_other_channel = reolink.Speaker(PICTURE, wire_a2, 1, entry_a)
+    speaker_other_entry = reolink.Speaker(PICTURE, wire_b, 0, entry_b)
+    speaker_other_entity = reolink.Speaker("camera.other_yard", wire_a2, 0, entry_a)
+
+    adapter = reolink.ReolinkAudioSpeaker(
+        hass, speaker_a1, spec={"camera_entity": PICTURE}
+    )
+
+    # Same camera reloaded with a new wire is allowed
+    with (
+        patch.object(reolink, "find_speaker", return_value=speaker_a2),
+        patch.object(reolink.CameraTalk, "run", AsyncMock()) as run_mock,
+    ):
+        await adapter.play(b"hello", lambda: None)
+    run_mock.assert_awaited_once()
+
+    # Different channel, config entry, or entity must be refused
+    for replacement in (
+        speaker_other_channel,
+        speaker_other_entry,
+        speaker_other_entity,
+    ):
+        with (
+            patch.object(reolink, "find_speaker", return_value=replacement),
+            patch.object(reolink.CameraTalk, "run", AsyncMock()) as run_mock,
+            pytest.raises(CameraUnavailableError),
+        ):
+            await adapter.play(b"hello", lambda: None)
+        run_mock.assert_not_awaited()
