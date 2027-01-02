@@ -1,4 +1,5 @@
 """New messenger messages on the phone, answered from the notification."""
+
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
@@ -93,9 +94,7 @@ def fast(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-async def phones(
-    hass: HomeAssistant, hass_admin_user: Any
-) -> AsyncGenerator[Phones]:
+async def phones(hass: HomeAssistant, hass_admin_user: Any) -> AsyncGenerator[Phones]:
     guest = await hass.auth.async_create_user("Guest", group_ids=[GROUP_ID_USER])
     yield Phones(hass, hass_admin_user.id, guest.id)
 
@@ -111,7 +110,10 @@ async def _start(
     module.name = "WhatsApp"
     module.async_list_chats.return_value = [{"id": "quiet@c.us", "muted": True}]
     module.async_send_text.side_effect = lambda chat_id, text, _reply: {
-        "module": "whatsapp", "chat_id": chat_id, "id": "true_x_9", "text": text,
+        "module": "whatsapp",
+        "chat_id": chat_id,
+        "id": "true_x_9",
+        "text": text,
         "out": True,
     }
     hub.modules["whatsapp"] = module
@@ -250,7 +252,9 @@ async def test_what_is_not_reported(hass: HomeAssistant, phones: Phones) -> None
     """Own, old, muted, archived, deleted and foreign messages stay silent."""
     _, hub, _ = await _start(hass, messenger_push_modules=["whatsapp"])
     data = require_runtime_data(hass)
-    data.session_manager.user_mutes.set_mute(phones.admin, "chats", "whatsapp:ca@c.us", "8h")
+    data.session_manager.user_mutes.set_mute(
+        phones.admin, "chats", "whatsapp:ca@c.us", "8h"
+    )
     _emit(hub, mid="1", out=True)
     _emit(hub, mid="2", age=3600)
     _emit(hub, mid="3", chat_id="quiet@c.us")
@@ -283,11 +287,10 @@ async def test_groups(hass: HomeAssistant, phones: Phones) -> None:
     _emit(hub, "News", mid="3", chat_id="c", kind="channel", name="Kanal")
     await phones.settle()
     assert {title for title, _ in phones.shown[1:]} == {
-        "Ausflug · WhatsApp", "Kanal · WhatsApp",
+        "Ausflug · WhatsApp",
+        "Kanal · WhatsApp",
     }
-    actions = [
-        "actions" in c.kwargs["data"] for c in phones.send.await_args_list[1:]
-    ]
+    actions = ["actions" in c.kwargs["data"] for c in phones.send.await_args_list[1:]]
     assert sorted(actions) == [False, True]
 
 
@@ -374,6 +377,7 @@ async def test_anonymous_and_quiet(hass: HomeAssistant, phones: Phones) -> None:
     assert call.kwargs["title"] == "New messenger message"
     assert "Anna" not in str(call) and "Kommst" not in str(call)
     assert "actions" not in call.kwargs["data"]
+    assert "icon_url" not in call.kwargs["data"]
     assert call.kwargs["data"]["push"]["sound"] == "none"
     del manager._stations["s"]
 
@@ -417,6 +421,89 @@ async def test_unload_and_off(hass: HomeAssistant, phones: Phones) -> None:
     assert not off.push._listeners
 
 
+async def test_push_icon_per_module_and_static_route(
+    hass: HomeAssistant, phones: Phones, hass_client_no_auth: Any
+) -> None:
+    """Every messenger module sends its own versioned path icon_url served publicly."""
+    from custom_components.chatassistant.const import (
+        CONF_MESSENGER_PUSH_MODULES,
+        DEFAULT_MESSENGER_PUSH_MODULES,
+        MESSENGER_PUSH_MODULES,
+        PUSH_ICONS_URL_BASE,
+        PUSH_ICONS_VERSION,
+    )
+
+    seven_keys = (
+        "telegram",
+        "whatsapp",
+        "signal",
+        "matrix",
+        "discord",
+        "facebook",
+        "playstation",
+    )
+    assert set(MESSENGER_PUSH_MODULES) == set(seven_keys)
+    assert "facebook" not in DEFAULT_MESSENGER_PUSH_MODULES
+    assert "playstation" not in DEFAULT_MESSENGER_PUSH_MODULES
+
+    _, hub, _ = await _start(hass)
+    # Existing installation without CONF_MESSENGER_PUSH_MODULES does not push facebook
+    assert "facebook" not in hub.push._modules
+    # Opting into all seven enables them
+    hub.push.start(
+        {
+            "messenger_push_targets": list(hub.push._targets),
+            CONF_MESSENGER_PUSH_MODULES: list(seven_keys),
+        }
+    )
+    client = await hass_client_no_auth()
+
+    for idx, mod_key in enumerate(seven_keys):
+        mod = SimpleNamespace(
+            key=mod_key,
+            name=mod_key.capitalize(),
+            status=STATUS_CONNECTED,
+            async_list_chats=AsyncMock(return_value=[]),
+        )
+        hub.modules[mod_key] = mod
+        _emit(
+            hub, text=f"Hi {mod_key}", module=mod_key, mid=f"m{idx}", chat_id=f"c{idx}"
+        )
+        await phones.settle()
+        call = phones.send.await_args
+        expected = f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}/{mod_key}.png"
+        assert "?" not in expected
+        assert call.kwargs["data"]["icon_url"] == expected
+
+        resp = await client.get(expected)
+        assert resp.status == 200
+        body = await resp.read()
+        assert body.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+async def test_in_flight_anonymize_switch_omits_content_and_icon(
+    hass: HomeAssistant, phones: Phones
+) -> None:
+    """Enabling anonymization mid-flight still strips title, text, and icon_url."""
+    await _start(hass)
+    data = require_runtime_data(hass)
+    manager = data.session_manager
+    orig_admin = data.messenger_hub.push._async_admin
+
+    async def flip_anonymize(user_id: str | None) -> Any:
+        manager.anonymize_notifications = True
+        return await orig_admin(user_id)
+
+    data.messenger_hub.push._async_admin = flip_anonymize  # type: ignore[method-assign]
+    _emit(data.messenger_hub)
+    await phones.settle()
+    call = phones.send.await_args
+    assert call.kwargs["title"] == "New messenger message"
+    assert "Anna" not in str(call) and "Kommst" not in str(call)
+    assert "actions" not in call.kwargs["data"]
+    assert "icon_url" not in call.kwargs["data"]
+
+
 async def test_chat_list_names_the_mark(
     hass: HomeAssistant, phones: Phones, hass_ws_client: Any
 ) -> None:
@@ -432,3 +519,236 @@ async def test_chat_list_names_the_mark(
     chat = (await client.receive_json())["result"]["chats"][0]
     assert chat["ref"]
     assert f"ca_chat={chat['ref']}" in phones.send.await_args.kwargs["data"]["url"]
+
+
+async def test_reload_applies_anonymization_immediately(
+    hass: HomeAssistant, phones: Phones, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Enabling anonymization before/during reload omits sender, text, reply action, and icon."""
+    import asyncio as aio
+
+    entry, hub, _ = await _start(hass)
+    data = require_runtime_data(hass)
+    entered = aio.Event()
+    release = aio.Event()
+
+    async def slow_access_update(*_a: Any, **_kw: Any) -> None:
+        entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(data.session_manager.access, "async_update", slow_access_update)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "anonymize_notifications": True}
+    )
+    await aio.wait_for(entered.wait(), 2)
+    _emit(hub, text="Geheimtext")
+    for _ in range(50):
+        await module_under_test.asyncio.sleep(0.01)
+        if phones.send.await_count >= 1 and not hub.push._tasks:
+            break
+    assert phones.send.await_count >= 1
+    assert data.session_manager.anonymize_notifications is True
+    for call in phones.send.await_args_list:
+        if "title" in call.kwargs:
+            assert call.kwargs["title"] == "New messenger message"
+            assert "Anna" not in str(call) and "Geheimtext" not in str(call)
+            assert "actions" not in call.kwargs["data"]
+            assert "icon_url" not in call.kwargs["data"]
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_multiple_phones_receive_consistent_texts_without_duplicates(
+    hass: HomeAssistant, hass_admin_user: Any
+) -> None:
+    """Burst messages during multi-phone send yield identical texts without duplicates."""
+    import asyncio as aio
+
+    second_admin = await hass.auth.async_create_user(
+        "Admin2", group_ids=["system-admin"]
+    )
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "hook-P1": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P1", "user_id": hass_admin_user.id},
+            ),
+            "hook-P2": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P2", "user_id": second_admin.id},
+            ),
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_p1": "hook-P1", "mobile_app_p2": "hook-P2"},
+            async_send_message=send,
+        ),
+    }
+    entry = await _setup(
+        hass, messenger_push_targets=["mobile_app_p1", "mobile_app_p2"]
+    )
+    hub = require_runtime_data(hass).messenger_hub
+    module = AsyncMock(
+        key="whatsapp", capabilities=frozenset(), status=STATUS_CONNECTED
+    )
+    module.name = "WhatsApp"
+    module.async_list_chats.return_value = []
+    hub.modules["whatsapp"] = module
+
+    first_flush_done = aio.Event()
+    second_emitted = False
+
+    async def inject_second(message: str, **kwargs: Any) -> None:
+        nonlocal second_emitted
+        if kwargs.get("target") == ["hook-P1"] and not second_emitted:
+            second_emitted = True
+            _emit(hub, "Zwei", mid="false_x_2")
+            first_flush_done.set()
+
+    send.side_effect = inject_second
+    _emit(hub, "Eins", mid="false_x_1")
+    await aio.wait_for(first_flush_done.wait(), 2)
+    for _ in range(10):
+        await module_under_test.asyncio.sleep(0.01)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    calls = [c for c in send.await_args_list if "title" in c.kwargs]
+    # Flush 1 sent identical "Eins" to both phones; Flush 2 sent identical "Eins\nZwei" to both
+    assert len(calls) == 4
+    assert calls[0].args[0] == calls[1].args[0] == "„Eins“"
+    assert calls[2].args[0] == calls[3].args[0] == "„Eins“\n„Zwei“"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_playstation_muted_chat_event_bypasses_stale_cache(
+    hass: HomeAssistant, phones: Phones
+) -> None:
+    """A muted PlayStation event skips push even while a 10-minute cache says unmuted."""
+    _, hub, _ = await _start(hass, messenger_push_modules=["whatsapp", "playstation"])
+    ps_mod = AsyncMock(
+        key="playstation", capabilities=frozenset(), status=STATUS_CONNECTED
+    )
+    ps_mod.name = "PlayStation"
+    ps_mod.async_list_chats.return_value = [{"id": "ps_1", "muted": False}]
+    hub.modules["playstation"] = ps_mod
+
+    # Warm the 10-minute muted cache with an unmuted message first
+    hub.emit(
+        {
+            "type": "message",
+            "module": "playstation",
+            "chat": {"id": "ps_1", "name": "PSN", "kind": "user", "muted": False},
+            "message": {
+                "module": "playstation",
+                "chat_id": "ps_1",
+                "id": "ps_m1",
+                "text": "Ping",
+                "out": False,
+                "sender": "PSN",
+            },
+        }
+    )
+    await phones.settle()
+    assert phones.shown == [("PSN · PlayStation", "„Ping“")]
+    ps_mod.async_list_chats.assert_awaited_once()
+
+    # Now chat reports muted=True in the event while cache is still fresh -> must NOT push
+    before = len(phones.shown)
+    hub.emit(
+        {
+            "type": "message",
+            "module": "playstation",
+            "chat": {"id": "ps_1", "name": "PSN", "kind": "user", "muted": True},
+            "message": {
+                "module": "playstation",
+                "chat_id": "ps_1",
+                "id": "ps_m2",
+                "text": "Secret muted",
+                "out": False,
+                "sender": "PSN",
+            },
+        }
+    )
+    await phones.settle()
+    assert len(phones.shown) == before
+
+
+async def test_failed_unload_clears_reply_actions(
+    hass: HomeAssistant, phones: Phones, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When platform unload fails, old notification reply actions no longer work."""
+    entry, hub, module = await _start(hass)
+    _emit(hub)
+    await phones.settle()
+    action = phones.action
+
+    orig_unload_platforms = hass.config_entries.async_unload_platforms
+    monkeypatch.setattr(
+        hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
+    )
+    try:
+        assert await hass.config_entries.async_unload(entry.entry_id) is False
+        assert entry.state is ConfigEntryState.FAILED_UNLOAD
+        assert not hub.push._replies
+
+        await phones.reply(action, "Late reply")
+        module.async_send_text.assert_not_awaited()
+    finally:
+        monkeypatch.setattr(
+            hass.config_entries, "async_unload_platforms", orig_unload_platforms
+        )
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+        assert await hass.config_entries.async_unload(entry.entry_id) is True
+        await hass.async_block_till_done()
+
+
+async def test_permission_revoked_during_pending_send_skips_second_phone(
+    hass: HomeAssistant, hass_admin_user: Any
+) -> None:
+    """Revoking admin permission while sending to phone 1 prevents sending to phone 2."""
+    second_admin = await hass.auth.async_create_user(
+        "Admin2", group_ids=["system-admin"]
+    )
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "hook-P1": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P1", "user_id": hass_admin_user.id},
+            ),
+            "hook-P2": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P2", "user_id": second_admin.id},
+            ),
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_p1": "hook-P1", "mobile_app_p2": "hook-P2"},
+            async_send_message=send,
+        ),
+    }
+    entry = await _setup(
+        hass, messenger_push_targets=["mobile_app_p1", "mobile_app_p2"]
+    )
+    hub = require_runtime_data(hass).messenger_hub
+    module = AsyncMock(
+        key="whatsapp", capabilities=frozenset(), status=STATUS_CONNECTED
+    )
+    module.name = "WhatsApp"
+    module.async_list_chats.return_value = []
+    hub.modules["whatsapp"] = module
+
+    async def revoke_second(_message: str, **kwargs: Any) -> None:
+        if kwargs.get("target") == ["hook-P1"]:
+            await hass.auth.async_update_user(second_admin, group_ids=[GROUP_ID_USER])
+
+    send.side_effect = revoke_second
+    _emit(hub, "Secret message", mid="perm_revoke_1")
+    for _ in range(20):
+        await module_under_test.asyncio.sleep(0.01)
+        if send.await_count >= 1 and not hub.push._tasks:
+            break
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    targets_sent = [c.kwargs.get("target") for c in send.await_args_list if "title" in c.kwargs]
+    assert targets_sent == [["hook-P1"]]
+    assert await hass.config_entries.async_unload(entry.entry_id)

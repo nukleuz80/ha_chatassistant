@@ -38,6 +38,7 @@ from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_ARCHIVE_ENABLED,
     CONF_ARCHIVE_RETENTION_DAYS,
     CONF_CALL_LOG_DAYS,
@@ -49,6 +50,8 @@ from .const import (
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
+    PUSH_ICONS_URL_BASE,
+    PUSH_ICONS_VERSION,
 )
 from .dashboard_setup import async_sync_panel
 from .door_view import DoorActionView, DoorPageView, DoorVoiceView
@@ -146,7 +149,16 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     """
     integration = await async_get_integration(hass, DOMAIN)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL_BASE, str(Path(__file__).parent / "cards"), False)]
+        [
+            StaticPathConfig(
+                CARD_URL_BASE, str(Path(__file__).parent / "cards"), False
+            ),
+            StaticPathConfig(
+                f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}",
+                str(Path(__file__).parent / "push_icons"),
+                False,
+            ),
+        ]
     )
     card_url = f"{CARD_URL_BASE}/chatassistant-card.js?v={integration.version}"
     add_extra_js_url(hass, card_url)
@@ -178,7 +190,9 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> bool:
     """Set up ChatAssistant from a config entry."""
     await async_load_texts(hass)
     _ensure_data(hass)
@@ -188,6 +202,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     # Before any command can use the runtime data
     manager.babyphones.hold()
+    manager.anonymize_notifications = bool(
+        {**entry.data, **entry.options}.get(CONF_ANONYMIZE_NOTIFICATIONS, False)
+    )
     await manager.access.async_update(
         {**entry.data, **entry.options}.get(CONF_USER_AREAS)
     )
@@ -302,7 +319,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         entry.async_on_unload(entry.add_update_listener(async_reload_entry))
         entry.async_on_unload(manager.access.async_listen())
         entry.async_on_unload(
-            async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+            async_track_time_interval(
+                hass, manager.call_log.prune_now, timedelta(hours=6)
+            )
         )
 
         async def prune_privacy_files(now: datetime) -> None:
@@ -385,11 +404,16 @@ async def _async_cleanup_entry_runtime(
     await async_sync_panel(hass, False, "")
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
+async def async_reload_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> None:
     """Reload ChatAssistant entry when options change."""
     if entry.runtime_data.messenger_hub.take_skip_reload():
         return
     manager = entry.runtime_data.session_manager
+    manager.anonymize_notifications = bool(
+        {**entry.data, **entry.options}.get(CONF_ANONYMIZE_NOTIFICATIONS, False)
+    )
     # First, while running calls can still be ended properly
     await manager.access.async_update(entry.options.get(CONF_USER_AREAS))
     refresh_screen_share_settings(hass, manager)
@@ -406,12 +430,15 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await background_store(hass).async_remove()
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
+async def async_unload_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> bool:
     """Unload ChatAssistant config entry."""
     # Platform unload can block. Stop sends before yielding to it.
     once_texts = entry.runtime_data.messenger_hub.once_texts
     if once_texts is not None:
         once_texts.async_stop()
+    await entry.runtime_data.messenger_hub.push.async_stop()
     for task in tuple(entry.runtime_data.messenger_hub.action_tasks):
         task.cancel()
     away = entry.runtime_data.away_reply

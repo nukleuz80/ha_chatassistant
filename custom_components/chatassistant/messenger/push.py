@@ -24,10 +24,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from ..archive import message_timestamp
 from ..const import (
     CARD_DASHBOARD_PATH,
+    CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_MESSENGER_PUSH_GROUPS,
     CONF_MESSENGER_PUSH_MODULES,
     CONF_MESSENGER_PUSH_TARGETS,
+    DEFAULT_MESSENGER_PUSH_MODULES,
+    DOMAIN,
     MESSENGER_PUSH_MODULES,
+    PUSH_ICONS_URL_BASE,
+    PUSH_ICONS_VERSION,
     SIGNAL_MESSENGER_EVENT,
 )
 from ..dashboard_setup import async_card_path
@@ -71,6 +76,7 @@ class _Pending:
     lines: list[tuple[str, str]] = field(default_factory=list)
     webhooks: set[str] = field(default_factory=set)
     sent_at: float = float("-inf")
+    sending: bool = False
     timer: asyncio.TimerHandle | None = None
 
 
@@ -105,7 +111,7 @@ class MessengerPush:
         """Apply the options and listen while at least one phone is chosen."""
         self._targets = list(options.get(CONF_MESSENGER_PUSH_TARGETS) or [])
         self._modules = frozenset(
-            options.get(CONF_MESSENGER_PUSH_MODULES, MESSENGER_PUSH_MODULES)
+            options.get(CONF_MESSENGER_PUSH_MODULES, DEFAULT_MESSENGER_PUSH_MODULES)
         )
         self._groups = bool(options.get(CONF_MESSENGER_PUSH_GROUPS, False))
         if not self._targets or self._listeners:
@@ -169,6 +175,14 @@ class MessengerPush:
         chat = event.get("chat")
         if not isinstance(chat, dict):
             chat = {}
+        if "muted" in chat:
+            muted_now = bool(chat.get("muted"))
+            if (cached := self._muted.get(module)) is not None:
+                ids = cached[1] | {key[1]} if muted_now else cached[1] - {key[1]}
+                self._muted[module] = (cached[0], ids)
+            if muted_now:
+                self._close(key)
+                return
         chat_kind = str(chat.get("kind") or "user")
         personal = chat_kind in ("user", "bot")
         if not personal and not self._groups and not msg.get("mentioned_me"):
@@ -217,20 +231,25 @@ class MessengerPush:
 
     @callback
     def _schedule(self, key: ChatKey, pending: _Pending) -> None:
-        if pending.timer:
+        if pending.timer or pending.sending:
             return
         delay = max(DELAY, pending.sent_at + PAUSE - monotonic())
         pending.timer = self._hass.loop.call_later(delay, self._flush, key, pending)
 
     @callback
     def _flush(self, key: ChatKey, pending: _Pending) -> None:
+        if pending.sending:
+            return
         pending.timer = None
+        pending.sending = True
         pending.sent_at = monotonic()
         self._run(self._async_push(key, pending))
 
     @callback
     def _run(self, job: Coroutine[Any, Any, None]) -> None:
-        task = self._hass.async_create_background_task(job, "chatassistant_message_push")
+        task = self._hass.async_create_background_task(
+            job, "chatassistant_message_push"
+        )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -258,87 +277,139 @@ class MessengerPush:
     def _tag(self, key: ChatKey) -> str:
         return f"chatassistant_msg_{self._reference(key)}"
 
+    def _anonymize_enabled(self, manager: Any) -> bool:
+        """Read anonymize flag from runtime manager or pending reloaded options."""
+        if manager.anonymize_notifications:
+            return True
+        return any(
+            bool({**entry.data, **entry.options}.get(CONF_ANONYMIZE_NOTIFICATIONS))
+            for entry in self._hass.config_entries.async_entries(DOMAIN)
+        )
+
     # ----------------------------------------------------------------- send
     async def _async_push(self, key: ChatKey, pending: _Pending) -> None:
-        module = self._hub.modules.get(key[0])
-        data = get_runtime_data(self._hass)
-        if module is None or data is None or await self._async_is_muted(module, key[1]):
-            return
-        manager = data.session_manager
-        path = await async_card_path(self._hass) or CARD_DASHBOARD_PATH
-        query = {"ca_tab": f"chat:{key[0]}", "ca_chat": self._reference(key)}
-        # Tapping a later push of the same chat has to open it once more
-        query["ca_at"] = str(int(time()))
-        link = f"{path}?{urlencode(query)}"
-        hidden = manager.anonymize_notifications
-        if hidden:
-            title = home_text(self._hass, "messenger_push_private")
-            message = home_text(self._hass, "push_tap")
-        else:
-            title = f"{pending.name or module.name} · {module.name}"
-            # The quotes also keep words like "clear_notification" from being
-            # read as a command by the Companion App.
-            message = "\n".join(f"„{text}“" for _, text in pending.lines)
-        phones = xplora_phone_registrations(self._hass, self._targets)
-        for webhook, registration in phones.items():
-            user = await self._async_admin(registration.data.get("user_id"))
+        lines_snap: list[tuple[str, str]] | None = None
+        try:
+            module = self._hub.modules.get(key[0])
+            data = get_runtime_data(self._hass)
             if (
-                user is None
-                or manager.user_mutes.is_muted(
-                    user.id, MUTE_KIND_CHATS, f"{key[0]}:{key[1]}"
-                )
-                or (
-                    data.archived_chats is not None
-                    and data.archived_chats.is_archived(user.id, *key)
-                )
+                module is None
+                or data is None
+                or await self._async_is_muted(module, key[1])
             ):
-                continue
-            if self._pending.get(key) is not pending:
                 return
-            payload: dict[str, Any] = {
-                "tag": self._tag(key),
-                "group": "chatassistant_messages",
-                "url": link,
-                "clickAction": link,
-                "channel": home_text(self._hass, "messenger_push_channel"),
-                "ttl": 0,
-                "priority": "high",
-            }
-            if manager.quiet.all_quiet(
-                {
-                    station.station_id
-                    for station in manager._stations.values()
-                    if not station.is_remote and station.user_id == user.id
+            manager = data.session_manager
+            path = await async_card_path(self._hass) or CARD_DASHBOARD_PATH
+            query = {"ca_tab": f"chat:{key[0]}", "ca_chat": self._reference(key)}
+            # Tapping a later push of the same chat has to open it once more
+            query["ca_at"] = str(int(time()))
+            link = f"{path}?{urlencode(query)}"
+            phones = xplora_phone_registrations(self._hass, self._targets)
+            recipients: list[tuple[str, User]] = []
+            for webhook, registration in phones.items():
+                user = await self._async_admin(registration.data.get("user_id"))
+                if (
+                    user is None
+                    or manager.user_mutes.is_muted(
+                        user.id, MUTE_KIND_CHATS, f"{key[0]}:{key[1]}"
+                    )
+                    or (
+                        data.archived_chats is not None
+                        and data.archived_chats.is_archived(user.id, *key)
+                    )
+                ):
+                    continue
+                recipients.append((webhook, user))
+            if not recipients or self._pending.get(key) is not pending:
+                return
+            # Freeze lines/name across all phones in this flush so phones stay consistent
+            lines_snap = list(pending.lines)
+            name_snap = pending.name
+            kind_snap = pending.kind
+            for webhook, user in recipients:
+                fresh_user = await self._async_admin(user.id)
+                if (
+                    fresh_user is None
+                    or self._pending.get(key) is not pending
+                    or manager.user_mutes.is_muted(
+                        fresh_user.id, MUTE_KIND_CHATS, f"{key[0]}:{key[1]}"
+                    )
+                    or (
+                        data.archived_chats is not None
+                        and data.archived_chats.is_archived(fresh_user.id, *key)
+                    )
+                ):
+                    continue
+                user = fresh_user
+                hidden = self._anonymize_enabled(manager)
+                if hidden:
+                    title = home_text(self._hass, "messenger_push_private")
+                    message = home_text(self._hass, "push_tap")
+                else:
+                    title = f"{name_snap or module.name} · {module.name}"
+                    # The quotes also keep words like "clear_notification" from being
+                    # read as a command by the Companion App.
+                    message = "\n".join(f"„{text}“" for _, text in lines_snap)
+                payload: dict[str, Any] = {
+                    "tag": self._tag(key),
+                    "group": "chatassistant_messages",
+                    "url": link,
+                    "clickAction": link,
+                    "channel": home_text(self._hass, "messenger_push_channel"),
+                    "ttl": 0,
+                    "priority": "high",
                 }
-            ):
-                payload.update(silent_push(self._hass))
-            action = None
-            # Without a name nobody can tell who would get the answer
-            if not hidden and pending.kind != "channel":
-                action = f"{ACTION}{uuid4().hex}"
-                self._replies[action] = _Reply(
-                    user.id, module, key[1], monotonic() + REPLY_TTL
-                )
-                if len(self._replies) > MAX_REPLIES:
-                    self._replies.popitem(last=False)
-                payload["actions"] = [
+                if not hidden and module.key in MESSENGER_PUSH_MODULES:
+                    payload["icon_url"] = (
+                        f"{PUSH_ICONS_URL_BASE}/{PUSH_ICONS_VERSION}/{module.key}.png"
+                    )
+                if manager.quiet.all_quiet(
                     {
-                        "action": action,
-                        "title": home_text(self._hass, "push_reply"),
-                        "behavior": "textInput",
-                        "textInputButtonTitle": home_text(self._hass, "push_send"),
-                        "textInputPlaceholder": home_text(
-                            self._hass, "push_message_to", name=pending.name
-                        ),
+                        station.station_id
+                        for station in manager._stations.values()
+                        if not station.is_remote and station.user_id == user.id
                     }
-                ]
-            pending.webhooks.add(webhook)
-            if not await self._async_send(webhook, message, title, payload) and action:
-                self._replies.pop(action, None)
-            if self._pending.get(key) is not pending:
-                # Read while the push was on its way
-                await self._async_clear(key, {webhook})
-                return
+                ):
+                    payload.update(silent_push(self._hass))
+                action = None
+                # Without a name nobody can tell who would get the answer
+                if not hidden and kind_snap != "channel":
+                    action = f"{ACTION}{uuid4().hex}"
+                    self._replies[action] = _Reply(
+                        user.id, module, key[1], monotonic() + REPLY_TTL
+                    )
+                    if len(self._replies) > MAX_REPLIES:
+                        self._replies.popitem(last=False)
+                    payload["actions"] = [
+                        {
+                            "action": action,
+                            "title": home_text(self._hass, "push_reply"),
+                            "behavior": "textInput",
+                            "textInputButtonTitle": home_text(self._hass, "push_send"),
+                            "textInputPlaceholder": home_text(
+                                self._hass, "push_message_to", name=name_snap
+                            ),
+                        }
+                    ]
+                pending.webhooks.add(webhook)
+                if (
+                    not await self._async_send(webhook, message, title, payload)
+                    and action
+                ):
+                    self._replies.pop(action, None)
+                if self._pending.get(key) is not pending:
+                    # Read while the push was on its way
+                    await self._async_clear(key, {webhook})
+                    return
+        finally:
+            pending.sending = False
+            pending.sent_at = monotonic()
+            if (
+                lines_snap is not None
+                and self._pending.get(key) is pending
+                and pending.lines != lines_snap
+            ):
+                self._schedule(key, pending)
 
     async def _async_admin(self, user_id: str | None) -> User | None:
         user = await self._hass.auth.async_get_user(user_id) if user_id else None
