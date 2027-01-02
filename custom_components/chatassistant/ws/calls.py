@@ -1706,7 +1706,7 @@ _CAMERA_PICTURE_TIMEOUT = 8.0
 _CAMERA_PICTURE_SECOND_RESERVE = 3.0
 _CAMERA_PICTURE_FRAME_INTERVAL = 0.5
 _CAMERA_PICTURE_COOLDOWN = 2.0
-_STALE_IMAGE_AGE_S = 300.0
+_STALE_IMAGE_AGE_S = 15.0
 
 
 @dataclass(slots=True)
@@ -1786,15 +1786,23 @@ async def _capture_camera_picture(
             )
         if remaining <= 0:
             break
-        if is_image and (st := hass.states.get(entity_id)) is not None:
-            parsed = dt_util.parse_datetime(st.state)
+        st = hass.states.get(entity_id)
+        if is_image:
+            now_utc = dt_util.utcnow()
+            parsed = dt_util.parse_datetime(st.state) if st is not None else None
             if (
-                parsed is not None
-                and (dt_util.utcnow() - dt_util.as_utc(parsed)).total_seconds()
+                st is None
+                or parsed is None
+                or (now_utc - dt_util.as_utc(parsed)).total_seconds()
+                > _STALE_IMAGE_AGE_S
+                or (now_utc - dt_util.as_utc(st.last_updated)).total_seconds()
                 > _STALE_IMAGE_AGE_S
             ):
                 saw_stale = True
                 continue
+        elif st is not None and st.state in ("unavailable", "unknown"):
+            saw_stale = True
+            continue
         try:
             async with asyncio.timeout(remaining):
                 if is_image:
@@ -1857,6 +1865,7 @@ async def ws_camera_picture(
 ) -> None:
     """Take a manual picture from a camera or doorbell profile."""
     manager = _get_manager(hass)
+    gen = manager._camera_picture_gen
     if manager._camera_picture_closing:
         connection.send_error(msg["id"], "unloaded", "Integration is unloading")
         return
@@ -1885,7 +1894,7 @@ async def ws_camera_picture(
         image_bytes, is_stale = await _capture_camera_picture(
             hass, profile, manager._camera_picture_hashes.get(lock_key)
         )
-        if manager._camera_picture_closing:
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
             connection.send_error(msg["id"], "unloaded", "Integration is unloading")
             return
         if is_stale:
@@ -1900,7 +1909,7 @@ async def ws_camera_picture(
             return
         digest = sha256(image_bytes).digest()
         kept = await manager.snapshot_index.async_kept()
-        if manager._camera_picture_closing:
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
             connection.send_error(msg["id"], "unloaded", "Integration is unloading")
             return
         picture_id = uuid.uuid4().hex
@@ -1982,6 +1991,20 @@ async def ws_camera_picture_targets(
     connection.send_result(msg["id"], {"phones": phones, "chats": chats})
 
 
+async def _picture_still_available(
+    hass: HomeAssistant, manager: SessionManager, filename: str
+) -> bool:
+    """Return True if the picture is still indexed and present on disk."""
+    if await manager.snapshot_index.async_get(filename) is None:
+        return False
+
+    def _exists() -> bool:
+        path = snapshot_path(hass, filename)
+        return path is not None and path.is_file()
+
+    return await hass.async_add_executor_job(_exists)
+
+
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/camera_picture_send",
@@ -2009,6 +2032,7 @@ async def ws_camera_picture_send(
     )
 
     manager = _get_manager(hass)
+    gen = manager._camera_picture_gen
     if manager._camera_picture_closing:
         connection.send_error(msg["id"], "unloaded", "Integration is unloading")
         return
@@ -2021,50 +2045,66 @@ async def ws_camera_picture_send(
     ):
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
-    entry_meta = await manager.snapshot_index.async_get(filename)
-    if entry_meta is None or entry_meta["profile_id"] != profile.id:
-        connection.send_error(msg["id"], "not_found", "Picture not available")
-        return
-    raw = await hass.async_add_executor_job(read_snapshot_bytes, hass, filename)
-    if raw is None:
-        connection.send_error(msg["id"], "not_found", "Picture not available")
-        return
-    mime = "image/png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg"
-    try:
-        picture = await async_validate_picture(hass, raw, mime)
-    except Exception:  # noqa: BLE001 - invalid stored bytes
-        connection.send_error(msg["id"], "picture_invalid", "Picture is not valid")
-        return
 
-    camera_name = profile.name or (
-        "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
-    )
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    allowed_chats: set[str] = set()
-    hub = entries[0].runtime_data.messenger_hub if entries else None
-    if entries:
-        allowed_chats = {
-            chat.ring_option(key)["value"]
-            for key, chat in chosen_contacts(entries[0].options)
-            if chat.account
-        }
-
-    pic_dt = dt_util.as_local(dt_util.utc_from_timestamp(entry_meta["timestamp"]))
-    today = dt_util.now().date()
-    stamp = (
-        pic_dt.strftime("%H:%M")
-        if pic_dt.date() == today
-        else pic_dt.strftime("%d.%m.%Y %H:%M")
-    )
-    caption = f"{camera_name} · {stamp}"
-    url = snapshot_url(filename)
-    results: list[dict[str, str]] = []
     task = asyncio.current_task()
     if task is not None:
         manager._camera_picture_tasks.add(task)
+    results: list[dict[str, str]] = []
+    aborted_deleted = False
     try:
+        entry_meta = await manager.snapshot_index.async_get(filename)
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        if entry_meta is None or entry_meta["profile_id"] != profile.id:
+            connection.send_error(msg["id"], "not_found", "Picture not available")
+            return
+        raw = await hass.async_add_executor_job(read_snapshot_bytes, hass, filename)
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        if raw is None:
+            connection.send_error(msg["id"], "not_found", "Picture not available")
+            return
+        mime = "image/png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg"
+        try:
+            picture = await async_validate_picture(hass, raw, mime)
+        except Exception:  # noqa: BLE001 - invalid stored bytes
+            connection.send_error(msg["id"], "picture_invalid", "Picture is not valid")
+            return
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+
+        camera_name = profile.name or (
+            "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
+        )
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        allowed_chats: set[str] = set()
+        hub = entries[0].runtime_data.messenger_hub if entries else None
+        if entries:
+            allowed_chats = {
+                chat.ring_option(key)["value"]
+                for key, chat in chosen_contacts(entries[0].options)
+                if chat.account
+            }
+
+        pic_dt = dt_util.as_local(dt_util.utc_from_timestamp(entry_meta["timestamp"]))
+        today = dt_util.now().date()
+        stamp = (
+            pic_dt.strftime("%H:%M")
+            if pic_dt.date() == today
+            else pic_dt.strftime("%d.%m.%Y %H:%M")
+        )
+        caption = f"{camera_name} · {stamp}"
+        url = snapshot_url(filename)
         for target in msg["targets"]:
-            if manager._camera_picture_closing:
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                break
+            if not await _picture_still_available(hass, manager, filename):
+                aborted_deleted = True
+                break
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
                 break
             if target.startswith("notify.mobile_app_"):
                 phones = xplora_phone_registrations(
@@ -2113,8 +2153,13 @@ async def ws_camera_picture_send(
     finally:
         if task is not None:
             manager._camera_picture_tasks.discard(task)
-    if manager._camera_picture_closing and not results:
+    if (
+        manager._camera_picture_closing or manager._camera_picture_gen != gen
+    ) and not results:
         connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+        return
+    if aborted_deleted and not results:
+        connection.send_error(msg["id"], "not_found", "Picture not available")
         return
     connection.send_result(msg["id"], {"results": results})
 

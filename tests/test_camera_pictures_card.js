@@ -461,3 +461,117 @@ test("chatassistant-dock enables pointer-events and modal styles for ca-send-pic
   assert.match(source, /\.ca-send-pic-dialog\s*\{[^}]*pointer-events:\s*auto/);
   assert.match(source, /\.ca-dialog-backdrop,\s*\.ca-toasts,\s*\.ca-send-pic-dialog\s*\{\s*pointer-events:\s*auto;\s*\}/);
 });
+
+test("caBindCameraPicture closes stale send dialog when a newer picture is shown and locks during view load", async () => {
+  const calls = [];
+  let openDialog = null;
+  let resolveSigned;
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    checked: false,
+    value: "",
+    dataset: {},
+    style: {},
+    closed: false,
+    removed: false,
+    onclick: null,
+    onchange: null,
+    addEventListener() {},
+    close() { this.closed = true; if (openDialog === this) openDialog = null; },
+    remove() { this.removed = true; if (openDialog === this) openDialog = null; },
+    showModal() { openDialog = this; },
+    querySelector(sel) {
+      if (sel === ".modal-close") return makeEl("close");
+      if (sel === "#sendPicCancel") return makeEl("cancel");
+      if (sel === "#sendPicSubmit") return submitBtn;
+      return makeEl(sel);
+    },
+    querySelectorAll(sel) {
+      if (sel === 'input[type="checkbox"]') return checkboxes;
+      if (sel === "[data-target-status]") return [];
+      return [];
+    },
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const submitBtn = makeEl("sendPicSubmit");
+  const p1 = Object.assign(makeEl(), { value: "notify.mobile_app_p1", checked: true });
+  const checkboxes = [p1];
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let capCount = 0;
+  let signCount = 0;
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      if (msg.type === "chatassistant/camera_picture") {
+        capCount += 1;
+        return { filename: `cam_${capCount}.jpg`, url: `/api/chatassistant/snapshot/cam_${capCount}.jpg`, timestamp: capCount };
+      }
+      if (msg.type === "chatassistant/camera_picture_targets") {
+        return { phones: [{ id: "notify.mobile_app_p1", name: "P1" }], chats: [] };
+      }
+      return { results: [] };
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: async () => false,
+    caSignedUrls: () => ({
+      get: async (_h, url) => {
+        signCount += 1;
+        if (signCount === 3) {
+          return await new Promise((r) => { resolveSigned = () => r(`${url}?v=3`); });
+        }
+        return `${url}?v=${signCount}`;
+      },
+    }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot: { append() {}, querySelector: (sel) => (sel === ".ca-send-pic-dialog" ? openDialog : null) },
+  });
+
+  // Capture 1 -> open direct send dialog -> take Capture 2 -> dialog 1 must close and refuse stale send
+  await btn.onclick();
+  await sendBtn.onclick();
+  const dialog1 = openDialog;
+  assert.ok(dialog1);
+  await btn.onclick();
+  assert.equal(thumb.dataset.filename, "cam_2.jpg");
+  assert.equal(dialog1.closed, true);
+  assert.equal(dialog1.removed, true);
+  await submitBtn.onclick();
+  assert.equal(calls.filter((c) => c.type === "chatassistant/camera_picture_send").length, 0);
+
+  // Clicking viewBtn locks btn while signed preview URL is loading
+  const viewLoad = viewBtn.onclick();
+  assert.equal(btn.disabled, true);
+  await btn.onclick();
+  assert.equal(calls.filter((c) => c.type === "chatassistant/camera_picture").length, 2);
+  resolveSigned();
+  await viewLoad;
+  assert.equal(btn.disabled, false);
+});

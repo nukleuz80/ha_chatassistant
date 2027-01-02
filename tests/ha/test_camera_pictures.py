@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from io import BytesIO
 import sys
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from custom_components.chatassistant import doorbell, snapshots, views
 from custom_components.chatassistant.const import DOMAIN, SNAPSHOT_MAX_BYTES
 from custom_components.chatassistant.snapshot_index import SnapshotIndex
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 
 def _jpeg_bytes(color: tuple[int, int, int] = (40, 80, 120)) -> bytes:
@@ -322,11 +324,39 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         )
         assert (await admin_client.receive_json())["error"]["code"] == "too_soon"
 
-        # Doorbell fallback to image_entity when camera_entity fails
+        # Doorbell fallback to image_entity rejects missing/unavailable/old image states, succeeds when fresh
         cam_mod.async_get_image = AsyncMock(side_effect=OSError("offline"))
+        hass.states.async_set("image.bell_event", "unavailable")
         await admin_client.send_json(
             {
                 "id": 9,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "bell_1",
+            }
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
+
+        manager._camera_picture_locks.clear()
+        hass.states.async_set(
+            "image.bell_event",
+            (dt_util.utcnow() - timedelta(seconds=60)).isoformat(),
+        )
+        await admin_client.send_json(
+            {
+                "id": 10,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "bell_1",
+            }
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
+
+        manager._camera_picture_locks.clear()
+        hass.states.async_set("image.bell_event", dt_util.utcnow().isoformat())
+        await admin_client.send_json(
+            {
+                "id": 11,
                 "type": "chatassistant/camera_picture",
                 "station_id": "st1",
                 "profile_id": "bell_1",
@@ -343,13 +373,35 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         manager._camera_picture_locks.clear()
         await admin_client.send_json(
             {
-                "id": 10,
+                "id": 12,
                 "type": "chatassistant/camera_picture",
                 "station_id": "st1",
                 "profile_id": "front_cam",
             }
         )
         assert (await admin_client.receive_json())["error"]["code"] == "picture_failed"
+
+        # Unavailable camera_entity state is rejected as stale even if async_get_image would return frames
+        manager._camera_picture_locks.clear()
+        hass.states.async_set("camera.secret_front", "unavailable")
+        cam_mod.async_get_image = AsyncMock(
+            side_effect=[
+                SimpleNamespace(content=jpg_base, content_type="image/jpeg"),
+                SimpleNamespace(
+                    content=_jpeg_bytes((10, 20, 30)), content_type="image/jpeg"
+                ),
+            ]
+        )
+        await admin_client.send_json(
+            {
+                "id": 13,
+                "type": "chatassistant/camera_picture",
+                "station_id": "st1",
+                "profile_id": "front_cam",
+            }
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "stale_picture"
+        hass.states.async_set("camera.secret_front", "idle")
 
         # Targets + Send using real mobile_app registration (notify. prefix stripped properly)
         hass.services.async_register("notify", "mobile_app_phone1", AsyncMock())
@@ -365,7 +417,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         hass.bus.async_listen("call_service", lambda e: bus_events.append(dict(e.data)))
         await admin_client.send_json(
             {
-                "id": 11,
+                "id": 14,
                 "type": "chatassistant/camera_picture_targets",
                 "station_id": "st1",
             }
@@ -376,7 +428,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
 
         await admin_client.send_json(
             {
-                "id": 12,
+                "id": 15,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "front_cam",
@@ -404,7 +456,7 @@ async def test_camera_picture_ws_permissions_capture_send_and_logs(
         # Sending under wrong profile_id rejected
         await admin_client.send_json(
             {
-                "id": 13,
+                "id": 16,
                 "type": "chatassistant/camera_picture_send",
                 "station_id": "st1",
                 "profile_id": "bell_1",
@@ -727,8 +779,9 @@ async def test_standalone_camera_shared_lock_and_fallback_on_stale(
         assert res["success"], res
         fname = res["result"]["filename"]
 
-        # Repeated frame on camera_entity falls back to image_entity on bell_shared
+        # Repeated frame on camera_entity falls back to fresh image_entity on bell_shared
         manager._camera_picture_locks.clear()
+        hass.states.async_set("image.shared_event", dt_util.utcnow().isoformat())
         cam_mod.async_get_image = AsyncMock(
             return_value=SimpleNamespace(content=jpg, content_type="image/jpeg")
         )
@@ -926,3 +979,115 @@ async def test_capture_aborts_on_unload_and_cleanup_resilience(
         )
         send_after = await reloaded_client.receive_json()
         assert send_after["success"], send_after
+
+
+async def test_send_stops_after_reload_and_deleted_picture(
+    hass: HomeAssistant, hass_ws_client, tmp_path
+) -> None:
+    """An in-flight send aborts remaining targets after reload or when deleted mid-send."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    manager.cameras = [{"id": "c_send", "name": "C", "camera_entity": "camera.s"}]
+    sent_targets: list[list[str]] = []
+    first_entered = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def slow_first_push(*_args, **kwargs):
+        target = list(kwargs.get("target") or [])
+        sent_targets.append(target)
+        if target == ["wh1"]:
+            first_entered.set()
+            await release_first.wait()
+
+    hass.services.async_register("notify", "mobile_app_p1", AsyncMock())
+    hass.services.async_register("notify", "mobile_app_p2", AsyncMock())
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "wh1": MockConfigEntry(data={"device_name": "P1"}),
+            "wh2": MockConfigEntry(data={"device_name": "P2"}),
+        },
+        "notify": SimpleNamespace(
+            registered_targets={
+                "mobile_app_p1": "wh1",
+                "mobile_app_p2": "wh2",
+            },
+            async_send_message=AsyncMock(side_effect=slow_first_push),
+        ),
+    }
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "A"}
+    )
+    assert (await client.receive_json())["success"]
+
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        fname, _, _ = snapshots.save_cam_snapshot(
+            hass, "d" * 32, _jpeg_bytes((20, 40, 60))
+        )
+        await manager.snapshot_index.async_add(fname, "c_send", "manual", 100.0)
+
+        # Case 1: Delete picture during target 1 without reload -> target 2 is not sent
+        await client.send_json(
+            {
+                "id": 2,
+                "type": "chatassistant/camera_picture_send",
+                "station_id": "st1",
+                "profile_id": "c_send",
+                "filename": fname,
+                "targets": ["notify.mobile_app_p1", "notify.mobile_app_p2"],
+            }
+        )
+        await asyncio.wait_for(first_entered.wait(), 2)
+        snapshots.delete_snapshot(hass, fname)
+        await manager.snapshot_index.async_remove_many([fname])
+        release_first.set()
+        res_del = await client.receive_json()
+        assert res_del["success"]
+        assert sent_targets == [["wh1"]]
+
+        # Case 2: Reload + delete mid-send (even if first push swallows cancellation) -> target 2 is not sent
+        sent_targets.clear()
+        first_entered.clear()
+        release_first.clear()
+        fname2, _, _ = snapshots.save_cam_snapshot(
+            hass, "e" * 32, _jpeg_bytes((30, 50, 70))
+        )
+        await manager.snapshot_index.async_add(fname2, "c_send", "manual", 101.0)
+
+        async def swallow_cancel_push(*_args, **kwargs):
+            target = list(kwargs.get("target") or [])
+            sent_targets.append(target)
+            if target == ["wh1"]:
+                first_entered.set()
+                try:
+                    await release_first.wait()
+                except asyncio.CancelledError:
+                    return
+
+        hass.data["mobile_app"]["notify"].async_send_message = AsyncMock(
+            side_effect=swallow_cancel_push
+        )
+        await client.send_json(
+            {
+                "id": 3,
+                "type": "chatassistant/camera_picture_send",
+                "station_id": "st1",
+                "profile_id": "c_send",
+                "filename": fname2,
+                "targets": ["notify.mobile_app_p1", "notify.mobile_app_p2"],
+            }
+        )
+        await asyncio.wait_for(first_entered.wait(), 2)
+        await hass.config_entries.async_unload(entry.entry_id)
+        snapshots.delete_snapshot(hass, fname2)
+        await manager.snapshot_index.async_remove_many([fname2])
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        release_first.set()
+        res_reload = await client.receive_json()
+        assert res_reload["success"]
+        assert sent_targets == [["wh1"]]
