@@ -513,6 +513,95 @@ async def test_waha_wallpaper_survives_added_lid_but_not_account_switch(
     assert (await client.get(URL, headers=scope)).status == 204
 
 
+async def test_account_switch_reclaims_old_wallpaper_quota(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    disk_store: None,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Old Telegram overrides do not block a new account or evict WhatsApp."""
+    hub = require_runtime_data(hass).messenger_hub
+    telegram = TelegramUserModule(hass, hub, 1, "unused", "")
+    whatsapp = WahaWhatsAppModule(
+        hass, hub, "https://example.invalid", "unused", "default"
+    )
+    hub.modules.update(telegram=telegram, whatsapp=whatsapp)
+    telegram.account_ids = ("123",)
+    whatsapp._note_account({"id": "100@c.us"})
+    client = await hass_client(hass_access_token)
+    kept = headers("messenger", "kept", module="whatsapp")
+    assert (await client.put(URL, headers=kept, data=picture())).status == 204
+    for i in range(MAX_OVERRIDES - 1):
+        scope = headers("messenger", str(i), module="telegram")
+        assert (await client.put(URL, headers=scope, data=picture())).status == 204
+
+    old = headers("messenger", "0", module="telegram")
+    new = headers("messenger", "new", module="telegram")
+    telegram.account_ids = ()
+    assert (await client.put(URL, headers=new, data=picture("blue"))).status == 409
+    telegram.account_ids = ("123",)
+    assert (await client.get(URL, headers=old)).status == 200
+
+    telegram.account_ids = ("456",)
+    assert (await client.get(URL, headers=old)).status == 204
+    assert (await client.delete(URL, headers=old)).status == 204
+    store = background_store(hass)
+    save = store.async_save
+
+    async def switch_back_during_save(data: Backgrounds) -> bool:
+        saved = await save(data)
+        telegram.account_ids = ("123",)
+        return saved
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "async_save", switch_back_during_save)
+        other = headers("messenger", "new", module="whatsapp")
+        assert (await client.put(URL, headers=other, data=picture())).status == 503
+    assert (await client.get(URL, headers=old)).status == 200
+
+    telegram.account_ids = ("456",)
+    assert (await client.put(URL, headers=new, data=picture("blue"))).status == 204
+    assert (await client.get(URL, headers=kept)).status == 200
+    telegram.account_ids = ("123",)
+    store.data = None
+    assert (await client.get(URL, headers=old)).status == 204
+    assert (await client.get(URL, headers=new)).status == 204
+
+
+async def test_waha_wallpaper_survives_added_primary_id(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    disk_store: None,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+) -> None:
+    """A persisted LID-only wallpaper is still readable, editable and removable."""
+    hub = require_runtime_data(hass).messenger_hub
+    module = WahaWhatsAppModule(
+        hass, hub, "https://example.invalid", "unused", "default"
+    )
+    hub.modules[module.key] = module
+    module._note_account({"lid": "200@lid"})
+    client = await hass_client(hass_access_token)
+    scope = headers("messenger", "demo", module=module.key)
+    assert (await client.put(URL, headers=scope, data=picture())).status == 204
+    background_store(hass).data = None
+    module._note_account({"id": "100@c.us", "lid": "200@lid"})
+    assert (await client.get(URL, headers=scope)).status == 200
+    assert (
+        await client.put(URL, headers={**scope, "X-ChatAssistant-Opacity": "61"})
+    ).status == 204
+    module._note_account({"id": "101@c.us", "lid": "201@lid"})
+    assert (await client.get(URL, headers=scope)).status == 204
+    module._note_account({"id": "100@c.us", "lid": "200@lid"})
+    response = await client.get(URL, headers=scope)
+    assert response.headers["X-ChatAssistant-Opacity"] == "61"
+    assert (await client.delete(URL, headers=scope)).status == 204
+    assert (await client.get(URL, headers=scope)).status == 204
+
+
 async def test_readback_failure_does_not_resurrect_deleted_image(
     hass: HomeAssistant,
     entry: MockConfigEntry,

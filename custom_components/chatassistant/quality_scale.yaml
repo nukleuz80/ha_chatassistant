@@ -490,9 +490,10 @@ rules:
       WebSocket-Sitzungen, darunter Rechteentzug, Konto- und Stationsgrenzen,
       fehlerhafte oder gleichzeitige Schreibvorgänge und Vererbung.
       Die Regressionstests prüfen Rechteentzug und Reload mitten im
-      Dateischreibvorgang, fehlende Fingerabdrücke, zusätzliche WAHA-Kontomerkmale,
+      Dateischreibvorgang, fehlende Fingerabdrücke, die WAHA-ID-Erkennung in
+      beiden Reihenfolgen, die Freigabe des Kontingents nach einem Kontowechsel,
       gelöschte Archivchats und Fehler beim Kontrolllesen. chat_background.py
-      erreicht 97 % kombinierte Zeilen- und Zweigabdeckung.
+      erreicht mindestens 95 % kombinierte Zeilen- und Zweigabdeckung.
       direct-chat-reconnect.test.mjs prüft Bearbeitung, Bildverkleinerung,
       eine Stationsaktualisierung bei offenem Editor, Rücksetzen und den alten
       Backend-Stand in Chromium.

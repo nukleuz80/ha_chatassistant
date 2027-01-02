@@ -32,6 +32,7 @@ MAX_SIDE = 1920
 MAX_OVERRIDES = 32
 _DEFAULT = "default"
 _ARCHIVE_PREFIX = "archive:"
+_MESSENGER_PREFIX = "messenger:"
 
 
 class Background(TypedDict):
@@ -147,14 +148,14 @@ class Scope:
             )
         )
 
-    def key(
+    def keys(
         self, runtime: ChatAssistantRuntimeData, user_id: str, *, admin: bool
-    ) -> str | None:
-        """Resolve the key only under the current grants."""
+    ) -> tuple[str, ...]:
+        """Resolve the preferred key and compatible aliases under current grants."""
         manager = runtime.session_manager
         access = manager.access
         if self.kind == "default":
-            return _DEFAULT if access.allows(user_id, CHAT, MESSENGER) else None
+            return (_DEFAULT,) if access.allows(user_id, CHAT, MESSENGER) else ()
         if self.kind == "direct" and self.chat and access.allows(user_id, CHAT):
             station = manager.get_station(self.station)
             peer = manager.get_station(self.chat)
@@ -166,7 +167,7 @@ class Scope:
                 and peer is not None
                 and peer.visible_to(user_id)
             ):
-                return sha256(f"direct:{self.chat}".encode()).hexdigest()
+                return (sha256(f"direct:{self.chat}".encode()).hexdigest(),)
         if (
             self.kind == "messenger"
             and self.module
@@ -175,13 +176,13 @@ class Scope:
         ):
             hub = runtime.messenger_hub
             if self.is_archive(runtime):
-                return (
-                    _archive_key(
+                if admin and (
+                    key := _archive_key(
                         hub.chat_reference(f"archive:{self.module}", self.chat)
                     )
-                    if admin
-                    else None
-                )
+                ):
+                    return (key,)
+                return ()
             module = hub.modules.get(self.module)
             if module is not None and (
                 admin
@@ -191,9 +192,20 @@ class Scope:
                     and self.chat in hub.child_contacts(user_id, module.account_id)
                 )
             ):
-                account = hub.wallpaper_account(module)
-                return hub.chat_reference(f"{self.module}:{account}", self.chat) or None
-        return None
+                scoped = []
+                legacy = []
+                for account in hub.wallpaper_accounts(module):
+                    reference = hub.chat_reference(
+                        f"{self.module}:{account}", self.chat
+                    )
+                    if not reference:
+                        return ()
+                    scoped.append(
+                        f"{_MESSENGER_PREFIX}{self.module}:{account}:{reference}"
+                    )
+                    legacy.append(reference)
+                return (*scoped, *legacy)
+        return ()
 
     def is_archive(self, runtime: ChatAssistantRuntimeData) -> bool:
         """Identify imported chats and chats only reachable from the archive."""
@@ -247,18 +259,18 @@ class ChatBackgroundView(HomeAssistantView):
         access = runtime.session_manager.access
         revision = access.revision(user.id)
 
-        def current_key() -> str | None:
+        def current_keys() -> tuple[str, ...]:
             if (
                 get_runtime_data(hass) is not runtime
                 or hass.is_stopping
                 or not user.is_active
                 or access.revision(user.id) != revision
             ):
-                return None
-            return scope.key(runtime, user.id, admin=user.is_admin)
+                return ()
+            return scope.keys(runtime, user.id, admin=user.is_admin)
 
-        key = current_key()
-        if key is None:
+        keys = current_keys()
+        if not keys:
             return self._error(403, "denied")
         if scope.is_archive(
             runtime
@@ -293,8 +305,8 @@ class ChatBackgroundView(HomeAssistantView):
                     self._async_update(
                         store,
                         user.id,
-                        key,
-                        current_key,
+                        keys,
+                        current_keys,
                         request.method == "DELETE",
                         image,
                         opacity,
@@ -305,16 +317,16 @@ class ChatBackgroundView(HomeAssistantView):
             )
         async with store.lock:
             data = await store.async_load()
-            if current_key() != key:
+            if current_keys() != keys:
                 return self._error(403, "denied")
             records = data.get(user.id, {})
-            selected = key if key in records else _DEFAULT
+            selected = next((key for key in keys if key in records), _DEFAULT)
             background = records.get(selected)
             headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
             if background is None:
                 return web.Response(status=204, headers=headers)
             body = await hass.async_add_executor_job(b64decode, background["image"])
-            if current_key() != key:
+            if current_keys() != keys:
                 return self._error(403, "denied")
             return web.Response(
                 body=body,
@@ -322,7 +334,7 @@ class ChatBackgroundView(HomeAssistantView):
                 headers={
                     **headers,
                     "X-ChatAssistant-Opacity": str(background["opacity"]),
-                    "X-ChatAssistant-Inherited": str(selected != key).lower(),
+                    "X-ChatAssistant-Inherited": str(selected not in keys).lower(),
                 },
             )
 
@@ -330,8 +342,8 @@ class ChatBackgroundView(HomeAssistantView):
         self,
         store: ChatBackgroundStore,
         user_id: str,
-        key: str,
-        current_key: Callable[[], str | None],
+        keys: tuple[str, ...],
+        current_keys: Callable[[], tuple[str, ...]],
         delete: bool,
         image: str | None,
         opacity: int,
@@ -339,7 +351,7 @@ class ChatBackgroundView(HomeAssistantView):
     ) -> web.Response:
         try:
             return await self._async_update_locked(
-                store, user_id, key, current_key, delete, image, opacity, runtime
+                store, user_id, keys, current_keys, delete, image, opacity, runtime
             )
         except (HomeAssistantError, OSError, ArchiveError):
             return self._error(503, "unavailable")
@@ -348,8 +360,8 @@ class ChatBackgroundView(HomeAssistantView):
         self,
         store: ChatBackgroundStore,
         user_id: str,
-        key: str,
-        current_key: Callable[[], str | None],
+        keys: tuple[str, ...],
+        current_keys: Callable[[], tuple[str, ...]],
         delete: bool,
         image: str | None,
         opacity: int,
@@ -357,33 +369,36 @@ class ChatBackgroundView(HomeAssistantView):
     ) -> web.Response:
         async with store.lock:
             data = await store.async_load()
-            if current_key() != key:
+            if current_keys() != keys:
                 return self._error(403, "denied")
             records = data.get(user_id, {})
             updated = dict(records)
+            existing = next((records[key] for key in keys if key in records), None)
+            for key in keys:
+                updated.pop(key, None)
+            account_snapshot: dict[str, tuple[str, ...]] = {}
             if delete:
-                if key not in updated:
+                if existing is None:
                     return web.Response(
                         status=204, headers={"Cache-Control": "no-store"}
                     )
-                del updated[key]
             else:
-                if image is None and key not in updated:
-                    return self._error(400, "invalid")
-                if (
-                    key != _DEFAULT
-                    and key not in updated
-                    and len(updated) - int(_DEFAULT in updated) >= MAX_OVERRIDES
-                ):
+                key = keys[0]
+                if image is None:
+                    if existing is None:
+                        return self._error(400, "invalid")
+                    image = existing["image"]
+                if key != _DEFAULT and self._at_limit(updated):
                     await self._async_prune_archives(runtime, updated)
-                    if current_key() != key:
+                    if current_keys() != keys:
                         return self._error(403, "denied")
-                    if len(updated) - int(_DEFAULT in updated) >= MAX_OVERRIDES:
+                    if self._at_limit(updated):
+                        account_snapshot = self._prune_messenger_accounts(
+                            runtime, updated
+                        )
+                    if self._at_limit(updated):
                         return self._error(409, "limit")
-                updated[key] = {
-                    "image": image if image is not None else updated[key]["image"],
-                    "opacity": opacity,
-                }
+                updated[key] = {"image": image, "opacity": opacity}
             new_data = dict(data)
             if updated:
                 new_data[user_id] = updated
@@ -392,16 +407,62 @@ class ChatBackgroundView(HomeAssistantView):
             try:
                 saved = await store.async_save(new_data)
             finally:
-                denied = current_key() != key
-                if denied:
+                denied = current_keys() != keys
+                account_changed = any(
+                    (module := runtime.messenger_hub.modules.get(name)) is None
+                    or runtime.messenger_hub.wallpaper_accounts(module) != accounts
+                    for name, accounts in account_snapshot.items()
+                )
+                if denied or account_changed:
                     # Keep the lock through compensation so no request can see
                     # the rejected snapshot or use it as the base of a write.
                     await store.async_restore(data)
             if denied:
                 return self._error(403, "denied")
-            if not saved:
+            if not saved or account_changed:
                 return self._error(503, "unavailable")
             return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
+    @staticmethod
+    def _at_limit(records: dict[str, Background]) -> bool:
+        return len(records) - int(_DEFAULT in records) >= MAX_OVERRIDES
+
+    def _prune_messenger_accounts(
+        self, runtime: ChatAssistantRuntimeData, records: dict[str, Background]
+    ) -> dict[str, tuple[str, ...]]:
+        """Reclaim overrides belonging to accounts no longer connected."""
+        hub = runtime.messenger_hub
+        changed = {}
+        for key in tuple(records):
+            if not key.startswith(_MESSENGER_PREFIX):
+                continue
+            _, name, account, _ = key.split(":", 3)
+            if (module := hub.modules.get(name)) is not None:
+                accounts = hub.wallpaper_accounts(module)
+                if not accounts[0] or account in accounts:
+                    continue
+                if (
+                    name == "whatsapp"
+                    and account
+                    and not any(
+                        account.startswith(".") == active.startswith(".")
+                        for active in accounts
+                    )
+                ):
+                    # A primary ID cannot tell us whether a stored LID (or
+                    # vice versa) belongs to this account.
+                    continue
+                del records[key]
+                changed[name] = accounts
+        # Draft-format keys have no ownership metadata. Keep them readable,
+        # but let a new override replace one if they would block allocation.
+        if (
+            self._at_limit(records)
+            and hub.chat_reference("wallpaper", "probe")
+            and (legacy := next((key for key in records if len(key) == 16), None))
+        ):
+            del records[legacy]
+        return changed
 
     async def _async_prune_archives(
         self, runtime: ChatAssistantRuntimeData, records: dict[str, Background]

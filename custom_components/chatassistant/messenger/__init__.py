@@ -345,12 +345,13 @@ class MessengerHub:
         """Bind approvals to the same local account marks used by the card."""
         return ".".join(self._account_marks(module).get("account", []))
 
-    def wallpaper_account(self, module: MessengerModule) -> str:
-        """Keep WAHA's primary account mark when it discovers an additional LID."""
+    def wallpaper_accounts(self, module: MessengerModule) -> tuple[str, ...]:
+        """Return the preferred wallpaper account and any earlier partial identity."""
         marks = self._account_marks(module).get("account", [])
         if module.key == "whatsapp" and len(marks) > 1 and marks[0]:
-            return f"{marks[0]}."
-        return ".".join(marks)
+            primary = f"{marks[0]}."
+            return (primary, f".{marks[1]}") if marks[1] else (primary,)
+        return (".".join(marks),)
 
     def _account_marks(self, module: MessengerModule) -> dict[str, list[str]]:
         """Let the card notice another account without telling it the IDs."""
