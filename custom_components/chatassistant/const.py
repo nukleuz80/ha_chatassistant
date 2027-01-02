@@ -135,9 +135,13 @@ POLL_PARTNER_WINDOW = 15  # seconds
 SNAPSHOT_DIR = ("chatassistant", "snapshots")
 SNAPSHOT_URL_PREFIX = "/api/chatassistant/snapshot/"
 SNAPSHOT_MAX_FILES = 50
+CAM_MAX_FILES = 200
+CAM_KEEP_MAX = 50
 SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024
 SNAPSHOT_FILENAME_RE = (
-    r"^(?:snap_[0-9]+_[0-9a-f]{16}\.jpg|door_[0-9a-f]{32}\.(?:jpg|png))$"
+    r"^(?:snap_[0-9]+_[0-9a-f]{16}\.jpg|"
+    r"door_[0-9a-f]{32}\.(?:jpg|png)|"
+    r"cam_[0-9a-f]{32}\.(?:jpg|png))$"
 )
 
 # Messenger modules (each one can be switched on and off in the options)

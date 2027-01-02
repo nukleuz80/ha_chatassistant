@@ -176,7 +176,9 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> bool:
     """Set up ChatAssistant from a config entry."""
     await async_load_texts(hass)
     _ensure_data(hass)
@@ -204,6 +206,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         card_url=hass.data[DOMAIN].get("card_url", ""),
         archived_chats=archived_chats,
     )
+    manager._camera_picture_closing = False
+    manager._camera_picture_gen += 1
+    manager._camera_picture_active.clear()
+    manager._camera_picture_tasks.clear()
 
     @callback
     def release_archived_chats() -> None:
@@ -300,7 +306,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         entry.async_on_unload(entry.add_update_listener(async_reload_entry))
         entry.async_on_unload(manager.access.async_listen())
         entry.async_on_unload(
-            async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+            async_track_time_interval(
+                hass, manager.call_log.prune_now, timedelta(hours=6)
+            )
         )
 
         async def prune_privacy_files(now: datetime) -> None:
@@ -383,7 +391,9 @@ async def _async_cleanup_entry_runtime(
     await async_sync_panel(hass, False, "")
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
+async def async_reload_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> None:
     """Reload ChatAssistant entry when options change."""
     if entry.runtime_data.messenger_hub.take_skip_reload():
         return
@@ -403,7 +413,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_remove_away_reply(hass)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
+async def async_unload_entry(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> bool:
     """Unload ChatAssistant config entry."""
     # Platform unload can block. Stop sends before yielding to it.
     once_texts = entry.runtime_data.messenger_hub.once_texts

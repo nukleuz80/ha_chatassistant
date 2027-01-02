@@ -669,6 +669,7 @@ def _payload(
         "ring_changed_at": changed,
         "adapter": profile.adapter,
         "prepare": adapter_action,
+        "can_picture": True,
     }
 
 
@@ -2456,10 +2457,29 @@ class DoorbellManager:
             if profile.ring_picture:
                 picture = await _ring_picture(self.hass, profile, started, current)
             if picture:
+                from .runtime_data import get_runtime_data
+
+                rd = get_runtime_data(self.hass)
+                kept: set[str] = set()
+                if rd is not None:
+                    try:
+                        kept = await rd.session_manager.snapshot_index.async_kept()
+                    except Exception as err:  # noqa: BLE001 - never block ring delivery
+                        _LOGGER.debug(
+                            "Could not read kept snapshots (%s)", type(err).__name__
+                        )
+                removed_door: list[str] = []
                 try:
-                    write = self.hass.async_add_executor_job(
-                        save_door_snapshot, self.hass, ring_id, picture.data
-                    )
+                    def _save_door() -> str:
+                        return save_door_snapshot(
+                            self.hass,
+                            ring_id,
+                            picture.data,
+                            keep_names=kept,
+                            pruned_out=removed_door,
+                        )
+
+                    write = self.hass.async_add_executor_job(_save_door)
                     try:
                         url = await asyncio.shield(write)
                     except asyncio.CancelledError:
@@ -2469,6 +2489,21 @@ class DoorbellManager:
                         raise
                 except OSError:
                     _LOGGER.warning("Could not store door picture")
+                if rd is not None and (url or removed_door):
+                    try:
+                        if url:
+                            await rd.session_manager.snapshot_index.async_add(
+                                url.rsplit("/", 1)[-1], profile.id, "ring", started
+                            )
+                        if removed_door:
+                            await rd.session_manager.snapshot_index.async_remove_many(
+                                removed_door
+                            )
+                    except Exception as err:  # noqa: BLE001 - never block ring delivery
+                        _LOGGER.debug(
+                            "Could not update snapshot index (%s)",
+                            type(err).__name__,
+                        )
             async with asyncio.TaskGroup() as group:
                 if push and url:
                     group.create_task(

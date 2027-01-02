@@ -93,7 +93,8 @@ Approved residents can intervene via Telegram with a quick reply or their own te
 1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → 🏠 Intercom & card → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
 2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push handoff status. Where configured, the door control asks before opening.
 3. Use **Live**, **Listen** or full screen in the player. The camera view pauses after the time chosen under **Settings → Device → Live view runs for** (two minutes by default, ten minutes or while the view is open) or when you leave it. Use the play button to reopen the live view.
-4. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
+4. Administrators can tap **Take picture** in any camera tab, doorbell tab or ring window to save a picture privately, view it or send it to selected Home Assistant phones and released messenger contacts.
+5. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
 
 **Listen** turns on camera audio. Tap **Speak** to talk to the door even before anyone rings. Tap **Stop** to turn off your microphone. Pausing or leaving the view also ends transmission.
 

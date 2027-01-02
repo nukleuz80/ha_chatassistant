@@ -6,10 +6,12 @@ import asyncio
 import base64
 import binascii
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import logging
 import re
+import time
 from typing import TYPE_CHECKING, Any
 import uuid
 
@@ -28,6 +30,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
+from homeassistant.util import dt as dt_util
 
 from .. import camera_talk, door_audio, door_dialog, door_translate
 from ..access import CALLS, get_access
@@ -51,12 +54,15 @@ from ..doorbell import (
     DoorVisit,
 )
 from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
+from ..notify_channels import xplora_phone_registrations
 from ..privacy import redact_sensitive_text
 from ..runtime_data import get_runtime_data
 from ..session_manager import SessionManager
 from ..snapshots import (
     delete_snapshot,
     door_snapshot_url,
+    read_snapshot_bytes,
+    save_cam_snapshot,
     save_snapshot,
     snapshot_path,
     snapshot_url,
@@ -77,10 +83,14 @@ def _screen_share_settings(
     settings = entry.options.get("screen_share", {}) if entry else {}
     access = settings.get("access", "all")
     user = connection.user
-    allowed = user is not None and get_access(hass).allows(user.id, CALLS) and (
-        access == "all"
-        or (access == "admins" and user.is_admin)
-        or (access == "selected" and user.id in settings.get("users", []))
+    allowed = (
+        user is not None
+        and get_access(hass).allows(user.id, CALLS)
+        and (
+            access == "all"
+            or (access == "admins" and user.is_admin)
+            or (access == "selected" and user.id in settings.get("users", []))
+        )
     )
     local = settings.get("local", True)
     external = settings.get("external", True)
@@ -645,7 +655,7 @@ async def ws_cameras(
                 "has_unlock": False,
             }
         )
-    connection.send_result(msg["id"], {"cameras": cameras})
+    connection.send_result(msg["id"], {"cameras": cameras, "can_picture": True})
 
 
 @ws_decorators.websocket_command(
@@ -870,8 +880,8 @@ async def ws_door_translate(
             return
         visit = door_translate.Interpreter(doors, profile, uuid.uuid4().hex, value)
         doors.visit = visit
-        visit.watchers[(connection, msg["station_id"])] = (
-            lambda data: connection.send_message(event_message(msg["id"], data))
+        visit.watchers[(connection, msg["station_id"])] = lambda data: (
+            connection.send_message(event_message(msg["id"], data))
         )
         connection.subscriptions[msg["id"]] = visit.stop
         connection.send_result(msg["id"])
@@ -1012,9 +1022,9 @@ def _camera_history(
             .where(
                 EventTypes.event_type == EVENT_DOORBELL,
                 data["profile_id"].as_string() == profile_id,
-                data["action"].as_string().in_(
-                    ("ring", "test_ring", "push", "messenger")
-                ),
+                data["action"]
+                .as_string()
+                .in_(("ring", "test_ring", "push", "messenger")),
             )
             .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
         )
@@ -1048,8 +1058,10 @@ def _camera_history(
             else:
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
-                if admin and "ring_id" in row and (
-                    url := door_snapshot_url(hass, row["ring_id"])
+                if (
+                    admin
+                    and "ring_id" in row
+                    and (url := door_snapshot_url(hass, row["ring_id"]))
                 ):
                     row["snapshot"] = url
             events.append(row)
@@ -1114,7 +1126,9 @@ async def ws_call_offer(
         vol.Required("callee_id"): str,
         vol.Required("target_id"): str,
         vol.Required("sdp"): dict,
-        vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
+        vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In(
+            [MODE_VIDEO, MODE_AUDIO]
+        ),
     }
 )
 @ws_decorators.async_response
@@ -1246,7 +1260,9 @@ def ws_ice_servers(
 ) -> None:
     """Fresh STUN/TURN list; relay credentials expire (v2.34.1)."""
     user_id = connection.user.id if connection.user else None
-    connection.send_result(msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)})
+    connection.send_result(
+        msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)}
+    )
 
 
 @ws_decorators.websocket_command(
@@ -1434,7 +1450,9 @@ async def ws_direct_chat_clear(
                 vol.Required("id"): vol.All(str, vol.Match(MEDIA_ID_RE)),
                 vol.Required("kind"): vol.In(CALL_MEDIA_KINDS),
                 vol.Optional("name"): vol.All(str, vol.Length(max=100)),
-                vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=36000)),
+                vol.Optional("duration"): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=36000)
+                ),
             },
         ),
         vol.Required("timestamp"): vol.Coerce(float),
@@ -1537,7 +1555,9 @@ async def ws_mute_state(
     msg: dict[str, Any],
 ) -> None:
     """Show the call partner(s) that this microphone is muted (v2.27.0)."""
-    _get_manager(hass).forward_mute_state(msg["sender_id"], msg["target_id"], msg["muted"])
+    _get_manager(hass).forward_mute_state(
+        msg["sender_id"], msg["target_id"], msg["muted"]
+    )
     connection.send_result(msg["id"], {"success": True})
 
 
@@ -1642,8 +1662,544 @@ async def ws_delete_snapshot(
     if snapshot_path(hass, filename) is None:
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
+    manager = _get_manager(hass)
+    meta = await manager.snapshot_index.async_get(filename)
+    if meta is not None and meta["profile_id"]:
+        pid = meta["profile_id"]
+        visible_ids = {
+            p.id for p in _camera_profiles(manager, connection, msg["station_id"])
+        }
+        active_doorbells = {p.id for p in manager.doorbells.profiles if p.enabled}
+        linked_entities = {
+            c["camera_entity"]
+            for c in manager.cameras
+            if c.get("doorbell_id") in active_doorbells
+        }
+        can_read = connection.user.permissions.check_entity
+        for cam in manager.cameras:
+            eid = cam["camera_entity"]
+            if eid not in linked_entities and can_read(eid, POLICY_READ):
+                visible_ids.add(cam["id"])
+        known_ids = {p.id for p in manager.doorbells.profiles} | {
+            c["id"] for c in manager.cameras
+        }
+        if pid in known_ids and pid not in visible_ids:
+            connection.send_error(
+                msg["id"], "not_found", "Camera profile not available"
+            )
+            return
     success = await hass.async_add_executor_job(delete_snapshot, hass, filename)
+    if success:
+        await manager.snapshot_index.async_remove_many([filename])
     connection.send_result(msg["id"], {"success": success})
+
+
+_CAMERA_PICTURE_TIMEOUT = 8.0
+_CAMERA_PICTURE_SECOND_RESERVE = 3.0
+_CAMERA_PICTURE_FRAME_INTERVAL = 0.5
+_CAMERA_PICTURE_COOLDOWN = 2.0
+_STALE_IMAGE_AGE_S = 15.0
+
+
+@dataclass(slots=True)
+class _PictureTarget:
+    """Resolved doorbell or standalone camera for picture actions."""
+
+    id: str
+    name: str
+    camera_entity: str
+    image_entity: str
+
+
+def _get_picture_target(
+    manager: SessionManager,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> _PictureTarget | None:
+    """Resolve a visible doorbell profile or standalone camera tab."""
+    profile_id = msg["profile_id"]
+    for profile in _camera_profiles(manager, connection, msg["station_id"]):
+        if profile.id == profile_id:
+            return _PictureTarget(
+                id=profile.id,
+                name=profile.name,
+                camera_entity=profile.camera_entity,
+                image_entity=profile.image_entity,
+            )
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    linked_entities = {
+        c["camera_entity"] for c in manager.cameras if c.get("doorbell_id") in active
+    }
+    for camera in manager.cameras:
+        if camera["id"] != profile_id:
+            continue
+        entity_id = camera["camera_entity"]
+        if entity_id in linked_entities or not connection.user.permissions.check_entity(
+            entity_id, POLICY_READ
+        ):
+            break
+        return _PictureTarget(
+            id=camera["id"],
+            name=camera.get("name") or entity_id,
+            camera_entity=entity_id,
+            image_entity="",
+        )
+    connection.send_error(msg["id"], "not_found", "Camera profile not available")
+    return None
+
+
+async def _capture_camera_picture(
+    hass: HomeAssistant,
+    profile: _PictureTarget | DoorbellProfile,
+    last_hash: bytes | None = None,
+) -> tuple[bytes | None, bool]:
+    """Read a fresh validated JPEG/PNG from camera (or fallback image entity)."""
+    from homeassistant.components.camera import async_get_image
+    from homeassistant.components.image import async_get_image as event_image
+
+    from ..messenger_action import async_validate_picture
+
+    sources: list[tuple[str, bool]] = []
+    if profile.camera_entity:
+        sources.append((profile.camera_entity, False))
+    if profile.image_entity:
+        sources.append((profile.image_entity, True))
+
+    saw_stale = False
+    deadline = time.monotonic() + _CAMERA_PICTURE_TIMEOUT
+    for idx, (entity_id, is_image) in enumerate(sources):
+        remaining = deadline - time.monotonic()
+        if idx == 0 and len(sources) > 1:
+            remaining = min(
+                remaining, _CAMERA_PICTURE_TIMEOUT - _CAMERA_PICTURE_SECOND_RESERVE
+            )
+        if remaining <= 0:
+            break
+        st = hass.states.get(entity_id)
+        if is_image:
+            now_utc = dt_util.utcnow()
+            parsed = dt_util.parse_datetime(st.state) if st is not None else None
+            if (
+                st is None
+                or parsed is None
+                or (now_utc - dt_util.as_utc(parsed)).total_seconds()
+                > _STALE_IMAGE_AGE_S
+                or (now_utc - dt_util.as_utc(st.last_updated)).total_seconds()
+                > _STALE_IMAGE_AGE_S
+            ):
+                saw_stale = True
+                continue
+        elif st is not None and st.state in ("unavailable", "unknown"):
+            saw_stale = True
+            continue
+        try:
+            async with asyncio.timeout(remaining):
+                if is_image:
+                    img_pic = await event_image(
+                        hass, entity_id, timeout=max(1, int(remaining))
+                    )
+                    content, content_type = img_pic.content, img_pic.content_type
+                    media = await async_validate_picture(hass, content, content_type)
+                    if (
+                        last_hash is not None
+                        and sha256(media.data).digest() == last_hash
+                    ):
+                        saw_stale = True
+                        continue
+                    return media.data, False
+                baseline_pic = await async_get_image(
+                    hass, entity_id, timeout=max(1, int(remaining))
+                )
+                baseline_media = await async_validate_picture(
+                    hass, baseline_pic.content, baseline_pic.content_type
+                )
+                baseline_hash = sha256(baseline_media.data).digest()
+                while True:
+                    await asyncio.sleep(_CAMERA_PICTURE_FRAME_INTERVAL)
+                    step_remaining = deadline - time.monotonic()
+                    if step_remaining <= 0:
+                        break
+                    st = hass.states.get(entity_id)
+                    if st is not None and st.state in ("unavailable", "unknown"):
+                        saw_stale = True
+                        break
+                    cam_pic = await async_get_image(
+                        hass,
+                        entity_id,
+                        timeout=max(1, int(max(1.0, step_remaining))),
+                    )
+                    st = hass.states.get(entity_id)
+                    if st is not None and st.state in ("unavailable", "unknown"):
+                        saw_stale = True
+                        break
+                    media = await async_validate_picture(
+                        hass, cam_pic.content, cam_pic.content_type
+                    )
+                    digest = sha256(media.data).digest()
+                    if digest != baseline_hash and (
+                        last_hash is None or digest != last_hash
+                    ):
+                        return media.data, False
+                    saw_stale = True
+        except Exception as err:  # noqa: BLE001 - third-party camera/image providers
+            _LOGGER.debug("Manual picture unavailable (%s)", type(err).__name__)
+            continue
+    return None, saw_stale
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture",
+        vol.Required("station_id"): cv.string,
+        vol.Required("profile_id"): cv.string,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take a manual picture from a camera or doorbell profile."""
+    manager = _get_manager(hass)
+    gen = manager._camera_picture_gen
+    if manager._camera_picture_closing:
+        connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+        return
+    if (profile := _get_picture_target(manager, connection, msg)) is None:
+        return
+    lock_key = profile.camera_entity or profile.id
+    now_mono = time.monotonic()
+    last = manager._camera_picture_locks.get(lock_key)
+    if lock_key in manager._camera_picture_active or (
+        last is not None and now_mono - last < _CAMERA_PICTURE_COOLDOWN
+    ):
+        connection.send_error(
+            msg["id"], "too_soon", "Please wait before taking another picture"
+        )
+        return
+    manager._camera_picture_active.add(lock_key)
+    task = asyncio.current_task()
+    if task is not None:
+        manager._camera_picture_tasks.add(task)
+    try:
+        image_bytes, is_stale = await _capture_camera_picture(
+            hass, profile, manager._camera_picture_hashes.get(lock_key)
+        )
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        if is_stale:
+            connection.send_error(
+                msg["id"], "stale_picture", "Camera returned no current picture"
+            )
+            return
+        if image_bytes is None:
+            connection.send_error(
+                msg["id"], "picture_failed", "Could not take a picture"
+            )
+            return
+        digest = sha256(image_bytes).digest()
+        kept = await manager.snapshot_index.async_kept()
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        picture_id = uuid.uuid4().hex
+        filename: str | None = None
+        removed: list[str] = []
+        write = hass.async_add_executor_job(
+            lambda: save_cam_snapshot(hass, picture_id, image_bytes, keep_names=kept)
+        )
+        try:
+            filename, url, removed = await asyncio.shield(write)
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                await hass.async_add_executor_job(delete_snapshot, hass, filename)
+                if removed:
+                    await manager.snapshot_index.async_remove_many(removed)
+                connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+                return
+            timestamp = time.time()
+            await manager.snapshot_index.async_add(
+                filename, profile.id, "manual", timestamp
+            )
+            if removed:
+                await manager.snapshot_index.async_remove_many(removed)
+        except asyncio.CancelledError:
+            done = await asyncio.gather(write, return_exceptions=True)
+            if done and isinstance(done[0], tuple):
+                saved_name, _saved_url, saved_removed = done[0]
+                filename = saved_name
+                removed = list(saved_removed)
+            if filename is not None:
+                await asyncio.shield(
+                    hass.async_add_executor_job(delete_snapshot, hass, filename)
+                )
+                await asyncio.shield(
+                    manager.snapshot_index.async_remove_many([filename, *removed])
+                )
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            raise
+        manager._camera_picture_hashes[lock_key] = digest
+        connection.send_result(
+            msg["id"],
+            {"filename": filename, "url": url, "timestamp": timestamp},
+        )
+    except OSError:
+        _LOGGER.warning("Could not store manual camera picture")
+        connection.send_error(msg["id"], "store_failed", "Could not store picture")
+    finally:
+        if task is not None:
+            manager._camera_picture_tasks.discard(task)
+        manager._camera_picture_locks[lock_key] = time.monotonic()
+        manager._camera_picture_active.discard(lock_key)
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture_targets",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture_targets(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List HA phones and released messenger contacts for sending a picture."""
+    from ..const import DOMAIN
+    from ..messenger_action import _SEPARATE_PICTURE, chosen_contacts
+
+    phones = [
+        {
+            "id": f"notify.{service}",
+            "name": service.removeprefix("mobile_app_").replace("_", " ").strip()
+            or service,
+        }
+        for service in sorted(hass.services.async_services_for_domain("notify"))
+        if service.startswith("mobile_app_")
+    ]
+    chats: list[dict[str, object]] = []
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if entries:
+        entry = entries[0]
+        hub = entry.runtime_data.messenger_hub
+        for key, chat in chosen_contacts(entry.options):
+            if not chat.account:
+                continue
+            opt = chat.ring_option(key)
+            mod_key = opt["value"].partition(":")[2].partition(":")[0]
+            module = hub.modules.get(mod_key) if hub is not None else None
+            supported = bool(
+                module is not None
+                and "media_send" in module.capabilities
+                and mod_key not in _SEPARATE_PICTURE
+            )
+            chats.append(
+                {"id": opt["value"], "name": opt["label"], "supported": supported}
+            )
+    connection.send_result(msg["id"], {"phones": phones, "chats": chats})
+
+
+async def _picture_still_available(
+    hass: HomeAssistant, manager: SessionManager, filename: str
+) -> bool:
+    """Return True if the picture is still indexed and present on disk."""
+    if await manager.snapshot_index.async_get(filename) is None:
+        return False
+
+    def _exists() -> bool:
+        path = snapshot_path(hass, filename)
+        return path is not None and path.is_file()
+
+    return await hass.async_add_executor_job(_exists)
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/camera_picture_send",
+        vol.Required("station_id"): cv.string,
+        vol.Required("profile_id"): cv.string,
+        vol.Required("filename"): cv.string,
+        vol.Required("targets"): vol.All([cv.string], vol.Length(min=1, max=30)),
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+@_require_station("station_id")
+async def ws_camera_picture_send(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a stored manual or ring picture to selected phones or chats."""
+    from ..const import DOMAIN
+    from ..messenger_action import (
+        _SEPARATE_PICTURE,
+        async_send_ring,
+        async_validate_picture,
+        chosen_contacts,
+    )
+
+    manager = _get_manager(hass)
+    gen = manager._camera_picture_gen
+    if manager._camera_picture_closing:
+        connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+        return
+    if (profile := _get_picture_target(manager, connection, msg)) is None:
+        return
+    filename = msg["filename"]
+    if (
+        not filename.startswith(("cam_", "door_"))
+        or snapshot_path(hass, filename) is None
+    ):
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+
+    task = asyncio.current_task()
+    if task is not None:
+        manager._camera_picture_tasks.add(task)
+    results: list[dict[str, str]] = []
+    aborted_deleted = False
+    try:
+        entry_meta = await manager.snapshot_index.async_get(filename)
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        if entry_meta is None or entry_meta["profile_id"] != profile.id:
+            connection.send_error(msg["id"], "not_found", "Picture not available")
+            return
+        raw = await hass.async_add_executor_job(read_snapshot_bytes, hass, filename)
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+        if raw is None:
+            connection.send_error(msg["id"], "not_found", "Picture not available")
+            return
+        mime = "image/png" if raw.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg"
+        try:
+            picture = await async_validate_picture(hass, raw, mime)
+        except Exception:  # noqa: BLE001 - invalid stored bytes
+            connection.send_error(msg["id"], "picture_invalid", "Picture is not valid")
+            return
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
+
+        camera_name = profile.name or (
+            "Camera" if (hass.config.language or "").startswith("en") else "Kamera"
+        )
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        allowed_chats: set[str] = set()
+        hub = entries[0].runtime_data.messenger_hub if entries else None
+        if entries:
+            allowed_chats = {
+                chat.ring_option(key)["value"]
+                for key, chat in chosen_contacts(entries[0].options)
+                if chat.account
+            }
+
+        pic_dt = dt_util.as_local(dt_util.utc_from_timestamp(entry_meta["timestamp"]))
+        today = dt_util.now().date()
+        stamp = (
+            pic_dt.strftime("%H:%M")
+            if pic_dt.date() == today
+            else pic_dt.strftime("%d.%m.%Y %H:%M")
+        )
+        caption = f"{camera_name} · {stamp}"
+        url = snapshot_url(filename)
+        targets = msg["targets"]
+        for idx, target in enumerate(targets):
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
+                break
+            if not await _picture_still_available(hass, manager, filename):
+                aborted_deleted = True
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
+                break
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
+                break
+            if target.startswith("notify.mobile_app_"):
+                phones = xplora_phone_registrations(
+                    hass, [target.removeprefix("notify.")]
+                )
+                notifier = hass.data.get("mobile_app", {}).get("notify")
+                if not phones or notifier is None:
+                    results.append({"target": target, "status": "failed"})
+                    continue
+                try:
+                    sent = await notifier.async_send_message(
+                        target=list(phones),
+                        title=camera_name,
+                        message=stamp,
+                        data={"image": url},
+                    )
+                except Exception as err:  # noqa: BLE001 - mobile_app notifier errors
+                    _LOGGER.warning("Picture push failed (%s)", type(err).__name__)
+                    results.append({"target": target, "status": "failed"})
+                else:
+                    results.append(
+                        {
+                            "target": target,
+                            "status": (
+                                "failed"
+                                if sent is False
+                                else "sent"
+                                if sent is True
+                                else "submitted"
+                            ),
+                        }
+                    )
+            elif target in allowed_chats:
+                mod_key = target.partition(":")[2].partition(":")[0]
+                module = hub.modules.get(mod_key) if hub is not None else None
+                if (
+                    module is None
+                    or "media_send" not in module.capabilities
+                    or mod_key in _SEPARATE_PICTURE
+                ):
+                    results.append({"target": target, "status": "unsupported"})
+                    continue
+                try:
+                    outcomes = await async_send_ring(hass, [target], caption, picture)
+                except Exception as err:  # noqa: BLE001 - isolate per-target send failure
+                    _LOGGER.warning("Picture chat send failed (%s)", type(err).__name__)
+                    results.append({"target": target, "status": "failed"})
+                else:
+                    status = (
+                        "sent"
+                        if outcomes and outcomes[0] in ("sent", "duplicate")
+                        else "failed"
+                    )
+                    results.append({"target": target, "status": status})
+            else:
+                results.append({"target": target, "status": "unsupported"})
+    finally:
+        if task is not None:
+            manager._camera_picture_tasks.discard(task)
+    if (
+        manager._camera_picture_closing or manager._camera_picture_gen != gen
+    ) and not results:
+        connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+        return
+    if aborted_deleted and not results:
+        connection.send_error(msg["id"], "not_found", "Picture not available")
+        return
+    connection.send_result(msg["id"], {"results": results})
 
 
 @ws_decorators.websocket_command(

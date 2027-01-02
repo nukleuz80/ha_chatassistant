@@ -8155,13 +8155,15 @@ class ChatAssistantRuntime {
     const connection = this.state._hass?.connection;
     if (!connection) return;
     try {
-      const { cameras } = await connection.sendMessagePromise({
+      const { cameras, can_picture } = await connection.sendMessagePromise({
         type: 'chatassistant/cameras', station_id: this.state._stationId,
       });
       if (request !== this._cameraListRequest || !Array.isArray(cameras)) return;
-      if (JSON.stringify(this.cameras) === JSON.stringify(cameras)) return;
+      const nextCanPicture = Boolean(can_picture);
+      if (JSON.stringify(this.cameras) === JSON.stringify(cameras) && this.canPicture === nextCanPicture) return;
       this.cameras = cameras;
-      if (this.tabs?.leader) this.tabs.post('cameras', { cameras });
+      this.canPicture = nextCanPicture;
+      if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
     } catch (err) {
       if (err?.code !== 'unknown_command') {
@@ -8801,6 +8803,64 @@ const CA_CAMERA_CSS = `
     width: 100%; background: color-mix(in srgb, var(--ca-amber) 15%, transparent);
     border-color: var(--ca-amber);
   }
+  .ca-camera-picture-res {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px;
+    padding: 8px; border: 1px solid var(--ca-border); border-radius: var(--ca-r-md);
+    background: var(--ca-surface-1);
+  }
+  .ca-camera-picture-res[hidden] { display: none; }
+  .ca-camera-picture-thumb { width: 56px; height: 42px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+  .ca-camera-picture-meta { flex: 1; min-width: 120px; font-size: var(--ca-fs-sm); }
+  .ca-camera-picture-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ca-send-pic-dialog {
+    pointer-events: auto; z-index: 10060; width: min(440px, calc(100% - 24px));
+    max-height: calc(100% - 32px); padding: 20px; border: 1px solid var(--ca-border, var(--divider-color));
+    border-radius: var(--ca-r-lg, 16px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
+    color: var(--ca-text, var(--primary-text-color)); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    box-sizing: border-box;
+  }
+  .ca-send-pic-dialog::backdrop { pointer-events: auto; background: rgba(0, 0, 0, 0.55); }
+  .ca-send-pic-dialog .modal-title {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: var(--ca-fs-lg, 1.1rem); font-weight: 700; margin-bottom: 12px;
+  }
+  .ca-send-pic-dialog .modal-close {
+    background: none; border: none; color: var(--ca-subtext, var(--secondary-text-color));
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; border-radius: 50%;
+  }
+  .ca-send-pic-dialog .modal-close:hover { background: var(--ca-surface-2); color: var(--ca-text); }
+  .ca-send-pic-dialog .ca-set-group {
+    border: 1px solid var(--ca-border); border-radius: var(--ca-r-md);
+    background: var(--ca-surface-1); overflow: hidden;
+  }
+  .ca-send-pic-dialog .ca-section-title {
+    font-size: .7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .09em; color: var(--secondary-text-color);
+  }
+  .ca-send-pic-dialog .ca-set-row {
+    display: flex; align-items: center; gap: 10px; min-height: 44px;
+    padding: 8px 12px; box-sizing: border-box; cursor: pointer;
+    color: var(--ca-text, var(--primary-text-color));
+  }
+  .ca-send-pic-dialog .ca-set-row + .ca-set-row { border-top: 1px solid var(--ca-border); }
+  .ca-send-pic-dialog .ca-set-row input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; }
+  .ca-send-pic-dialog .ca-set-text {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+    font-size: var(--ca-fs-sm); overflow-wrap: anywhere;
+  }
+  .ca-send-pic-dialog .ca-set-text small { color: var(--secondary-text-color); }
+  .ca-send-pic-dialog .chip-btn {
+    min-height: 44px; padding: 6px 14px; border-radius: var(--ca-r-md);
+    border: 1px solid var(--ca-border); background: var(--ca-surface-2);
+    color: var(--ca-text, var(--primary-text-color)); font: inherit;
+    font-size: var(--ca-fs-sm); font-weight: 600; cursor: pointer;
+  }
+  .ca-send-pic-dialog .chip-btn:disabled { opacity: 0.45; cursor: default; }
+  .ca-send-pic-dialog .chip-btn.dnd-active {
+    background: var(--ca-primary-fill); color: var(--ca-on-accent); border-color: transparent;
+  }
+  .ca-send-pic-status { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); margin-left: auto; }
 `;
 
 const CA_DOORBELL_CSS = `
@@ -8874,10 +8934,23 @@ function caCameraSayHtml() {
     </section>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false }) {
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false, picture = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
     ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
       <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}
+    ${picture ? `<section>
+      <button type="button" class="ca-quick-tile" id="cameraTakePicture" style="width:100%">
+        <ha-icon icon="mdi:camera"></ha-icon>${caT('Bild aufnehmen')}
+      </button>
+      <div class="ca-camera-picture-res" id="cameraPictureResult" hidden>
+        <img class="ca-camera-picture-thumb" id="cameraPictureThumb" alt="${caT('Kamerabild')}">
+        <div class="ca-camera-picture-meta" id="cameraPictureMeta">${caT('Bild aufgenommen')}</div>
+        <div class="ca-camera-picture-btns">
+          <button type="button" class="chip-btn" id="cameraPictureView">${caT('Ansehen')}</button>
+          <button type="button" class="chip-btn" id="cameraPictureSend">${caT('Senden')}</button>
+        </div>
+      </div>
+    </section>` : ''}
     <section>
       <div class="ca-section-title">${doorbell || say ? caT('Gegensprechen') : caT('Zuhören')}
         ${doorbell ? `<small class="ca-listen-option">${caT('Experimentell')}</small>` : ''}
@@ -9014,6 +9087,237 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
     }
   })();
   return stop;
+}
+
+async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId, filename, isStale }) {
+  let targets;
+  try {
+    targets = await hass.callWS({ type: 'chatassistant/camera_picture_targets', station_id: stationId });
+  } catch {
+    caToast(shadowRoot, caT('Empfänger konnten nicht geladen werden.'), 'error');
+    return;
+  }
+  if (isStale?.()) return;
+  const phones = Array.isArray(targets?.phones) ? targets.phones : [];
+  const chats = Array.isArray(targets?.chats) ? targets.chats : [];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'modal-box ca-send-pic-dialog';
+  if (dialog.style) dialog.style.pointerEvents = 'auto';
+  const prev = shadowRoot.querySelector?.('.ca-send-pic-dialog');
+  prev?.close?.();
+  prev?.remove?.();
+  const row = (item, supported = true) => `
+    <label class="ca-set-row ca-reachability-label">
+      <input type="checkbox" value="${caEscape(item.id)}" ${supported ? '' : 'disabled'}>
+      <span class="ca-set-text">${caEscape(item.name)}${supported ? '' : `<small>${caT('Kein Bildversand')}</small>`}</span>
+      <span class="ca-send-pic-status" data-target-status="${caEscape(item.id)}"></span>
+    </label>`;
+  dialog.innerHTML = `
+    <div class="modal-title">
+      <span><ha-icon class="ca-i" icon="mdi:send"></ha-icon> ${caT('Bild senden')}</span>
+      <button type="button" class="modal-close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
+    </div>
+    <div class="ca-set-group" style="max-height:55vh;overflow-y:auto">
+      ${phones.length ? `<div class="ca-section-title" style="padding:8px 12px 2px">${caT('Telefone (Home Assistant)')}</div>${phones.map(p => row(p, true)).join('')}` : ''}
+      ${chats.length ? `<div class="ca-section-title" style="padding:8px 12px 2px">${caT('Messenger-Kontakte')}</div>${chats.map(c => row(c, c.supported !== false)).join('')}` : ''}
+      ${!phones.length && !chats.length ? `<div class="ca-set-row"><span class="ca-set-text">${caT('Keine Empfänger verfügbar.')}</span></div>` : ''}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+      <button type="button" class="chip-btn" id="sendPicCancel" style="min-height:44px">${caT('Schließen')}</button>
+      <button type="button" class="chip-btn dnd-active" id="sendPicSubmit" style="min-height:44px" disabled>${caT('Senden')}</button>
+    </div>`;
+  shadowRoot.append(dialog);
+  const close = () => { dialog.close?.(); dialog.remove(); };
+  dialog.querySelector('.modal-close').onclick = close;
+  dialog.querySelector('#sendPicCancel').onclick = close;
+  dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  const boxes = [...dialog.querySelectorAll('input[type="checkbox"]')];
+  const submit = dialog.querySelector('#sendPicSubmit');
+  let sending = false;
+  boxes.forEach((b) => {
+    b.onchange = () => { submit.disabled = sending || !boxes.some((x) => x.checked && !x.disabled); };
+  });
+  submit.onclick = async () => {
+    if (sending) return;
+    if (isStale?.()) {
+      close();
+      return;
+    }
+    const selected = boxes.filter((b) => b.checked && !b.disabled).map((b) => b.value);
+    if (!selected.length) return;
+    sending = true;
+    submit.disabled = true;
+    try {
+      const res = await hass.callWS({
+        type: 'chatassistant/camera_picture_send',
+        station_id: stationId,
+        profile_id: profileId,
+        filename,
+        targets: selected,
+      });
+      const labels = {
+        sent: caT('Gesendet'),
+        submitted: caT('Übergeben'),
+        failed: caT('Fehlgeschlagen'),
+        unsupported: caT('Nicht unterstützt'),
+      };
+      for (const item of res?.results || []) {
+        const el = [...dialog.querySelectorAll('[data-target-status]')].find((n) => n.dataset.targetStatus === item.target);
+        if (el) el.textContent = labels[item.status] || item.status;
+        if (item.status === 'sent' || item.status === 'submitted') {
+          const box = boxes.find((b) => b.value === item.target);
+          if (box) {
+            box.checked = false;
+            box.disabled = true;
+          }
+        }
+      }
+    } catch {
+      caToast(shadowRoot, caT('Senden fehlgeschlagen.'), 'error');
+    } finally {
+      sending = false;
+      submit.disabled = !boxes.some((x) => x.checked && !x.disabled);
+    }
+  };
+  dialog.showModal?.();
+}
+
+async function caPreloadImage(url) {
+  if (typeof Image !== 'function') return true;
+  const probe = new Image();
+  probe.src = url;
+  if (typeof probe.decode === 'function') {
+    await probe.decode();
+    return true;
+  }
+  await new Promise((resolve, reject) => {
+    probe.onload = resolve;
+    probe.onerror = () => reject(new Error('unreadable'));
+  });
+  return true;
+}
+
+function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadowRoot }) {
+  const btn = root.querySelector('#cameraTakePicture');
+  const box = root.querySelector('#cameraPictureResult');
+  const thumb = root.querySelector('#cameraPictureThumb');
+  const viewBtn = root.querySelector('#cameraPictureView');
+  const sendBtn = root.querySelector('#cameraPictureSend');
+  if (!btn || !box) return;
+  let last = null;
+  let capturing = false;
+  let opening = 0;
+  let captureSeq = 0;
+  const syncButtons = () => {
+    const busy = capturing || opening > 0;
+    btn.disabled = busy;
+    if (viewBtn) viewBtn.disabled = busy || !last;
+    if (sendBtn) sendBtn.disabled = busy || !last;
+  };
+  const closeSendDialog = () => {
+    const dlgs = shadowRoot.querySelectorAll?.('.ca-send-pic-dialog');
+    if (dlgs?.length) {
+      dlgs.forEach((dlg) => { dlg.close?.(); dlg.remove?.(); });
+      return;
+    }
+    const dlg = shadowRoot.querySelector?.('.ca-send-pic-dialog');
+    dlg?.close?.();
+    dlg?.remove?.();
+  };
+  const openSend = async (current, isStale) => {
+    opening += 1;
+    syncButtons();
+    try {
+      await caOpenSendPictureDialog({
+        hass: getHass(),
+        shadowRoot,
+        stationId: current.stationId,
+        profileId: current.profileId,
+        filename: current.filename,
+        isStale,
+      });
+    } finally {
+      opening -= 1;
+      syncButtons();
+    }
+  };
+  syncButtons();
+  btn.onclick = async () => {
+    if (capturing || opening > 0) return;
+    const hass = getHass();
+    const stationId = getStationId();
+    const profileId = getProfileId();
+    if (!hass || !stationId || !profileId) return;
+    const seq = ++captureSeq;
+    capturing = true;
+    syncButtons();
+    btn.innerHTML = `<ha-icon icon="mdi:camera"></ha-icon>${caT('Bild wird aufgenommen …')}`;
+    try {
+      const res = await hass.callWS({ type: 'chatassistant/camera_picture', station_id: stationId, profile_id: profileId });
+      const signed = await caSignedUrls(hass).get(hass, res.url, 3600);
+      await caPreloadImage(signed);
+      if (seq !== captureSeq || getProfileId() !== profileId || getStationId() !== stationId) return;
+      last = { filename: res.filename, url: res.url, signed, stationId, profileId };
+      if (thumb) {
+        if (thumb.dataset) thumb.dataset.filename = res.filename;
+        thumb.src = signed;
+      }
+      box.hidden = false;
+      closeSendDialog();
+    } catch (err) {
+      const msg = err?.code === 'too_soon'
+        ? caT('Bitte kurz warten, bevor du das nächste Bild aufnimmst.')
+        : err?.code === 'stale_picture'
+          ? caT('Die Kamera liefert kein aktuelles Bild.')
+          : caT('Bild konnte nicht aufgenommen werden.');
+      caToast(shadowRoot, msg, 'error');
+    } finally {
+      capturing = false;
+      btn.innerHTML = `<ha-icon icon="mdi:camera"></ha-icon>${caT('Bild aufnehmen')}`;
+      syncButtons();
+    }
+  };
+  if (viewBtn) {
+    viewBtn.onclick = async () => {
+      if (capturing || opening > 0) return;
+      const current = last;
+      if (!current || current.profileId !== getProfileId() || current.stationId !== getStationId()) return;
+      opening += 1;
+      syncButtons();
+      let image;
+      try {
+        image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
+      } catch {
+        caToast(shadowRoot, caT('Bild konnte nicht geladen werden.'), 'error');
+        return;
+      } finally {
+        opening -= 1;
+        syncButtons();
+      }
+      if (last !== current || getProfileId() !== current.profileId || getStationId() !== current.stationId) return;
+      const wantSend = await caDialog(shadowRoot, {
+        title: caT('Kamerabild'), image, cancelText: caT('Schließen'), confirmText: caT('Senden'),
+      });
+      if (wantSend) {
+        await openSend(current, () => getProfileId() !== current.profileId || getStationId() !== current.stationId);
+      }
+    };
+  }
+  if (sendBtn) {
+    sendBtn.onclick = async () => {
+      if (capturing || opening > 0) return;
+      const current = last;
+      if (!current || current.profileId !== getProfileId() || current.stationId !== getStationId()) return;
+      if (thumb?.dataset?.filename && thumb.dataset.filename !== current.filename) return;
+      await openSend(
+        current,
+        () => last !== current
+          || (thumb?.dataset?.filename && thumb.dataset.filename !== current.filename)
+          || getProfileId() !== current.profileId
+          || getStationId() !== current.stationId,
+      );
+    };
+  }
 }
 
 function caBindCameraSpeech(view, talk, hass, stationId, root) {
@@ -9661,7 +9965,7 @@ class ChatAssistantDock extends HTMLElement {
         }
         [hidden] { display: none !important; }
         #dockAudioSlot, #dockEngineSlot { display: none; }
-        .ca-dialog-backdrop, .ca-toasts { pointer-events: auto; }
+        .ca-dialog-backdrop, .ca-toasts, .ca-send-pic-dialog { pointer-events: auto; }
         #dockMessage {
           position: fixed;
           right: max(12px, env(safe-area-inset-right));
@@ -10478,6 +10782,7 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture),
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -10491,6 +10796,12 @@ class ChatAssistantDock extends HTMLElement {
     }
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
+    caBindCameraPicture(layer, {
+      getHass: () => this._rt?.state?._hass,
+      getStationId: () => this._rt?.state?._stationId,
+      getProfileId: () => this._doorbell?.profile_id,
+      shadowRoot: this.shadowRoot,
+    });
     this._renderDoorbellTabs();
   }
 
@@ -26318,6 +26629,7 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture),
       })}
       ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary class="ca-section-title" id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
@@ -26423,6 +26735,12 @@ class ChatAssistantCard extends HTMLElement {
       this._rt.dock._bindTalkback(view, talk, quick);
     }
     if (camera.kind !== 'doorbell' || camera.speech_camera_id) this._bindCameraSpeech(view, talk);
+    caBindCameraPicture(root, {
+      getHass: () => this._hass,
+      getStationId: () => this._stationId,
+      getProfileId: () => view.camera.id,
+      shadowRoot: this.shadowRoot,
+    });
     if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);
@@ -40952,6 +41270,26 @@ function caEnTexts() {
     '2 Minuten': '2 minutes',
     '10 Minuten': '10 minutes',
     'Solange die Ansicht offen ist': 'While the view is open',
+    'Bild aufnehmen': 'Take picture',
+    'Bild wird aufgenommen …': 'Taking picture …',
+    'Die Kamera liefert kein aktuelles Bild.': 'The camera gives no current picture.',
+    'Kamerabild': 'Camera picture',
+    'Bild aufgenommen': 'Picture taken',
+    'Ansehen': 'View',
+    'Bild senden': 'Send picture',
+    'Telefone (Home Assistant)': 'Phones (Home Assistant)',
+    'Messenger-Kontakte': 'Messenger contacts',
+    'Keine Empfänger verfügbar.': 'No recipients available.',
+    'Kein Bildversand': 'No picture sending',
+    'Empfänger konnten nicht geladen werden.': 'Could not load recipients.',
+    'Bitte kurz warten, bevor du das nächste Bild aufnimmst.': 'Please wait a moment before taking the next picture.',
+    'Bild konnte nicht aufgenommen werden.': 'Could not take picture.',
+    'Bild konnte nicht geladen werden.': 'Could not load picture.',
+    'Übergeben': 'Submitted',
+    'Gesendet': 'Sent',
+    'Fehlgeschlagen': 'Failed',
+    'Nicht unterstützt': 'Not supported',
+    'Senden fehlgeschlagen.': 'Sending failed.',
     'Öffnen geht nur kurz nach dem Klingeln.': 'The door can only be opened shortly after a ring.',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
