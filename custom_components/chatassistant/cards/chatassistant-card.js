@@ -14247,33 +14247,37 @@ class ChatAssistantCard extends HTMLElement {
     if (this._rt?._shuttingDown || this._messengerRequest || this._messengerEl) return;
     if (this._originConfig?.show_chats === false || this._config?.show_chats === false) return;
     const connection = this._hass.connection;
-    const request = {};
+    const request = { connection };
+    const retry = (tries) => {
+      if (this._messengerRequest !== request) return;
+      this._cancelMessengerRetry();
+      if (this._modulesReady) this._initMessenger(tries);
+    };
+    // setHass can replace the connection even while callWS is pending.
+    request.onReady = () => retry(0);
     this._messengerRequest = request;
     let modules;
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
-      if (!err || err.code === 'unauthorized') return;
+      // Keep the original startup delay. An early reconnect can still see
+      // only the first module while the backend registers the others.
+      request.connection = null;
+      request.onReady = null;
+      if (err && err.code !== 'unauthorized' && this._messengerRequest === request) {
+        this._messengerRetry = setTimeout(() => retry(emptyTries), 30000);
+      }
+      return;
     }
     if (this._messengerRequest !== request) return;
     if (!modules?.length) {
       // An empty hub can also be intentional. Limit polling, then wait for reconnect.
-      const retry = (tries) => {
-        if (this._messengerRequest !== request) return;
-        this._cancelMessengerRetry();
-        if (this._modulesReady) this._initMessenger(tries);
-      };
-      if (this._hass.connection !== connection) return retry(0);
-      request.connection = connection;
-      request.onReady = () => retry(0);
       connection?.addEventListener?.('ready', request.onReady);
-      const delay = modules ? [5000, 15000, 30000][emptyTries] : 30000;
-      if (delay) {
-        const next = modules ? emptyTries + 1 : emptyTries;
-        this._messengerRetry = setTimeout(() => retry(next), delay);
-      }
+      const delay = [5000, 15000, 30000][emptyTries];
+      if (delay) this._messengerRetry = setTimeout(() => retry(emptyTries + 1), delay);
       return;
     }
+    this._messengerRequest = null;
     this._messengerAvailable = true;
     // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
     const order = Object.keys(CA_MESSENGER_MODULES);

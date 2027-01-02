@@ -4796,3 +4796,130 @@ test('Messenger tabs stay closed after stop or denied access', async (t) => {
     return [afterStop, calls, engine._messengerRetry];
   }), [1, 2, null]);
 });
+
+test('Messenger tabs keep the startup retry despite an early reconnect', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/?theme=light&messengers`);
+  await waitForStart(page);
+  const discord = inCard('#tabChat_discord');
+  await page.waitForSelector(discord, { visible: true });
+  await page.$eval(card, async el => {
+    const engine = el._rt.engine;
+    engine._stopMessenger();
+    el._updateView();
+    const hass = el._hass;
+    const callWS = hass.callWS.bind(hass);
+    let phase = 'starting';
+    hass.callWS = async msg => {
+      if (msg.type !== 'chatassistant/messenger/modules') return callWS(msg);
+      if (phase === 'starting') throw { code: 'not_loaded' };
+      if (phase === 'partial') return [{ key: 'telegram' }];
+      return callWS(msg);
+    };
+    const schedule = window.setTimeout;
+    let retry;
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay === 30000) retry = fn;
+      return schedule(fn, delay, ...args);
+    };
+    try {
+      await engine._initMessenger();
+    } finally {
+      window.setTimeout = schedule;
+    }
+    phase = 'partial';
+    hass.connection.dispatchEvent(new Event('ready'));
+    await new Promise(resolve => schedule(resolve, 0));
+    phase = 'complete';
+    retry();
+  });
+  await page.waitForSelector(discord, { visible: true, timeout: 2000 });
+});
+
+for (const trigger of ['exhaustion', 'replacement', 'shutdown']) {
+  test(`Messenger tabs handle ${trigger} while waiting for modules`, async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await page.goto(`${origin}/?theme=light&messengers`);
+    await waitForStart(page);
+    const tab = inCard('#tabChat_telegram');
+    await page.waitForSelector(tab, { visible: true });
+    const result = await page.$eval(card, async (el, trigger) => {
+      const rt = el._rt;
+      const engine = rt.engine;
+      engine._stopMessenger();
+      el._updateView();
+      const hass = el._hass;
+      const callWS = hass.callWS.bind(hass);
+      let calls = 0;
+      hass.callWS = async msg => {
+        if (msg.type !== 'chatassistant/messenger/modules') return callWS(msg);
+        calls++;
+        return [];
+      };
+      const schedule = window.setTimeout;
+      const delays = [];
+      let retry;
+      window.setTimeout = (fn, delay, ...args) => {
+        if ([5000, 15000, 30000].includes(delay)) {
+          delays.push(delay);
+          retry = fn;
+        }
+        return schedule(fn, delay, ...args);
+      };
+      try {
+        await engine._initMessenger();
+        if (trigger === 'exhaustion') {
+          for (let i = 0; i < 3; i++) {
+            retry();
+            await Promise.resolve();
+          }
+          rt.syncModuleNeeds();
+        }
+      } finally {
+        window.setTimeout = schedule;
+      }
+      const waiting = [calls, delays, engine._messengerRetry === null];
+      if (trigger === 'shutdown') rt.shutdownOnTabClose();
+      else hass.callWS = callWS;
+      if (trigger === 'replacement') rt.setHass({ ...hass, connection: Object.assign(new EventTarget(), hass.connection) });
+      hass.connection.dispatchEvent(new Event('ready'));
+      retry(); // Simulate an already queued timer during the new request.
+      return [waiting, calls, engine._messengerRetry === null];
+    }, trigger);
+    const exhausted = trigger === 'exhaustion';
+    const calls = exhausted ? 4 : 1;
+    assert.deepEqual(result, [[calls, exhausted ? [5000, 15000, 30000] : [5000], exhausted], calls, true]);
+    await page.waitForSelector(tab, { visible: trigger !== 'shutdown', hidden: trigger === 'shutdown', timeout: 2000 });
+  });
+}
+
+test('Messenger tabs ignore a late module list from a replaced connection', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origin}/?theme=light&messengers`);
+  await waitForStart(page);
+  await page.waitForSelector(inCard('#tabChat_telegram'), { visible: true });
+  assert.deepEqual(await page.$eval(card, async el => {
+    const rt = el._rt;
+    const engine = rt.engine;
+    engine._stopMessenger();
+    const hass = el._hass;
+    const callWS = hass.callWS.bind(hass);
+    const old = Promise.withResolvers();
+    let denied = 0;
+    hass.callWS = msg => msg.type === 'chatassistant/messenger/modules' ? old.promise : callWS(msg);
+    const pending = engine._initMessenger();
+    const connection = Object.assign(new EventTarget(), hass.connection);
+    rt.setHass({ ...hass, connection, async callWS(msg) {
+      if (msg.type !== 'chatassistant/messenger/modules') return callWS(msg);
+      denied++;
+      throw { code: 'unauthorized' };
+    } });
+    old.resolve([{ key: 'telegram' }]);
+    await pending;
+    connection.dispatchEvent(new Event('ready'));
+    return [denied, engine._messengerAvailable, !!engine._messengerEl, engine._messengerRetry];
+  }), [1, false, false, null]);
+});
