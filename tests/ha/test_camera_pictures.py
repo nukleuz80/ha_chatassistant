@@ -923,15 +923,17 @@ async def test_capture_aborts_on_unload_and_cleanup_resilience(
         assert await manager.snapshot_index.async_get(f1) is not None
 
         # Index read error does not block transcript cleanup
-        monkeypatch.setattr(
-            manager.snapshot_index,
-            "async_kept",
-            AsyncMock(side_effect=OSError("corrupt")),
-        )
-        with patch(
-            "custom_components.chatassistant.session_manager.prune_transcripts",
-            return_value=[],
-        ) as pt:
+        with (
+            patch.object(
+                manager.snapshot_index,
+                "async_kept",
+                AsyncMock(side_effect=OSError("corrupt")),
+            ),
+            patch(
+                "custom_components.chatassistant.session_manager.prune_transcripts",
+                return_value=[],
+            ) as pt,
+        ):
             await manager.async_prune_privacy_files()
         pt.assert_called_once()
 
