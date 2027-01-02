@@ -794,34 +794,185 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
         }
     )[0]
     visit = DoorVisit(manager, profile, "ev")
-    dlg = _dialog.Dialog(visit)
-    dlg.first = False
-    dlg.pipeline = SimpleNamespace(
-        tts_engine="tts.test", tts_language="de", tts_voice=None
+    manager.visit = visit
+    try:
+        dlg = _dialog.Dialog(visit)
+        dlg.first = False
+        dlg.pipeline = SimpleNamespace(
+            tts_engine="tts.test", tts_language="de", tts_voice=None
+        )
+        dlg.t = {"bot": "Bot"}
+        manager.dialog = dlg
+
+        with (
+            patch.object(dlg, "synthesize", AsyncMock(return_value=b"wav")),
+            patch.object(
+                reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)
+            ),
+            pytest.raises(TimeoutError),
+        ):
+            await dlg.say(audio_sp, "Hallo")
+        assert dlg.stage == "reply/talkback/open"
+
+        # Reload mid-play raises CameraUnavailableError without waiting for timeout.
+        gate = asyncio.Event()
+
+        async def blocked_open(_self):
+            await gate.wait()
+
+        with patch.object(reolink.CameraTalk, "_open", blocked_open):
+            play_task = asyncio.create_task(audio_sp.play(b"wav", lambda: None))
+            await asyncio.sleep(0.01)
+            entry.state = ConfigEntryState.NOT_LOADED
+            callbacks[-1]()
+            with pytest.raises(CameraUnavailableError):
+                await asyncio.wait_for(play_task, timeout=1.0)
+    finally:
+        visit.stop()
+        visit.auto.cancel()
+        visit.deadline.cancel()
+        await manager.unload()
+    assert visit.auto.cancelled()
+    assert visit.deadline.cancelled()
+
+
+async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
+    hass: HomeAssistant,
+) -> None:
+    """Radio pauses do not cut off tails, reloads switch wires, and DoorAudioPair reports phase."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door import dialog as _dialog
+    from custom_components.chatassistant.door.audio import registry, reolink
+    from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
+
+    # 1) Long radio pause mid-sentence must not cut off remaining audio tail.
+    wire = FakeWire()
+    speaker = _speaker(wire)
+    hot_pcm = array(
+        "h",
+        [
+            int(18000 * math.sin(2.0 * math.pi * 500.0 * i / 16000))
+            for i in range(32000)
+        ],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def fake_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
+
+    fake_clock = 100.0
+    ended_at = 0.0
+    paused = False
+    orig_send = wire._connection.send
+
+    async def stalled_mid_ack(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock, paused
+        if cmd_id == reolink.AUDIO and not paused and len(wire.blocks) >= 16:
+            paused = True
+            fake_clock += 2.5
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    wire._connection.send = stalled_mid_ack
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        fake_clock += delay
+
+    def mark_end() -> None:
+        nonlocal ended_at
+        ended_at = fake_clock
+
+    talk = reolink.CameraTalk(
+        hass,
+        speaker,
+        ended=mark_end,
+        raise_errors=True,
     )
-    dlg.t = {"bot": "Bot"}
-    manager.dialog = dlg
-
     with (
-        patch.object(dlg, "synthesize", AsyncMock(return_value=b"wav")),
-        patch.object(reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)),
-        pytest.raises(TimeoutError),
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=fake_sleep),
     ):
-        await dlg.say(audio_sp, "Hallo")
-    assert dlg.stage == "reply/talkback/open"
+        await talk.run(b"fake-tts-audio")
 
-    # Reload mid-play raises CameraUnavailableError without waiting for timeout.
-    gate = asyncio.Event()
+    assert paused
+    # With a 2.5s mid-sentence radio pause on a 2.0s clip, drain must still wait > 1.0s after the stall.
+    assert ended_at > 100.0 + talk.expected_duration_s + 2.0
 
-    async def blocked_open(_self):
-        await gate.wait()
+    # 2) Full Reolink reload between two announcements switches to the new wire, and DoorAudioPair forwards phase.
+    wire1 = FakeWire()
+    cam_id = await _camera(hass, wire1)
+    reolink_entry = hass.config_entries.async_entries("reolink")[0]
+    dummy_listener = SimpleNamespace(
+        set_playing=MagicMock(),
+        listen=AsyncMock(return_value=(b"", 0.0)),
+    )
 
-    with patch.object(reolink.CameraTalk, "_open", blocked_open):
-        play_task = asyncio.create_task(audio_sp.play(b"wav", lambda: None))
-        await asyncio.sleep(0.01)
-        entry.state = ConfigEntryState.NOT_LOADED
-        callbacks[-1]()
-        with pytest.raises(CameraUnavailableError):
-            await asyncio.wait_for(play_task, timeout=1.0)
-    visit.stop()
-    await manager.unload()
+    @asynccontextmanager
+    async def fake_stream_listener(*_a, **_kw):
+        yield dummy_listener
+
+    async def no_sleep(_delay: float) -> None:
+        return None
+
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure(
+        {
+            "doorbell_profiles": [
+                {
+                    "id": "p_reload",
+                    "trigger": {"entity_id": "binary_sensor.r"},
+                    "live": {"camera_entity": cam_id},
+                }
+            ]
+        }
+    )[0]
+    visit = DoorVisit(manager, profile, "ev2")
+    visit.auto.cancel()
+    visit.deadline.cancel()
+    manager.visit = visit
+    try:
+        dlg = _dialog.Dialog(visit)
+        dlg.first = False
+        dlg.pipeline = SimpleNamespace(
+            tts_engine="tts.test", tts_language="de", tts_voice=None
+        )
+        dlg.t = {"bot": "Bot"}
+        manager.dialog = dlg
+
+        with (
+            patch.object(registry, "open_stream_listener", fake_stream_listener),
+            patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+            patch.object(reolink.asyncio, "sleep", side_effect=no_sleep),
+            patch.object(dlg, "synthesize", AsyncMock(return_value=b"wav")),
+        ):
+            async with registry.open_door_audio(
+                hass, {"camera_entity": cam_id}
+            ) as door_audio:
+                await door_audio.play(b"wav1", lambda: None)
+                sent_before = len(wire1.blocks)
+                assert sent_before > 0
+
+                wire2 = FakeWire()
+                reolink_entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+                reolink_entry.runtime_data = SimpleNamespace(
+                    host=SimpleNamespace(api=SimpleNamespace(baichuan=wire2))
+                )
+                reolink_entry.mock_state(hass, ConfigEntryState.LOADED)
+
+                await door_audio.play(b"wav2", lambda: None)
+                assert len(wire2.blocks) > 0
+                assert len(wire1.blocks) == sent_before
+
+                with (
+                    patch.object(
+                        reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)
+                    ),
+                    pytest.raises(TimeoutError),
+                ):
+                    await dlg.say(door_audio, "Hallo")
+                assert dlg.stage == "reply/talkback/open"
+    finally:
+        visit.stop()
+        await manager.unload()

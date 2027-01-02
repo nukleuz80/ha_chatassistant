@@ -435,29 +435,44 @@ class CameraTalk:
         size = self.samples * 2
         pcm += bytes(-len(pcm) % size)
         started = 0.0
+        buffered_s = 0.0
+        prev_t = loop.time()
         packet_index = 0
         late_packets = 0
         self._set_phase("send")
         for start in range(0, len(pcm), size * 2):
-            media = self._encode_media(pcm[start : start + size * 2])
+            chunk = pcm[start : start + size * 2]
+            media = self._encode_media(chunk)
             if not media:
                 continue
             if packet_index == 0:
                 started = loop.time()
+                prev_t = started
             wait_ack = packet_index % ACK_EVERY == 0
             await self._send_media(media, wait_ack=wait_ack)
+            now = loop.time()
+            dt = max(0.0, now - prev_t)
+            prev_t = now
+            pkt_s = len(chunk) / 2 / self.rate
+            if packet_index == 0:
+                buffered_s = max(0.0, pkt_s - dt)
+            else:
+                buffered_s = max(0.0, buffered_s - dt) + pkt_s
             if packet_index == 0 and self._started is not None:
                 self._started()
             packet_index += 1
-            due = started + (start + size * 2) / 2 / self.rate - SENTENCE_LEAD_S
-            now = loop.time()
+            due = started + (start + len(chunk)) / 2 / self.rate - SENTENCE_LEAD_S
             if due > started and now > due + 0.02:
                 late_packets += 1
-            await asyncio.sleep(max(0.0, due - now))
+            sleep_s = max(0.0, due - now)
+            if sleep_s > 0.0:
+                await asyncio.sleep(sleep_s)
+                after = loop.time()
+                buffered_s = max(0.0, buffered_s - max(0.0, after - prev_t))
+                prev_t = after
         # Stopping cuts off what the camera has not played yet.
         self._set_phase("drain")
-        remaining = max(0.0, started + self.expected_duration_s + LEAD_S - loop.time())
-        await asyncio.sleep(min(SENTENCE_LEAD_S + LEAD_S, remaining))
+        await asyncio.sleep(buffered_s + LEAD_S)
         _LOGGER.debug(
             "Reolink spoken sentence: duration=%.2fs decode=%.3fs raw_peak=%.3f "
             "peak=%.3f clipped=%d packets=%d late=%d ack_med=%.3fs ack_max=%.3fs",
@@ -545,9 +560,16 @@ class CameraTalk:
 class ReolinkAudioSpeaker:
     """AudioSpeaker implementation using Reolink Baichuan CameraTalk."""
 
-    def __init__(self, hass: HomeAssistant, speaker: Speaker) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        speaker: Speaker,
+        *,
+        spec: dict[str, str] | None = None,
+    ) -> None:
         self._hass = hass
         self._speaker = speaker
+        self._spec = dict(spec) if spec is not None else None
         self.last_ended_at = 0.0
         self.last_expected_duration_s = 0.0
         self.last_packet_wait_median_s = 0.0
@@ -560,8 +582,21 @@ class ReolinkAudioSpeaker:
 
     async def play(self, audio: bytes, started: Callable[[], None]) -> None:
         """Speak one TTS clip through CameraTalk and return after playback ends."""
-        if self._speaker.entry.state is not ConfigEntryState.LOADED:
+        speaker = self._speaker
+        if self._spec is not None:
+            current = find_speaker(self._hass, self._spec)
+            if current is None:
+                raise CameraUnavailableError("camera speaker unavailable")
+            speaker = self._speaker = current
+        elif speaker.entry.state is not ConfigEntryState.LOADED:
             raise CameraUnavailableError("camera speaker unavailable")
+        else:
+            runtime = getattr(speaker.entry, "runtime_data", None)
+            live_wire = getattr(
+                getattr(getattr(runtime, "host", None), "api", None), "baichuan", None
+            )
+            if live_wire is not None and live_wire is not speaker.wire:
+                raise CameraUnavailableError("camera speaker unavailable")
         self.last_ended_at = 0.0
         self.last_expected_duration_s = 0.0
         self.last_packet_wait_median_s = 0.0
@@ -572,7 +607,7 @@ class ReolinkAudioSpeaker:
 
         talk = CameraTalk(
             self._hass,
-            self._speaker,
+            speaker,
             started=started,
             ended=on_ended,
             on_phase=self._on_phase,
@@ -584,12 +619,12 @@ class ReolinkAudioSpeaker:
         @callback
         def _cancel_on_reload() -> None:
             nonlocal reloaded
-            if self._speaker.entry.state is not ConfigEntryState.LOADED:
+            if speaker.entry.state is not ConfigEntryState.LOADED:
                 reloaded = True
                 if not talk_task.done():
                     talk_task.cancel()
 
-        unsub = self._speaker.entry.async_on_state_change(_cancel_on_reload)
+        unsub = speaker.entry.async_on_state_change(_cancel_on_reload)
         try:
             await talk_task
         except asyncio.CancelledError as err:
