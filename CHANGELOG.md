@@ -5,6 +5,21 @@ History before 1.0.0 (private development) is in [docs/archive](docs/archive/REA
 
 ---
 
+## [1.1.0-rc.51] - 2027-01-02
+
+**Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
+
+### ✨ New
+- **Chat wallpapers:** Choose a picture behind your chats, for all chats or for each chat separately, and set how strong it shows. Under **Settings → Chats → Wallpaper** or in the chat info. The pictures are private per user.
+- **Message notifications show the messenger:** Each notification carries a small symbol of the messenger it comes from. Facebook and PlayStation can now be chosen for notifications too.
+
+### 🐛 Fixed
+- **Messenger tabs no longer disappear** after a reconnect or when the first list of messengers arrives empty.
+- **Announcements through Reolink cameras:** Crackling, stutter and delay of spoken sentences should be gone.
+- **Autonomous door assistant:** Without a door opener it no longer asks whether to open the door.
+
+---
+
 ## [1.1.0-rc.50] - 2027-01-01
 
 **Please restart Home Assistant after the update.** Then reload open dashboards once on every device.
