@@ -774,10 +774,11 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
     assert abs((ended_at - 100.0) - (talk.expected_duration_s + reolink.LEAD_S)) < 0.02
 
     # Phase attribution on timeout + Reolink reload abort.
-    callbacks: list[Any] = []
-    entry = MagicMock()
-    entry.state = ConfigEntryState.LOADED
-    entry.async_on_state_change = lambda cb: (callbacks.append(cb), lambda: None)[1]
+    entry = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire))
+    )
     reload_speaker = reolink.Speaker(PICTURE, wire, 0, entry)
     audio_sp = reolink.ReolinkAudioSpeaker(hass, reload_speaker)
 
@@ -823,8 +824,7 @@ async def test_reolink_speak_off_loop_clock_and_phase_timeout(
         with patch.object(reolink.CameraTalk, "_open", blocked_open):
             play_task = asyncio.create_task(audio_sp.play(b"wav", lambda: None))
             await asyncio.sleep(0.01)
-            entry.state = ConfigEntryState.NOT_LOADED
-            callbacks[-1]()
+            entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
             with pytest.raises(CameraUnavailableError):
                 await asyncio.wait_for(play_task, timeout=1.0)
     finally:
@@ -846,14 +846,14 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
     from custom_components.chatassistant.door.audio import registry, reolink
     from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
 
-    # 1) Long radio pause mid-sentence must not cut off remaining audio tail.
+    # 1) Long radio pause mid-sentence must not cut off remaining audio tail (1.5s clip, 1.6s stall at 9th packet).
     wire = FakeWire()
     speaker = _speaker(wire)
     hot_pcm = array(
         "h",
         [
             int(18000 * math.sin(2.0 * math.pi * 500.0 * i / 16000))
-            for i in range(32000)
+            for i in range(24000)
         ],
     ).tobytes()
 
@@ -869,7 +869,7 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
     async def stalled_mid_ack(data, cmd_id, full_mess_id, channel=None):
         nonlocal fake_clock, pause_end
         if cmd_id == reolink.AUDIO and not pause_end and len(wire.blocks) >= 16:
-            fake_clock += 2.5
+            fake_clock += 1.6
             pause_end = fake_clock
         return await orig_send(data, cmd_id, full_mess_id, channel)
 
@@ -897,8 +897,8 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
         await talk.run(b"fake-tts-audio")
 
     assert pause_end > 100.0
-    # After the 2.5s mid-sentence radio pause at packet 8, drain must still play the remaining ~1.0s tail + LEAD_S.
-    assert ended_at >= pause_end + 1.0 + reolink.LEAD_S
+    # After the 1.6s mid-sentence radio pause at the 9th packet, drain must still play the remaining 0.512s tail + LEAD_S.
+    assert ended_at >= pause_end + 0.5 + reolink.LEAD_S
 
     # 2) Full Reolink reload between two announcements switches to the new wire, and DoorAudioPair forwards phase.
     wire1 = FakeWire()
