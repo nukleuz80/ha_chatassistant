@@ -207,6 +207,7 @@ async def async_setup_entry(
         archived_chats=archived_chats,
     )
     manager._camera_picture_closing = False
+    manager._camera_picture_gen += 1
     manager._camera_picture_active.clear()
     manager._camera_picture_tasks.clear()
 
