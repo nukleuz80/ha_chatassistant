@@ -43,15 +43,25 @@ HOMESERVER_RATE_LIMITS: dict[str, object] = {
 }
 
 
+def _merge_limits(current: object, limits: dict[str, object]) -> dict[str, object]:
+    """Update only the leaves managed by the bridge."""
+    result = dict(current) if isinstance(current, dict) else {}
+    for key, value in limits.items():
+        result[key] = (
+            _merge_limits(result.get(key), value) if isinstance(value, dict) else value
+        )
+    return result
+
+
 def configure() -> None:
     """Generate the registration before starting Synapse. Retry interrupted setup."""
     homeserver = Path("homeserver.yaml")
     if homeserver.exists():
         current = yaml.safe_load(homeserver.read_text())
-        if isinstance(current, dict) and any(
-            current.get(key) != val for key, val in HOMESERVER_RATE_LIMITS.items()
-        ):
-            save("homeserver.yaml", {**current, **HOMESERVER_RATE_LIMITS})
+        if isinstance(current, dict):
+            updated = _merge_limits(current, HOMESERVER_RATE_LIMITS)
+            if updated != current:
+                save("homeserver.yaml", updated)
         return
     subprocess.run(
         [BRIDGE, "-e", "-c", "example.yaml"], check=True, capture_output=True

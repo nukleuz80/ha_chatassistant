@@ -525,7 +525,13 @@ rules:
       429-Wiederanlauf, sofortigen Widerruf vor gedrosselten Joins und den
       Abbruch beim Entladen. test_retry_requires_fresh_portal und
       test_revocation_after_invalid_room prüfen die Kontobindung nach
-      Teilfehlern. test_mark_read_waits_for_room_processing und
+      Teilfehlern. test_revocation_in_damaged_portal und test_encryption_before_join
+      prüfen den sofortigen Zugriffsschutz bei beschädigten Raumdaten und
+      während eines Joins. test_partial_sync_marker und test_partial_sync_late_read
+      prüfen Lesemarker bei Teilfehlern. test_partial_sync_replay und
+      test_failed_sync_does_not_publish_new_portal prüfen, dass Nachrichten
+      erst nach erfolgreicher Verarbeitung aller Räume veröffentlicht werden.
+      test_mark_read_waits_for_room_processing und
       test_late_read_response_preserves_new_unread prüfen parallele
       Verlaufsabrufe und verspätete Lesebestätigungen. test_throttled_batch_warns_once
       prüft die einmalige Warnung bei mehreren Einladungen. test_own_edits,

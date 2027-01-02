@@ -211,10 +211,10 @@ def _sync_events(batch: object, section: str) -> list[dict[str, object]]:
 
 @dataclass(slots=True)
 class _PortalBatch:
-    """Keep grants and receipts local to one validated sync response."""
+    """Only validated rooms can reach the synchronous apply step."""
 
+    joined: dict[str, tuple[dict[str, object], str | None]] = field(default_factory=dict)
     new_rooms: dict[str, _Room] = field(default_factory=dict)
-    reads: dict[str, str] = field(default_factory=dict)
 
 
 class FacebookModule(MatrixModule):
@@ -341,15 +341,17 @@ class FacebookModule(MatrixModule):
         invites = rooms.pop("invite", {})
         joined = rooms.get("join", {})
         leave = rooms.pop("leave", {})
-        if not all(isinstance(group, dict) for group in (invites, joined, leave)):
-            raise TypeError("Invalid bridge room list")
         # Process leaves and portal revocations before any throttled invite
         # joins so moved or removed chats cannot be read/written while waiting.
-        for room_id in leave:
+        for room_id in leave if isinstance(leave, dict) else ():
             self._rooms.pop(room_id, None)
             self._hub.emit_typing(self.key, room_id, {}, replace=True)
             self._hub.emit_presence(self.key, room_id, None)
+        if not isinstance(joined, dict):
+            raise TypeError("Invalid bridge room list")
         data["_portals"] = self._prepare_joined_rooms(joined)
+        if not isinstance(invites, dict) or not isinstance(leave, dict):
+            raise TypeError("Invalid bridge room list")
         data.pop("presence", None)
         data.pop("account_data", None)
         # Stripped invite state often lacks m.bridge. Join only local bridge
@@ -377,14 +379,22 @@ class FacebookModule(MatrixModule):
             if not isinstance(room_id, str) or not isinstance(batch, dict):
                 damaged = True
                 continue
+            # Either section can revoke access even if the other is malformed.
             try:
                 state = _sync_events(batch, "state")
+            except TypeError:
+                damaged = True
+                state = []
+            try:
                 timeline = _sync_events(batch, "timeline")
             except TypeError:
-                # Still process explicit revocations in the rest of the batch.
                 damaged = True
-                continue
+                timeline = []
             state.extend(e for e in timeline if "state_key" in e)
+            if room_id in self._rooms and any(
+                event.get("type") == "m.room.encryption" for event in state
+            ):
+                self._rooms[room_id].encrypted = True
             batch["state"] = {"events": state}
             marker = next(
                 (e for e in reversed(state) if e.get("type") == "m.bridge"), None
@@ -432,6 +442,7 @@ class FacebookModule(MatrixModule):
                 self._rooms.pop(room_id, None)
                 continue
             visible = []
+            receipt = None
             for event in timeline:
                 if "state_key" in event:
                     continue
@@ -440,12 +451,13 @@ class FacebookModule(MatrixModule):
                 elif (
                     event.get("type") == "m.room.message" and event.get("sender") != BOT
                 ):
-                    # Even unsupported media can be the only event in initial sync.
+                    # Unsupported media can be the newest (or only) message.
                     if isinstance(event_id := event.get("event_id"), str) and event_id:
-                        portals.reads[room_id] = event_id
+                        receipt = event_id
                     visible.append(event)
             batch["timeline"] = {"events": visible}
             batch.pop("ephemeral", None)
+            portals.joined[room_id] = (batch, receipt)
         if damaged:
             raise TypeError("Invalid bridge room data")
         return portals
@@ -455,15 +467,21 @@ class FacebookModule(MatrixModule):
         portals = data.pop("_portals", None)
         if not isinstance(portals, _PortalBatch):
             raise TypeError("Unvalidated bridge sync")
+        # A failed sync will be replayed from the same cursor. Publish only
+        # after all rooms have applied, without keeping a retry cache.
+        pending: list[dict[str, object]] = []
         self._rooms.update(portals.new_rooms)
         try:
-            super()._apply_sync(data, emit)
+            for room_id, (batch, receipt) in portals.joined.items():
+                self._apply_joined(room_id, batch, emit, set(), publish=pending.append)
+                if receipt:
+                    self._rooms[room_id].read_event_id = receipt
         except Exception:
             for room_id in portals.new_rooms:
                 self._rooms.pop(room_id, None)
             raise
-        for room_id, event_id in portals.reads.items():
-            self._rooms[room_id].read_event_id = event_id
+        for event in pending:
+            self._hub.emit(event)
 
     def _sender_name(self, room: _Room | None, user_id: str) -> str:
         return (room.members.get(user_id) if room else None) or self.name

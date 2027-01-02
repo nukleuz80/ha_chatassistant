@@ -861,6 +861,15 @@ def test_gateway_configure_updates_existing_homeserver(tmp_path, monkeypatch) ->
     assert updated["rc_message"]["burst_count"] == 1000
     assert updated["rc_login"]["address"]["burst_count"] == 1000
     assert "failed_attempts" not in updated["rc_login"]
+    updated["rc_login"]["failed_attempts"] = {"burst_count": 1}
+    updated["rc_joins"]["per_room"] = {"burst_count": 22}
+    del updated["rc_joins"]["remote"]
+    gateway.save("homeserver.yaml", updated)
+    gateway.configure()
+    updated = json.loads((tmp_path / "homeserver.yaml").read_text())
+    assert updated["rc_login"]["failed_attempts"] == {"burst_count": 1}
+    assert updated["rc_joins"]["per_room"] == {"burst_count": 22}
+    assert updated["rc_joins"]["remote"]["burst_count"] == 1000
 
 
 async def test_revocations_and_leaves_applied_before_throttled_join(
@@ -1152,3 +1161,111 @@ async def test_revocation_after_invalid_room(hass: HomeAssistant) -> None:
     with pytest.raises(TypeError):
         await module._prepare_sync({"rooms": {"join": joined}})
     assert ROOM not in module._rooms
+
+
+@pytest.mark.parametrize("broken", ["timeline", "state"])
+async def test_revocation_in_damaged_portal(hass: HomeAssistant, broken: str) -> None:
+    module = await connected_portal(hass)
+    module._client.request = AsyncMock(return_value={})
+    revoked = portal("dm", "99")["state"]
+    intact = "state" if broken == "timeline" else "timeline"
+    data = {"rooms": {"join": {ROOM: {broken: None, intact: revoked}}}}
+    with pytest.raises(TypeError):
+        await module._prepare_sync(data)
+    await sync_events(module, message())
+    assert await module.async_list_chats(10) == []
+    with pytest.raises(HomeAssistantError):
+        await module.async_send_text(ROOM, "test")
+
+
+async def test_encryption_before_join(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    invite = {
+        "state_key": fb.USER,
+        "sender": fb.BOT,
+        "content": {"membership": "invite"},
+    }
+    encryption = {"type": "m.room.encryption", "state_key": "", "content": {}}
+    rooms = {
+        "join": {ROOM: {"state": {"events": [encryption]}}},
+        "invite": {"!other": {"invite_state": {"events": [invite]}}},
+    }
+
+    async def request(method: str, path: str, **kwargs: object) -> dict[str, object]:
+        if "/join/" in path:
+            with pytest.raises(matrix.MessengerError):
+                await module.async_send_text(ROOM, "test")
+        return {"event_id": "$sent"}
+
+    module._client.request = AsyncMock(side_effect=request)
+    await module._prepare_sync({"rooms": rooms})
+    assert module._client.request.await_count == 1
+
+
+async def partial_sync(module: fb.FacebookModule) -> None:
+    joined = {
+        ROOM: {
+            "timeline": {"events": [message()]},
+            "unread_notifications": {"notification_count": 4},
+        },
+        "!broken": {**portal("dm"), "summary": {"m.joined_member_count": "bad"}},
+    }
+    data = {"rooms": {"join": joined}}
+    await module._prepare_sync(data)
+    with pytest.raises(ValueError):
+        module._apply_sync(data, True)
+
+
+async def test_partial_sync_marker(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    room = module._rooms[ROOM]
+    room.read_event_id = "$old"
+    await partial_sync(module)
+    data = {"rooms": {}}
+    await module._prepare_sync(data)
+    module._apply_sync(data, True)
+    assert room.last_event and room.last_event["event_id"] == "$original"
+    module._client.request = AsyncMock(return_value={})
+    await module.async_mark_read(ROOM)
+    assert module._client.request.await_args.kwargs["json_body"]["m.read"] == "$original"
+
+
+async def test_partial_sync_late_read(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    module._rooms[ROOM].read_event_id = "$old"
+
+    async def delayed(*args: object, **kwargs: object) -> dict[str, object]:
+        await partial_sync(module)
+        assert module._rooms[ROOM].unread == 4
+        return {}
+
+    module._client.request = AsyncMock(side_effect=delayed)
+    await module.async_mark_read(ROOM)
+    assert module._rooms[ROOM].unread == 4
+
+
+async def test_partial_sync_replay(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    await partial_sync(module)
+    await partial_sync(module)
+    await sync_events(module, message(), {**message(), "event_id": "$next"})
+    emitted = [
+        call.args[0]["message"]["id"]
+        for call in module._hub.emit.call_args_list
+        if call.args[0]["type"] == "message"
+    ]
+    assert emitted == ["$original", "$next"]
+
+
+async def test_failed_sync_does_not_publish_new_portal(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    joined = {
+        "!new": {**portal("dm"), "timeline": {"events": [message()]}},
+        "!broken": {**portal("dm"), "summary": {"m.joined_member_count": "bad"}},
+    }
+    data = {"rooms": {"join": joined}}
+    await module._prepare_sync(data)
+    with pytest.raises(ValueError):
+        module._apply_sync(data, True)
+    assert "!new" not in module._rooms
+    module._hub.emit.assert_not_called()

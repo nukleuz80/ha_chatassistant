@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -879,8 +879,10 @@ class MatrixModule(MessengerModule):
         return peers[0] if len(peers) == 1 else ""
 
     def _apply_joined(
-        self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str]
+        self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str],
+        *, publish: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
+        publish = publish or self._hub.emit
         room = self._room(room_id)
         room.invite = False
         room.direct = room.direct or room_id in direct_rooms
@@ -915,11 +917,13 @@ class MatrixModule(MessengerModule):
         for event in self._usable(timeline, room_id):
             self._remember(event, room_id)
             room.last_event = self._events.get(cast(str, event.get("event_id")), event)
+            # A previous hidden-media marker must never mask a newer message.
+            room.read_event_id = None
             if emit:
                 message = self._message(event, room_id)
                 if message.deleted:
                     continue
-                self._hub.emit(
+                publish(
                     {
                         "type": "message",
                         "module": self.key,
@@ -936,7 +940,7 @@ class MatrixModule(MessengerModule):
                     msg_obj.group_event = ge
                     if not msg_obj.text:
                         msg_obj.text = ge.get("value") or ge.get("target") or ge["type"]
-                    self._hub.emit(
+                    publish(
                         {
                             "type": "message",
                             "module": self.key,
