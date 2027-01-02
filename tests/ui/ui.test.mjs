@@ -8845,3 +8845,141 @@ test('Automatische Antwort: Discord-Serverkanäle behalten Eingabe, Absender und
   await page.click(inMessenger('.msg-menu [data-act="reply"]'));
   assert.equal(await page.$eval(inCard('chatassistant-messenger'), (chat) => chat._reply.id), 'post');
 });
+
+test('Messenger clears loaded and queued content when modules disappear', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, until } = kit;
+    lists[0].resolve(kit.chats('a'));
+    await until(() => kit.rows().length);
+    element._hass.callWS = async () => ({ messages: [{ id: '1', text: 'sample' }] });
+    await element._openChat('signal', 'a');
+    const pending = Promise.withResolvers();
+    element._hass.callWS = () => pending.promise;
+    let spoken = false;
+    element._startReader = () => { spoken = true; };
+    const reading = element._readUnread(element._chats);
+    element._hass.callWS = async () => [];
+    await element._reload();
+    pending.resolve({ messages: [{ id: '2', text: 'queued' }] });
+    await reading;
+    return [element._open?.id ?? null, element._messages.length, element._chats.length, spoken];
+  });
+  assert.deepEqual(result, [null, 0, 0, false]);
+});
+
+test('Messenger drops denied previews and cancels a partially assembled reading', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, until } = kit;
+    lists[0].resolve(kit.chats('a', 'b', 'c'));
+    await until(() => kit.rows().length);
+    const pending = Promise.withResolvers();
+    let spoken = false;
+    element._startReader = () => { spoken = true; };
+    element._hass.callWS = ({ chat_id }) => chat_id === 'b' ? pending.promise
+      : { messages: [{ id: '1', text: 'queued' }] };
+    const reading = element._readUnread(element._chats.slice(0, 2));
+    await kit.pause(0);
+    element._hass.callWS = async () => { throw { code: 'unauthorized' }; };
+    await element._openChat('signal', 'a');
+    pending.resolve({ messages: [] });
+    await reading;
+    await element._readUnread([element._findChat('signal', 'b')]);
+    return [element._open?.id ?? null, kit.rows(), spoken];
+  });
+  assert.deepEqual(result, [null, ['c'], false]);
+});
+
+test('Messenger clears sent captions and preserves newer drafts across chats', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, until } = kit;
+    lists[0].resolve(kit.chats('a', 'b'));
+    await until(() => kit.rows().length);
+    const input = element.shadowRoot.querySelector('.composer textarea');
+    const type = (value) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    await element._openChat('signal', 'a');
+    type('caption');
+    element._attach = new File(['test'], 'test.txt');
+    element._upload = async () => true;
+    await element._send();
+    element._closeChat();
+    await element._openChat('signal', 'a');
+    const caption = input.value;
+    type('sent');
+    const pending = Promise.withResolvers();
+    element._hass.callWS = ({ type }) => type.endsWith('/send') ? pending.promise : {};
+    const sending = element._send();
+    await element._openChat('signal', 'b');
+    type('new');
+    pending.resolve({});
+    await sending;
+    return [caption, input.value, element._getDraft('signal', 'a')];
+  });
+  assert.deepEqual(result, ['', 'new', '']);
+});
+
+test('Messenger retries a temporarily unloaded chat list with a finite budget', async (t) => {
+  const page = await chatListPage(t);
+  const attempts = await page.evaluate(async () => {
+    const { lists, pause } = kit;
+    for (let i = 0; i < 4 && lists[i]; i++) {
+      lists[i].reject({ code: 'not_loaded' });
+      await pause(200);
+    }
+    return lists.length;
+  });
+  assert.equal(attempts, 3);
+});
+
+test('Messenger clears the saved draft once scheduling succeeds', async (t) => {
+  const page = await chatListPage(t);
+  const draft = await page.evaluate(async () => {
+    const { element, lists, until } = kit;
+    lists[0].resolve(kit.chats('a'));
+    await until(() => kit.rows().length);
+    await element._openChat('signal', 'a');
+    const input = element.shadowRoot.querySelector('.composer textarea');
+    input.value = 'scheduled';
+    input.dispatchEvent(new Event('input'));
+    element._openSchedPop();
+    await element._confirmSched();
+    return element._getDraft('signal', 'a');
+  });
+  assert.equal(draft, '');
+});
+
+test('Messenger removes a withdrawn contact from an open restricted view', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, until } = kit;
+    element._hass.user = { is_admin: false };
+    lists[0].resolve(kit.chats('a', 'b'));
+    await until(() => kit.rows().length);
+    await element._openChat('signal', 'a');
+    const loading = element._loadChats();
+    lists[1].resolve(kit.chats('b'));
+    await loading;
+    return [element._open?.id ?? null, kit.rows()];
+  });
+  assert.deepEqual(result, [null, ['b']]);
+});
+
+test('Messenger retries not_loaded after a previous list without losing its rows', async (t) => {
+  const page = await chatListPage(t);
+  const result = await page.evaluate(async () => {
+    const { element, lists, until, pause } = kit;
+    lists[0].resolve(kit.chats('a'));
+    await until(() => kit.rows().length);
+    const refresh = element._loadChats();
+    lists[1].reject({ code: 'not_loaded' });
+    await refresh;
+    await pause(250);
+    return [kit.rows(), lists.length];
+  });
+  assert.deepEqual(result, [['a'], 3]);
+});
