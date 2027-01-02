@@ -1,5 +1,9 @@
 {
   "common": {
+    "chat_background_unavailable": "Chat wallpapers are unavailable.",
+    "chat_background_denied": "You do not have access to this chat wallpaper.",
+    "chat_background_invalid": "The wallpaper must be a JPEG up to 1920 pixels per side and 500 KB.",
+    "chat_background_limit": "You can set up to 32 individual chat wallpapers.",
     "announcement_title": "House announcement",
     "announcement_coming": "Coming",
     "announcement_minutes": "5 minutes",

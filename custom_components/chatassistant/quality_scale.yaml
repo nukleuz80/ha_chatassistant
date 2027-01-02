@@ -486,6 +486,17 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      test_chat_background.py prüft private Bilder über echte HA-HTTP- und
+      WebSocket-Sitzungen, darunter Rechteentzug, Konto- und Stationsgrenzen,
+      fehlerhafte oder gleichzeitige Schreibvorgänge und Vererbung.
+      Die Regressionstests prüfen Rechteentzug und Reload mitten im
+      Dateischreibvorgang, fehlende Fingerabdrücke, die WAHA-ID-Erkennung in
+      beiden Reihenfolgen, die Freigabe des Kontingents nach einem Kontowechsel,
+      gelöschte Archivchats und Fehler beim Kontrolllesen. chat_background.py
+      erreicht mindestens 95 % kombinierte Zeilen- und Zweigabdeckung.
+      direct-chat-reconnect.test.mjs prüft Bearbeitung, Bildverkleinerung,
+      eine Stationsaktualisierung bei offenem Editor, Rücksetzen und den alten
+      Backend-Stand in Chromium.
       test_camera_doorbell.py prüft für #803 Klingelsignale, Berechtigungen,
       Öffner, Fehler beim Schalten und die gemeinsame Kameraansicht.
       test_doorbell_fallback.js prüft die Rückfrage und den einzelnen Reiter.
@@ -843,6 +854,8 @@ rules:
   docs-supported-functions:
     status: done
     comment: >-
+      Dashboard-Karten-und-Bedienung.md und Dashboard-Card-and-Usage.md
+      dokumentieren Einstellungen, Grenzen und Datenschutz der Chat-Hintergründe.
       PR #691 beschreibt Lichtsignal, große Untertitel und vorgelesene
       Antworten im Transkriptions-Wiki (DE/EN). PRIVACY_de.md und PRIVACY.md
       trennen flüchtige Festnetzuntertitel von gespeicherten Protokollen.
@@ -988,6 +1001,8 @@ rules:
   async-dependency:
     status: done
     comment: >-
+      Chat-Hintergründe laden und speichern über Store; Bilddekodierung und
+      Metadatenbereinigung laufen im Executor.
       AwayReply prüft private Schreibvorgänge über die asynchrone Store-API
       und nutzt die asynchronen Messenger-Clients mit Zeitlimit und der
       bestehenden Freigabeprüfung ACTION_ALLOWED (#698).

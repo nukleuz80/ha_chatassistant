@@ -54,7 +54,9 @@ before(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
   const args = ['--force-color-profile=srgb'];
   if (process.env.CA_UI_NO_SANDBOX === '1') args.push('--no-sandbox');
-  browser = await puppeteer.launch({ headless: 'shell', args });
+  browser = await puppeteer.launch({
+    headless: 'shell', args, executablePath: process.env.CA_UI_CHROMIUM || undefined,
+  });
 });
 
 after(async () => {
@@ -65,6 +67,154 @@ after(async () => {
   }
 });
 
+const inMessenger = (selector) => inCard(`chatassistant-messenger >>> ${selector}`);
+
+async function chooseWallpaper(page, selector, color, type = 'image/png') {
+  await page.$eval(selector, async (input, fill, mime) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2100;
+    canvas.height = 190;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'local-source-image.png', { type: mime }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  }, color, type);
+}
+
+for (const [name, viewport] of Object.entries(viewports)) {
+  const dark = name === 'mobile';
+  test(`chat wallpapers inherit, preview, and reset in a real browser (${name}, ${dark ? 'dark' : 'light'})`, async () => {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6000);
+    try {
+      await page.setViewport(viewport);
+      await page.setRequestInterception(true);
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        return url.origin === origin || url.protocol === 'data:' || url.protocol === 'blob:'
+          ? request.continue() : request.abort();
+      });
+      await page.goto(`${origin}/?theme=${dark ? 'dark&en' : 'light'}&messengers`);
+      await page.waitForFunction(() => window.uiMock?.connected);
+      await page.evaluate(() => {
+        const host = document.querySelector('home-assistant');
+        const items = new Map();
+        window.backgroundWrites = [];
+        window.backgroundOldBackend = false;
+        const hass = host.hass;
+        hass.fetchWithAuth = async (path, { headers, method = 'GET', body } = {}) => {
+          if (path !== '/api/chatassistant/chat_background' || window.backgroundOldBackend) {
+            return new Response(null, { status: 404 });
+          }
+          const scope = new URLSearchParams(headers['X-ChatAssistant-Background']);
+          const kind = scope.get('kind');
+          const key = `${kind}:${scope.get('module')}:${scope.get('chat')}`;
+          const def = 'default:null:null';
+          if (method === 'DELETE') {
+            items.delete(key);
+          } else if (method === 'PUT') {
+            const opacity = headers['X-ChatAssistant-Opacity'];
+            if (body) {
+              const bitmap = await createImageBitmap(body);
+              window.backgroundWrites.push([kind, bitmap.width, body.type, body.size, body instanceof File]);
+              bitmap.close();
+            }
+            items.set(key, { blob: body || items.get(key)?.blob, opacity });
+          } else {
+            const item = items.get(key) || items.get(def);
+            if (item) return new Response(item.blob, {
+              headers: {
+                'X-ChatAssistant-Opacity': item.opacity,
+                'X-ChatAssistant-Inherited': String(!items.has(key)),
+              },
+            });
+          }
+          return new Response(null, { status: 204 });
+        };
+      });
+      await page.locator(inCard('#tabSettings')).click();
+      await page.locator(inCard('#setTab-chats')).click();
+      await page.locator(inCard('#btnDefaultBackground')).click();
+      const editor = '.ca-wallpaper-editor';
+      await page.waitForSelector(inCard(`${editor} input[type=file]`), { visible: true });
+      await chooseWallpaper(page, inCard(`${editor} input[type=file]`), 'red');
+      await page.waitForSelector(inCard(`${editor} .ca-wallpaper-preview[data-wallpaper]`));
+      await page.$eval(inCard(`${editor} input[type=range]`), (slider) => {
+        slider.value = '58';
+        slider.dispatchEvent(new Event('input'));
+      });
+      assert.equal(await page.$eval(inCard(`${editor} output`), (node) => node.textContent), '58%');
+      const original = await page.$(inCard('#btnDefaultBackground'));
+      await page.evaluate(() => window.uiMock.setChatNotificationFilters({ quiet: true }));
+      await page.waitForFunction((button) => !button.isConnected, {}, original);
+      await page.locator(inCard('.ca-dialog [data-act=ok]:enabled')).click();
+      await page.waitForFunction((selector) => !document.querySelector(selector)._backgroundEditor, {}, cardSelector);
+      assert.equal(await page.evaluate(() => window.backgroundWrites.length), 1);
+      await page.waitForFunction(() => window.backgroundWrites.length === 1);
+      const [write] = await page.evaluate(() => window.backgroundWrites);
+      assert.deepEqual(write.slice(0, 3), ['default', 1920, 'image/jpeg']);
+      assert.ok(write[3] <= 500_000 && !write[4]);
+
+      await page.locator(inCard('#tabStations')).click();
+      const more = inCard('[data-row-more="ui_demo_workshop"]');
+      if (await page.$eval(more, (el) => el.getClientRects().length > 0)) await page.click(more);
+      await page.locator(inCard('[data-chat="ui_demo_workshop"]')).click();
+      await page.waitForSelector(inCard('#chatList[data-wallpaper]'));
+      const directStyle = await page.$eval(inCard('#chatList'), (list) => {
+        const drawer = list.closest('.chat-drawer');
+        const header = drawer.querySelector('.chat-top');
+        return {
+          fits: header.scrollWidth === header.clientWidth && list.scrollWidth <= list.clientWidth,
+          composerImage: getComputedStyle(drawer.querySelector('#chatBottom')).backgroundImage,
+          historyImage: getComputedStyle(list).backgroundImage,
+        };
+      });
+      assert.equal(directStyle.fits, true);
+      assert.equal(directStyle.composerImage, 'none');
+      assert.match(directStyle.historyImage, /blob:/);
+      await page.locator(inCard('#btnDirectBackground')).click();
+      await page.waitForSelector(inCard(`${editor} input[type=file]`));
+      await chooseWallpaper(page, inCard(`${editor} input[type=file]`), 'blue');
+      await page.locator(inCard('.ca-dialog [data-act=ok]:enabled')).click();
+      await page.waitForFunction(() => window.backgroundWrites.length === 2);
+      await page.locator(inCard('#btnDirectBackground')).click();
+      await page.waitForSelector(inCard(`${editor} [data-reset]:not([hidden])`));
+      await page.locator(inCard(`${editor} [data-reset]`)).click();
+      await page.locator(inCard('#btnDirectBackground')).click();
+      await page.waitForFunction((selector) => {
+        const root = document.querySelector(selector).shadowRoot;
+        return root.querySelector('.ca-wallpaper-editor output')?.value === '58%'
+          && root.querySelector('.ca-wallpaper-editor [data-reset]')?.hidden;
+      }, {}, cardSelector);
+      await page.keyboard.press('Escape');
+      await page.locator(inCard('#btnCloseChat')).click();
+
+      await page.locator(inCard('#tabChat_telegram')).click();
+      await page.locator(inMessenger('.chat[data-module="telegram"][data-id="demo-chat"]')).click();
+      await page.waitForSelector(inMessenger('.msgs[data-wallpaper]'));
+      await page.locator(inMessenger('.info-toggle')).click();
+      await page.locator(inMessenger('[data-g="background"]')).click();
+      await page.waitForSelector(inMessenger(`${editor} input[type=file]`));
+      await chooseWallpaper(page, inMessenger(`${editor} input[type=file]`), 'green');
+      await page.locator(inMessenger('.ca-dialog [data-act=ok]:enabled')).click();
+      await page.waitForFunction(() => window.backgroundWrites.length === 3);
+      assert.equal(await page.evaluate(() => window.backgroundWrites.at(-1)[0]), 'messenger');
+      await page.locator(inMessenger('[data-g=close]')).click();
+      await page.evaluate(() => {
+        window.backgroundOldBackend = true;
+        document.querySelector('home-assistant').hass.connection.dispatchEvent(new Event('ready'));
+      });
+      await page.waitForSelector(inMessenger('.msgs:not([data-wallpaper])'));
+      assert.ok(await page.$eval(inMessenger('.composer'), (composer) => composer.getClientRects().length));
+    } finally {
+      await page.close();
+    }
+  });
+}
 for (const [name, viewport] of Object.entries(viewports)) {
   test(`direct chat keeps unsent draft and avoids duplicate messages across WebSocket reconnect (${name})`, async () => {
     const page = await browser.newPage();

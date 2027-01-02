@@ -1,5 +1,9 @@
 {
   "common": {
+    "chat_background_unavailable": "Chat-Hintergründe sind nicht verfügbar.",
+    "chat_background_denied": "Du hast keinen Zugriff auf diesen Chat-Hintergrund.",
+    "chat_background_invalid": "Der Hintergrund muss ein JPEG mit höchstens 1920 Pixeln pro Seite und 500 KB sein.",
+    "chat_background_limit": "Es sind höchstens 32 eigene Chat-Hintergründe möglich.",
     "announcement_title": "Haus-Durchsage",
     "announcement_coming": "Komme",
     "announcement_minutes": "5 Minuten",

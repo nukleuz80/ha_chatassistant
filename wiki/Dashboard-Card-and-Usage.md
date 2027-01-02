@@ -161,6 +161,12 @@ Tapping **`⋯`** opens a persistent second row above it:
 * **Snapshot (`📸`):** Capture a manual visitor snapshot.
 * **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
 
+#### Chat wallpapers
+
+Open **Card Settings → Chats → Wallpaper** for a personal default across Messenger and ChatAssistant direct chats. In **Chat Info → Wallpaper**, set a different image for an individual chat. In a direct chat, the image icon in its header opens this setting. Adjust opacity from 0–100% in the preview (25% for a new wallpaper) and select **Save**. **Same as all chats** removes an override; **Remove image** removes the default. Up to 32 individual chats can have their own wallpaper. Wallpapers cover only the message history, not the composer, chat list, call rooms, or Assist.
+
+Choose a static JPEG, PNG or WebP up to 10 MB. The browser converts it to a JPEG at most 1920 px on the longest side and at most 500 KB before uploading. Home Assistant stores the processed image privately for your account, so it is available across devices. The original, filename and image metadata are not uploaded; the wallpaper is never sent to chat partners. If an image cannot be loaded, the card falls back to the default or theme. An invalid image or failed save leaves the last saved setting unchanged.
+
 ### Share your screen
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
