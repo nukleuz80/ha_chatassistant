@@ -36379,7 +36379,8 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     for (const m of modules) {
       const name = caEscape(m.name || m.key);
-      if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
+      if (m.key === 'facebook' && m.status === 'starting' && m.error === 'loading_chats') lines.push(caT('Facebook: Chats werden geladen …'));
+      else if (m.status === 'starting') lines.push(caT('{0} verbindet …', name));
       else if (m.key === 'facebook' && m.status === 'connected' && this._only === m.key) lines.push(caT('Facebook ist verbunden.'));
       else if (m.key === 'facebook' && m.error === 'checkpoint') lines.push(caT('Öffne Facebook und bestätige die Anmeldung.'));
       else if (m.key === 'facebook' && m.error === 'app_missing') lines.push(caT('Facebook: Installiere oder starte die Messenger-Brücke.'));
@@ -41929,6 +41930,7 @@ function caEnTexts() {
     'Matrix': 'Matrix',
     'Facebook': 'Facebook',
     'Facebook ist verbunden.': 'Facebook is connected.',
+    'Facebook: Chats werden geladen …': 'Facebook: Loading chats …',
     'Facebook unterstützt nur Bilder als Anhänge.': 'Facebook only supports image attachments.',
     'Öffne Facebook und bestätige die Anmeldung.': 'Open Facebook and confirm the sign-in.',
     'Facebook: Installiere oder starte die Messenger-Brücke.': 'Facebook: Install or start Messenger Bridge.',

@@ -30,9 +30,38 @@ def save(name: str, data: object) -> None:
     temp.replace(name)
 
 
+HOMESERVER_RATE_LIMITS: dict[str, object] = {
+    "rc_message": {"per_second": 100, "burst_count": 1000},
+    "rc_joins": {
+        "local": {"per_second": 100, "burst_count": 1000},
+        "remote": {"per_second": 100, "burst_count": 1000},
+    },
+    "rc_login": {
+        "address": {"per_second": 100, "burst_count": 1000},
+        "account": {"per_second": 100, "burst_count": 1000},
+    },
+}
+
+
+def _merge_limits(current: object, limits: dict[str, object]) -> dict[str, object]:
+    """Update only the leaves managed by the bridge."""
+    result = dict(current) if isinstance(current, dict) else {}
+    for key, value in limits.items():
+        result[key] = (
+            _merge_limits(result.get(key), value) if isinstance(value, dict) else value
+        )
+    return result
+
+
 def configure() -> None:
     """Generate the registration before starting Synapse. Retry interrupted setup."""
-    if Path("homeserver.yaml").exists():
+    homeserver = Path("homeserver.yaml")
+    if homeserver.exists():
+        current = yaml.safe_load(homeserver.read_text())
+        if isinstance(current, dict):
+            updated = _merge_limits(current, HOMESERVER_RATE_LIMITS)
+            if updated != current:
+                save("homeserver.yaml", updated)
         return
     subprocess.run(
         [BRIDGE, "-e", "-c", "example.yaml"], check=True, capture_output=True
@@ -78,6 +107,7 @@ def configure() -> None:
             "signing_key_path": "/data/server.key",
             "media_store_path": "/data/media",
             "caches": {"global_factor": 0.1},
+            **HOMESERVER_RATE_LIMITS,
         },
     )
 

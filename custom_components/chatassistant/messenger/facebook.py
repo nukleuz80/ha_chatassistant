@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict, deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
 import logging
 import re
 import secrets
@@ -12,6 +15,7 @@ from homeassistant.helpers.storage import Store
 
 from ..const import CONF_MSG_FACEBOOK_ENABLED, DOMAIN
 from .base import (
+    STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_STARTING,
     STATUS_UNAUTHORIZED,
@@ -21,7 +25,13 @@ from .base import (
     OutgoingMedia,
     messenger_action_error,
 )
-from .matrix import MatrixApiError, MatrixClient, MatrixModule, _Room
+from .matrix import (
+    LIVE_TIMELINE_LIMIT,
+    MatrixApiError,
+    MatrixClient,
+    MatrixModule,
+    _Room,
+)
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -207,6 +217,16 @@ def _sync_events(batch: object, section: str) -> list[dict[str, object]]:
     raise TypeError("Invalid bridge event list")
 
 
+@dataclass(slots=True)
+class _PortalBatch:
+    """Only validated rooms can reach the synchronous apply step."""
+
+    joined: dict[str, tuple[dict[str, object], str | None]] = field(default_factory=dict)
+    new_rooms: dict[str, _Room] = field(default_factory=dict)
+    pending: list[Callable[[], None]] = field(default_factory=list)
+    deleted: set[tuple[str, str]] = field(default_factory=set)
+
+
 class FacebookModule(MatrixModule):
     """Expose only the private bridge's message rooms."""
 
@@ -241,8 +261,13 @@ class FacebookModule(MatrixModule):
         super().__init__(hass, hub, session)
         self._client.local_bridge = True
         self.account_ids = (session.get("account", ""),)
+        self._applying: _PortalBatch | None = None
+        self._published: dict[str, deque[str]] = defaultdict(
+            lambda: deque(maxlen=LIVE_TIMELINE_LIMIT)
+        )
         self._management = ""
         self._skipped: set[str] = set()
+        self._throttle_warned = False
 
     @property
     def can_new_chat(self) -> bool:
@@ -290,17 +315,59 @@ class FacebookModule(MatrixModule):
             self._set_status(STATUS_ERROR, "bridge_offline")
         return False
 
+    async def _join_invite_with_retry(self, room_id: str) -> None:
+        """Join an invited portal room, waiting on HTTP 429 instead of failing sync."""
+        max_attempts = 20
+        for _attempt in range(max_attempts):
+            if self._stopping:
+                raise asyncio.CancelledError
+            try:
+                await self._client.request(
+                    "POST",
+                    f"/_matrix/client/v3/join/{self._r(room_id)}",
+                    json_body={},
+                )
+                return
+            except MatrixApiError as err:
+                # An expired invitation must not block all other chats.
+                if err.status in (403, 404):
+                    return
+                if err.status != 429:
+                    raise
+                if self._stopping:
+                    raise asyncio.CancelledError from err
+                raw_ms = err.retry_after_ms
+                delay = 2.0 if raw_ms is None else max(0.2, min(raw_ms / 1000.0, 30.0))
+                await asyncio.sleep(delay)
+        if not self._throttle_warned:
+            self._throttle_warned = True
+            _LOGGER.warning("Local bridge join failed after retries (HTTP 429)")
+        raise MatrixApiError(429, "M_LIMIT_EXCEEDED", "")
+
     async def _prepare_sync(self, data: dict[str, object]) -> None:
+        if self.status != STATUS_CONNECTED and not (
+            self.status == STATUS_STARTING and self.error == "loading_chats"
+        ):
+            self._set_status(STATUS_STARTING, "loading_chats")
         rooms = data.get("rooms", {})
         if not isinstance(rooms, dict):
             raise TypeError("Invalid bridge rooms")
         invites = rooms.pop("invite", {})
         joined = rooms.get("join", {})
-        if not all(
-            isinstance(group, dict)
-            for group in (invites, joined, rooms.get("leave", {}))
-        ):
+        leave = rooms.pop("leave", {})
+        # Process leaves and portal revocations before any throttled invite
+        # joins so moved or removed chats cannot be read/written while waiting.
+        for room_id in leave if isinstance(leave, dict) else ():
+            self._rooms.pop(room_id, None)
+            self._hub.emit_typing(self.key, room_id, {}, replace=True)
+            self._hub.emit_presence(self.key, room_id, None)
+        if not isinstance(joined, dict):
             raise TypeError("Invalid bridge room list")
+        data["_portals"] = self._prepare_joined_rooms(joined)
+        if not isinstance(invites, dict) or not isinstance(leave, dict):
+            raise TypeError("Invalid bridge room list")
+        data.pop("presence", None)
+        data.pop("account_data", None)
         # Stripped invite state often lacks m.bridge. Join only local bridge
         # invitations, then require the full portal state before publishing.
         for room_id, invite in invites.items():
@@ -315,20 +382,33 @@ class FacebookModule(MatrixModule):
                 )
                 for e in events
             ):
-                try:
-                    await self._client.request(
-                        "POST",
-                        f"/_matrix/client/v3/join/{self._r(room_id)}",
-                        json_body={},
-                    )
-                except MatrixApiError as err:
-                    # An expired invitation must not block all other chats.
-                    if err.status not in (403, 404):
-                        raise
+                await self._join_invite_with_retry(str(room_id))
+        self._throttle_warned = False
+
+    def _prepare_joined_rooms(self, joined: dict[object, object]) -> _PortalBatch:
+        """Validate joined portal rooms and drop revoked or hidden entries."""
+        portals = _PortalBatch()
+        damaged = False
         for room_id, batch in list(joined.items()):
-            state = _sync_events(batch, "state")
-            timeline = _sync_events(batch, "timeline")
+            if not isinstance(room_id, str) or not isinstance(batch, dict):
+                damaged = True
+                continue
+            # Either section can revoke access even if the other is malformed.
+            try:
+                state = _sync_events(batch, "state")
+            except TypeError:
+                damaged = True
+                state = []
+            try:
+                timeline = _sync_events(batch, "timeline")
+            except TypeError:
+                damaged = True
+                timeline = []
             state.extend(e for e in timeline if "state_key" in e)
+            if room_id in self._rooms and any(
+                event.get("type") == "m.room.encryption" for event in state
+            ):
+                self._rooms[room_id].encrypted = True
             batch["state"] = {"events": state}
             marker = next(
                 (e for e in reversed(state) if e.get("type") == "m.bridge"), None
@@ -340,7 +420,7 @@ class FacebookModule(MatrixModule):
             if room_id == self._management:
                 reason = "management"
             elif marker is None:
-                if room_id not in self._rooms:
+                if self._since is None or room_id not in self._rooms:
                     reason = "missing bridge state"
             elif not isinstance(bridge, dict) or bridge.get("bridgebot") != BOT:
                 reason = "unknown bridge"
@@ -357,7 +437,10 @@ class FacebookModule(MatrixModule):
             ):
                 reason = "unmatched account"
             else:
-                room = self._room(room_id, pending=True)
+                room = self._rooms.get(room_id)
+                if room is None:
+                    room = portals.new_rooms[room_id] = _Room()
+                    room.encrypted = None
                 room.direct = bridge.get("com.beeper.room_type.v2") == "dm"
                 room.name = channel.get("displayname") or room.name
                 room.avatar = channel.get("avatar_url") or room.avatar
@@ -373,6 +456,7 @@ class FacebookModule(MatrixModule):
                 self._rooms.pop(room_id, None)
                 continue
             visible = []
+            receipt = None
             for event in timeline:
                 if "state_key" in event:
                     continue
@@ -381,14 +465,83 @@ class FacebookModule(MatrixModule):
                 elif (
                     event.get("type") == "m.room.message" and event.get("sender") != BOT
                 ):
-                    # Even unsupported media can be the only event in initial sync.
+                    # Unsupported media can be the newest (or only) message.
                     if isinstance(event_id := event.get("event_id"), str) and event_id:
-                        self._rooms[room_id].read_event_id = event_id
+                        receipt = event_id
                     visible.append(event)
             batch["timeline"] = {"events": visible}
             batch.pop("ephemeral", None)
-        data.pop("presence", None)
-        data.pop("account_data", None)
+            portals.joined[room_id] = (batch, receipt)
+        if damaged:
+            raise TypeError("Invalid bridge room data")
+        return portals
+
+    def _apply_sync(self, data: dict[str, object], emit: bool) -> None:
+        """Publish portals synchronously, after all network waits have finished."""
+        portals = data.pop("_portals", None)
+        if not isinstance(portals, _PortalBatch):
+            raise TypeError("Unvalidated bridge sync")
+        self._rooms.update(portals.new_rooms)
+        self._applying = portals
+        try:
+            for room_id, (batch, receipt) in portals.joined.items():
+                self._apply_joined(room_id, batch, emit, set(), receipt=receipt)
+        except Exception:
+            for room_id in portals.new_rooms:
+                self._rooms.pop(room_id, None)
+            # A discarded edit must not suppress the successful replay.
+            if portals.new_rooms:
+                for event_id, event in list(self._events.items()):
+                    if event.get("room_id") in portals.new_rooms:
+                        del self._events[event_id]
+                for key in list(self._edits):
+                    if key[0] in portals.new_rooms:
+                        del self._edits[key]
+                for target in list(self._redacted_edits):
+                    if target[0] in portals.new_rooms:
+                        del self._redacted_edits[target]
+                for target in list(self._edit_restorations):
+                    if target[0] in portals.new_rooms:
+                        del self._edit_restorations[target]
+            raise
+        finally:
+            self._applying = None
+        for publish in portals.pending:
+            publish()
+        self._published.clear()
+
+    def _publish_change(
+        self,
+        room_id: str,
+        publish: Callable[[], None],
+        *,
+        message_id: str | None = None,
+        deleted: str | None = None,
+    ) -> None:
+        if room_id not in self._rooms:
+            return
+        batch = self._applying
+        if batch and room_id in batch.new_rooms:
+            batch.pending.append(publish)
+            if deleted:
+                batch.deleted.add((room_id, deleted))
+            return
+        # A limited retry can omit earlier messages. Deliver immediately for
+        # established portals and deduplicate only until the cursor advances.
+        if message_id:
+            published = self._published[room_id]
+            if message_id in published:
+                return
+            publish()
+            published.append(message_id)
+        else:
+            publish()
+
+    def _is_deleted(self, room_id: str, event_id: str) -> bool:
+        batch = self._applying
+        return (
+            batch is not None and (room_id, event_id) in batch.deleted
+        ) or super()._is_deleted(room_id, event_id)
 
     def _sender_name(self, room: _Room | None, user_id: str) -> str:
         return (room.members.get(user_id) if room else None) or self.name

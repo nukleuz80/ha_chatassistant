@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from hashlib import sha256
 import json
 import logging
+import math
 import re
 import time
 from typing import TYPE_CHECKING, Any, cast
@@ -130,7 +132,8 @@ def _filter(timeline_limit: int) -> str:
 
 
 INITIAL_FILTER = _filter(1)
-LIVE_FILTER = _filter(30)
+LIVE_TIMELINE_LIMIT = 30
+LIVE_FILTER = _filter(LIVE_TIMELINE_LIMIT)
 TIMELINE_FILTER = json.dumps(
     {
         "types": [
@@ -343,7 +346,12 @@ class MatrixClient:
                     and resp.status >= 300
                     and path not in ("/whoami", "/_matrix/client/v3/sync")
                 ):
-                    _LOGGER.warning("Local bridge request failed (HTTP %d)", resp.status)
+                    if resp.status == 429:
+                        _LOGGER.debug("Local bridge request throttled (HTTP 429)")
+                    else:
+                        _LOGGER.warning(
+                            "Local bridge request failed (HTTP %d)", resp.status
+                        )
                 if send and resp.status in (502, 504):
                     # A proxy lost the answer: the event may exist
                     raise MessengerSendUnconfirmedError(f"Matrix error {resp.status}")
@@ -354,9 +362,26 @@ class MatrixClient:
                         err = {}
                     code = str(err.get("errcode") or "") if isinstance(err, dict) else ""
                     text = str(err.get("error") or "") if isinstance(err, dict) else ""
+                    raw_retry = (
+                        err.get("retry_after_ms") if isinstance(err, dict) else None
+                    )
+                    retry_after_ms: int | None = None
+                    if (
+                        isinstance(raw_retry, (int, float))
+                        and not isinstance(raw_retry, bool)
+                        and (isinstance(raw_retry, int) or math.isfinite(raw_retry))
+                    ):
+                        retry_after_ms = max(0, min(int(raw_retry), 300_000))
                     if self.local_bridge:
-                        raise MatrixApiError(resp.status, code, "")
-                    raise MatrixApiError(resp.status, code, text or f"HTTP {resp.status}")
+                        raise MatrixApiError(
+                            resp.status, code, "", retry_after_ms=retry_after_ms
+                        )
+                    raise MatrixApiError(
+                        resp.status,
+                        code,
+                        text or f"HTTP {resp.status}",
+                        retry_after_ms=retry_after_ms,
+                    )
                 if raw:
                     if (getattr(resp, "content_length", None) or 0) > max_bytes:
                         raise MessengerError("File too large")
@@ -397,11 +422,19 @@ class MatrixClient:
 class MatrixApiError(MessengerError):
     """The homeserver answered with an error."""
 
-    def __init__(self, status: int, errcode: str, message: str) -> None:
-        """Keep status and Matrix error code."""
+    def __init__(
+        self,
+        status: int,
+        errcode: str,
+        message: str,
+        *,
+        retry_after_ms: int | None = None,
+    ) -> None:
+        """Keep status, Matrix error code, and optional rate-limit delay."""
         super().__init__(f"{errcode or status}: {message}" if message else f"HTTP {status}")
         self.status = status
         self.errcode = errcode
+        self.retry_after_ms = retry_after_ms
 
 
 class MatrixDiscoveryError(MessengerError):
@@ -847,8 +880,33 @@ class MatrixModule(MessengerModule):
             ]
         return peers[0] if len(peers) == 1 else ""
 
+    def _publish_change(
+        self, room_id: str, publish: Callable[[], None], *,
+        message_id: str | None = None, deleted: str | None = None,
+    ) -> None:
+        """Allow bridges to defer side effects until portal validation succeeds."""
+        publish()
+
+    def _publish_message(
+        self, room_id: str, room: _Room, message: MessengerMessage
+    ) -> None:
+        event = {
+            "type": "message",
+            "module": self.key,
+            "chat": self._chat_dict(room_id, room),
+            "message": message.to_dict(),
+        }
+        self._publish_change(
+            room_id, partial(self._hub.emit, event),
+            message_id=str(message.id) if message.id else None,
+        )
+
+    def _is_deleted(self, room_id: str, event_id: str) -> bool:
+        return self._hub.is_deleted(self.key, room_id, event_id)
+
     def _apply_joined(
-        self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str]
+        self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str],
+        *, receipt: str | None = None,
     ) -> None:
         room = self._room(room_id)
         room.invite = False
@@ -871,6 +929,9 @@ class MatrixModule(MessengerModule):
         ):
             room.encrypted = False
         self._clear_changed_presence(room_id, room)
+        # Commit the marker alongside unread, before decoding message metadata.
+        if receipt:
+            room.read_event_id = receipt
         notifications = info.get("unread_notifications") or {}
         if "notification_count" in notifications:
             unread = int(notifications.get("notification_count") or 0)
@@ -884,18 +945,13 @@ class MatrixModule(MessengerModule):
         for event in self._usable(timeline, room_id):
             self._remember(event, room_id)
             room.last_event = self._events.get(cast(str, event.get("event_id")), event)
+            # A previous hidden-media marker must never mask a newer message.
+            room.read_event_id = receipt
             if emit:
                 message = self._message(event, room_id)
                 if message.deleted:
                     continue
-                self._hub.emit(
-                    {
-                        "type": "message",
-                        "module": self.key,
-                        "chat": self._chat_dict(room_id, room),
-                        "message": message.to_dict(),
-                    }
-                )
+                self._publish_message(room_id, room, message)
         if emit:
             for event in timeline:
                 if not isinstance(event, dict) or event.get("type") in MESSAGE_TYPES:
@@ -905,14 +961,7 @@ class MatrixModule(MessengerModule):
                     msg_obj.group_event = ge
                     if not msg_obj.text:
                         msg_obj.text = ge.get("value") or ge.get("target") or ge["type"]
-                    self._hub.emit(
-                        {
-                            "type": "message",
-                            "module": self.key,
-                            "chat": self._chat_dict(room_id, room),
-                            "message": msg_obj.to_dict(),
-                        }
-                    )
+                    self._publish_message(room_id, room, msg_obj)
         if emit or self._hub.archive.enabled:
             for event_id in edited:
                 self._emit_edit(room_id, event_id)
@@ -968,7 +1017,11 @@ class MatrixModule(MessengerModule):
         for key in [key for key in self._edits if key[:2] == (room_id, target)]:
             del self._edits[key]
         self._edit_restorations.pop((room_id, target), None)
-        self._hub.emit_deleted(self.key, room_id, target, snapshot)
+        self._publish_change(
+            room_id,
+            partial(self._hub.emit_deleted, self.key, room_id, target, snapshot),
+            deleted=target,
+        )
         if original:
             self._remember(original, room_id)
             room = self._rooms.get(room_id)
@@ -985,7 +1038,7 @@ class MatrixModule(MessengerModule):
             not isinstance(edit_id, str) or not sender
             or event.get("room_id", room_id) != room_id
             or (room_id, edit_id) in self._redacted_edits
-            or self._hub.is_deleted(self.key, room_id, target)
+            or self._is_deleted(room_id, target)
         ):
             return None
         original = self._events.get(target)
@@ -1064,15 +1117,21 @@ class MatrixModule(MessengerModule):
 
     def _emit_edit(self, room_id: str, target: str) -> None:
         original = self._events.get(target)
-        if original is None or _is_edit_or_redacted(original):
+        if (
+            original is None or original.get("room_id") != room_id
+            or _is_edit_or_redacted(original)
+        ):
             return
         self._remember(original, room_id)
         message = self._message(original, room_id)
         if message.edited_at is not None or message.edit_updated_at is not None:
-            self._hub.emit_edit(
-                self.key, room_id, target, message.text, message.edited_at,
-                edit_updated_at=message.edit_updated_at,
-                edit_allowed=message.edit_allowed, message=message.to_dict(),
+            self._publish_change(
+                room_id,
+                partial(
+                    self._hub.emit_edit, self.key, room_id, target, message.text,
+                    message.edited_at, edit_updated_at=message.edit_updated_at,
+                    edit_allowed=message.edit_allowed, message=message.to_dict(),
+                ),
             )
 
     def _apply_reactions(self, room_id: str, events: list[Any]) -> set[str]:
@@ -1275,7 +1334,7 @@ class MatrixModule(MessengerModule):
         event_id = event.get("event_id")
         if not event_id:
             return
-        if self._hub.is_deleted(self.key, room_id, event_id):
+        if self._is_deleted(room_id, event_id):
             event = {
                 key: event[key]
                 for key in ("event_id", "sender", "type", "origin_server_ts")
@@ -1426,7 +1485,9 @@ class MatrixModule(MessengerModule):
         reply: dict[str, Any] | None = None
         if reply_id:
             quoted = self._events.get(reply_id)
-            deleted = self._hub.is_deleted(self.key, room_id, reply_id)
+            if quoted and quoted.get("room_id") != room_id:
+                quoted = None
+            deleted = self._is_deleted(room_id, reply_id)
             reply = {
                 "id": reply_id,
                 "text": self._preview(quoted) if quoted and not deleted else "",
@@ -1496,7 +1557,7 @@ class MatrixModule(MessengerModule):
             edited_at=_iso(edit_stamp) if replacement else None,
             edit_updated_at=_iso(max(restoration, edit_stamp)) if restoration else None,
             delete_allowed=self._can_delete(event, room),
-            deleted=self._hub.is_deleted(self.key, room_id, event_id) or None,
+            deleted=self._is_deleted(room_id, event_id) or None,
             edit_allowed=bool(
                 out and self.user_id and room
                 and room.encrypted is False and not room.invite
@@ -1663,7 +1724,7 @@ class MatrixModule(MessengerModule):
             and (
                 not _is_edit_or_redacted(e)
                 or (
-                    self._hub.is_deleted(self.key, room_id, e.get("event_id", ""))
+                    self._is_deleted(room_id, e.get("event_id", ""))
                     and not self._redacted_edits.get(
                         (room_id, cast(str, e.get("event_id")))
                     )
@@ -2194,7 +2255,9 @@ class MatrixModule(MessengerModule):
             f"/_matrix/client/v3/rooms/{self._r(chat_id)}/read_markers",
             json_body={"m.fully_read": event_id, "m.read": event_id},
         )
-        room.unread = 0
+        # A newer sync may have arrived while the receipt was in flight.
+        if event_id == (room.read_event_id or (room.last_event or {}).get("event_id")):
+            room.unread = 0
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message (authenticated media)."""
