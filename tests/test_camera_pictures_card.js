@@ -723,6 +723,13 @@ test("syncDoorbellPicture hides and re-enables button on an open ring window", (
   assert.equal(dock._doorbell.take_pictures, true);
   assert.equal(btn.hidden, false);
   assert.equal(sectionEl.hidden, false);
+
+  // Absent can_picture capability must keep capture hidden even if take_pictures is true
+  dock._doorbell = { profile_id: "bell1", take_pictures: true };
+  fn.call(dock, [{ id: "bell1", take_pictures: true }]);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
 });
 
 test("caBindCameraPicture unlocks buttons after aborted capture or failed preview URL", async () => {
@@ -949,4 +956,81 @@ test("caOpenPicturesDialog snapshots delete set, ignores stale filter responses,
   const delMsg = wsCalls.find((c) => c.type === "chatassistant/camera_pictures_delete");
   assert.deepEqual([...delMsg.filenames], ["cam_1.jpg"]);
   assert.equal(clickedDownload, false);
+});
+
+test("caBindCameraPicture does not promote second image until decode succeeds", async () => {
+  const makeEl = (id = "") => ({
+    id,
+    hidden: true,
+    disabled: false,
+    src: "",
+    innerHTML: "",
+    dataset: {},
+    style: {},
+    onclick: null,
+  });
+  const btn = makeEl("cameraTakePicture");
+  const box = makeEl("cameraPictureResult");
+  const thumb = makeEl("cameraPictureThumb");
+  const viewBtn = makeEl("cameraPictureView");
+  const sendBtn = makeEl("cameraPictureSend");
+  const rootMap = {
+    "#cameraTakePicture": btn,
+    "#cameraPictureResult": box,
+    "#cameraPictureThumb": thumb,
+    "#cameraPictureView": viewBtn,
+    "#cameraPictureSend": sendBtn,
+  };
+  const root = { querySelector: (sel) => rootMap[sel] || null };
+  let count = 0;
+  let rejectDecode;
+  const toasts = [];
+  class FakeImage {
+    set src(url) {
+      this._src = url;
+    }
+    decode() {
+      if (this._src.includes("cam_2")) {
+        return new Promise((_res, rej) => { rejectDecode = rej; });
+      }
+      return Promise.resolve();
+    }
+  }
+  const hass = {
+    async callWS() {
+      count += 1;
+      return { filename: `cam_${count}.jpg`, url: `/api/chatassistant/snapshot/cam_${count}.jpg`, timestamp: count };
+    },
+  };
+  const context = {
+    Image: FakeImage,
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast: (_r, msg) => toasts.push(msg),
+    caDialog: async () => false,
+    caSignedUrls: () => ({ get: async (_h, url) => `${url}?sig=1` }),
+    document: { createElement: () => makeEl("dialog") },
+  };
+  const { caBindCameraPicture } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPicture })`,
+    context,
+  );
+  caBindCameraPicture(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getProfileId: () => "cam1",
+    shadowRoot: { append() {}, querySelector: () => null, querySelectorAll: () => [] },
+  });
+
+  await btn.onclick();
+  assert.equal(thumb.dataset.filename, "cam_1.jpg");
+  const second = btn.onclick();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(thumb.dataset.filename, "cam_1.jpg", "cam_2 must not replace preview before decode");
+  rejectDecode(new Error("decode failed"));
+  await second;
+  assert.equal(thumb.dataset.filename, "cam_1.jpg");
+  assert.equal(thumb.src, "/api/chatassistant/snapshot/cam_1.jpg?sig=1");
+  assert.equal(toasts.length, 1);
+  assert.equal(btn.disabled, false);
 });

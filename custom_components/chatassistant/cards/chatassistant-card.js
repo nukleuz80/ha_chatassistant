@@ -9170,13 +9170,14 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
       });
       const labels = {
         sent: caT('Gesendet'),
+        submitted: caT('Übergeben'),
         failed: caT('Fehlgeschlagen'),
         unsupported: caT('Nicht unterstützt'),
       };
       for (const item of res?.results || []) {
         const el = [...dialog.querySelectorAll('[data-target-status]')].find((n) => n.dataset.targetStatus === item.target);
         if (el) el.textContent = labels[item.status] || item.status;
-        if (item.status === 'sent') {
+        if (item.status === 'sent' || item.status === 'submitted') {
           const box = boxes.find((b) => b.value === item.target);
           if (box) {
             box.checked = false;
@@ -9192,6 +9193,21 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
     }
   };
   dialog.showModal?.();
+}
+
+async function caPreloadImage(url) {
+  if (typeof Image !== 'function') return true;
+  const probe = new Image();
+  probe.src = url;
+  if (typeof probe.decode === 'function') {
+    await probe.decode();
+    return true;
+  }
+  await new Promise((resolve, reject) => {
+    probe.onload = resolve;
+    probe.onerror = () => reject(new Error('unreadable'));
+  });
+  return true;
 }
 
 function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadowRoot }) {
@@ -9252,6 +9268,7 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
     try {
       const res = await hass.callWS({ type: 'chatassistant/camera_picture', station_id: stationId, profile_id: profileId });
       const signed = await caSignedUrls(hass).get(hass, res.url, 3600);
+      await caPreloadImage(signed);
       if (seq !== captureSeq || getProfileId() !== profileId || getStationId() !== stationId) return;
       last = { filename: res.filename, url: res.url, signed, stationId, profileId };
       if (thumb) {
@@ -11110,7 +11127,7 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
-          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false),
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture),
           pictureHidden: this._doorbell.take_pictures === false,
         })}
         <div class="doorbell-actions">
@@ -11141,7 +11158,7 @@ class ChatAssistantDock extends HTMLElement {
     if (typeof match.take_pictures === 'boolean') {
       this._doorbell.take_pictures = match.take_pictures;
     }
-    const allowed = Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false;
+    const allowed = Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture) && this._doorbell.take_pictures !== false;
     const btn = this.shadowRoot?.getElementById?.('cameraTakePicture');
     const box = this.shadowRoot?.getElementById?.('cameraPictureResult');
     if (btn) {
@@ -41703,6 +41720,7 @@ function caEnTexts() {
     'Bitte kurz warten, bevor du das nächste Bild aufnimmst.': 'Please wait a moment before taking the next picture.',
     'Bild konnte nicht aufgenommen werden.': 'Could not take picture.',
     'Bild konnte nicht geladen werden.': 'Could not load picture.',
+    'Übergeben': 'Submitted',
     'Gesendet': 'Sent',
     'Fehlgeschlagen': 'Failed',
     'Nicht unterstützt': 'Not supported',

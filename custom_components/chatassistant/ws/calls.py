@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -1927,31 +1927,40 @@ async def ws_camera_picture(
             connection.send_error(msg["id"], "unloaded", "Integration is unloading")
             return
         picture_id = uuid.uuid4().hex
+        filename: str | None = None
+        removed: list[str] = []
         write = hass.async_add_executor_job(
             lambda: save_cam_snapshot(hass, picture_id, image_bytes, keep_names=kept)
         )
         try:
             filename, url, removed = await asyncio.shield(write)
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                await hass.async_add_executor_job(delete_snapshot, hass, filename)
+                if removed:
+                    await manager.snapshot_index.async_remove_many(removed)
+                connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+                return
+            timestamp = time.time()
+            await manager.snapshot_index.async_add(
+                filename, profile.id, "manual", timestamp
+            )
+            if removed:
+                await manager.snapshot_index.async_remove_many(removed)
         except asyncio.CancelledError:
             done = await asyncio.gather(write, return_exceptions=True)
             if done and isinstance(done[0], tuple):
                 saved_name, _saved_url, saved_removed = done[0]
-                await hass.async_add_executor_job(delete_snapshot, hass, saved_name)
-                if saved_removed:
-                    await manager.snapshot_index.async_remove_many(saved_removed)
-            raise
-        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
-            await hass.async_add_executor_job(delete_snapshot, hass, filename)
-            if removed:
-                await manager.snapshot_index.async_remove_many(removed)
+                filename = saved_name
+                removed = list(saved_removed)
+            if filename is not None:
+                await asyncio.shield(
+                    hass.async_add_executor_job(delete_snapshot, hass, filename)
+                )
+                await asyncio.shield(
+                    manager.snapshot_index.async_remove_many([filename, *removed])
+                )
             connection.send_error(msg["id"], "unloaded", "Integration is unloading")
-            return
-        timestamp = time.time()
-        await manager.snapshot_index.async_add(
-            filename, profile.id, "manual", timestamp
-        )
-        if removed:
-            await manager.snapshot_index.async_remove_many(removed)
+            raise
         manager._camera_picture_hashes[lock_key] = digest
         connection.send_result(
             msg["id"],
@@ -2165,7 +2174,13 @@ async def ws_camera_picture_send(
                     results.append(
                         {
                             "target": target,
-                            "status": "failed" if sent is False else "sent",
+                            "status": (
+                                "failed"
+                                if sent is False
+                                else "sent"
+                                if sent is True
+                                else "submitted"
+                            ),
                         }
                     )
             elif target in allowed_chats:
@@ -2313,37 +2328,37 @@ async def ws_camera_picture_settings(
         )
         return
     cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
-    cam_raw: dict[str, Any] | None = next(
+    standalone_raw: dict[str, Any] | None = next(
         (c for c in cameras if c.get("id") == profile_id), None
     )
-    cam_mem: dict[str, Any] | None = next(
+    standalone_mem: dict[str, Any] | None = next(
         (c for c in manager.cameras if c.get("id") == profile_id), None
     )
     if (
-        cam_raw is None
-        or cam_mem is None
-        or cam_mem["camera_entity"] in linked_entities
+        standalone_raw is None
+        or standalone_mem is None
+        or standalone_mem["camera_entity"] in linked_entities
         or not connection.user.permissions.check_entity(
-            cam_mem["camera_entity"], POLICY_READ
+            standalone_mem["camera_entity"], POLICY_READ
         )
     ):
         connection.send_error(msg["id"], "not_found", "Camera profile not available")
         return
-    take_val = cam_mem.get("take_pictures") is not False
+    take_val = standalone_mem.get("take_pictures") is not False
     if "take_pictures" in msg:
         take_val = bool(msg["take_pictures"])
-        _set_take_pictures(cam_raw, take_val)
+        _set_take_pictures(standalone_raw, take_val)
     new_options = {**entry.options, CONF_CAMERAS: cameras}
     if new_options != entry.options:
         if entry.update_listeners:
             manager.skip_next_reload()
         hass.config_entries.async_update_entry(entry, options=new_options)
-    _set_take_pictures(cam_mem, take_val)
+    _set_take_pictures(standalone_mem, take_val)
     for station_id in manager._local_ids():
         manager.send_to_station(station_id, {"event_type": "cameras_updated"})
     connection.send_result(
         msg["id"],
-        {"take_pictures": cam_mem.get("take_pictures") is not False},
+        {"take_pictures": standalone_mem.get("take_pictures") is not False},
     )
 
 
@@ -2523,9 +2538,8 @@ async def ws_camera_picture_keep(
     if meta is not None and meta["profile_id"] in hidden_ids:
         connection.send_error(msg["id"], "not_found", "Picture not available")
         return
-    disk_files = await hass.async_add_executor_job(list_cam_and_door_files, hass)
-    existing_names = {name for name, _, _ in disk_files}
-    if filename not in existing_names:
+    exists = await hass.async_add_executor_job(path.is_file)
+    if not exists:
         connection.send_error(msg["id"], "not_found", "Picture not available")
         return
     if meta is None:
@@ -2536,9 +2550,20 @@ async def ws_camera_picture_keep(
             "ring" if filename.startswith("door_") else "manual",
             stat_mtime,
         )
+
+    async def _check_live(names: Iterable[str]) -> set[str]:
+        def _live() -> set[str]:
+            return {
+                name
+                for name in names
+                if (cand := snapshot_path(hass, name)) is not None and cand.is_file()
+            }
+
+        return await hass.async_add_executor_job(_live)
+
     try:
         updated = await manager.snapshot_index.async_set_kept(
-            filename, bool(msg["kept"]), existing_names=existing_names
+            filename, bool(msg["kept"]), exists_check=_check_live
         )
     except ValueError:
         connection.send_error(
@@ -2578,9 +2603,12 @@ async def ws_camera_pictures_delete(
     if task is not None:
         manager._camera_picture_tasks.add(task)
     deleted: list[str] = []
+    pending: asyncio.Future[bool] | None = None
+    pending_name: str | None = None
+    cancelled = False
     try:
         for filename in msg["filenames"]:
-            if manager._camera_picture_gen != gen:
+            if manager._camera_picture_closing or manager._camera_picture_gen != gen:
                 break
             if (
                 not filename.startswith(("cam_", "door_"))
@@ -2590,16 +2618,29 @@ async def ws_camera_pictures_delete(
             meta = await manager.snapshot_index.async_get(filename)
             if meta is not None and meta["profile_id"] in hidden_ids:
                 continue
-            if await hass.async_add_executor_job(delete_snapshot, hass, filename):
+            pending_name = filename
+            pending = hass.async_add_executor_job(delete_snapshot, hass, filename)
+            ok = await asyncio.shield(pending)
+            pending = None
+            pending_name = None
+            if ok:
                 deleted.append(filename)
+    except asyncio.CancelledError:
+        cancelled = True
+        if pending is not None and pending_name is not None:
+            done = await asyncio.gather(pending, return_exceptions=True)
+            if done and done[0] is True:
+                deleted.append(pending_name)
     finally:
         if task is not None:
             manager._camera_picture_tasks.discard(task)
     if deleted:
-        await manager.snapshot_index.async_remove_many(deleted)
+        await asyncio.shield(manager.snapshot_index.async_remove_many(deleted))
     connection.send_result(
         msg["id"], {"deleted": deleted, "count": len(deleted)}
     )
+    if cancelled:
+        raise asyncio.CancelledError
 
 
 @ws_decorators.websocket_command(

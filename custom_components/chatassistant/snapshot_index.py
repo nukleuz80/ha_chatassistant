@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import TypedDict
 
 from homeassistant.core import HomeAssistant
@@ -132,23 +132,25 @@ class SnapshotIndex:
         filename: str,
         kept: bool,
         *,
-        existing_names: set[str] | None = None,
+        exists_check: Callable[[Iterable[str]], Awaitable[set[str]]] | None = None,
     ) -> bool:
         """Protect or unprotect a picture, respecting the CAM_KEEP_MAX limit."""
         async with self._lock:
             entries = await self._load()
-            if existing_names is not None:
-                stale = [name for name in entries if name not in existing_names]
-                if stale:
-                    for name in stale:
-                        entries.pop(name, None)
-                    await self._save()
             entry = entries.get(filename)
             if entry is None:
                 return False
             if kept and not entry["kept"]:
-                kept_count = sum(1 for item in entries.values() if item["kept"])
-                if kept_count >= CAM_KEEP_MAX:
+                kept_names = [name for name, item in entries.items() if item["kept"]]
+                if len(kept_names) >= CAM_KEEP_MAX and exists_check is not None:
+                    live = await exists_check(kept_names)
+                    stale = [name for name in kept_names if name not in live]
+                    if stale:
+                        for name in stale:
+                            entries.pop(name, None)
+                        await self._save()
+                        kept_names = [name for name in kept_names if name in live]
+                if len(kept_names) >= CAM_KEEP_MAX:
                     raise ValueError("keep_limit")
             entry["kept"] = kept
             await self._save()
