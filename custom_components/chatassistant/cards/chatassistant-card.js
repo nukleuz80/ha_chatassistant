@@ -8960,6 +8960,9 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
       ${doorbell ? `<div class="ca-set-row">${caT('Beim Klingeln ein Bild aufnehmen')}
         <ha-switch id="cameraToggleRingPicture" ${ringPicture ? 'checked' : ''} aria-label="${caT('Beim Klingeln ein Bild aufnehmen')}"></ha-switch>
       </div>` : ''}
+      <button type="button" class="chip-btn" id="cameraManagePictures" style="width:100%;min-height:44px;margin-top:6px">
+        <ha-icon icon="mdi:image-multiple"></ha-icon>${caT('Bilder')}
+      </button>
     </section>` : ''}
     <section>
       <div class="ca-section-title">${doorbell || say ? caT('Gegensprechen') : caT('Zuhören')}
@@ -9360,6 +9363,306 @@ function caBindCameraPictureSettings(root, { getHass, getStationId, getCamera, s
   };
   bind(root.querySelector('#cameraToggleTakePictures'), 'take_pictures');
   bind(root.querySelector('#cameraToggleRingPicture'), 'ring_picture');
+}
+
+function caFormatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function caDayLabel(ts) {
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (day === today) return caT('Heute');
+  if (day === today - 86400000) return caT('Gestern');
+  return d.toLocaleDateString();
+}
+
+async function caOpenPicturesDialog({ hass, shadowRoot, stationId, initialProfileId = '' }) {
+  if (!hass || !stationId || !shadowRoot) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ca-modal ca-pictures-modal';
+  dialog.style.cssText = 'max-width:760px;width:calc(100vw - 24px);max-height:90vh;overflow-x:hidden;box-sizing:border-box;';
+  dialog.innerHTML = `<div class="modal-head">
+      <h3>${caT('Bilder')}</h3>
+      <button type="button" class="modal-close" aria-label="${caT('Schließen')}" style="min-width:44px;min-height:44px"><ha-icon icon="mdi:close"></ha-icon></button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;overflow-x:hidden;">
+      <div id="picsStats" style="font-size:0.88em;opacity:0.85;"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <select id="picsFilterCam" aria-label="${caT('Kamera')}" style="min-height:44px;flex:1 1 140px;"></select>
+        <select id="picsFilterKind" aria-label="${caT('Art')}" style="min-height:44px;flex:1 1 120px;">
+          <option value="">${caT('Alle Arten')}</option>
+          <option value="ring">${caT('Klingeln')}</option>
+          <option value="manual">${caT('Von Hand')}</option>
+        </select>
+        <button type="button" class="chip-btn" id="picsSelectBtn" style="min-height:44px">${caT('Auswählen')}</button>
+        <button type="button" class="chip-btn" id="picsDeleteSelBtn" style="min-height:44px" hidden>${caT('Ausgewählte löschen')}</button>
+      </div>
+      <div id="picsGrid" style="display:flex;flex-direction:column;gap:12px;"></div>
+      <button type="button" class="chip-btn" id="picsMoreBtn" style="min-height:44px;align-self:center;" hidden>${caT('Mehr laden')}</button>
+    </div>`;
+
+  let items = [];
+  let stats = null;
+  let cameras = [];
+  let hasMore = false;
+  let selectMode = false;
+  const selected = new Set();
+  let filterCam = initialProfileId || '';
+  let filterKind = '';
+  let loadSeq = 0;
+  const thumbCache = new Map();
+  const signer = caSignedUrls(hass);
+
+  const close = () => { dialog.close?.(); dialog.remove?.(); };
+  dialog.querySelector('.modal-close').onclick = close;
+  dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+
+  const statsEl = dialog.querySelector('#picsStats');
+  const camSel = dialog.querySelector('#picsFilterCam');
+  const kindSel = dialog.querySelector('#picsFilterKind');
+  const selectBtn = dialog.querySelector('#picsSelectBtn');
+  const delSelBtn = dialog.querySelector('#picsDeleteSelBtn');
+  const gridEl = dialog.querySelector('#picsGrid');
+  const moreBtn = dialog.querySelector('#picsMoreBtn');
+
+  const updateStats = () => {
+    if (!stats) return;
+    if (stats.retention_days > 0) {
+      statsEl.textContent = caT('{0} Bilder · {1} · {2}/{3} behalten · Löschung nach {4} Tagen',
+        stats.total_count, caFormatBytes(stats.total_bytes), stats.kept_count, stats.keep_max, stats.retention_days);
+    } else {
+      statsEl.textContent = caT('{0} Bilder · {1} · {2}/{3} behalten · Keine zeitliche Löschung',
+        stats.total_count, caFormatBytes(stats.total_bytes), stats.kept_count, stats.keep_max);
+    }
+  };
+
+  const updateDelBtn = () => {
+    delSelBtn.hidden = !selectMode || selected.size === 0;
+    delSelBtn.textContent = `${caT('Löschen')} (${selected.size})`;
+  };
+
+  const renderFilters = () => {
+    const prev = filterCam;
+    camSel.innerHTML = `<option value="">${caT('Alle Kameras')}</option>` + cameras.map((c) =>
+      `<option value="${caEscape(c.id)}" ${c.id === prev ? 'selected' : ''}>${caEscape(c.name)}</option>`
+    ).join('');
+  };
+
+  const openLarge = async (idx) => {
+    if (idx < 0 || idx >= items.length) return;
+    const item = items[idx];
+    const overlay = document.createElement('dialog');
+    overlay.className = 'ca-modal ca-picture-large';
+    overlay.style.cssText = 'max-width:720px;width:calc(100vw - 24px);box-sizing:border-box;overflow-x:hidden;';
+    const dt = new Date(item.timestamp * 1000).toLocaleString();
+    overlay.innerHTML = `<div class="modal-head">
+        <div><strong>${caEscape(item.camera_name)}</strong><div style="font-size:0.82em;opacity:0.8;">${caEscape(dt)}</div></div>
+        <button type="button" class="modal-close" aria-label="${caT('Schließen')}" style="min-width:44px;min-height:44px"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;align-items:center;">
+        <img id="picLargeImg" alt="${caEscape(item.camera_name)}" style="max-width:100%;max-height:60vh;border-radius:8px;object-fit:contain;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;">
+          <button type="button" class="chip-btn" id="picPrev" style="min-height:44px" ${idx === 0 ? 'disabled' : ''}>${caT('Zurück')}</button>
+          <button type="button" class="chip-btn" id="picNext" style="min-height:44px" ${idx >= items.length - 1 ? 'disabled' : ''}>${caT('Weiter')}</button>
+          <button type="button" class="chip-btn" id="picSend" style="min-height:44px">${caT('Senden')}</button>
+          <button type="button" class="chip-btn" id="picDown" style="min-height:44px">${caT('Herunterladen')}</button>
+          <button type="button" class="chip-btn" id="picKeep" style="min-height:44px">${item.kept ? caT('Nicht behalten') : caT('Behalten')}</button>
+          <button type="button" class="chip-btn" id="picDel" style="min-height:44px">${caT('Löschen')}</button>
+        </div>
+      </div>`;
+    const closeLarge = () => { overlay.close?.(); overlay.remove?.(); };
+    overlay.querySelector('.modal-close').onclick = closeLarge;
+    overlay.addEventListener('cancel', (e) => { e.preventDefault(); closeLarge(); });
+    shadowRoot.append(overlay);
+    overlay.showModal?.();
+    const fullUrl = await signer.get(hass, item.url, 3600);
+    const imgEl = overlay.querySelector('#picLargeImg');
+    if (imgEl) imgEl.src = fullUrl;
+    overlay.querySelector('#picPrev').onclick = () => { closeLarge(); void openLarge(idx - 1); };
+    overlay.querySelector('#picNext').onclick = () => { closeLarge(); void openLarge(idx + 1); };
+    overlay.querySelector('#picSend').onclick = () => {
+      void caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId: item.profile_id, filename: item.filename });
+    };
+    overlay.querySelector('#picDown').onclick = async () => {
+      try {
+        const resp = await fetch(fullUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = item.filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } catch {
+        caToast(shadowRoot, caT('Herunterladen fehlgeschlagen.'), 'error');
+      }
+    };
+    overlay.querySelector('#picKeep').onclick = async () => {
+      try {
+        const res = await hass.callWS({
+          type: 'chatassistant/camera_picture_keep',
+          station_id: stationId,
+          filename: item.filename,
+          kept: !item.kept,
+        });
+        item.kept = Boolean(res.kept);
+        closeLarge();
+        await load(true);
+      } catch (err) {
+        const msg = err?.code === 'keep_limit'
+          ? caT('Maximal {0} behaltene Bilder erreicht.', stats?.keep_max || 50)
+          : caT('Einstellung konnte nicht gespeichert werden.');
+        caToast(shadowRoot, msg, 'error');
+      }
+    };
+    overlay.querySelector('#picDel').onclick = async () => {
+      const ok = await caDialog(shadowRoot, {
+        title: caT('Bild löschen?'),
+        message: caT('Dieses Bild wird unwiderruflich gelöscht.'),
+        confirmText: caT('Löschen'),
+        cancelText: caT('Abbrechen'),
+      });
+      if (!ok) return;
+      await hass.callWS({
+        type: 'chatassistant/camera_pictures_delete',
+        station_id: stationId,
+        filenames: [item.filename],
+      });
+      closeLarge();
+      await load(true);
+    };
+  };
+
+  const syncSelectionUi = () => {
+    gridEl.querySelectorAll?.('.ca-pic-tile').forEach((tile) => {
+      const cb = tile.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      cb.hidden = !selectMode;
+      cb.checked = selected.has(tile.dataset?.filename || '');
+    });
+  };
+
+  const renderGrid = () => {
+    if (!items.length) {
+      gridEl.innerHTML = `<p style="opacity:0.75;">${caT('Keine Bilder vorhanden.')}</p>`;
+      return;
+    }
+    const groups = new Map();
+    items.forEach((item, idx) => {
+      const label = caDayLabel(item.timestamp);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push({ item, idx });
+    });
+    gridEl.innerHTML = '';
+    for (const [day, entries] of groups) {
+      const sec = document.createElement('section');
+      sec.innerHTML = `<div class="ca-section-title">${caEscape(day)}</div>`;
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;';
+      for (const { item, idx } of entries) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'ca-pic-tile';
+        if (card.dataset) card.dataset.filename = item.filename;
+        card.style.cssText = 'position:relative;padding:0;border:1px solid var(--divider-color,#444);border-radius:8px;overflow:hidden;background:var(--card-background-color,#1c1c1c);color:var(--primary-text-color,#fff);text-align:left;min-height:110px;cursor:pointer;';
+        const timeStr = new Date(item.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const isSel = selected.has(item.filename);
+        card.innerHTML = `<img alt="${caEscape(item.camera_name)}" loading="lazy" style="width:100%;height:84px;object-fit:cover;display:block;">
+          ${item.kept ? `<span style="position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.65);color:#ffd54f;border-radius:4px;padding:1px 4px;font-size:11px;">★</span>` : ''}
+          <input type="checkbox" ${isSel ? 'checked' : ''} ${selectMode ? '' : 'hidden'} aria-label="${caEscape(item.filename)}" style="position:absolute;top:4px;left:4px;width:22px;height:22px;pointer-events:none;">
+          <div style="padding:4px 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${caEscape(item.camera_name)} · ${caEscape(timeStr)}</div>`;
+        const img = card.querySelector('img');
+        const cached = thumbCache.get(item.thumb_url);
+        if (cached) {
+          if (img) img.src = cached;
+        } else {
+          void signer.get(hass, item.thumb_url, 3600).then((u) => {
+            thumbCache.set(item.thumb_url, u);
+            if (img) img.src = u;
+          });
+        }
+        card.onclick = () => {
+          if (selectMode) {
+            if (selected.has(item.filename)) selected.delete(item.filename);
+            else selected.add(item.filename);
+            updateDelBtn();
+            const cb = card.querySelector('input[type="checkbox"]');
+            if (cb) cb.checked = selected.has(item.filename);
+          } else {
+            void openLarge(idx);
+          }
+        };
+        grid.append(card);
+      }
+      sec.append(grid);
+      gridEl.append(sec);
+    }
+  };
+
+  const load = async (reset = false) => {
+    const seq = ++loadSeq;
+    const offset = reset ? 0 : items.length;
+    const msg = {
+      type: 'chatassistant/camera_pictures',
+      station_id: stationId,
+      offset,
+      limit: 24,
+    };
+    if (filterCam) msg.profile_id = filterCam;
+    if (filterKind) msg.kind = filterKind;
+    const res = await hass.callWS(msg);
+    if (seq !== loadSeq) return;
+    if (reset) items = res.items || [];
+    else items = [...items, ...(res.items || [])];
+    stats = res.stats || stats;
+    cameras = res.cameras || cameras;
+    hasMore = Boolean(res.has_more);
+    moreBtn.hidden = !hasMore;
+    renderFilters();
+    updateStats();
+    updateDelBtn();
+    renderGrid();
+  };
+
+  camSel.onchange = () => { filterCam = camSel.value; void load(true); };
+  kindSel.onchange = () => { filterKind = kindSel.value; void load(true); };
+  selectBtn.onclick = () => {
+    selectMode = !selectMode;
+    if (!selectMode) selected.clear();
+    selectBtn.textContent = selectMode ? caT('Abbrechen') : caT('Auswählen');
+    updateDelBtn();
+    syncSelectionUi();
+  };
+  delSelBtn.onclick = async () => {
+    const toDelete = [...selected];
+    if (!toDelete.length) return;
+    const ok = await caDialog(shadowRoot, {
+      title: caT('{0} Bilder löschen?', toDelete.length),
+      message: caT('{0} ausgewählte Bilder werden unwiderruflich gelöscht.', toDelete.length),
+      confirmText: caT('Löschen'),
+      cancelText: caT('Abbrechen'),
+    });
+    if (!ok) return;
+    await hass.callWS({
+      type: 'chatassistant/camera_pictures_delete',
+      station_id: stationId,
+      filenames: toDelete,
+    });
+    toDelete.forEach((f) => selected.delete(f));
+    selectMode = false;
+    selectBtn.textContent = caT('Auswählen');
+    await load(true);
+  };
+  moreBtn.onclick = () => { void load(false); };
+
+  shadowRoot.append(dialog);
+  dialog.showModal?.();
+  await load(true);
 }
 
 function caBindCameraSpeech(view, talk, hass, stationId, root) {
@@ -26818,6 +27121,17 @@ class ChatAssistantCard extends HTMLElement {
         this._rt?.refreshCameras();
       },
     });
+    const manageBtn = root.querySelector('#cameraManagePictures');
+    if (manageBtn) {
+      manageBtn.onclick = () => {
+        void caOpenPicturesDialog({
+          hass: this._hass,
+          shadowRoot: this.shadowRoot,
+          stationId: this._stationId,
+          initialProfileId: view.camera.id,
+        });
+      };
+    }
     if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
     if (ring) ring.onclick = () => this._ringCamera(view, ring);
@@ -29541,6 +29855,11 @@ class ChatAssistantCard extends HTMLElement {
         </div>
         ${this._hass && this._hass.user && this._hass.user.is_admin ? `
           <div class="ca-set-row">
+            <ha-icon icon="mdi:image-multiple"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Bilder')}</div><small>${caT('Gespeicherte Kamera- und Klingelbilder verwalten')}</small></div>
+            <button type="button" class="chip-btn" id="btnOpenPicturesModal">${caT('Öffnen')}</button>
+          </div>
+          <div class="ca-set-row">
             <ha-icon icon="mdi:cog-transfer-outline"></ha-icon>
             <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
             <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
@@ -31258,6 +31577,17 @@ class ChatAssistantCard extends HTMLElement {
           caSetRingStyle(caRingStyle() === 'full' ? 'card' : 'full');
           btnRingStyle.textContent = caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild');
           this.shadowRoot.getElementById('ringStyleDescription').textContent = this._ringStyleDescription();
+        };
+      }
+
+      const btnOpenPictures = this.shadowRoot.getElementById('btnOpenPicturesModal');
+      if (btnOpenPictures) {
+        btnOpenPictures.onclick = () => {
+          void caOpenPicturesDialog({
+            hass: this._hass,
+            shadowRoot: this.shadowRoot,
+            stationId: this._stationId,
+          });
         };
       }
 
@@ -41351,6 +41681,31 @@ function caEnTexts() {
     'Bilder aufnehmen': 'Take pictures',
     'Beim Klingeln ein Bild aufnehmen': 'Take a picture on a ring',
     'Einstellung konnte nicht gespeichert werden.': 'Could not save setting.',
+    'Bilder': 'Pictures',
+    'Gespeicherte Kamera- und Klingelbilder verwalten': 'Manage stored camera and doorbell pictures',
+    'Alle Kameras': 'All cameras',
+    'Art': 'Kind',
+    'Alle Arten': 'All kinds',
+    'Klingeln': 'Ring',
+    'Von Hand': 'By hand',
+    'Auswählen': 'Select',
+    'Ausgewählte löschen': 'Delete selected',
+    'Mehr laden': 'Load more',
+    'Heute': 'Today',
+    'Gestern': 'Yesterday',
+    'Weiter': 'Next',
+    'Herunterladen': 'Download',
+    'Behalten': 'Keep',
+    'Nicht behalten': 'Unkeep',
+    'Herunterladen fehlgeschlagen.': 'Download failed.',
+    'Maximal {0} behaltene Bilder erreicht.': 'Maximum of {0} kept pictures reached.',
+    'Bild löschen?': 'Delete picture?',
+    'Dieses Bild wird unwiderruflich gelöscht.': 'This picture will be permanently deleted.',
+    '{0} Bilder löschen?': 'Delete {0} pictures?',
+    '{0} ausgewählte Bilder werden unwiderruflich gelöscht.': '{0} selected pictures will be permanently deleted.',
+    'Keine Bilder vorhanden.': 'No pictures available.',
+    '{0} Bilder · {1} · {2}/{3} behalten · Löschung nach {4} Tagen': '{0} pictures · {1} · {2}/{3} kept · removed after {4} days',
+    '{0} Bilder · {1} · {2}/{3} behalten · Keine zeitliche Löschung': '{0} pictures · {1} · {2}/{3} kept · No time-based deletion',
     'Bild wird aufgenommen …': 'Taking picture …',
     'Die Kamera liefert kein aktuelles Bild.': 'The camera gives no current picture.',
     'Kamerabild': 'Camera picture',

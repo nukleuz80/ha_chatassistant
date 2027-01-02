@@ -707,6 +707,126 @@ async def test_camera_picture_toggles_in_options_flow(hass: HomeAssistant) -> No
     assert saved_cam["take_pictures"] is False
 
 
+async def test_camera_pictures_manage_list_thumb_keep_and_bulk_delete(
+    hass: HomeAssistant,
+    hass_ws_client,
+    hass_client,
+    hass_read_only_access_token: str,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from custom_components.chatassistant.const import (
+        CAM_KEEP_MAX,
+        CONF_SNAPSHOT_RETENTION_DAYS,
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={CONF_SNAPSHOT_RETENTION_DAYS: 21},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_mgr",
+            "name": "FrontMgr",
+            "kind": "doorbell",
+            "live": {"camera_entity": "camera.front_mgr"},
+            "enabled": True,
+        }
+    )
+    manager.doorbells.profiles = [prof]
+
+    admin_client = await hass_ws_client(hass)
+    user_client = await hass_ws_client(hass, hass_read_only_access_token)
+    await admin_client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st1", "name": "Admin"})
+    assert (await admin_client.receive_json())["success"]
+    await user_client.send_json({"id": 2, "type": "chatassistant/register", "station_id": "st2", "name": "User"})
+    assert (await user_client.receive_json())["success"]
+
+    jpg = _jpeg_bytes()
+    with patch.object(hass.config, "path", side_effect=tmp_path.joinpath):
+        c1, _, _ = snapshots.save_cam_snapshot(hass, "1" * 32, jpg)
+        d1_url, _ = snapshots.save_door_snapshot_with_pruned(hass, "2" * 32, jpg)
+        d1 = d1_url.rsplit("/", 1)[-1]
+        # Unindexed file on disk (missing index entry)
+        u1, _, _ = snapshots.save_cam_snapshot(hass, "3" * 32, jpg)
+
+        await manager.snapshot_index.async_add(c1, "bell_mgr", "manual", 1000.0)
+        await manager.snapshot_index.async_add(d1, "deleted_cam", "ring", 2000.0)
+
+        # Non-admin rejected for all management commands
+        await user_client.send_json({"id": 3, "type": "chatassistant/camera_pictures", "station_id": "st2"})
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+        await user_client.send_json(
+            {"id": 4, "type": "chatassistant/camera_picture_keep", "station_id": "st2", "filename": c1, "kept": True}
+        )
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+        await user_client.send_json(
+            {"id": 5, "type": "chatassistant/camera_pictures_delete", "station_id": "st2", "filenames": [c1]}
+        )
+        assert (await user_client.receive_json())["error"]["code"] == "unauthorized"
+
+        # Paginated list (limit=2)
+        await admin_client.send_json(
+            {"id": 6, "type": "chatassistant/camera_pictures", "station_id": "st1", "offset": 0, "limit": 2}
+        )
+        res1 = await admin_client.receive_json()
+        assert res1["success"]
+        assert len(res1["result"]["items"]) == 2
+        assert res1["result"]["total"] == 3
+        assert res1["result"]["has_more"] is True
+        assert res1["result"]["stats"]["retention_days"] == 21
+        assert res1["result"]["stats"]["keep_max"] == CAM_KEEP_MAX
+
+        # Filter by kind=ring includes deleted camera picture
+        await admin_client.send_json(
+            {"id": 7, "type": "chatassistant/camera_pictures", "station_id": "st1", "kind": "ring"}
+        )
+        ring_res = await admin_client.receive_json()
+        assert ring_res["success"]
+        assert [i["filename"] for i in ring_res["result"]["items"]] == [d1]
+
+        # Thumbnail preview via HTTP view without writing extra disk files
+        http_client = await hass_client()
+        thumb_resp = await http_client.get(f"/api/chatassistant/snapshot/{c1}?thumb=1")
+        assert thumb_resp.status == 200
+        assert thumb_resp.headers["Cache-Control"] == "no-store"
+        assert thumb_resp.content_type == "image/jpeg"
+        assert len(list(snapshots.snapshot_dir(hass).iterdir())) == 3
+
+        # Keep & keep limit (seed actual files so existence check protects real entries)
+        await admin_client.send_json(
+            {"id": 8, "type": "chatassistant/camera_picture_keep", "station_id": "st1", "filename": u1, "kept": True}
+        )
+        assert (await admin_client.receive_json())["result"] == {"filename": u1, "kept": True}
+        for i in range(CAM_KEEP_MAX - 1):
+            extra_name, _, _ = snapshots.save_cam_snapshot(
+                hass, f"{i + 100:032x}", jpg
+            )
+            await manager.snapshot_index.async_add(
+                extra_name, "bell_mgr", "manual", float(i), kept=True
+            )
+        await admin_client.send_json(
+            {"id": 9, "type": "chatassistant/camera_picture_keep", "station_id": "st1", "filename": c1, "kept": True}
+        )
+        assert (await admin_client.receive_json())["error"]["code"] == "keep_limit"
+
+        # Bulk delete
+        await admin_client.send_json(
+            {"id": 10, "type": "chatassistant/camera_pictures_delete", "station_id": "st1", "filenames": [c1, d1]}
+        )
+        del_res = await admin_client.receive_json()
+        assert del_res["success"]
+        assert del_res["result"]["count"] == 2
+        assert not (tmp_path / c1).exists()
+        assert not (tmp_path / d1).exists()
+
+
 async def test_linked_camera_sync_visibility_and_stale_options_form(
     hass: HomeAssistant, hass_ws_client
 ) -> None:
@@ -1347,6 +1467,115 @@ async def test_send_stops_after_reload_and_deleted_picture(
         res_reload = await client.receive_json()
         assert res_reload["success"]
         assert sent_targets == [["wh1"]]
+
+
+async def test_gallery_visibility_keep_races_missing_files_and_bulk_unload(
+    hass: HomeAssistant, hass_ws_client, tmp_path
+) -> None:
+    """Gallery respects station visibility, async_add preserves kept, missing files free keep limit, bulk delete stops on unload."""
+    from custom_components.chatassistant.const import CAM_KEEP_MAX
+
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    manager = entry.runtime_data.session_manager
+    hidden_prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_hidden",
+            "name": "Hidden",
+            "kind": "doorbell",
+            "enabled": True,
+            "live": {"camera_entity": "camera.hidden"},
+            "presentation": {"target_stations": ["st_other"]},
+        }
+    )
+    vis_prof = doorbell.DoorbellProfile.from_dict(
+        {
+            "id": "bell_vis",
+            "name": "Visible",
+            "kind": "doorbell",
+            "enabled": True,
+            "live": {"camera_entity": "camera.vis"},
+            "presentation": {"target_stations": ["st_vis"]},
+        }
+    )
+    manager.doorbells.profiles = [hidden_prof, vis_prof]
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "chatassistant/register", "station_id": "st_vis", "name": "Vis"})
+    assert (await client.receive_json())["success"]
+
+    jpg = _jpeg_bytes()
+    with patch.object(snapshots, "snapshot_dir", return_value=tmp_path):
+        f_hidden, _, _ = snapshots.save_cam_snapshot(hass, "a" * 32, jpg)
+        f_vis1, _, _ = snapshots.save_cam_snapshot(hass, "b" * 32, jpg)
+        f_vis2, _, _ = snapshots.save_cam_snapshot(hass, "c" * 32, jpg)
+        await manager.snapshot_index.async_add(f_hidden, "bell_hidden", "manual", 100.0)
+        await manager.snapshot_index.async_add(f_vis1, "bell_vis", "manual", 200.0, kept=True)
+        await manager.snapshot_index.async_add(f_vis2, "bell_vis", "manual", 300.0)
+
+        # async_add(..., kept=False) must NOT clear existing kept=True
+        await manager.snapshot_index.async_add(f_vis1, "bell_vis", "manual", 201.0, kept=False)
+        assert (await manager.snapshot_index.async_get(f_vis1))["kept"] is True
+
+        # Station visibility: gallery, keep, and delete exclude hidden camera pictures
+        await client.send_json({"id": 2, "type": "chatassistant/camera_pictures", "station_id": "st_vis"})
+        res = await client.receive_json()
+        assert res["success"]
+        listed = [i["filename"] for i in res["result"]["items"]]
+        assert f_hidden not in listed
+        assert f_vis1 in listed
+
+        await client.send_json(
+            {"id": 3, "type": "chatassistant/camera_picture_keep", "station_id": "st_vis", "filename": f_hidden, "kept": True}
+        )
+        assert (await client.receive_json())["error"]["code"] == "not_found"
+
+        # Missing kept files must not permanently block keep_limit,
+        # and a concurrent capture indexed during keep must NOT lose its index record
+        for i in range(CAM_KEEP_MAX):
+            await manager.snapshot_index.async_add(f"cam_{i:032x}.jpg", "bell_vis", "manual", float(i), kept=True)
+        f_concurrent, _, _ = snapshots.save_cam_snapshot(hass, "d" * 32, jpg)
+        await manager.snapshot_index.async_add(f_concurrent, "bell_vis", "manual", 400.0)
+        await client.send_json(
+            {"id": 4, "type": "chatassistant/camera_picture_keep", "station_id": "st_vis", "filename": f_vis2, "kept": True}
+        )
+        keep_res = await client.receive_json()
+        assert keep_res["success"]
+        assert keep_res["result"] == {"filename": f_vis2, "kept": True}
+        assert await manager.snapshot_index.async_get(f_concurrent) is not None
+
+        # Bulk delete stops after unload
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        deleted_names: list[str] = []
+
+        async def tracked_exec(func, *args):
+            if func is snapshots.delete_snapshot:
+                deleted_names.append(args[1])
+                entered.set()
+                await release.wait()
+            return func(*args)
+
+        with patch.object(hass, "async_add_executor_job", side_effect=tracked_exec):
+            await client.send_json(
+                {
+                    "id": 5,
+                    "type": "chatassistant/camera_pictures_delete",
+                    "station_id": "st_vis",
+                    "filenames": [f_vis1, f_vis2],
+                }
+            )
+            await asyncio.wait_for(entered.wait(), 2)
+            await hass.config_entries.async_unload(entry.entry_id)
+            release.set()
+            del_res = await asyncio.wait_for(client.receive_json(), 2)
+            assert del_res["success"]
+            assert del_res["result"]["deleted"] == [f_vis1]
+        assert len(deleted_names) == 1
+        assert (tmp_path / f_vis2).exists()
 
 
 async def test_capture_outage_mid_loop_and_unload_during_write_and_failed_push(

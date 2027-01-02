@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import TypedDict
 
 from homeassistant.core import HomeAssistant
@@ -92,12 +92,15 @@ class SnapshotIndex:
         """Record or update metadata for one picture file."""
         async with self._lock:
             entries = await self._load()
+            existing = entries.get(filename)
             entry = SnapshotEntry(
                 filename=filename,
                 profile_id=profile_id,
                 kind="ring" if kind == "ring" else "manual",
                 timestamp=float(timestamp),
-                kept=kept,
+                kept=bool(
+                    kept or (existing["kept"] if existing is not None else False)
+                ),
             )
             entries[filename] = entry
             await self._save()
@@ -124,7 +127,13 @@ class SnapshotIndex:
             entries = await self._load()
             return {name for name, item in entries.items() if item["kept"]}
 
-    async def async_set_kept(self, filename: str, kept: bool) -> bool:
+    async def async_set_kept(
+        self,
+        filename: str,
+        kept: bool,
+        *,
+        exists_check: Callable[[Iterable[str]], Awaitable[set[str]]] | None = None,
+    ) -> bool:
         """Protect or unprotect a picture, respecting the CAM_KEEP_MAX limit."""
         async with self._lock:
             entries = await self._load()
@@ -132,8 +141,16 @@ class SnapshotIndex:
             if entry is None:
                 return False
             if kept and not entry["kept"]:
-                kept_count = sum(1 for item in entries.values() if item["kept"])
-                if kept_count >= CAM_KEEP_MAX:
+                kept_names = [name for name, item in entries.items() if item["kept"]]
+                if len(kept_names) >= CAM_KEEP_MAX and exists_check is not None:
+                    live = await exists_check(kept_names)
+                    stale = [name for name in kept_names if name not in live]
+                    if stale:
+                        for name in stale:
+                            entries.pop(name, None)
+                        await self._save()
+                        kept_names = [name for name in kept_names if name in live]
+                if len(kept_names) >= CAM_KEEP_MAX:
                     raise ValueError("keep_limit")
             entry["kept"] = kept
             await self._save()
