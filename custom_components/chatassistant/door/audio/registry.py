@@ -207,11 +207,8 @@ def _build_speaker(
     if reolink_speaker is None:
         raise CameraUnavailableError("camera speaker unavailable")
 
-    def _ensure_loaded() -> None:
-        if find_speaker(hass, spec) is None:
-            raise CameraUnavailableError("camera speaker unavailable")
-
-    return ReolinkAudioSpeaker(hass, reolink_speaker, spec=spec), _ensure_loaded
+    adapter = ReolinkAudioSpeaker(hass, reolink_speaker, spec=spec)
+    return adapter, adapter.ensure_bound
 
 
 async def check_door_audio(

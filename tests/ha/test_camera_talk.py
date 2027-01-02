@@ -1178,3 +1178,105 @@ async def test_reolink_dialog_never_switches_speaker_camera(hass: HomeAssistant)
         ):
             await adapter.play(b"hello", lambda: None)
         run_mock.assert_not_awaited()
+        with (
+            patch.object(reolink, "find_speaker", return_value=replacement),
+            pytest.raises(CameraUnavailableError),
+        ):
+            adapter.ensure_bound()
+
+
+async def test_stream_listener_never_switches_camera_on_reconnect(
+    hass: HomeAssistant,
+) -> None:
+    """Listener aborts reconnect if entry or channel changed; allows same-camera reload."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door.audio import stream
+    from custom_components.chatassistant.door.audio.base import CameraUnavailableError
+
+    entry_a = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_a.add_to_hass(hass)
+    entry_b = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_b.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("camera", "reolink", "cam_uid", config_entry=entry_a)
+    cam_ent_id = reg.async_get_entity_id("camera", "reolink", "cam_uid")
+    assert cam_ent_id is not None
+
+    cam_state = SimpleNamespace(_channel=0)
+    hass.data["camera"] = SimpleNamespace(get_entity=lambda _eid: cam_state)
+    chunk = b"\x00" * stream.PCM_CHUNK_BYTES
+
+    def _make_open(change_fn=None):
+        opens = 0
+
+        @asynccontextmanager
+        async def fake_open(_hass: HomeAssistant, _url: str):
+            nonlocal opens
+            opens += 1
+            reader = asyncio.StreamReader()
+            if opens == 1:
+                reader.feed_data(chunk)
+                reader.feed_eof()
+            else:
+                if change_fn is not None:
+                    change_fn()
+                reader.feed_data(b"\x01" * stream.PCM_CHUNK_BYTES)
+                reader.feed_eof()
+            yield SimpleNamespace(returncode=0, kill=lambda: None, wait=AsyncMock()), reader
+
+        return fake_open
+
+    # 1) Entry changed across reconnect -> abort with CameraUnavailableError
+    def switch_entry() -> None:
+        reg.async_update_entity(cam_ent_id, config_entry_id=entry_b.entry_id)
+
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_entry)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            await listener.next_chunk()
+            with pytest.raises(CameraUnavailableError):
+                await listener.next_chunk()
+        finally:
+            await listener.close()
+
+    # Reset back to entry_a for channel test
+    reg.async_update_entity(cam_ent_id, config_entry_id=entry_a.entry_id)
+    cam_state._channel = 0
+
+    # 2) Channel changed across reconnect -> abort with CameraUnavailableError
+    def switch_channel() -> None:
+        cam_state._channel = 1
+
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_channel)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            await listener.next_chunk()
+            with pytest.raises(CameraUnavailableError):
+                await listener.next_chunk()
+        finally:
+            await listener.close()
+
+    # 3) Same entry and channel across reconnect -> allowed
+    cam_state._channel = 0
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(None)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            _, first = await listener.next_chunk()
+            _, second = await listener.next_chunk()
+            assert first == chunk
+            assert second == b"\x01" * stream.PCM_CHUNK_BYTES
+        finally:
+            await listener.close()

@@ -593,8 +593,8 @@ class ReolinkAudioSpeaker:
         """Observe fine-grained talkback sub-phases (open/decode/send/drain)."""
         self._on_phase = callback_fn
 
-    async def play(self, audio: bytes, started: Callable[[], None]) -> None:
-        """Speak one TTS clip through CameraTalk and return after playback ends."""
+    def _current_speaker(self) -> Speaker:
+        """Return the speaker if it still matches the original camera identity."""
         speaker = self._speaker
         if self._spec is not None:
             current = find_speaker(self._hass, self._spec)
@@ -605,16 +605,24 @@ class ReolinkAudioSpeaker:
                 or current.channel != self._channel
             ):
                 raise CameraUnavailableError("camera speaker unavailable")
-            speaker = self._speaker = current
-        elif speaker.entry.state is not ConfigEntryState.LOADED:
+            return current
+        if speaker.entry.state is not ConfigEntryState.LOADED:
             raise CameraUnavailableError("camera speaker unavailable")
-        else:
-            runtime = getattr(speaker.entry, "runtime_data", None)
-            live_wire = getattr(
-                getattr(getattr(runtime, "host", None), "api", None), "baichuan", None
-            )
-            if live_wire is not None and live_wire is not speaker.wire:
-                raise CameraUnavailableError("camera speaker unavailable")
+        runtime = getattr(speaker.entry, "runtime_data", None)
+        live_wire = getattr(
+            getattr(getattr(runtime, "host", None), "api", None), "baichuan", None
+        )
+        if live_wire is not None and live_wire is not speaker.wire:
+            raise CameraUnavailableError("camera speaker unavailable")
+        return speaker
+
+    def ensure_bound(self) -> None:
+        """Raise if the speaker disappeared or changed camera identity."""
+        self._current_speaker()
+
+    async def play(self, audio: bytes, started: Callable[[], None]) -> None:
+        """Speak one TTS clip through CameraTalk and return after playback ends."""
+        speaker = self._speaker = self._current_speaker()
         self.last_ended_at = 0.0
         self.last_expected_duration_s = 0.0
         self.last_packet_wait_median_s = 0.0
