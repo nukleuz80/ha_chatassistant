@@ -1,6 +1,6 @@
 name: "Signal (ChatAssistant)"
 description: "Signal-Konto (neue Nummer oder gekoppeltes Gerät) für den Chats-Reiter von ChatAssistant"
-version: "2026.12.0"
+version: "2026.12.1"
 slug: "signal"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/signal"
 arch:
