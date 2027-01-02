@@ -542,7 +542,11 @@ async def test_reload_applies_anonymization_immediately(
     )
     await aio.wait_for(entered.wait(), 2)
     _emit(hub, text="Geheimtext")
-    await phones.settle()
+    for _ in range(50):
+        await module_under_test.asyncio.sleep(0.01)
+        if phones.send.await_count >= 1 and not hub.push._tasks:
+            break
+    assert phones.send.await_count >= 1
     assert data.session_manager.anonymize_notifications is True
     for call in phones.send.await_args_list:
         if "title" in call.kwargs:
