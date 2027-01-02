@@ -528,6 +528,7 @@ async def test_camera_picture_toggles_ws_options_and_refusal(
         "id": "bell_toggle",
         "name": "FrontDoor",
         "kind": "doorbell",
+        "trigger": {"kind": "card", "card_button": True},
         "live": {"camera_entity": "camera.front_door"},
         "enabled": True,
     }
@@ -720,6 +721,7 @@ async def test_linked_camera_sync_visibility_and_stale_options_form(
         "name": "FrontLink",
         "kind": "doorbell",
         "enabled": True,
+        "trigger": {"kind": "card", "card_button": True},
         "live": {"camera_entity": "camera.front_link"},
         "presentation": {"target_stations": ["st_allowed"]},
         "ring_picture": True,
@@ -793,15 +795,17 @@ async def test_linked_camera_sync_visibility_and_stale_options_form(
     result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
-            "enabled": True,
-            "name": "FrontLink",
-            "adapter": "generic",
-            "trigger_kind": "card",
-            "card_button": True,
-            "camera_entity": "camera.front_link",
-            "timeout_s": 30,
-            "take_pictures": True,
-            "ring_picture": True,
+            "advanced": {
+                "enabled": True,
+                "name": "FrontLink",
+                "adapter": "generic",
+                "trigger_kind": "card",
+                "card_button": True,
+                "camera_entity": "camera.front_link",
+                "timeout_s": 30,
+                "take_pictures": True,
+                "ring_picture": True,
+            },
         },
     )
     assert result["type"] == "create_entry"
@@ -828,6 +832,7 @@ async def test_disabled_doorbell_link_and_second_camera_page_preserve_toggle_off
         "name": "DisabledBell",
         "kind": "doorbell",
         "enabled": False,
+        "trigger": {"kind": "card", "card_button": True},
         "live": {"camera_entity": "camera.off_bell"},
     }
     cam_disabled = {

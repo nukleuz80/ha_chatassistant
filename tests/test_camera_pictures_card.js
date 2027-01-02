@@ -640,6 +640,13 @@ test("syncDoorbellPicture hides and re-enables button on an open ring window", (
   assert.equal(dock._doorbell.take_pictures, true);
   assert.equal(btn.hidden, false);
   assert.equal(sectionEl.hidden, false);
+
+  // Absent can_picture capability must keep capture hidden even if take_pictures is true
+  dock._doorbell = { profile_id: "bell1", take_pictures: true };
+  fn.call(dock, [{ id: "bell1", take_pictures: true }]);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
 });
 
 test("caBindCameraPicture unlocks buttons after aborted capture or failed preview URL", async () => {

@@ -2325,37 +2325,37 @@ async def ws_camera_picture_settings(
         )
         return
     cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
-    cam_raw: dict[str, Any] | None = next(
+    standalone_raw: dict[str, Any] | None = next(
         (c for c in cameras if c.get("id") == profile_id), None
     )
-    cam_mem: dict[str, Any] | None = next(
+    standalone_mem: dict[str, Any] | None = next(
         (c for c in manager.cameras if c.get("id") == profile_id), None
     )
     if (
-        cam_raw is None
-        or cam_mem is None
-        or cam_mem["camera_entity"] in linked_entities
+        standalone_raw is None
+        or standalone_mem is None
+        or standalone_mem["camera_entity"] in linked_entities
         or not connection.user.permissions.check_entity(
-            cam_mem["camera_entity"], POLICY_READ
+            standalone_mem["camera_entity"], POLICY_READ
         )
     ):
         connection.send_error(msg["id"], "not_found", "Camera profile not available")
         return
-    take_val = cam_mem.get("take_pictures") is not False
+    take_val = standalone_mem.get("take_pictures") is not False
     if "take_pictures" in msg:
         take_val = bool(msg["take_pictures"])
-        _set_take_pictures(cam_raw, take_val)
+        _set_take_pictures(standalone_raw, take_val)
     new_options = {**entry.options, CONF_CAMERAS: cameras}
     if new_options != entry.options:
         if entry.update_listeners:
             manager.skip_next_reload()
         hass.config_entries.async_update_entry(entry, options=new_options)
-    _set_take_pictures(cam_mem, take_val)
+    _set_take_pictures(standalone_mem, take_val)
     for station_id in manager._local_ids():
         manager.send_to_station(station_id, {"event_type": "cameras_updated"})
     connection.send_result(
         msg["id"],
-        {"take_pictures": cam_mem.get("take_pictures") is not False},
+        {"take_pictures": standalone_mem.get("take_pictures") is not False},
     )
 
 
