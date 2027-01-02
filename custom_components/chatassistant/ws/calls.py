@@ -2164,6 +2164,14 @@ async def ws_camera_picture_send(
     connection.send_result(msg["id"], {"results": results})
 
 
+def _set_take_pictures(target: dict[str, Any], value: bool) -> None:
+    """Store explicit False when disabled and omit the key when enabled."""
+    if value:
+        target.pop("take_pictures", None)
+    else:
+        target["take_pictures"] = False
+
+
 @ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/camera_picture_settings",
@@ -2181,7 +2189,7 @@ async def ws_camera_picture_settings(
     connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Update picture switches for a doorbell or camera tab."""
+    """Update picture switches for a doorbell or camera tab without full reload."""
     manager = _get_manager(hass)
     profile_id = msg["profile_id"]
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
@@ -2190,6 +2198,10 @@ async def ws_camera_picture_settings(
         return
     entry = entries[0]
     current = {**entry.data, **entry.options}
+    active = {p.id for p in manager.doorbells.profiles if p.enabled}
+    linked_entities = {
+        c["camera_entity"] for c in manager.cameras if c.get("doorbell_id") in active
+    }
     doorbell_profile = next(
         (
             p
@@ -2212,29 +2224,44 @@ async def ws_camera_picture_settings(
         if target_raw is None:
             connection.send_error(msg["id"], "not_found", "Camera profile not available")
             return
+        cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
+        linked_changed = False
+        take_val = doorbell_profile.take_pictures
+        ring_val = doorbell_profile.ring_picture
         if "take_pictures" in msg:
-            take = bool(msg["take_pictures"])
-            doorbell_profile.take_pictures = take
-            if take:
-                target_raw.pop("take_pictures", None)
-            else:
-                target_raw["take_pictures"] = False
+            take_val = bool(msg["take_pictures"])
+            _set_take_pictures(target_raw, take_val)
+            for cam_raw in cameras:
+                if cam_raw.get("doorbell_id") == profile_id:
+                    _set_take_pictures(cam_raw, take_val)
+                    linked_changed = True
         if "ring_picture" in msg:
-            ring = bool(msg["ring_picture"])
-            doorbell_profile.ring_picture = ring
-            if ring:
+            ring_val = bool(msg["ring_picture"])
+            if ring_val:
                 target_raw["ring_picture"] = True
             else:
                 target_raw.pop("ring_picture", None)
+        new_options = {**entry.options, CONF_DOORBELL_PROFILES: raw_profiles}
+        if linked_changed:
+            new_options[CONF_CAMERAS] = cameras
+        if new_options != entry.options:
+            if entry.update_listeners:
+                manager.skip_next_reload()
+            hass.config_entries.async_update_entry(entry, options=new_options)
+        doorbell_profile.take_pictures = take_val
+        doorbell_profile.ring_picture = ring_val
+        if linked_changed:
+            for cam_mem in manager.cameras:
+                if cam_mem.get("doorbell_id") == profile_id:
+                    _set_take_pictures(cam_mem, take_val)
+        for station_id in manager._local_ids():
+            manager.send_to_station(station_id, {"event_type": "cameras_updated"})
         connection.send_result(
             msg["id"],
             {
                 "take_pictures": doorbell_profile.take_pictures,
                 "ring_picture": doorbell_profile.ring_picture,
             },
-        )
-        hass.config_entries.async_update_entry(
-            entry, options={**entry.options, CONF_DOORBELL_PROFILES: raw_profiles}
         )
         return
 
@@ -2243,31 +2270,34 @@ async def ws_camera_picture_settings(
             msg["id"], "invalid_format", "Only doorbells support ring pictures"
         )
         return
-    cameras = [dict(c) for c in entry.options.get(CONF_CAMERAS, [])]
+    cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
     cam_raw = next((c for c in cameras if c.get("id") == profile_id), None)
     cam_mem = next((c for c in manager.cameras if c.get("id") == profile_id), None)
     if (
         cam_raw is None
         or cam_mem is None
+        or cam_mem["camera_entity"] in linked_entities
         or not connection.user.permissions.check_entity(
             cam_mem["camera_entity"], POLICY_READ
         )
     ):
         connection.send_error(msg["id"], "not_found", "Camera profile not available")
         return
+    take_val = cam_mem.get("take_pictures") is not False
     if "take_pictures" in msg:
-        take = bool(msg["take_pictures"])
-        cam_mem["take_pictures"] = take
-        if take:
-            cam_raw.pop("take_pictures", None)
-        else:
-            cam_raw["take_pictures"] = False
+        take_val = bool(msg["take_pictures"])
+        _set_take_pictures(cam_raw, take_val)
+    new_options = {**entry.options, CONF_CAMERAS: cameras}
+    if new_options != entry.options:
+        if entry.update_listeners:
+            manager.skip_next_reload()
+        hass.config_entries.async_update_entry(entry, options=new_options)
+    _set_take_pictures(cam_mem, take_val)
+    for station_id in manager._local_ids():
+        manager.send_to_station(station_id, {"event_type": "cameras_updated"})
     connection.send_result(
         msg["id"],
         {"take_pictures": cam_mem.get("take_pictures") is not False},
-    )
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_CAMERAS: cameras}
     )
 
 

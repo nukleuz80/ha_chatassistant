@@ -8165,6 +8165,7 @@ class ChatAssistantRuntime {
       this.canPicture = nextCanPicture;
       if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
+      this.dock?.syncDoorbellPicture?.(cameras);
     } catch (err) {
       if (err?.code !== 'unknown_command') {
         console.debug('[ChatAssistant] Camera tabs unavailable:', err?.code);
@@ -10797,7 +10798,7 @@ class ChatAssistantDock extends HTMLElement {
           doorbell: true, popup: true, talk: caCameraTalkHtml(false),
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
-          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture) && this._doorbell.take_pictures !== false,
+          picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false,
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -10818,6 +10819,27 @@ class ChatAssistantDock extends HTMLElement {
       shadowRoot: this.shadowRoot,
     });
     this._renderDoorbellTabs();
+  }
+
+  syncDoorbellPicture(cameras) {
+    if (!this._doorbell || !Array.isArray(cameras)) return;
+    const match = cameras.find((c) => c.id === this._doorbell.profile_id);
+    if (!match) return;
+    if (typeof match.take_pictures === 'boolean') {
+      this._doorbell.take_pictures = match.take_pictures;
+    }
+    const allowed = Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture !== false) && this._doorbell.take_pictures !== false;
+    const btn = this.shadowRoot?.getElementById?.('cameraTakePicture');
+    const box = this.shadowRoot?.getElementById?.('cameraPictureResult');
+    if (btn) {
+      btn.hidden = !allowed;
+      const sec = btn.closest?.('section');
+      if (sec) sec.hidden = !allowed;
+    }
+    if (!allowed) {
+      if (box) box.hidden = true;
+      this.shadowRoot?.querySelector?.('.ca-send-pic-dialog')?.close?.();
+    }
   }
 
   _renderDoorbellTabs() {
@@ -18715,7 +18737,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'cameras_updated':
-        if (this._rt?.uiCards().length) this._rt.refreshCameras();
+        if (this._rt?.uiCards().length || this._rt?.dock?._doorbell) this._rt.refreshCameras();
         break;
 
       case 'stations_updated':
@@ -26644,8 +26666,8 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
-        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture) && camera.take_pictures !== false,
-        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture),
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture !== false) && camera.take_pictures !== false,
+        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture === true),
         takePictures: camera.take_pictures !== false,
         ringPicture: Boolean(camera.ring_picture),
       })}

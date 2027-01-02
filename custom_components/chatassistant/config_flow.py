@@ -999,6 +999,9 @@ class ChatAssistantOptionsFlow(
         self._doorbell_profile: dict[str, Any] | None = None
         self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
         self._camera_id: str | None = None
+        self._camera_take_initial: bool | None = None
+        self._doorbell_take_initial: bool | None = None
+        self._doorbell_ring_initial: bool | None = None
         self._xplora_entry_id: str | None = None
         self._access_user_id: str | None = None
         self._child_account: int | None = None

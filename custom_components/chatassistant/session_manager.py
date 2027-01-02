@@ -355,6 +355,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.calls = CallCoordinator(self)
         self.transcripts = TranscriptCoordinator(self)
         self.remote = RemoteLink(self)
+        self._skip_reload = False
+
+    def skip_next_reload(self) -> None:
+        """Skip one config entry reload when only live picture switches changed."""
+        self._skip_reload = True
+
+    def take_skip_reload(self) -> bool:
+        """Consume the pending skip-reload flag."""
+        skip = self._skip_reload
+        self._skip_reload = False
+        return skip
 
     def _get_pair_key(self, a: str, b: str) -> str:
         """Key for two stations, with an unambiguous boundary between their IDs."""
@@ -456,7 +467,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             else None
         )
         self.doorbells.configure(options)
-        self.cameras = list(options.get(CONF_CAMERAS) or [])
+        self.cameras = [dict(c) for c in (options.get(CONF_CAMERAS) or [])]
         for station_id in self._local_ids():
             self.send_to_station(station_id, {"event_type": "cameras_updated"})
         self.snapshot_retention_days = max(

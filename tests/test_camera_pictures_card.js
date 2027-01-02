@@ -575,3 +575,53 @@ test("caBindCameraPicture closes stale send dialog when a newer picture is shown
   await viewLoad;
   assert.equal(btn.disabled, false);
 });
+
+test("old backend without can_picture keeps take-picture button and hides toggles", () => {
+  const htmlSrc = section("_cameraTabHtml(camera) {", "_setHomeContent(container, html) {");
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caCameraStatusHtml: () => "",
+    caCameraTalkHtml: () => "",
+    caCameraActionsHtml: (opts) => opts,
+    safeGetStorage: () => "",
+  };
+  const fn = vm.runInNewContext(`({ ${htmlSrc} })._cameraTabHtml`, context);
+  const self = {
+    _hass: { user: { is_admin: true } },
+    _rt: { dock: {}, canPicture: true },
+    _cameraHistoryKey: () => "k",
+  };
+  const out = fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.match(out, /ca-camera-view/);
+  // Verify exact flags passed to caCameraActionsHtml
+  let captured = null;
+  context.caCameraActionsHtml = (opts) => { captured = opts; return ""; };
+  fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.equal(captured.picture, true, "old backend keeps take-picture button");
+  assert.equal(captured.canTogglePictures, false, "old backend hides toggles");
+});
+
+test("syncDoorbellPicture hides button and closes dialog when take_pictures turns false", () => {
+  const sectionEl = { hidden: false };
+  const btn = { hidden: false, closest: (sel) => (sel === "section" ? sectionEl : null) };
+  const box = { hidden: false };
+  let closed = false;
+  const dlg = { close: () => { closed = true; } };
+  const syncSrc = section("syncDoorbellPicture(cameras) {", "_renderDoorbellTabs() {");
+  const fn = vm.runInNewContext(`({ ${syncSrc} }).syncDoorbellPicture`, {});
+  const dock = {
+    _doorbell: { profile_id: "bell1", can_picture: true, take_pictures: true },
+    _rt: { state: { _hass: { user: { is_admin: true } } } },
+    shadowRoot: {
+      getElementById: (id) => (id === "cameraTakePicture" ? btn : id === "cameraPictureResult" ? box : null),
+      querySelector: (sel) => (sel === ".ca-send-pic-dialog" ? dlg : null),
+    },
+  };
+  fn.call(dock, [{ id: "bell1", take_pictures: false }]);
+  assert.equal(dock._doorbell.take_pictures, false);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
+  assert.equal(closed, true);
+});
