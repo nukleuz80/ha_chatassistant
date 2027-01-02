@@ -1207,7 +1207,7 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
     hass.data["camera"] = SimpleNamespace(get_entity=lambda _eid: cam_state)
     chunk = b"\x00" * stream.PCM_CHUNK_BYTES
 
-    def _make_open(change_fn=None):
+    def _make_open(change_fn=None, gate: asyncio.Event | None = None):
         opens = 0
 
         @asynccontextmanager
@@ -1219,6 +1219,8 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
                 reader.feed_data(chunk)
                 reader.feed_eof()
             else:
+                if gate is not None:
+                    await gate.wait()
                 if change_fn is not None:
                     change_fn()
                 reader.feed_data(b"\x01" * stream.PCM_CHUNK_BYTES)
@@ -1231,17 +1233,21 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
     def switch_entry() -> None:
         reg.async_update_entity(cam_ent_id, config_entry_id=entry_b.entry_id)
 
+    gate1 = asyncio.Event()
     with (
         patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
-        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_entry)),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_entry, gate1)),
     ):
         listener = stream.StreamAudioListener(hass, cam_ent_id)
         await listener.start()
         try:
-            await listener.next_chunk()
+            _, first = await listener.next_chunk()
+            assert first == chunk
+            gate1.set()
             with pytest.raises(CameraUnavailableError):
                 await listener.next_chunk()
         finally:
+            gate1.set()
             await listener.close()
 
     # Reset back to entry_a for channel test
@@ -1252,17 +1258,21 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
     def switch_channel() -> None:
         cam_state._channel = 1
 
+    gate2 = asyncio.Event()
     with (
         patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
-        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_channel)),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_channel, gate2)),
     ):
         listener = stream.StreamAudioListener(hass, cam_ent_id)
         await listener.start()
         try:
-            await listener.next_chunk()
+            _, first = await listener.next_chunk()
+            assert first == chunk
+            gate2.set()
             with pytest.raises(CameraUnavailableError):
                 await listener.next_chunk()
         finally:
+            gate2.set()
             await listener.close()
 
     # 3) Same entry and channel across reconnect -> allowed
