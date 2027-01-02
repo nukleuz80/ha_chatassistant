@@ -306,6 +306,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._camera_picture_hashes: dict[str, bytes] = {}
         self._camera_picture_tasks: set[asyncio.Task[Any]] = set()
         self._camera_picture_closing = False
+        self._camera_picture_gen = 0
         self.brainstorm_auto_suggestions = False
         self._brainstorm_tasks: set[asyncio.Task[None]] = set()
         self.call_log = CallLog(hass)
@@ -1509,6 +1510,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self._generic_msg_unsub()
             self._generic_msg_unsub = None
         self._camera_picture_closing = True
+        self._camera_picture_gen += 1
         pic_tasks = list(self._camera_picture_tasks)
         for task in pic_tasks:
             task.cancel()

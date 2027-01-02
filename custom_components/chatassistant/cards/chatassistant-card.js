@@ -9089,7 +9089,7 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
   return stop;
 }
 
-async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId, filename }) {
+async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId, filename, isStale }) {
   let targets;
   try {
     targets = await hass.callWS({ type: 'chatassistant/camera_picture_targets', station_id: stationId });
@@ -9097,12 +9097,15 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
     caToast(shadowRoot, caT('Empfänger konnten nicht geladen werden.'), 'error');
     return;
   }
+  if (isStale?.()) return;
   const phones = Array.isArray(targets?.phones) ? targets.phones : [];
   const chats = Array.isArray(targets?.chats) ? targets.chats : [];
   const dialog = document.createElement('dialog');
   dialog.className = 'modal-box ca-send-pic-dialog';
   if (dialog.style) dialog.style.pointerEvents = 'auto';
-  shadowRoot.querySelector?.('.ca-send-pic-dialog')?.remove?.();
+  const prev = shadowRoot.querySelector?.('.ca-send-pic-dialog');
+  prev?.close?.();
+  prev?.remove?.();
   const row = (item, supported = true) => `
     <label class="ca-set-row ca-reachability-label">
       <input type="checkbox" value="${caEscape(item.id)}" ${supported ? '' : 'disabled'}>
@@ -9136,6 +9139,10 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
   });
   submit.onclick = async () => {
     if (sending) return;
+    if (isStale?.()) {
+      close();
+      return;
+    }
     const selected = boxes.filter((b) => b.checked && !b.disabled).map((b) => b.value);
     if (!selected.length) return;
     sending = true;
@@ -9183,16 +9190,39 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
   if (!btn || !box) return;
   let last = null;
   let capturing = false;
-  let openingSend = false;
+  let opening = 0;
   let captureSeq = 0;
   const syncButtons = () => {
-    btn.disabled = capturing || openingSend;
-    if (viewBtn) viewBtn.disabled = capturing || !last;
-    if (sendBtn) sendBtn.disabled = capturing || openingSend || !last;
+    const busy = capturing || opening > 0;
+    btn.disabled = busy;
+    if (viewBtn) viewBtn.disabled = busy || !last;
+    if (sendBtn) sendBtn.disabled = busy || !last;
+  };
+  const closeSendDialog = () => {
+    const dlg = shadowRoot.querySelector?.('.ca-send-pic-dialog');
+    dlg?.close?.();
+    dlg?.remove?.();
+  };
+  const openSend = async (current, isStale) => {
+    opening += 1;
+    syncButtons();
+    try {
+      await caOpenSendPictureDialog({
+        hass: getHass(),
+        shadowRoot,
+        stationId: current.stationId,
+        profileId: current.profileId,
+        filename: current.filename,
+        isStale,
+      });
+    } finally {
+      opening -= 1;
+      syncButtons();
+    }
   };
   syncButtons();
   btn.onclick = async () => {
-    if (capturing || openingSend) return;
+    if (capturing || opening > 0) return;
     const hass = getHass();
     const stationId = getStationId();
     const profileId = getProfileId();
@@ -9211,6 +9241,7 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
         thumb.src = signed;
       }
       box.hidden = false;
+      closeSendDialog();
     } catch (err) {
       const msg = err?.code === 'too_soon'
         ? caT('Bitte kurz warten, bevor du das nächste Bild aufnimmst.')
@@ -9226,32 +9257,40 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
   };
   if (viewBtn) {
     viewBtn.onclick = async () => {
-      if (capturing) return;
+      if (capturing || opening > 0) return;
       const current = last;
-      if (!current) return;
-      const image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
+      if (!current || current.profileId !== getProfileId() || current.stationId !== getStationId()) return;
+      opening += 1;
+      syncButtons();
+      let image;
+      try {
+        image = await caSignedUrls(getHass()).get(getHass(), current.url, 3600);
+      } finally {
+        opening -= 1;
+        syncButtons();
+      }
+      if (last !== current || getProfileId() !== current.profileId || getStationId() !== current.stationId) return;
       const wantSend = await caDialog(shadowRoot, {
         title: caT('Kamerabild'), image, cancelText: caT('Schließen'), confirmText: caT('Senden'),
       });
       if (wantSend) {
-        void caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: current.stationId, profileId: current.profileId, filename: current.filename });
+        await openSend(current, () => getProfileId() !== current.profileId || getStationId() !== current.stationId);
       }
     };
   }
   if (sendBtn) {
     sendBtn.onclick = async () => {
-      if (capturing || openingSend) return;
+      if (capturing || opening > 0) return;
       const current = last;
       if (!current || current.profileId !== getProfileId() || current.stationId !== getStationId()) return;
       if (thumb?.dataset?.filename && thumb.dataset.filename !== current.filename) return;
-      openingSend = true;
-      syncButtons();
-      try {
-        await caOpenSendPictureDialog({ hass: getHass(), shadowRoot, stationId: current.stationId, profileId: current.profileId, filename: current.filename });
-      } finally {
-        openingSend = false;
-        syncButtons();
-      }
+      await openSend(
+        current,
+        () => last !== current
+          || (thumb?.dataset?.filename && thumb.dataset.filename !== current.filename)
+          || getProfileId() !== current.profileId
+          || getStationId() !== current.stationId,
+      );
     };
   }
 }
