@@ -16,6 +16,7 @@ from .door.audio.base import (
     CameraAudioError,
     CameraUnavailableError,
     MissingAudioTrackError,
+    SpeechActivity,
 )
 from .door.audio.reolink import ReolinkAudioSpeaker, Speaker, find_speaker
 from .door.audio.stream import (
@@ -30,6 +31,7 @@ from .door.audio.stream import (
     MAX_CAMERA_THRESHOLD,
     MAX_CONFIGURED_DELAY_S,
     MIN_CAMERA_THRESHOLD,
+    MIN_SPEECH_ACTIVE_SAMPLES,
     NOISE_FACTOR,
     PCM_CHUNK_BYTES,
     PCM_SAMPLE_BYTES,
@@ -166,8 +168,7 @@ class CameraDoorAudio:
         speaking_chunks = 0
         speaking_peak_rms = 0.0
         post_speak_peak_rms = 0.0
-        t_stream_first: float | None = None
-        t_stream_last: float | None = None
+        activity = SpeechActivity(threshold, MIN_SPEECH_ACTIVE_SAMPLES)
         quiet_chunks = 0
         probe_window_s = max(1.5, self._stream_delay_s + self._echo_tail_s + 1.0)
         try:
@@ -182,12 +183,10 @@ class CameraDoorAudio:
                         speaking_peak_rms = max(speaking_peak_rms, rms)
                     elif chunk_at <= t_play_end + 1.0:
                         post_speak_peak_rms = max(post_speak_peak_rms, rms)
-                    if not too_loud and rms >= threshold:
-                        if t_stream_first is None:
-                            t_stream_first = chunk_at
-                        t_stream_last = chunk_at
-                        quiet_chunks = 0
-                    elif t_stream_first is not None:
+                    if not too_loud and activity.feed(chunk_at, chunk):
+                        if activity.first is not None:
+                            quiet_chunks = 0
+                    elif activity.first is not None:
                         quiet_chunks += 1
                         if quiet_chunks >= 8 and time.monotonic() >= t_play_end + 1.0:
                             break
@@ -196,12 +195,12 @@ class CameraDoorAudio:
         except TimeoutError:
             pass
 
-        if too_loud or t_stream_first is None or t_stream_last is None:
+        if too_loud or activity.first is None or activity.last is None:
             stream_delay_s: float | None = None
             echo_tail_s: float | None = None
         else:
-            stream_delay_s = max(0.0, t_stream_first - t_started)
-            echo_tail_s = max(0.0, (t_stream_last - t_play_end) - stream_delay_s)
+            stream_delay_s = max(0.0, activity.first - t_started)
+            echo_tail_s = max(0.0, (activity.last - t_play_end) - stream_delay_s)
 
         return CameraAudioMetrics(
             stream_start_s=self._listener._stream_start_s,

@@ -102,6 +102,66 @@ def pcm_frame(chunk: bytes) -> bytes:
     return pcm.tobytes()
 
 
+SUBFRAME_SAMPLES = 8 * RATE // 1000
+MIN_CHUNK_ACTIVE_SAMPLES = 3 * SUBFRAME_SAMPLES
+
+
+def _active_samples(chunk: bytes, threshold: float) -> tuple[array[float], int]:
+    """Decode mono f32le PCM and count samples in active 8 ms sub-frames."""
+    samples = array("f", chunk)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    thr_sq = threshold * threshold
+    active = 0
+    for offset in range(0, len(samples), SUBFRAME_SAMPLES):
+        frame = samples[offset : offset + SUBFRAME_SAMPLES]
+        if frame and sum(x * x for x in frame) >= len(frame) * thr_sq:
+            active += len(frame)
+    return samples, active
+
+
+def _is_chunk_active(sample_count: int, active: int) -> bool:
+    """Require at least 24 ms (or half of a short tail chunk) to ignore clicks."""
+    return bool(sample_count) and active >= min(
+        sample_count, max(SUBFRAME_SAMPLES, MIN_CHUNK_ACTIVE_SAMPLES)
+    )
+
+
+class SpeechActivity:
+    """Confirm sustained sound (>= min_active_samples) while ignoring clicks."""
+
+    def __init__(self, threshold: float, min_active_samples: int) -> None:
+        self._threshold = threshold
+        self._min_active_samples = max(0, min_active_samples)
+        self._active_samples = 0
+        self._quiet_samples = 0
+        self._first_candidate: float | None = None
+        self.first: float | None = None
+        self.last: float | None = None
+
+    def feed(self, chunk_at: float, chunk: bytes) -> bool:
+        """Feed one chunk; return True if this chunk counts as active sound."""
+        samples, active = _active_samples(chunk, self._threshold)
+        count = len(samples)
+        if not count:
+            return False
+        if _is_chunk_active(count, active):
+            if self._first_candidate is None:
+                self._first_candidate = chunk_at
+            self._active_samples += active
+            self._quiet_samples = 0
+            if self._active_samples >= self._min_active_samples:
+                if self.first is None:
+                    self.first = self._first_candidate
+                self.last = chunk_at
+            return True
+        self._quiet_samples += count
+        if self.first is None and self._quiet_samples >= 200 * RATE // 1000:
+            self._active_samples = 0
+            self._first_candidate = None
+        return False
+
+
 class Vad:
     """Track the last active frame and normalize only after speech ends."""
 
@@ -117,13 +177,17 @@ class Vad:
 
     def feed(self, chunk: bytes) -> bool:
         self.audio.extend(chunk)
-        samples = array("f", chunk)
-        if sys.byteorder != "little":
-            samples.byteswap()
-        if sum(x * x for x in samples) >= len(samples) * self.threshold**2:
-            self._active_samples += len(samples)
-            self.quiet = 0
+        samples, active = _active_samples(chunk, self.threshold)
+        if self._min_active_samples > 0:
+            is_active = _is_chunk_active(len(samples), active)
+            counted = active
+        else:
+            is_active = sum(x * x for x in samples) >= len(samples) * self.threshold**2
+            counted = len(samples)
+        if is_active:
+            self._active_samples += counted
             if self._active_samples >= self._min_active_samples:
+                self.quiet = 0
                 self.peak = max(self.peak, max(map(abs, samples)))
                 self.monotonic_end = time.monotonic()
                 self.end = time.time()

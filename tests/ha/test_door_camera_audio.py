@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 import shutil
 import struct
+import sys
+import time
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -1233,3 +1235,105 @@ async def test_short_click_ignored_while_eufy_vad_unchanged(
             pcm, end = await channel.listen(1)
             assert pcm == b""
             assert end == 0.0
+
+
+def _click_boundary_chunks(amplitude: float = 1.0) -> tuple[bytes, bytes]:
+    """One 1 ms click (16 samples) split across a 64 ms (1024-sample) boundary."""
+    tail = array("f", [0.0] * 1016 + [amplitude] * 8)
+    head = array("f", [amplitude] * 8 + [0.0] * 1016)
+    if sys.byteorder != "little":
+        tail.byteswap()
+        head.byteswap()
+    return tail.tobytes(), head.tobytes()
+
+
+def test_1ms_click_across_block_boundary_ignored_and_quiet_speech_kept() -> None:
+    """A 1 ms click split over two 64 ms blocks is neither speech nor extends a reply."""
+    from custom_components.chatassistant.door.audio.base import Vad
+    from custom_components.chatassistant.door.audio.stream import (
+        MIN_CAMERA_THRESHOLD,
+        MIN_SPEECH_ACTIVE_SAMPLES,
+    )
+
+    chunk_a, chunk_b = _click_boundary_chunks(1.0)
+    vad = Vad(threshold=MIN_CAMERA_THRESHOLD, min_active_samples=MIN_SPEECH_ACTIVE_SAMPLES)
+    assert vad.feed(chunk_a) is False
+    assert vad.feed(chunk_b) is False
+    assert vad.end == 0.0
+
+    # Quiet continuous speech just above threshold must still be recognized
+    quiet_vad = Vad(
+        threshold=MIN_CAMERA_THRESHOLD, min_active_samples=MIN_SPEECH_ACTIVE_SAMPLES
+    )
+    sine = array(
+        "f",
+        [
+            0.0007 * math.sin(2.0 * math.pi * 400.0 * i / 16000)
+            for i in range(1024)
+        ],
+    )
+    if sys.byteorder != "little":
+        sine.byteswap()
+    sine_chunk = sine.tobytes()
+    for _ in range(5):
+        quiet_vad.feed(sine_chunk)
+    assert quiet_vad.end > 0.0
+
+    # A 1 ms click across a block boundary after speech must not extend end or reset quiet
+    saved_end = quiet_vad.end
+    saved_mono = quiet_vad.monotonic_end
+    quiet_vad.feed(chunk_a)
+    assert quiet_vad.quiet == 1024
+    quiet_vad.feed(chunk_b)
+    assert quiet_vad.quiet == 2048
+    assert quiet_vad.end == saved_end
+    assert quiet_vad.monotonic_end == saved_mono
+
+
+async def test_setup_audio_check_rejects_1ms_click_across_block_boundary() -> None:
+    """Setup sound check (_probe_listener) must not pass on a single 1 ms click."""
+    from custom_components.chatassistant.door.audio.registry import _probe_listener
+
+    chunk_a, chunk_b = _click_boundary_chunks(1.0)
+    silence = _silence_chunk()
+    base = time.monotonic()
+    chunks = iter(
+        [
+            (base + 0.05, silence),
+            (base + 0.11, chunk_a),
+            (base + 0.17, chunk_b),
+            *((base + 0.23 + i * 0.064, silence) for i in range(30)),
+        ]
+    )
+
+    class FakeListener:
+        async def sample_ambient_rms(self) -> float:
+            return 0.0000056
+
+        def consume_ring_overflowed(self) -> bool:
+            return False
+
+        def set_playing(self, playing: bool, *, ended_at: float = 0.0) -> None:
+            pass
+
+        def camera_threshold(self, ambient_rms: float) -> float:
+            return 0.0004
+
+        async def next_chunk(self) -> tuple[float, bytes]:
+            try:
+                return next(chunks)
+            except StopIteration:
+                await asyncio.sleep(5.0)
+                return time.monotonic(), silence
+
+    class FakeSpeaker:
+        last_ended_at = 0.0
+        last_expected_duration_s = 0.5
+
+        async def play(self, audio: bytes, started) -> None:
+            started()
+            self.last_ended_at = time.monotonic()
+
+    res = await _probe_listener(FakeListener(), FakeSpeaker(), b"test")  # type: ignore[arg-type]
+    assert res.ok is False
+    assert res.error_key == "dialog_not_heard"
