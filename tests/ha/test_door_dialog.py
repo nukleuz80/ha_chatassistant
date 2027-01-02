@@ -490,11 +490,14 @@ async def test_finish_after_conversation(
 
 
 @pytest.mark.parametrize("language", ["de", "en"])
-@pytest.mark.parametrize("mode", ["no_opener", "opener", "custom_no_opener"])
+@pytest.mark.parametrize(
+    "mode",
+    ["no_opener", "opener", "custom_no_opener", "custom_fallback_no_opener"],
+)
 async def test_no_open_question_without_opener(
     hass: HomeAssistant, language: str, mode: str
 ) -> None:
-    """Standard flow skips the open-door question without opener; custom keeps it."""
+    """Standard flow (including custom fallback) skips open-door question without opener."""
     hass.config.language = language
     manager = DoorbellManager(hass, lambda *_: 0)
     raw = deepcopy(PROFILE)
@@ -504,7 +507,7 @@ async def test_no_open_question_without_opener(
     }
     if mode == "opener":
         raw["actions"] = {"unlock_script": "script.door_open"}
-    elif mode == "custom_no_opener":
+    elif mode in ("custom_no_opener", "custom_fallback_no_opener"):
         raw["assistant"] = {**raw["assistant"], "flow": "custom"}
     profile = manager.configure({"doorbell_profiles": [raw]})[0]
     hass.states.async_set("person.example", "home")
@@ -552,6 +555,7 @@ async def test_no_open_question_without_opener(
     answers = ["Max Mustermann", "Anna"] if language == "de" else ["John Doe", "Anna"]
     if mode == "custom_no_opener":
         custom_flow = {
+            "schema": 1,
             "start": "wait",
             "steps": [
                 {
@@ -562,8 +566,8 @@ async def test_no_open_question_without_opener(
                 }
             ],
         }
-        manager.flows = SimpleNamespace(
-            access=AsyncMock(return_value={"flow": custom_flow})
+        await manager.flows.access(
+            "front", door_flow.standard(Identity()), "set", custom_flow
         )
 
     try:
