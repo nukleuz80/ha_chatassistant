@@ -9,7 +9,6 @@ from dataclasses import dataclass
 import logging
 import time
 
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from ... import camera_talk
@@ -73,6 +72,12 @@ class DoorAudioPair:
         self._listener = listener
         self._on_playback_end = on_playback_end
         self._on_playback_start = on_playback_start
+
+    def set_on_phase(self, callback_fn: Callable[[str], None] | None) -> None:
+        """Forward talkback sub-phase updates to the underlying speaker if supported."""
+        setter = getattr(self._speaker, "set_on_phase", None)
+        if callable(setter):
+            setter(callback_fn)
 
     async def play(self, audio: bytes, started: Callable[[], None]) -> None:
         did_start = False
@@ -202,11 +207,8 @@ def _build_speaker(
     if reolink_speaker is None:
         raise CameraUnavailableError("camera speaker unavailable")
 
-    def _ensure_loaded() -> None:
-        if reolink_speaker.entry.state is not ConfigEntryState.LOADED:
-            raise CameraUnavailableError("camera speaker unavailable")
-
-    return ReolinkAudioSpeaker(hass, reolink_speaker), _ensure_loaded
+    adapter = ReolinkAudioSpeaker(hass, reolink_speaker, spec=spec)
+    return adapter, adapter.ensure_bound
 
 
 async def check_door_audio(

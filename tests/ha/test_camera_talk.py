@@ -10,7 +10,7 @@ from itertools import pairwise
 import math
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
@@ -637,3 +637,655 @@ def test_live_audio_filter_highpass_treble_limiter_and_silence() -> None:
 
     assert _sine_rms(500.0) > _sine_rms(40.0) * 2.0
     assert _sine_rms(500.0) > _sine_rms(7000.0) * 1.3
+
+
+async def test_reolink_speak_uses_live_filter_paces_and_logs(
+    hass: HomeAssistant, caplog
+) -> None:
+    """Spoken sentences use _LiveAudioFilter (no WARM), pace cleanly, and log metrics."""
+    from contextlib import asynccontextmanager
+    import logging
+
+    from custom_components.chatassistant.door.audio import reolink
+
+    wire = FakeWire()
+    speaker = _speaker(wire)
+    ffmpeg_args: list[tuple[object, ...]] = []
+
+    # 1.6 seconds of hot 500 Hz tone at 16 kHz (amplitude ~0.95)
+    hot_pcm = array(
+        "h",
+        [
+            int(31000 * math.sin(2.0 * math.pi * 500.0 * i / 16000))
+            for i in range(25600)
+        ],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def fake_ffmpeg(_hass, *args):
+        ffmpeg_args.append(args)
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
+
+    sleeps: list[float] = []
+    clock = [100.0]
+
+    async def record_sleep(delay: float) -> None:
+        sleeps.append(delay)
+        clock[0] += delay
+
+    talk = camera_talk.CameraTalk(hass, speaker, raise_errors=True)
+    with (
+        caplog.at_level(
+            logging.DEBUG, logger="custom_components.chatassistant.door.audio.reolink"
+        ),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+        patch.object(hass.loop, "time", side_effect=lambda: clock[0]),
+    ):
+        await talk.run(b"fake-tts-audio")
+
+    # Decode only — no WARM filter chain (no atempo/acompressor/makeup=2)
+    assert ffmpeg_args and "-af" not in ffmpeg_args[0]
+    assert len(sleeps) >= 4
+    assert sum(1 for s in sleeps[:-1] if s > 0.0) >= 2
+    # Debug telemetry logged without spoken text
+    assert "Reolink spoken sentence:" in caplog.text
+    assert "clipped=0" in caplog.text
+    assert "late=0" in caplog.text
+    # First encoded block starts with silent lead-in (zero sample) to prevent click
+    assert wire.blocks[0][:2] == b"\x00\x00"
+    # Lower gain keeps sentence peak clearly below 0.5
+    filtered = array("h", reolink._LiveAudioFilter(16000, gain=0.45).process(hot_pcm))
+    assert max(abs(x) for x in filtered) / 32768.0 < 0.5
+
+    # Startup stall recovery: one delayed initial ACK counts only once, not on later packets
+    caplog.clear()
+    clock[0] = 200.0
+    wire2 = FakeWire()
+    send_count = 0
+    orig_audio = wire2._connection.send
+
+    async def slow_first_audio(*args, **kwargs):
+        nonlocal send_count
+        send_count += 1
+        if send_count == 1:
+            clock[0] += 0.5
+        return await orig_audio(*args, **kwargs)
+
+    wire2._connection.send = slow_first_audio
+    talk2 = camera_talk.CameraTalk(hass, _speaker(wire2), raise_errors=True)
+    with (
+        caplog.at_level(
+            logging.DEBUG, logger="custom_components.chatassistant.door.audio.reolink"
+        ),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+        patch.object(hass.loop, "time", side_effect=lambda: clock[0]),
+    ):
+        await talk2.run(b"fake-tts-audio")
+    assert "late=1 " in caplog.text
+
+
+async def test_reolink_speak_off_loop_clock_and_phase_timeout(
+    hass: HomeAssistant, caplog
+) -> None:
+    """Spoken PCM filtering runs off-loop; first ACK does not shift end; phase is logged."""
+    from contextlib import asynccontextmanager
+    import logging
+
+    from custom_components.chatassistant.door import dialog as _dialog
+    from custom_components.chatassistant.door.audio import reolink
+    from custom_components.chatassistant.door.audio.base import CameraUnavailableError
+    from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
+    from homeassistant.config_entries import ConfigEntryState
+
+    wire = FakeWire()
+    speaker = _speaker(wire)
+    hot_pcm = array(
+        "h",
+        [
+            int(20000 * math.sin(2.0 * math.pi * 500.0 * i / 16000))
+            for i in range(32000)
+        ],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def fake_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
+
+    fake_clock = 100.0
+    ended_at = 0.0
+    orig_exec = hass.async_add_executor_job
+    exec_targets: list[object] = []
+
+    async def spy_exec(target, *args):
+        exec_targets.append(target)
+        return await orig_exec(target, *args)
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        fake_clock += delay
+
+    orig_send = wire._connection.send
+
+    async def slow_first_ack(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock
+        if cmd_id == reolink.AUDIO and not wire.blocks:
+            fake_clock += 0.03
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    wire._connection.send = slow_first_ack
+
+    def mark_ended() -> None:
+        nonlocal ended_at
+        ended_at = fake_clock
+
+    talk = reolink.CameraTalk(
+        hass,
+        speaker,
+        ended=mark_ended,
+        raise_errors=True,
+    )
+
+    with (
+        caplog.at_level(
+            logging.DEBUG, logger="custom_components.chatassistant.door.audio.reolink"
+        ),
+        patch.object(hass, "async_add_executor_job", side_effect=spy_exec),
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=fake_sleep),
+    ):
+        await talk.run(b"fake-tts-audio")
+
+    assert reolink._prepare_spoken_pcm in exec_targets
+    assert "late=0" in caplog.text
+    # First 0.03s ACK wait must NOT shift playback end past started + duration + LEAD_S.
+    assert abs((ended_at - 100.0) - (talk.expected_duration_s + reolink.LEAD_S)) < 0.02
+
+    # Phase attribution on timeout + Reolink reload abort.
+    entry = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire))
+    )
+    reload_speaker = reolink.Speaker(PICTURE, wire, 0, entry)
+    audio_sp = reolink.ReolinkAudioSpeaker(hass, reload_speaker)
+
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure(
+        {
+            "doorbell_profiles": [
+                {
+                    "id": "p",
+                    "trigger": {"entity_id": "binary_sensor.r"},
+                    "live": {"camera_entity": PICTURE},
+                }
+            ]
+        }
+    )[0]
+    visit = DoorVisit(manager, profile, "ev")
+    manager.visit = visit
+    try:
+        dlg = _dialog.Dialog(visit)
+        dlg.first = False
+        dlg.pipeline = SimpleNamespace(
+            tts_engine="tts.test", tts_language="de", tts_voice=None
+        )
+        dlg.t = {"bot": "Bot"}
+        manager.dialog = dlg
+
+        with (
+            patch.object(dlg, "synthesize", AsyncMock(return_value=b"wav")),
+            patch.object(
+                reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)
+            ),
+            pytest.raises(TimeoutError),
+        ):
+            await dlg.say(audio_sp, "Hallo")
+        assert dlg.stage == "reply/talkback/open"
+
+        # Reload mid-play raises CameraUnavailableError without waiting for timeout.
+        gate = asyncio.Event()
+
+        async def blocked_open(_self):
+            await gate.wait()
+
+        with patch.object(reolink.CameraTalk, "_open", blocked_open):
+            play_task = asyncio.create_task(audio_sp.play(b"wav", lambda: None))
+            await asyncio.sleep(0.01)
+            entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+            with pytest.raises(CameraUnavailableError):
+                await asyncio.wait_for(play_task, timeout=1.0)
+    finally:
+        visit.stop()
+        visit.auto.cancel()
+        visit.deadline.cancel()
+        await manager.unload()
+    assert visit.auto.cancelled()
+    assert visit.deadline.cancelled()
+
+
+async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
+    hass: HomeAssistant,
+) -> None:
+    """Radio pauses do not cut off tails, reloads switch wires, and DoorAudioPair reports phase."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door import dialog as _dialog
+    from custom_components.chatassistant.door.audio import registry, reolink
+    from custom_components.chatassistant.doorbell import DoorbellManager, DoorVisit
+
+    # 1) Long radio pause mid-sentence must not cut off remaining audio tail (1.5s clip, 1.6s stall at 9th packet).
+    wire = FakeWire()
+    speaker = _speaker(wire)
+    hot_pcm = array(
+        "h",
+        [
+            int(18000 * math.sin(2.0 * math.pi * 500.0 * i / 16000))
+            for i in range(24000)
+        ],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def fake_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
+
+    fake_clock = 100.0
+    ended_at = 0.0
+    pause_end = 0.0
+    orig_send = wire._connection.send
+
+    async def stalled_mid_ack(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock, pause_end
+        if cmd_id == reolink.AUDIO and not pause_end and len(wire.blocks) >= 16:
+            fake_clock += 1.6
+            pause_end = fake_clock
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    wire._connection.send = stalled_mid_ack
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        fake_clock += delay
+
+    def mark_end() -> None:
+        nonlocal ended_at
+        ended_at = fake_clock
+
+    talk = reolink.CameraTalk(
+        hass,
+        speaker,
+        ended=mark_end,
+        raise_errors=True,
+    )
+    with (
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=fake_sleep),
+    ):
+        await talk.run(b"fake-tts-audio")
+
+    assert pause_end > 100.0
+    # After the 1.6s mid-sentence radio pause at the 9th packet, drain must still play the remaining 0.512s tail + LEAD_S.
+    assert ended_at >= pause_end + 0.5 + reolink.LEAD_S
+
+    # 2) Full Reolink reload between two announcements switches to the new wire, and DoorAudioPair forwards phase.
+    wire1 = FakeWire()
+    cam_id = await _camera(hass, wire1)
+    reolink_entry = hass.config_entries.async_entries("reolink")[0]
+    dummy_listener = SimpleNamespace(
+        set_playing=MagicMock(),
+        listen=AsyncMock(return_value=(b"", 0.0)),
+    )
+
+    @asynccontextmanager
+    async def fake_stream_listener(*_a, **_kw):
+        yield dummy_listener
+
+    async def no_sleep(_delay: float) -> None:
+        return None
+
+    manager = DoorbellManager(hass, lambda *_: 0)
+    profile = manager.configure(
+        {
+            "doorbell_profiles": [
+                {
+                    "id": "p_reload",
+                    "trigger": {"entity_id": "binary_sensor.r"},
+                    "live": {"camera_entity": cam_id},
+                }
+            ]
+        }
+    )[0]
+    visit = DoorVisit(manager, profile, "ev2")
+    visit.auto.cancel()
+    visit.deadline.cancel()
+    manager.visit = visit
+    try:
+        dlg = _dialog.Dialog(visit)
+        dlg.first = False
+        dlg.pipeline = SimpleNamespace(
+            tts_engine="tts.test", tts_language="de", tts_voice=None
+        )
+        dlg.t = {"bot": "Bot"}
+        manager.dialog = dlg
+
+        with (
+            patch.object(registry, "open_stream_listener", fake_stream_listener),
+            patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+            patch.object(reolink.asyncio, "sleep", side_effect=no_sleep),
+            patch.object(dlg, "synthesize", AsyncMock(return_value=b"wav")),
+        ):
+            async with registry.open_door_audio(
+                hass, {"camera_entity": cam_id}
+            ) as door_audio:
+                await door_audio.play(b"wav1", lambda: None)
+                sent_before = len(wire1.blocks)
+                assert sent_before > 0
+
+                wire2 = FakeWire()
+                reolink_entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+                reolink_entry.runtime_data = SimpleNamespace(
+                    host=SimpleNamespace(api=SimpleNamespace(baichuan=wire2))
+                )
+                reolink_entry.mock_state(hass, ConfigEntryState.LOADED)
+
+                await door_audio.play(b"wav2", lambda: None)
+                assert len(wire2.blocks) > 0
+                assert len(wire1.blocks) == sent_before
+
+                with (
+                    patch.object(
+                        reolink.CameraTalk, "_open", AsyncMock(side_effect=TimeoutError)
+                    ),
+                    pytest.raises(TimeoutError),
+                ):
+                    await dlg.say(door_audio, "Hallo")
+                assert dlg.stage == "reply/talkback/open"
+    finally:
+        visit.stop()
+        await manager.unload()
+
+
+async def test_reolink_late_first_packet_no_stale_stop_and_bounded_pacing(
+    hass: HomeAssistant,
+) -> None:
+    """Late first packet keeps drain, replaced wire gets no STOP, and post-pause pacing stays bounded."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door.audio import reolink
+
+    # 1) Late first packet (1.6s ACK stall on packet 0) still drains full packet duration + LEAD_S
+    wire = FakeWire()
+    entry = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire))
+    )
+    speaker = reolink.Speaker(PICTURE, wire, 0, entry)
+    one_pkt_pcm = array(
+        "h",
+        [int(15000 * math.sin(2.0 * math.pi * 500.0 * i / 16000)) for i in range(2048)],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def one_pkt_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(one_pkt_pcm, b"")))
+
+    fake_clock = 100.0
+    ended_at = 0.0
+    orig_send = wire._connection.send
+
+    async def slow_pkt0(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock
+        if cmd_id == reolink.AUDIO and not wire.blocks:
+            fake_clock += 1.6
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    wire._connection.send = slow_pkt0
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        fake_clock += delay
+
+    def mark_end() -> None:
+        nonlocal ended_at
+        ended_at = fake_clock
+
+    talk = reolink.CameraTalk(hass, speaker, ended=mark_end, raise_errors=True)
+    with (
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=one_pkt_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=fake_sleep),
+    ):
+        await talk.run(b"wav")
+    assert ended_at >= 101.6 + 0.128 + reolink.LEAD_S - 0.005
+
+    # 2) Finished reload before finally: old wire must NOT receive STOP
+    old_wire = FakeWire()
+    new_wire = FakeWire()
+    entry2 = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry2.add_to_hass(hass)
+    entry2.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=old_wire))
+    )
+    old_speaker = reolink.Speaker(PICTURE, old_wire, 0, entry2)
+    talk2 = reolink.CameraTalk(hass, old_speaker, raise_errors=False)
+
+    async def reload_during_speak(_audio: bytes) -> None:
+        old_wire.commands.clear()
+        entry2.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        entry2.runtime_data = SimpleNamespace(
+            host=SimpleNamespace(api=SimpleNamespace(baichuan=new_wire))
+        )
+        entry2.mock_state(hass, ConfigEntryState.LOADED)
+
+    with patch.object(talk2, "_speak", side_effect=reload_during_speak):
+        await talk2.run(b"wav")
+    assert reolink.STOP not in old_wire.commands
+
+    # 3) Longer clip with 2.5s mid-sentence radio pause resumes bounded pacing (sleeps after refill)
+    wire3 = FakeWire()
+    entry3 = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry3.add_to_hass(hass)
+    entry3.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire3))
+    )
+    speaker3 = reolink.Speaker(PICTURE, wire3, 0, entry3)
+    long_pcm = array(
+        "h",
+        [int(15000 * math.sin(2.0 * math.pi * 500.0 * i / 16000)) for i in range(48000)],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def long_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(long_pcm, b"")))
+
+    fake_clock = 100.0
+    stalled = False
+    post_pause_sleeps: list[float] = []
+    orig_send3 = wire3._connection.send
+
+    async def stall_pkt8(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock, stalled
+        if cmd_id == reolink.AUDIO and not stalled and len(wire3.blocks) >= 16:
+            stalled = True
+            fake_clock += 2.5
+        return await orig_send3(data, cmd_id, full_mess_id, channel)
+
+    wire3._connection.send = stall_pkt8
+
+    async def record_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        if stalled:
+            post_pause_sleeps.append(delay)
+        fake_clock += delay
+
+    talk3 = reolink.CameraTalk(hass, speaker3, raise_errors=True)
+    with (
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=long_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+    ):
+        await talk3.run(b"wav")
+    assert stalled
+    # Must pace packets after refilling SENTENCE_LEAD_S (not blast the entire tail with 0 sleep)
+    assert len(post_pause_sleeps) >= 3
+    assert max(post_pause_sleeps[:-1]) <= 0.2
+
+
+async def test_reolink_dialog_never_switches_speaker_camera(hass: HomeAssistant) -> None:
+    """A running dialog stays bound to its original (entity_id, entry_id, channel)."""
+    from custom_components.chatassistant.door.audio import reolink
+    from custom_components.chatassistant.door.audio.base import CameraUnavailableError
+
+    entry_a = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_a.add_to_hass(hass)
+    entry_b = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_b.add_to_hass(hass)
+    wire_a1 = FakeWire()
+    wire_a2 = FakeWire()
+    wire_b = FakeWire()
+    speaker_a1 = reolink.Speaker(PICTURE, wire_a1, 0, entry_a)
+    speaker_a2 = reolink.Speaker(PICTURE, wire_a2, 0, entry_a)
+    speaker_other_channel = reolink.Speaker(PICTURE, wire_a2, 1, entry_a)
+    speaker_other_entry = reolink.Speaker(PICTURE, wire_b, 0, entry_b)
+    speaker_other_entity = reolink.Speaker("camera.other_yard", wire_a2, 0, entry_a)
+
+    adapter = reolink.ReolinkAudioSpeaker(
+        hass, speaker_a1, spec={"camera_entity": PICTURE}
+    )
+
+    # Same camera reloaded with a new wire is allowed
+    with (
+        patch.object(reolink, "find_speaker", return_value=speaker_a2),
+        patch.object(reolink.CameraTalk, "run", AsyncMock()) as run_mock,
+    ):
+        await adapter.play(b"hello", lambda: None)
+    run_mock.assert_awaited_once()
+
+    # Different channel, config entry, or entity must be refused
+    for replacement in (
+        speaker_other_channel,
+        speaker_other_entry,
+        speaker_other_entity,
+    ):
+        with (
+            patch.object(reolink, "find_speaker", return_value=replacement),
+            patch.object(reolink.CameraTalk, "run", AsyncMock()) as run_mock,
+            pytest.raises(CameraUnavailableError),
+        ):
+            await adapter.play(b"hello", lambda: None)
+        run_mock.assert_not_awaited()
+        with (
+            patch.object(reolink, "find_speaker", return_value=replacement),
+            pytest.raises(CameraUnavailableError),
+        ):
+            adapter.ensure_bound()
+
+
+async def test_stream_listener_never_switches_camera_on_reconnect(
+    hass: HomeAssistant,
+) -> None:
+    """Listener aborts reconnect if entry or channel changed; allows same-camera reload."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door.audio import stream
+    from custom_components.chatassistant.door.audio.base import CameraUnavailableError
+
+    entry_a = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_a.add_to_hass(hass)
+    entry_b = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry_b.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("camera", "reolink", "cam_uid", config_entry=entry_a)
+    cam_ent_id = reg.async_get_entity_id("camera", "reolink", "cam_uid")
+    assert cam_ent_id is not None
+
+    cam_state = SimpleNamespace(_channel=0)
+    hass.data["camera"] = SimpleNamespace(get_entity=lambda _eid: cam_state)
+    chunk = b"\x00" * stream.PCM_CHUNK_BYTES
+
+    def _make_open(change_fn=None, gate: asyncio.Event | None = None):
+        opens = 0
+
+        @asynccontextmanager
+        async def fake_open(_hass: HomeAssistant, _url: str):
+            nonlocal opens
+            opens += 1
+            reader = asyncio.StreamReader()
+            if opens == 1:
+                reader.feed_data(chunk)
+                reader.feed_eof()
+            else:
+                if gate is not None:
+                    await gate.wait()
+                if change_fn is not None:
+                    change_fn()
+                reader.feed_data(b"\x01" * stream.PCM_CHUNK_BYTES)
+            yield SimpleNamespace(returncode=0, kill=lambda: None, wait=AsyncMock()), reader
+
+        return fake_open
+
+    # 1) Entry changed across reconnect -> abort with CameraUnavailableError
+    def switch_entry() -> None:
+        reg.async_update_entity(cam_ent_id, config_entry_id=entry_b.entry_id)
+
+    gate1 = asyncio.Event()
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_entry, gate1)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            _, first = await listener.next_chunk()
+            assert first == chunk
+            gate1.set()
+            with pytest.raises(CameraUnavailableError, match="entry changed"):
+                await listener.next_chunk()
+        finally:
+            gate1.set()
+            await listener.close()
+
+    # Reset back to entry_a for channel test
+    reg.async_update_entity(cam_ent_id, config_entry_id=entry_a.entry_id)
+    cam_state._channel = 0
+
+    # 2) Channel changed across reconnect -> abort with CameraUnavailableError
+    def switch_channel() -> None:
+        cam_state._channel = 1
+
+    gate2 = asyncio.Event()
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(switch_channel, gate2)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            _, first = await listener.next_chunk()
+            assert first == chunk
+            gate2.set()
+            with pytest.raises(CameraUnavailableError, match="channel changed"):
+                await listener.next_chunk()
+        finally:
+            gate2.set()
+            await listener.close()
+
+    # 3) Same entry and channel across reconnect -> allowed
+    cam_state._channel = 0
+    with (
+        patch.object(stream, "get_stream_url", AsyncMock(return_value="rtsp://a/1")),
+        patch.object(stream, "open_stream_ffmpeg", side_effect=_make_open(None)),
+    ):
+        listener = stream.StreamAudioListener(hass, cam_ent_id)
+        await listener.start()
+        try:
+            _, first = await listener.next_chunk()
+            _, second = await listener.next_chunk()
+            assert first == chunk
+            assert second == b"\x01" * stream.PCM_CHUNK_BYTES
+        finally:
+            await listener.close()

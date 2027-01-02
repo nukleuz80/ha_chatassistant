@@ -547,7 +547,16 @@ class Dialog:
         if isinstance(audio, Eufy):
             await audio.play_frames(prepared.frames, self.mark, key.variant, turn)
         else:
-            await audio.play(data, self.mark)
+            set_on_phase = getattr(audio, "set_on_phase", None)
+            if callable(set_on_phase):
+                set_on_phase(
+                    lambda sub: setattr(self, "stage", f"{phase}/talkback/{sub}")
+                )
+            try:
+                await audio.play(data, self.mark)
+            finally:
+                if callable(set_on_phase):
+                    set_on_phase(None)
         self.stage = "dialog"
         self.ensure_active()
         self.record(role, message)

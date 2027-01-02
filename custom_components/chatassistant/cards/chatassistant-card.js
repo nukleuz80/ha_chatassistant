@@ -9219,7 +9219,7 @@ function caSpeakThroughCamera({ hass, stationId, cameraId, text, onLive, onEnd, 
   window.addEventListener('pagehide', stop);
   (async () => {
     let reason = 'microphone';
-    timer = setTimeout(() => finish(true, reason), 30000);
+    timer = setTimeout(() => finish(true, reason), 35000);
     try {
       if (!text) {
         // Both need the tap that started this, above all on an iPhone.

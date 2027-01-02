@@ -13,6 +13,7 @@ import sys
 import time
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from ...privacy import redact_sensitive_text
 from ...transcription import _ffmpeg_binary
@@ -193,11 +194,43 @@ class StreamAudioListener:
         self._ready = asyncio.Event()
         self._stream_error: Exception | None = None
         self._reader_task: asyncio.Task[None] | None = None
+        self._bound_entry_id: str | None = None
+        self._bound_channel: int | None = None
+        self._capture_camera_identity()
+
+    def _camera_channel(self) -> int | None:
+        """Read the camera entity's channel if exposed by the platform."""
+        cam_comp = self._hass.data.get("camera")
+        get_entity = getattr(cam_comp, "get_entity", None)
+        if not callable(get_entity):
+            return None
+        entity = get_entity(self._camera_entity)
+        channel = getattr(entity, "_channel", None)
+        return channel if isinstance(channel, int) else None
+
+    def _capture_camera_identity(self) -> None:
+        """Pin the original camera config entry and channel when available."""
+        known = er.async_get(self._hass).async_get(self._camera_entity)
+        if known is not None and known.config_entry_id:
+            self._bound_entry_id = known.config_entry_id
+        self._bound_channel = self._camera_channel()
+
+    def _check_camera_identity(self) -> None:
+        """Abort if the camera entity moved to a different config entry or channel."""
+        if self._bound_entry_id is not None:
+            known = er.async_get(self._hass).async_get(self._camera_entity)
+            if known is None or known.config_entry_id != self._bound_entry_id:
+                raise CameraUnavailableError("camera stream entry changed")
+        if self._bound_channel is not None:
+            channel = self._camera_channel()
+            if channel is not None and channel != self._bound_channel:
+                raise CameraUnavailableError("camera stream channel changed")
 
     def ensure_ready(self) -> None:
         """Raise if the listener is closed, failed, or its owner is inactive."""
         if self._closed:
             raise CameraUnavailableError("camera stream closed")
+        self._check_camera_identity()
         if self._ensure_active is not None:
             self._ensure_active()
         if self._stream_error is not None:
@@ -248,7 +281,9 @@ class StreamAudioListener:
         reconnected = False
         try:
             while not self._closed:
+                self.ensure_ready()
                 stream_url = await get_stream_url(self._hass, self._camera_entity)
+                self.ensure_ready()
                 open_at = time.monotonic()
                 got_first = False
                 dropped = False
@@ -294,6 +329,7 @@ class StreamAudioListener:
                                 except (asyncio.IncompleteReadError, TimeoutError):
                                     dropped = True
                                     break
+                            self.ensure_ready()
                             chunk_at = time.monotonic()
                             echo_until = (
                                 self._last_play_end
