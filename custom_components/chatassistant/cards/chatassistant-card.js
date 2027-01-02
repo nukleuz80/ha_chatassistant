@@ -169,6 +169,232 @@ function caTable(obj) {
   return obj;
 }
 
+const CA_BACKGROUND_API = '/api/chatassistant/chat_background';
+const CA_BACKGROUND_ACCEPT = 'image/jpeg,image/png,image/webp';
+const CA_DEFAULT_BACKGROUND = { kind: 'default' };
+
+async function caPrepareBackground(file) {
+  if (!CA_BACKGROUND_ACCEPT.split(',').includes(file.type) || file.size > 10_000_000) throw new Error();
+  if (file.type !== 'image/jpeg') {
+    const png = file.type === 'image/png';
+    const bytes = new DataView(await file.arrayBuffer());
+    for (let offset = png ? 8 : 12; offset + (png ? 12 : 8) <= bytes.byteLength;) {
+      const kind = bytes.getUint32(offset + (png ? 4 : 0));
+      if (kind === 0x6163544c || kind === 0x414e494d || kind === 0x414e4d46) throw new Error(); // acTL, ANIM, ANMF
+      const size = bytes.getUint32(offset + (png ? 0 : 4), !png);
+      offset += (png ? 12 : 8) + size + (png ? 0 : size % 2);
+    }
+  }
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { alpha: false });
+    let scale = Math.min(1, 1920 / Math.max(image.width, image.height));
+    for (let i = 0; i < 4; i++, scale *= 0.75) {
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.85, 0.65, 0.45]) {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (blob?.type === 'image/jpeg' && blob.size <= 500_000) return blob;
+      }
+    }
+    throw new Error();
+  } finally {
+    image.close();
+  }
+}
+
+function caBackgroundRequest(hass, scope, options = {}) {
+  return hass.fetchWithAuth(CA_BACKGROUND_API, {
+    ...options, cache: 'no-store',
+    headers: { 'X-ChatAssistant-Background': new URLSearchParams(scope).toString(), ...options.headers },
+  });
+}
+
+async function caLoadBackground(hass, scope, signal) {
+  const response = await caBackgroundRequest(hass, scope, { signal });
+  if (!response.ok) throw new Error();
+  if (response.status === 204) return null;
+  const blob = await response.blob();
+  const image = await createImageBitmap(blob);
+  image.close();
+  const opacity = Number(response.headers.get('X-ChatAssistant-Opacity'));
+  return { blob, opacity, inherited: response.headers.get('X-ChatAssistant-Inherited') === 'true' };
+}
+
+async function caGetBackground(hass, scope, signal) {
+  try {
+    return await caLoadBackground(hass, scope, signal);
+  } catch (error) {
+    if (scope.kind === 'default' || signal?.aborted) throw error;
+    const fallback = await caLoadBackground(hass, CA_DEFAULT_BACKGROUND, signal);
+    return fallback ? { ...fallback, inherited: true, readOnly: true } : { readOnly: true };
+  }
+}
+
+function caPaintBackground(element, url, opacity) {
+  if (url && opacity > 0) {
+    const tint = `color-mix(in srgb, var(--ca-wallpaper-base, var(--card-background-color, #222)) ${100 - opacity}%, transparent)`;
+    element.style.backgroundImage = `linear-gradient(${tint}, ${tint}), url("${url}")`;
+    element.style.backgroundSize = 'cover';
+    element.style.backgroundPosition = 'center';
+    element.dataset.wallpaper = '';
+  } else {
+    element.style.removeProperty('background-image');
+    element.style.removeProperty('background-size');
+    element.style.removeProperty('background-position');
+    delete element.dataset.wallpaper;
+  }
+}
+
+class CaChatBackground {
+  clear() {
+    this.request?.abort();
+    if (this.url) URL.revokeObjectURL(this.url);
+    if (this.element) caPaintBackground(this.element);
+    this.key = this.request = this.url = this.element = null;
+  }
+
+  sync(element, hass, scope) {
+    if (!element?.isConnected || !scope || !hass?.user?.id || !hass.fetchWithAuth) {
+      this.clear();
+      return;
+    }
+    const key = JSON.stringify([hass.user.id, scope]);
+    if (this.element === element && this.key === key && this.connection === hass.connection) return;
+    this.clear();
+    this.key = key;
+    this.element = element;
+    this.connection = hass.connection;
+    const request = this.request = new AbortController();
+    caGetBackground(hass, scope, request.signal).then((background) => {
+      if (request.signal.aborted || !element.isConnected || !background?.blob) return;
+      this.url = URL.createObjectURL(background.blob);
+      caPaintBackground(element, this.url, background.opacity);
+    }).catch(() => {}); // An older backend, unavailable image or revoked grant leaves the theme.
+  }
+}
+
+function caOpenBackground(owner, opener, scope, matches) {
+  const hass = owner._hass;
+  if (!scope || !hass?.user?.id || owner._backgroundEditor) return;
+  const editor = owner._backgroundEditor = new AbortController();
+  const isCurrent = () => !editor.signal.aborted && owner.isConnected
+    && owner._hass?.user?.id === hass.user.id && owner._hass?.connection === hass.connection && matches();
+  caEditBackground(owner.shadowRoot, hass, scope, isCurrent, editor.signal, () => {
+    owner._chatBackground?.clear();
+    owner._syncChatBackground();
+  }).finally(() => {
+    if (owner._backgroundEditor === editor) owner._backgroundEditor = null;
+    if (isCurrent() && opener.isConnected) opener.focus({ preventScroll: true });
+  });
+}
+
+async function caEditBackground(root, hass, scope, isCurrent, signal, refresh) {
+  const failed = () => caToast(root, caT('Der Chat-Hintergrund konnte nicht gespeichert werden.'), 'error');
+  let current;
+  try {
+    current = await caGetBackground(hass, scope, signal);
+  } catch {
+    if (isCurrent()) caToast(root, caT('Chat-Hintergründe sind nicht verfügbar.'), 'error');
+    return;
+  }
+  if (!isCurrent()) return;
+  const content = document.createElement('div');
+  content.className = 'ca-wallpaper-editor';
+  content.innerHTML = `
+    <div class="ca-wallpaper-preview"><span>${caEscape(caT('Beispielnachricht'))}</span></div>
+    <label>${caEscape(caT('Bild auswählen'))}
+      <input type="file" accept="${CA_BACKGROUND_ACCEPT}">
+    </label>
+    <label>${caEscape(caT('Deckkraft'))} <output></output>
+      <input type="range" min="0" max="100" value="${current?.opacity ?? 25}">
+    </label>
+    <p role="status"></p>
+    <button type="button" class="ca-btn-text" data-reset data-operation>${caEscape(caT(scope.kind === 'default' ? 'Bild entfernen' : 'Wie alle Chats'))}</button>`;
+  const preview = content.querySelector('.ca-wallpaper-preview');
+  const file = content.querySelector('input[type=file]');
+  const slider = content.querySelector('input[type=range]');
+  const reset = content.querySelector('[data-reset]');
+  const status = content.querySelector('[role=status]');
+  let candidate = null;
+  let fileRequest = 0;
+  let busy = false;
+  let remove = false;
+  let url = current?.blob && URL.createObjectURL(current.blob);
+  const own = Boolean(current?.blob && !current.inherited);
+  const sync = () => {
+    slider.disabled = busy || !candidate && !own;
+    reset.hidden = !own && !candidate;
+    reset.disabled = busy;
+    confirm.disabled = busy || !candidate && !own;
+    content.querySelector('output').textContent = `${slider.value}%`;
+    caPaintBackground(preview, url, Number(slider.value));
+  };
+  if (current?.readOnly) {
+    if (url) URL.revokeObjectURL(url);
+    caToast(root, caT('Chat-Hintergründe sind nicht verfügbar.'), 'error');
+    return;
+  }
+  const result = caDialog(root, { title: caT('Hintergrund'), content, confirmText: caT('Speichern'), focusCancel: true });
+  const confirm = content.parentElement.querySelector('[data-act=ok]');
+  const cancel = content.parentElement.querySelector('[data-act=cancel]');
+  const dismiss = () => cancel.click();
+  signal.addEventListener('abort', dismiss, { once: true });
+  sync();
+  slider.oninput = sync;
+  reset.onclick = () => {
+    remove = true;
+    confirm.click();
+  };
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    const request = ++fileRequest;
+    busy = true;
+    status.textContent = '';
+    sync();
+    try {
+      const blob = await caPrepareBackground(file.files[0]);
+      if (!content.isConnected || request !== fileRequest) return;
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(blob);
+      if (!candidate && !own) slider.value = '25';
+      candidate = blob;
+    } catch {
+      if (request === fileRequest) status.textContent = caT('Wähle ein statisches JPEG-, PNG- oder WebP-Bild bis 10 MB.');
+    } finally {
+      if (request === fileRequest) {
+        busy = false;
+        file.value = '';
+        sync();
+      }
+    }
+  };
+  try {
+    if (!await result || !isCurrent()) return;
+    if (remove && !own) return;
+    const response = await caBackgroundRequest(hass, scope, remove ? { method: 'DELETE', signal } : {
+      method: 'PUT', body: candidate, signal, headers: { 'X-ChatAssistant-Opacity': slider.value },
+    });
+    if (!response.ok) {
+      if (!isCurrent()) return;
+      if (response.status === 409) caToast(root, caT('Es sind höchstens 32 eigene Chat-Hintergründe möglich.'), 'error');
+      else failed();
+      return;
+    }
+    if (isCurrent()) refresh();
+  } catch {
+    if (isCurrent()) failed();
+  } finally {
+    ++fileRequest;
+    signal.removeEventListener('abort', dismiss);
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
 function caSetLang(hass) {
   const lang = hass && ((hass.locale && hass.locale.language) || hass.language);
   if (!lang || String(lang) === caLangCode) return;
@@ -1232,6 +1458,20 @@ const CA_UI_CSS = `
   .ca-dialog [hidden] { display: none !important; }
   .ca-dialog:has([data-act="camera"]) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog .ca-dialog-actions { flex-wrap: wrap; align-items: center; }
+  .ca-wallpaper-editor { display: grid; gap: 8px; }
+  .ca-wallpaper-editor label { display: block; min-width: 0; }
+  .ca-wallpaper-editor input { display: block; width: 100%; min-height: 44px; }
+  .ca-wallpaper-editor p:empty { display: none; }
+  .ca-wallpaper-editor [hidden] { display: none; }
+  .ca-wallpaper-preview {
+    display: grid; align-items: end; justify-items: start; min-height: 120px; padding: 12px;
+    background-color: var(--card-background-color); border: 1px solid var(--divider-color);
+    border-radius: var(--ca-r-md);
+  }
+  .ca-wallpaper-preview span {
+    padding: 8px; border-radius: var(--ca-r-md); background: var(--card-background-color);
+    color: var(--primary-text-color);
+  }
   .ca-dialog .ca-tx-foot { justify-content: space-between; border-top: 1px solid var(--ca-border); padding-top: 12px; }
   .ca-tx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   button:is(.modal-close, .ca-tx-x, .emoji-close, .starred-copy-close, [data-g="vclose"], [data-cam="cancel"]) {
@@ -17237,6 +17477,10 @@ class ChatAssistantCard extends HTMLElement {
   set hass(hass) {
     caSetLang(hass);
     const bannerEntity = this._xploraBanner?.entity_id;
+    if (this._cardHass?.user?.id !== hass?.user?.id || this._cardHass?.connection !== hass?.connection) {
+      this._chatBackground?.clear();
+      this._backgroundEditor?.abort();
+    }
     const previousStates = this._cardHass?.states;
     const previousWatch = previousStates?.[bannerEntity];
     this._cardHass = hass;
@@ -17314,6 +17558,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._chatBackground?.clear();
+    this._backgroundEditor?.abort();
     if (this.shadowRoot.querySelector('.ca-sensor-list')) this._sensorDialog?.close();
     this._cancelNavDrag?.();
     clearTimeout(this._txSearchTimer);
@@ -21405,6 +21651,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="chat-top-sub"><ha-icon class="ca-i" icon="${this._isDirectChatE2ee(this._directChat && this._directChat.id) || this._directChat?.room ? 'mdi:lock-check' : 'mdi:database-lock-outline'}"></ha-icon> ${this._directChat?.room ? caT('Ende-zu-Ende verschlüsselt, nicht gespeichert') : this._isDirectChatE2ee(this._directChat && this._directChat.id) ? caT('Strikte Ende-zu-Ende-Verschlüsselung aktiv') : caT('Auf Home Assistant gespeichert (Transport E2EE)')}</div>
           </div>
           ${this._directChat && !this._directChat.room ? `
+            ${this._hass?.fetchWithAuth ? `<button type="button" id="btnDirectBackground" class="chat-round ghost" title="${caT('Hintergrund')}" aria-label="${caT('Chat-Info')} · ${caT('Hintergrund')}"><ha-icon icon="mdi:image-outline"></ha-icon></button>` : ''}
             <button type="button" id="btnChatE2ee" class="chat-round ghost" title="${this._isDirectChatE2ee(this._directChat.id) ? caT('Strikte Verschlüsselung beenden') : caT('Strikte E2EE-Verschlüsselung anfragen')}" aria-label="${caT('Chat-Verschlüsselung')}"><ha-icon icon="${this._isDirectChatE2ee(this._directChat.id) ? 'mdi:lock-check' : 'mdi:lock-open-outline'}"></ha-icon></button>
             <button type="button" id="btnClearDirectChat" class="chat-round ghost" title="${caT('Chatverlauf auf Home Assistant löschen')}" aria-label="${caT('Chatverlauf löschen')}"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon></button>
           ` : ''}
@@ -21444,6 +21691,11 @@ class ChatAssistantCard extends HTMLElement {
     const root = this.shadowRoot;
     if (!root) return;
     this._loadMessageTargets();
+    const wallpaper = root.getElementById('btnDirectBackground');
+    if (wallpaper) wallpaper.onclick = () => {
+      const chat = this._directChat;
+      caOpenBackground(this, wallpaper, this._directBackgroundScope(), () => this._directChat === chat);
+    };
     const closeBtn = root.getElementById('btnCloseChat');
     if (closeBtn) {
       closeBtn.onclick = () => this._directChat ? this._closeDirectChat() : this._toggleChat();
@@ -23046,6 +23298,18 @@ class ChatAssistantCard extends HTMLElement {
     if (list && this._chat) this._chat.renderMessages(list);
   }
 
+  _directBackgroundScope() {
+    return this._directChat && !this._directChat.room && this._stationId && this._may('chat')
+      ? { kind: 'direct', station: this._stationId, chat: this._directChat.id } : null;
+  }
+
+  _syncChatBackground() {
+    const history = this.shadowRoot?.querySelector('.standalone-chat #chatList');
+    if (history || this._chatBackground) {
+      (this._chatBackground ||= new CaChatBackground()).sync(history, this._hass, this._directBackgroundScope());
+    }
+  }
+
   _updateSubtitles() {
     if (this._broadcastSync('_updateSubtitles')) return;
     const container = this.shadowRoot.getElementById('subtitlesContainer');
@@ -24607,8 +24871,8 @@ class ChatAssistantCard extends HTMLElement {
             overflow-x: auto;
             scrollbar-width: none;
           }
-          #btnNavSettings { min-height: 44px; flex-shrink: 0; }
-          .ca-set-row:has(#btnNavSettings) .ca-set-text { overflow-wrap: anywhere; }
+          :is(#btnNavSettings, #btnDefaultBackground) { min-height: 44px; flex-shrink: 0; }
+          .ca-set-row:has(#btnNavSettings, #btnDefaultBackground) .ca-set-text { overflow-wrap: anywhere; }
           .ca-dialog:has(.ca-nav-editor) { box-sizing: border-box; width: min(100%, 520px); max-height: 100%; overflow: auto; }
           .ca-dialog:has(.ca-nav-editor) .ca-dialog-actions button { min-height: 44px; }
           .ca-nav-editor { overflow: auto; }
@@ -25108,6 +25372,10 @@ class ChatAssistantCard extends HTMLElement {
           .standalone-chat .chat-top-sub { color: var(--chat-sub); }
           .standalone-chat .chat-top-sub ha-icon { flex: 0 0 auto; color: var(--ca-green-text); }
           .standalone-chat .chat-list { background: color-mix(in srgb, var(--ca-text) 4%, var(--ca-bg)); }
+          .standalone-chat .chat-list[data-wallpaper] { --ca-wallpaper-base: var(--ca-bg); }
+          .standalone-chat .chat-list[data-wallpaper] .chat-empty {
+            background: var(--ca-bg); padding: 8px; border-radius: var(--ca-r-md);
+          }
           .standalone-chat .chat-top.compact .chat-back,
           .standalone-chat .chat-plus-menu button { color: var(--ca-text); }
           .standalone-chat .chat-field-btn:not(.rec) { color: var(--chat-sub); }
@@ -25118,6 +25386,9 @@ class ChatAssistantCard extends HTMLElement {
           .standalone-chat .chat-top .chat-round {
             flex: 0 0 auto; width: 40px; padding: 0; border-radius: 50%; --mdc-icon-size: 20px;
           }
+          .standalone-chat .chat-top #btnDirectBackground { width: 44px; min-height: 44px; }
+          .standalone-chat .chat-top:has(#btnDirectBackground) .chat-top-title { min-width: 0; }
+          .standalone-chat .chat-top:has(#btnDirectBackground) .chat-top-sub { overflow-wrap: anywhere; }
           .standalone-chat .chat-bubble.incoming {
             background: var(--ca-bg); box-shadow: 0 0 0 1px var(--chat-line);
           }
@@ -28974,6 +29245,7 @@ class ChatAssistantCard extends HTMLElement {
       tabs.push({ id: 'door', icon: 'mdi:doorbell', label: caT('Türklingel') });
     }
     if (this._isPreviewMode() || !caAccess.get(this._hass)) tabs.push({ id: 'help', icon: 'mdi:help-circle-outline', label: caT('Hilfe & Kontakt') });
+    if (this._hass?.fetchWithAuth && this._may('chat', 'messenger')) tabs.push({ id: 'chats', icon: 'mdi:chat-outline', label: caT('Chats') });
     const contact = (url, icon, title, description) => url ? `
       <div class="ca-set-row">
         <ha-icon icon="${icon}"></ha-icon>
@@ -28990,6 +29262,14 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
         ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
       </div>
+      ${tabs.some((tab) => tab.id === 'chats') ? panel('chats', `
+        <div class="ca-set-group">
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:image-outline"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Hintergrund')}</div><small>${caT('Persönliches Bild für alle Chats')}</small></div>
+            <button type="button" class="chip-btn" id="btnDefaultBackground" aria-haspopup="dialog" aria-label="${caT('Hintergrund')}">${caT('Ändern')}</button>
+          </div>
+        </div>`) : ''}
       ${this._hass?.user?.is_admin ? panel('door', `
         <h3>${caT('Türassistent')} ${caExperimentalBadge()}</h3>
         <div id="doorStatus" role="status"></div>
@@ -29988,6 +30268,8 @@ class ChatAssistantCard extends HTMLElement {
     if (this._currentTab === 'phone') this._bindPhoneTab(container);
     this._bindTabBar(container);
     this._bindNavSettings(container);
+    const wallpaper = container.querySelector('#btnDefaultBackground');
+    if (wallpaper) wallpaper.onclick = () => caOpenBackground(this, wallpaper, CA_DEFAULT_BACKGROUND, () => wallpaper.isConnected);
     this._bindCameraView(container);
     const all = this.shadowRoot.getElementById('btnAllTranscripts');
     if (all) all.onclick = () => this._goHomeTab('transcripts');
@@ -30066,6 +30348,10 @@ class ChatAssistantCard extends HTMLElement {
 
     const cardBox = this.shadowRoot.querySelector('.card-box');
     const isTileMode = this._layout === 'tile' && !this._isTileExpanded && (!this._call || this._tileCollapsedInCall);
+    if (isTileMode || this._layout === 'kids' || this._call || !this._directChat) {
+      if (this._chatBackground?.element) this._backgroundEditor?.abort();
+      this._chatBackground?.clear();
+    }
     if (isTileMode || this._layout === 'kids' || this._call || this._directChat) {
       this._cancelNavDrag?.();
       this._disposeCameraView();
@@ -30194,6 +30480,7 @@ class ChatAssistantCard extends HTMLElement {
       }
       this._bindChatControls();
       this._updateChatList();
+      this._syncChatBackground();
       return;
     }
 
@@ -32479,7 +32766,11 @@ class ChatAssistantMessenger extends HTMLElement {
     this._trQueue = [];
     this._trActive = 0;
     this.onUnreadChange = null;
-    this._onReady = () => this._reload();
+    this._onReady = () => {
+      this._chatBackground?.clear();
+      this._syncChatBackground();
+      this._reload();
+    };
     this._onUrlsReset = (ready) => this._renewMedia(ready);
     this._onVisibility = () => {
       if (this._visible() && this._open && this._open.unread) this._markRead(this._open);
@@ -32493,6 +32784,7 @@ class ChatAssistantMessenger extends HTMLElement {
   // messages again. Put it back where it was, at the end if it was there (v2.56.1)
   connectedCallback() {
     // Moving the messenger out of the card removes an open dialog from the top layer.
+    this._syncChatBackground();
     const dialog = this.shadowRoot.querySelector('.messenger-dialog[open]');
     if (dialog && !dialog.matches(':modal')) {
       dialog.removeAttribute('open');
@@ -32503,6 +32795,14 @@ class ChatAssistantMessenger extends HTMLElement {
       const box = this.shadowRoot.querySelector('.msgs');
       if (box) box.scrollTop = this._stick ? box.scrollHeight : this._savedTop;
       setTimeout(() => { this._restoring = false; }, 100);
+    });
+  }
+
+  disconnectedCallback() {
+    queueMicrotask(() => {
+      if (this.isConnected) return;
+      this._chatBackground?.clear();
+      this._backgroundEditor?.abort();
     });
   }
 
@@ -32543,7 +32843,11 @@ class ChatAssistantMessenger extends HTMLElement {
   set hass(hass) {
     caSetLang(hass);
     const first = !this._hass;
+    if (this._hass?.user?.id !== hass?.user?.id || this._hass?.connection !== hass?.connection) {
+      this._backgroundEditor?.abort();
+    }
     this._hass = hass;
+    this._syncChatBackground();
     if (first && hass && hass.connection) this._start();
   }
 
@@ -32552,6 +32856,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   destroy() {
+    this._chatBackground?.clear();
+    this._backgroundEditor?.abort();
     this._closeGlobalSearch();
     this._closeGallery();
     this.shadowRoot.querySelector('.messenger-dialog[open]')?.close();
@@ -33757,6 +34063,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _resetChatState() {
+    this._backgroundEditor?.abort();
     this._selection = null;
     this._syncSelection();
     this._historyRequest = null;
@@ -35108,6 +35415,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _closeGallery(restoreFocus = false) {
+    this._backgroundEditor?.abort();
     const root = this.shadowRoot;
     const pane = root && root.querySelector('.gallery');
     this._closeViewer();
@@ -35280,6 +35588,7 @@ class ChatAssistantMessenger extends HTMLElement {
           [caT('Medien'), data.counts.media], [caT('Dokumente'), data.counts.documents], [caT('Links'), data.counts.links],
         ].map(([label, count]) => `<div><dt>${caEscape(label)}</dt><dd>${Number(count) || 0}</dd></div>`).join('')}</dl>` : ''}
         <div class="g-actions">
+          ${this._hass?.fetchWithAuth ? action('background', caT('Hintergrund')) : ''}
           ${this._canSetChatAuto(chat) && typeof info.auto === 'boolean'
             ? action('chat-auto', info.auto ? caT('Automatisch übersetzen: an') : caT('Automatisch übersetzen: aus')) : ''}
           ${imported ? '' : action('mute', (chat.muted || data?.muted) ? caT('Stummschaltung aufheben') : caT('Chat stummschalten'))}
@@ -35874,6 +36183,10 @@ class ChatAssistantMessenger extends HTMLElement {
       const name = act.dataset.g;
       const row = act.closest('[data-idx]');
       if (name === 'close') this._closeGallery(true);
+      else if (name === 'background' && this._chatInfo && !this._chatInfo.busy) {
+        const info = this._chatInfo;
+        caOpenBackground(this, act, this._messengerBackgroundScope(), () => this._chatInfo === info);
+      }
       else if (name === 'info-retry') this._loadChatInfo();
       else if (name === 'chat-auto' && this._chatInfo && !this._chatInfo.busy) this._syncChatAuto(this._chatInfo, !this._chatInfo.auto);
       else if (name === 'mute') this._toggleMuteChat(act);
@@ -36511,6 +36824,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
         .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
           background: rgba(127,127,127,.18); color: var(--ca-sub, var(--secondary-text-color)); }
+        .msgs[data-wallpaper] .day { background: var(--card-background-color); }
         .msg { flex: none; box-sizing: border-box; min-height: 44px; max-width: min(78%, 520px, 100% - 44px); padding: 6px 10px 4px; border-radius: var(--ca-r-md); line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
@@ -39061,7 +39375,18 @@ class ChatAssistantMessenger extends HTMLElement {
         </div>`;
   }
 
+  _messengerBackgroundScope() {
+    const chat = this._open;
+    return chat ? { kind: 'messenger', module: chat.module, chat: String(chat.id) } : null;
+  }
+
+  _syncChatBackground() {
+    const history = this.shadowRoot.querySelector('.msgs');
+    (this._chatBackground ||= new CaChatBackground()).sync(history, this._hass, this._messengerBackgroundScope());
+  }
+
   _renderMessages(scrollToEnd) {
+    this._syncChatBackground();
     const box = this.shadowRoot.querySelector('.msgs');
     const composer = this.shadowRoot.querySelector('.composer');
     this._linkPreviewObserver?.disconnect();
@@ -40013,6 +40338,17 @@ if (typeof window !== 'undefined') {
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
+    'Hintergrund': 'Wallpaper',
+    'Chats': 'Chats',
+    'Beispielnachricht': 'Sample message',
+    'Deckkraft': 'Opacity',
+    'Bild entfernen': 'Remove image',
+    'Wie alle Chats': 'Same as all chats',
+    'Persönliches Bild für alle Chats': 'Personal image for all chats',
+    'Chat-Hintergründe sind nicht verfügbar.': 'Chat wallpapers are unavailable.',
+    'Der Chat-Hintergrund konnte nicht gespeichert werden.': 'Could not save the chat wallpaper.',
+    'Wähle ein statisches JPEG-, PNG- oder WebP-Bild bis 10 MB.': 'Choose a static JPEG, PNG or WebP image up to 10 MB.',
+    'Es sind höchstens 32 eigene Chat-Hintergründe möglich.': 'You can set up to 32 individual chat wallpapers.',
     'Baby': 'Baby',
     'Hund': 'Dog',
     'Maus': 'Mouse',

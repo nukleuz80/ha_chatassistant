@@ -161,6 +161,12 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 * **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
 * **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
 
+#### Chat-Hintergründe
+
+Unter **Karteneinstellungen → Chats → Hintergrund** legst du ein persönliches Standardbild für Messenger- und ChatAssistant-Direktchats fest. Unter **Chat-Info → Hintergrund** wählst du ein anderes Bild für einen einzelnen Chat. Im Direktchat öffnet das Bildsymbol im Kopf dieselbe Einstellung. Stelle die Deckkraft in der Vorschau auf 0–100 % ein (anfangs 25 %) und wähle **Speichern**. **Wie alle Chats** entfernt ein eigenes Bild, **Bild entfernen** das Standardbild. Bis zu 32 einzelne Chats können ein eigenes Bild haben. Der Hintergrund erscheint nur hinter dem Nachrichtenverlauf, nicht im Eingabefeld, in der Chatliste, in Anrufräumen oder in Assist.
+
+Wähle ein statisches JPEG, PNG oder WebP bis 10 MB. Vor dem Hochladen erstellt der Browser ein JPEG mit maximal 1920 px an der längsten Seite und maximal 500 KB. Home Assistant speichert das verarbeitete Bild privat für dein Benutzerkonto, sodass du es auf mehreren Geräten siehst. Original, Dateiname und Bildmetadaten werden nicht hochgeladen. Gesprächspartner bekommen das Bild nicht. Kann ein Bild nicht geladen werden, verwendet die Karte das Standardbild oder das Design. Ein ungültiges Bild oder ein fehlgeschlagener Speichervorgang ändert die bisherige Einstellung nicht.
+
 ### Bildschirm teilen
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.

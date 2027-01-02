@@ -33,6 +33,7 @@ from . import (
 )
 from .archived_chats import async_setup_archived_chats
 from .away_reply import AwayReply, async_remove_away_reply
+from .chat_background import ChatBackgroundView, background_store
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -124,6 +125,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.http.register_view(DoorVoiceView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
     hass.http.register_view(ChatAssistantMessengerMediaView(hass))
+    hass.http.register_view(ChatBackgroundView(hass))
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaView(hass))
@@ -395,12 +397,13 @@ async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete sharing metadata, message histories and automatic replies."""
+    """Delete sharing metadata, histories, automatic replies and chat backgrounds."""
     from .messenger.signal_cli import async_remove_history
 
     await sharing_store(hass, entry.entry_id).async_remove()
     await async_remove_history(hass)
     await async_remove_away_reply(hass)
+    await background_store(hass).async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
