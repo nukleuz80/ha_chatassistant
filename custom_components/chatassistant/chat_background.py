@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
+from sqlite3 import Error as ArchiveError
 from typing import TypedDict
 from urllib.parse import parse_qs
 
@@ -16,6 +17,7 @@ from PIL import Image
 
 from homeassistant.components.http.const import KEY_HASS_USER
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
@@ -29,6 +31,7 @@ MAX_BYTES = 500_000
 MAX_SIDE = 1920
 MAX_OVERRIDES = 32
 _DEFAULT = "default"
+_ARCHIVE_PREFIX = "archive:"
 
 
 class Background(TypedDict):
@@ -71,15 +74,19 @@ class ChatBackgroundStore:
         )
         self.lock = asyncio.Lock()
         self.data: Backgrounds | None = None
+        self._restore: Backgrounds | None = None
 
     async def async_load(self) -> Backgrounds:
         """Return the current snapshot; callers must not mutate it."""
+        if self._restore is not None:
+            await self.async_restore(self._restore)
         if self.data is None:
             self.data = await self.storage.async_load() or {}
         return self.data
 
     async def async_save(self, data: Backgrounds) -> bool:
         """Confirm durability because HA Store logs write errors without raising."""
+        self.data = None
         await self.storage.async_save(data)
         persisted = await self.storage.async_load() or {}
         self.data = persisted
@@ -87,14 +94,26 @@ class ChatBackgroundStore:
             dict.__eq__, persisted, data
         )
 
+    async def async_restore(self, data: Backgrounds) -> None:
+        """Undo a rejected write before this store can serve another request."""
+        self._restore = data
+        if not await self.async_save(data):
+            raise HomeAssistantError
+        self._restore = None
+
     async def async_remove(self) -> None:
         """Remove the persisted settings when the integration is removed."""
         async with self.lock:
             await self.storage.async_remove()
             self.data = None
+            self._restore = None
 
 
 _STORE = HassKey[ChatBackgroundStore]("chatassistant.chat_backgrounds")
+
+
+def _archive_key(reference: str) -> str | None:
+    return f"{_ARCHIVE_PREFIX}{reference}" if reference else None
 
 
 def background_store(hass: HomeAssistant) -> ChatBackgroundStore:
@@ -157,7 +176,9 @@ class Scope:
             hub = runtime.messenger_hub
             if self.is_archive(runtime):
                 return (
-                    hub.chat_reference(f"archive:{self.module}", self.chat)
+                    _archive_key(
+                        hub.chat_reference(f"archive:{self.module}", self.chat)
+                    )
                     if admin
                     else None
                 )
@@ -170,8 +191,8 @@ class Scope:
                     and self.chat in hub.child_contacts(user_id, module.account_id)
                 )
             ):
-                account = hub.action_account(module)
-                return hub.chat_reference(f"{self.module}:{account}", self.chat)
+                account = hub.wallpaper_account(module)
+                return hub.chat_reference(f"{self.module}:{account}", self.chat) or None
         return None
 
     def is_archive(self, runtime: ChatAssistantRuntimeData) -> bool:
@@ -200,6 +221,12 @@ class ChatBackgroundView(HomeAssistantView):
         )
 
     async def _handle(self, request: web.Request) -> web.Response:
+        try:
+            return await self._async_request(request)
+        except (HomeAssistantError, OSError, ArchiveError):
+            return self._error(503, "unavailable")
+
+    async def _async_request(self, request: web.Request) -> web.Response:
         hass = self._hass
         runtime = get_runtime_data(hass)
         if runtime is None or hass.is_stopping:
@@ -217,12 +244,15 @@ class ChatBackgroundView(HomeAssistantView):
             scope = Scope.parse(request.headers.get("X-ChatAssistant-Background", ""))
         except ValueError:
             return self._error(400, "invalid")
+        access = runtime.session_manager.access
+        revision = access.revision(user.id)
 
         def current_key() -> str | None:
             if (
                 get_runtime_data(hass) is not runtime
                 or hass.is_stopping
                 or not user.is_active
+                or access.revision(user.id) != revision
             ):
                 return None
             return scope.key(runtime, user.id, admin=user.is_admin)
@@ -268,6 +298,7 @@ class ChatBackgroundView(HomeAssistantView):
                         request.method == "DELETE",
                         image,
                         opacity,
+                        runtime,
                     ),
                     "chatassistant background write",
                 )
@@ -304,6 +335,25 @@ class ChatBackgroundView(HomeAssistantView):
         delete: bool,
         image: str | None,
         opacity: int,
+        runtime: ChatAssistantRuntimeData,
+    ) -> web.Response:
+        try:
+            return await self._async_update_locked(
+                store, user_id, key, current_key, delete, image, opacity, runtime
+            )
+        except (HomeAssistantError, OSError, ArchiveError):
+            return self._error(503, "unavailable")
+
+    async def _async_update_locked(
+        self,
+        store: ChatBackgroundStore,
+        user_id: str,
+        key: str,
+        current_key: Callable[[], str | None],
+        delete: bool,
+        image: str | None,
+        opacity: int,
+        runtime: ChatAssistantRuntimeData,
     ) -> web.Response:
         async with store.lock:
             data = await store.async_load()
@@ -325,7 +375,11 @@ class ChatBackgroundView(HomeAssistantView):
                     and key not in updated
                     and len(updated) - int(_DEFAULT in updated) >= MAX_OVERRIDES
                 ):
-                    return self._error(409, "limit")
+                    await self._async_prune_archives(runtime, updated)
+                    if current_key() != key:
+                        return self._error(403, "denied")
+                    if len(updated) - int(_DEFAULT in updated) >= MAX_OVERRIDES:
+                        return self._error(409, "limit")
                 updated[key] = {
                     "image": image if image is not None else updated[key]["image"],
                     "opacity": opacity,
@@ -335,10 +389,36 @@ class ChatBackgroundView(HomeAssistantView):
                 new_data[user_id] = updated
             else:
                 new_data.pop(user_id, None)
-            if not await store.async_save(new_data):
-                return self._error(503, "unavailable")
-            if current_key() != key:
+            try:
+                saved = await store.async_save(new_data)
+            finally:
+                denied = current_key() != key
+                if denied:
+                    # Keep the lock through compensation so no request can see
+                    # the rejected snapshot or use it as the base of a write.
+                    await store.async_restore(data)
+            if denied:
                 return self._error(403, "denied")
+            if not saved:
+                return self._error(503, "unavailable")
             return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
+    async def _async_prune_archives(
+        self, runtime: ChatAssistantRuntimeData, records: dict[str, Background]
+    ) -> None:
+        archive_keys = {key for key in records if key.startswith(_ARCHIVE_PREFIX)}
+        if not archive_keys:
+            return
+        hub = runtime.messenger_hub
+
+        def reference(module: str, chat: str) -> str | None:
+            return _archive_key(hub.chat_reference(f"archive:{module}", chat))
+
+        # Don't erase anything if the fingerprint key is temporarily missing.
+        if reference("archive", "probe") is None:
+            return
+        live = await hub.archive.async_matching_chat_references(reference, archive_keys)
+        for key in archive_keys - live:
+            del records[key]
 
     get = put = delete = _handle

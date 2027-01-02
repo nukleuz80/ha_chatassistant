@@ -10,6 +10,7 @@ import asyncio
 import base64
 from collections import OrderedDict
 from collections.abc import Callable
+from contextlib import closing
 from copy import deepcopy
 from datetime import datetime
 import hashlib
@@ -905,6 +906,35 @@ class MessageArchive:
     async def async_list_chats(self, module: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         """List archived chats sorted by most recent message."""
         return await self._hass.async_add_executor_job(self._list_chats_sync, module, limit)
+
+    async def async_matching_chat_references(
+        self,
+        reference: Callable[[str, str], str | None],
+        wanted: set[str],
+    ) -> set[str]:
+        """Find durable chat references without loading message contents or names."""
+        return await self._hass.async_add_executor_job(
+            self._matching_chat_references, reference, wanted
+        )
+
+    def _matching_chat_references(
+        self, reference: Callable[[str, str], str | None], wanted: set[str]
+    ) -> set[str]:
+        if not self._path.exists():
+            return set()
+        matched: set[str] = set()
+        with self._lock, closing(self._connect()) as conn:
+            for module, chat_id in conn.execute(
+                """SELECT DISTINCT module, chat_id FROM messages
+                   WHERE expires_at IS NULL OR expires_at > ?""",
+                (int(time.time()),),
+            ):
+                key = reference(module, chat_id)
+                if key is not None and key in wanted:
+                    matched.add(key)
+                    if matched == wanted:
+                        break
+        return matched
 
     async def async_import_whatsapp(
         self,

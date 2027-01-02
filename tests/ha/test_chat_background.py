@@ -25,9 +25,12 @@ from custom_components.chatassistant.chat_background import (
 from custom_components.chatassistant.const import CONF_CHILD_MESSENGER, DOMAIN
 from custom_components.chatassistant.messenger.base import STATUS_CONNECTED
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.privacy import UrlCipher
 from custom_components.chatassistant.runtime_data import require_runtime_data
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from homeassistant.util.file import WriteError
@@ -35,6 +38,17 @@ from homeassistant.util.file import WriteError
 URL = "/api/chatassistant/chat_background"
 type ClientFactory = Callable[[str | None], Awaitable[TestClient]]
 _REAL_STORE_METHODS = (Store._async_load, Store._async_write_data, Store.async_remove)
+
+
+@pytest.fixture
+def disk_store(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keep real atomic writes for wallpaper storage only."""
+    storage = background_store(hass).storage
+    for method in _REAL_STORE_METHODS:
+        monkeypatch.setattr(storage, method.__name__, method.__get__(storage))
+    monkeypatch.setattr(storage, "path", str(tmp_path / "backgrounds"))
 
 
 def headers(
@@ -358,3 +372,170 @@ async def test_quota_and_missing_opacity_target(
     overflow = headers("messenger", "overflow", module="telegram")
     assert (await admin.put(URL, headers=overflow, data=picture())).status == 409
     assert (await admin.put(URL, headers=headers(), data=picture())).status == 204
+
+
+@pytest.mark.parametrize(
+    ("method", "change"),
+    [
+        ("PUT", "revoke"),
+        ("DELETE", "revoke"),
+        ("DELETE", "reload"),
+        ("PUT", "regrant"),
+        ("DELETE", "restore_retry"),
+    ],
+)
+async def test_denied_write_preserves_durable_image(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    disk_store: None,
+    hass_client: ClientFactory,
+    hass_read_only_access_token: str,
+    hass_read_only_user: MockUser,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    change: str,
+) -> None:
+    """A change rejected during the disk write must not replace the saved image."""
+    client = await hass_client(hass_read_only_access_token)
+    store = background_store(hass)
+    assert (await client.put(URL, headers=headers(), data=picture())).status == 204
+    write = store.storage._async_write_data
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    writes = 0
+
+    async def paused_write(data: dict[str, object]) -> None:
+        nonlocal writes
+        writes += 1
+        entered.set()
+        await proceed.wait()
+        if change == "restore_retry" and writes == 2:
+            raise WriteError("Synthetic rollback failure")
+        await write(data)
+
+    monkeypatch.setattr(store.storage, "_async_write_data", paused_write)
+    async with asyncio.TaskGroup() as group:
+        pending = group.create_task(
+            client.request(method, URL, headers=headers(opacity=77))
+        )
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            if change == "reload":
+                assert await asyncio.wait_for(
+                    hass.config_entries.async_reload(entry.entry_id), timeout=10
+                )
+            else:
+                access = require_runtime_data(hass).session_manager.access
+                await access.async_update({hass_read_only_user.id: []})
+                if change == "regrant":
+                    await access.async_update({hass_read_only_user.id: ["chat"]})
+        finally:
+            proceed.set()
+    if change == "restore_retry":
+        assert pending.result().status == 503
+        access = require_runtime_data(hass).session_manager.access
+        await access.async_update({hass_read_only_user.id: ["chat"]})
+        assert (await client.get(URL, headers=headers())).status == 200
+    else:
+        assert pending.result().status == 403
+    persisted = await store.storage.async_load()
+    assert persisted
+    assert persisted[hass_read_only_user.id]["default"]["opacity"] == 25
+
+
+async def test_missing_fingerprint_key_disables_messenger_overrides(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing local key must not collapse different chats onto one record."""
+    hub = require_runtime_data(hass).messenger_hub
+    monkeypatch.setattr(hub, "_cipher", UrlCipher(hass))
+    module = TelegramUserModule(hass, hub, 1, "unused", "")
+    module.account_ids = ("123",)
+    hub.modules[module.key] = module
+    client = await hass_client(hass_access_token)
+    assert (await client.put(URL, headers=headers(), data=picture())).status == 204
+    first = headers("messenger", "first", module=module.key)
+    assert (await client.put(URL, headers=first, data=picture("blue"))).status == 403
+    module.account_ids = ("456",)
+    second = headers("messenger", "second", module=module.key)
+    assert (await client.get(URL, headers=second)).status == 403
+    assert (await client.get(URL, headers=headers())).status == 200
+
+
+async def test_archived_wallpapers_do_not_exhaust_quota_after_clear(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+) -> None:
+    """A deleted archive chat must free space without removing live archives."""
+    archive = require_runtime_data(hass).messenger_hub.archive
+    client = await hass_client(hass_access_token)
+    for i in range(MAX_OVERRIDES + 1):
+        chat = f"import_{i}"
+        scope = headers("messenger", chat, module="whatsapp")
+        assert (
+            await archive.async_record(
+                {"module": "whatsapp", "chat_id": chat, "id": "one"}
+            )
+            == 1
+        )
+        assert (await client.put(URL, headers=scope, data=picture())).status == 204
+        if i:
+            assert await archive.async_clear("whatsapp", chat) == 1
+    kept = headers("messenger", "import_0", module="whatsapp")
+    assert (await client.get(URL, headers=kept)).status == 200
+
+
+async def test_waha_wallpaper_survives_added_lid_but_not_account_switch(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+) -> None:
+    """Learning an additional ID is not the same as changing accounts."""
+    hub = require_runtime_data(hass).messenger_hub
+    module = WahaWhatsAppModule(
+        hass, hub, "https://example.invalid", "unused", "default"
+    )
+    hub.modules[module.key] = module
+    module._note_account({"id": "100@c.us"})
+    client = await hass_client(hass_access_token)
+    scope = headers("messenger", "demo", module=module.key)
+    assert (await client.put(URL, headers=scope, data=picture())).status == 204
+    module._note_account({"id": "100@c.us", "lid": "200@lid"})
+    assert (await client.get(URL, headers=scope)).status == 200
+    module._note_account({"id": "101@c.us", "lid": "201@lid"})
+    assert (await client.get(URL, headers=scope)).status == 204
+
+
+async def test_readback_failure_does_not_resurrect_deleted_image(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    disk_store: None,
+    hass_client: ClientFactory,
+    hass_access_token: str,
+    hass_read_only_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A later save must reload from disk after an indeterminate save result."""
+    owner = await hass_client(hass_access_token)
+    other = await hass_client(hass_read_only_access_token)
+    assert (await owner.put(URL, headers=headers(), data=picture())).status == 204
+    storage = background_store(hass).storage
+
+    async def failed_readback() -> Backgrounds:
+        raise HomeAssistantError("Synthetic read error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "async_load", failed_readback)
+        response = await owner.delete(URL, headers=headers())
+        assert response.status in (500, 503)
+    assert await storage.async_load() == {}
+    assert (await other.put(URL, headers=headers(), data=picture("blue"))).status == 204
+    assert (await owner.get(URL, headers=headers())).status == 204
+    assert response.status == 503

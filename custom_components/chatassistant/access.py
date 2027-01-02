@@ -248,7 +248,12 @@ class UserAccess:
         self._manager = manager
         self._stored: dict[str, frozenset[str]] = {}
         self._areas: dict[str, frozenset[str]] = {}
+        self._revisions: dict[str, int] = {}
         self._tunnels: dict[str, set[web.WebSocketResponse]] = {}
+
+    def revision(self, user_id: str) -> int:
+        """Identify the user's current grants, even after a revoke and regrant."""
+        return self._revisions.get(user_id, 0)
 
     def areas(self, user_id: str | None) -> list[str] | None:
         """Return the allowed areas for the card, None without a restriction."""
@@ -348,6 +353,8 @@ class UserAccess:
             if old.get(user_id) != areas.get(user_id)
         }
         if changed:
+            for user_id in changed:
+                self._revisions[user_id] = self.revision(user_id) + 1
             self._apply_to_open_cards(changed)
 
     @callback

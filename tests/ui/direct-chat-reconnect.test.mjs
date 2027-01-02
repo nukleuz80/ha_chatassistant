@@ -148,7 +148,12 @@ for (const [name, viewport] of Object.entries(viewports)) {
         slider.dispatchEvent(new Event('input'));
       });
       assert.equal(await page.$eval(inCard(`${editor} output`), (node) => node.textContent), '58%');
+      const original = await page.$(inCard('#btnDefaultBackground'));
+      await page.evaluate(() => window.uiMock.setChatNotificationFilters({ quiet: true }));
+      await page.waitForFunction((button) => !button.isConnected, {}, original);
       await page.locator(inCard('.ca-dialog [data-act=ok]:enabled')).click();
+      await page.waitForFunction((selector) => !document.querySelector(selector)._backgroundEditor, {}, cardSelector);
+      assert.equal(await page.evaluate(() => window.backgroundWrites.length), 1);
       await page.waitForFunction(() => window.backgroundWrites.length === 1);
       const [write] = await page.evaluate(() => window.backgroundWrites);
       assert.deepEqual(write.slice(0, 3), ['default', 1920, 'image/jpeg']);

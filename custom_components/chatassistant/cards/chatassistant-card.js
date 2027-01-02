@@ -289,7 +289,10 @@ function caOpenBackground(owner, opener, scope, matches) {
     owner._syncChatBackground();
   }).finally(() => {
     if (owner._backgroundEditor === editor) owner._backgroundEditor = null;
-    if (isCurrent() && opener.isConnected) opener.focus({ preventScroll: true });
+    if (isCurrent()) {
+      const button = opener.isConnected ? opener : owner.shadowRoot.getElementById(opener.id);
+      button?.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -30269,7 +30272,9 @@ class ChatAssistantCard extends HTMLElement {
     this._bindTabBar(container);
     this._bindNavSettings(container);
     const wallpaper = container.querySelector('#btnDefaultBackground');
-    if (wallpaper) wallpaper.onclick = () => caOpenBackground(this, wallpaper, CA_DEFAULT_BACKGROUND, () => wallpaper.isConnected);
+    if (wallpaper) wallpaper.onclick = () => caOpenBackground(this, wallpaper, CA_DEFAULT_BACKGROUND, () =>
+      this._currentTab === 'settings' && this._may('chat', 'messenger')
+      && this.shadowRoot.getElementById('setTab-chats')?.getAttribute('aria-selected') === 'true');
     this._bindCameraView(container);
     const all = this.shadowRoot.getElementById('btnAllTranscripts');
     if (all) all.onclick = () => this._goHomeTab('transcripts');
