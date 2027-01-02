@@ -1269,3 +1269,101 @@ async def test_failed_sync_does_not_publish_new_portal(hass: HomeAssistant) -> N
         module._apply_sync(data, True)
     assert "!new" not in module._rooms
     module._hub.emit.assert_not_called()
+
+
+async def test_partial_sync_limited_retry(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    await partial_sync(module)
+    events = [{**message(), "event_id": f"${i}"} for i in range(30)]
+    timeline = {"limited": True, "events": events}
+    data = {"rooms": {"join": {ROOM: {"timeline": timeline}}}}
+    await module._prepare_sync(data)
+    module._apply_sync(data, True)
+    emitted = [
+        call.args[0]["message"]["id"] for call in module._hub.emit.call_args_list
+    ]
+    assert emitted == ["$original", *(event["event_id"] for event in events)]
+
+
+async def test_same_room_late_read(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    room = module._rooms[ROOM]
+    room.read_event_id = "$old"
+
+    async def delayed(*args: object, **kwargs: object) -> dict[str, object]:
+        damaged = {**message(), "unsigned": {"m.relations": "bad"}}
+        batch = {
+            "timeline": {"events": [damaged]},
+            "unread_notifications": {"notification_count": 4},
+        }
+        data = {"rooms": {"join": {ROOM: batch}}}
+        await module._prepare_sync(data)
+        with pytest.raises(AttributeError):
+            module._apply_sync(data, True)
+        assert room.unread == 4
+        return {}
+
+    module._client.request = AsyncMock(side_effect=delayed)
+    await module.async_mark_read(ROOM)
+    assert room.unread == 4
+
+
+@pytest.mark.parametrize("redact", [False, True])
+async def test_failed_portal_changes(hass: HomeAssistant, redact: bool) -> None:
+    module = await connected_portal(hass)
+    change = {
+        **message(),
+        "event_id": "$edit",
+        "origin_server_ts": 2000,
+        "content": {
+            "msgtype": "m.text",
+            "body": "* after",
+            "m.new_content": {"msgtype": "m.text", "body": "after"},
+            "m.relates_to": {"rel_type": "m.replace", "event_id": "$original"},
+        },
+    }
+    if redact:
+        change = {"type": "m.room.redaction", "redacts": "$original"}
+    joined = {
+        "!new": {**portal("dm"), "timeline": {"events": [message(), change]}},
+        "!broken": {**portal("dm"), "summary": {"m.joined_member_count": "bad"}},
+    }
+    data = {"rooms": {"join": joined}}
+    await module._prepare_sync(data)
+    with pytest.raises(ValueError):
+        module._apply_sync(data, True)
+    assert "!new" not in module._rooms
+    module._hub.emit_edit.assert_not_called()
+    module._hub.emit_deleted.assert_not_called()
+    retry = {"rooms": {"join": {"!new": joined["!new"]}}}
+    await module._prepare_sync(retry)
+    module._apply_sync(retry, True)
+    if redact:
+        module._hub.emit_deleted.assert_called_once()
+        module._hub.emit.assert_not_called()
+    else:
+        module._hub.emit_edit.assert_called_once()
+        module._hub.emit.assert_called_once()
+
+
+async def test_failed_portal_cannot_be_quoted(hass: HomeAssistant) -> None:
+    module = await connected_portal(hass)
+    joined = {
+        "!new": {**portal("dm"), "timeline": {"events": [message()]}},
+        "!broken": {**portal("dm"), "summary": {"m.joined_member_count": "bad"}},
+    }
+    data = {"rooms": {"join": joined}}
+    await module._prepare_sync(data)
+    with pytest.raises(ValueError):
+        module._apply_sync(data, True)
+    reply = {
+        **message(),
+        "event_id": "$reply",
+        "content": {
+            "msgtype": "m.text",
+            "body": "reply",
+            "m.relates_to": {"m.in_reply_to": {"event_id": "$original"}},
+        },
+    }
+    await sync_events(module, reply)
+    assert not module._hub.emit.call_args.args[0]["message"]["reply"]["text"]

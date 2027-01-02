@@ -528,9 +528,12 @@ rules:
       Teilfehlern. test_revocation_in_damaged_portal und test_encryption_before_join
       prüfen den sofortigen Zugriffsschutz bei beschädigten Raumdaten und
       während eines Joins. test_partial_sync_marker und test_partial_sync_late_read
-      prüfen Lesemarker bei Teilfehlern. test_partial_sync_replay und
-      test_failed_sync_does_not_publish_new_portal prüfen, dass Nachrichten
-      erst nach erfolgreicher Verarbeitung aller Räume veröffentlicht werden.
+      prüfen zusammen mit test_same_room_late_read die Lesemarker bei Teilfehlern.
+      test_partial_sync_replay und test_partial_sync_limited_retry prüfen die
+      einmalige Zustellung in bestehenden Räumen auch bei verkürzter Wiederholung.
+      test_failed_sync_does_not_publish_new_portal, test_failed_portal_changes
+      und test_failed_portal_cannot_be_quoted prüfen, dass verworfene Portale
+      keine Nachrichten, Änderungen, Löschungen oder Zitate veröffentlichen.
       test_mark_read_waits_for_room_processing und
       test_late_read_response_preserves_new_unread prüfen parallele
       Verlaufsabrufe und verspätete Lesebestätigungen. test_throttled_batch_warns_once

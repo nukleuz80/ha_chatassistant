@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import logging
 import re
@@ -23,7 +25,13 @@ from .base import (
     OutgoingMedia,
     messenger_action_error,
 )
-from .matrix import MatrixApiError, MatrixClient, MatrixModule, _Room
+from .matrix import (
+    LIVE_TIMELINE_LIMIT,
+    MatrixApiError,
+    MatrixClient,
+    MatrixModule,
+    _Room,
+)
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -215,6 +223,8 @@ class _PortalBatch:
 
     joined: dict[str, tuple[dict[str, object], str | None]] = field(default_factory=dict)
     new_rooms: dict[str, _Room] = field(default_factory=dict)
+    pending: list[Callable[[], None]] = field(default_factory=list)
+    deleted: set[tuple[str, str]] = field(default_factory=set)
 
 
 class FacebookModule(MatrixModule):
@@ -251,6 +261,10 @@ class FacebookModule(MatrixModule):
         super().__init__(hass, hub, session)
         self._client.local_bridge = True
         self.account_ids = (session.get("account", ""),)
+        self._applying: _PortalBatch | None = None
+        self._published: dict[str, deque[str]] = defaultdict(
+            lambda: deque(maxlen=LIVE_TIMELINE_LIMIT)
+        )
         self._management = ""
         self._skipped: set[str] = set()
         self._throttle_warned = False
@@ -467,21 +481,67 @@ class FacebookModule(MatrixModule):
         portals = data.pop("_portals", None)
         if not isinstance(portals, _PortalBatch):
             raise TypeError("Unvalidated bridge sync")
-        # A failed sync will be replayed from the same cursor. Publish only
-        # after all rooms have applied, without keeping a retry cache.
-        pending: list[dict[str, object]] = []
         self._rooms.update(portals.new_rooms)
+        self._applying = portals
         try:
             for room_id, (batch, receipt) in portals.joined.items():
-                self._apply_joined(room_id, batch, emit, set(), publish=pending.append)
-                if receipt:
-                    self._rooms[room_id].read_event_id = receipt
+                self._apply_joined(room_id, batch, emit, set(), receipt=receipt)
         except Exception:
             for room_id in portals.new_rooms:
                 self._rooms.pop(room_id, None)
+            # A discarded edit must not suppress the successful replay.
+            if portals.new_rooms:
+                for event_id, event in list(self._events.items()):
+                    if event.get("room_id") in portals.new_rooms:
+                        del self._events[event_id]
+                for key in list(self._edits):
+                    if key[0] in portals.new_rooms:
+                        del self._edits[key]
+                for target in list(self._redacted_edits):
+                    if target[0] in portals.new_rooms:
+                        del self._redacted_edits[target]
+                for target in list(self._edit_restorations):
+                    if target[0] in portals.new_rooms:
+                        del self._edit_restorations[target]
             raise
-        for event in pending:
-            self._hub.emit(event)
+        finally:
+            self._applying = None
+        for publish in portals.pending:
+            publish()
+        self._published.clear()
+
+    def _publish_change(
+        self,
+        room_id: str,
+        publish: Callable[[], None],
+        *,
+        message_id: str | None = None,
+        deleted: str | None = None,
+    ) -> None:
+        if room_id not in self._rooms:
+            return
+        batch = self._applying
+        if batch and room_id in batch.new_rooms:
+            batch.pending.append(publish)
+            if deleted:
+                batch.deleted.add((room_id, deleted))
+            return
+        # A limited retry can omit earlier messages. Deliver immediately for
+        # established portals and deduplicate only until the cursor advances.
+        if message_id:
+            published = self._published[room_id]
+            if message_id in published:
+                return
+            publish()
+            published.append(message_id)
+        else:
+            publish()
+
+    def _is_deleted(self, room_id: str, event_id: str) -> bool:
+        batch = self._applying
+        return (
+            batch is not None and (room_id, event_id) in batch.deleted
+        ) or super()._is_deleted(room_id, event_id)
 
     def _sender_name(self, room: _Room | None, user_id: str) -> str:
         return (room.members.get(user_id) if room else None) or self.name
