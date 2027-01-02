@@ -455,7 +455,7 @@ class CameraTalk:
             prev_t = now
             pkt_s = len(chunk) / 2 / self.rate
             if packet_index == 0:
-                buffered_s = max(0.0, pkt_s - dt)
+                buffered_s = max(0.0, pkt_s - dt) if dt <= pkt_s else pkt_s
             else:
                 buffered_s = max(0.0, buffered_s - dt) + pkt_s
             if packet_index == 0 and self._started is not None:
@@ -464,7 +464,7 @@ class CameraTalk:
             due = started + (start + len(chunk)) / 2 / self.rate - SENTENCE_LEAD_S
             if due > started and now > due + 0.02:
                 late_packets += 1
-            sleep_s = max(0.0, due - now)
+            sleep_s = max(0.0, buffered_s - SENTENCE_LEAD_S)
             if sleep_s > 0.0:
                 await asyncio.sleep(sleep_s)
                 after = loop.time()
@@ -541,13 +541,23 @@ class CameraTalk:
                     self.dropped_packets,
                     self.late_packets,
                 )
-            # Never reconnect an old Reolink client during its unload.
-            if self.speaker.entry.state is ConfigEntryState.LOADED:
+            # Never send STOP to an unloaded or replaced Reolink client.
+            if self._is_current_wire():
                 await self._close()
         if self.send is not None:
             self.send({"phase": phase})
         if failed is not None and self._raise_errors:
             raise failed
+
+    def _is_current_wire(self) -> bool:
+        """Return True only while the entry is loaded with this exact wire."""
+        if self.speaker.entry.state is not ConfigEntryState.LOADED:
+            return False
+        runtime = getattr(self.speaker.entry, "runtime_data", None)
+        live_wire = getattr(
+            getattr(getattr(runtime, "host", None), "api", None), "baichuan", None
+        )
+        return live_wire is None or live_wire is self.speaker.wire
 
     async def _close(self) -> None:
         try:

@@ -976,3 +976,130 @@ async def test_reolink_radio_pause_reload_between_speaks_and_door_pair_phase(
     finally:
         visit.stop()
         await manager.unload()
+
+
+async def test_reolink_late_first_packet_no_stale_stop_and_bounded_pacing(
+    hass: HomeAssistant,
+) -> None:
+    """Late first packet keeps drain, replaced wire gets no STOP, and post-pause pacing stays bounded."""
+    from contextlib import asynccontextmanager
+
+    from custom_components.chatassistant.door.audio import reolink
+
+    # 1) Late first packet (1.6s ACK stall on packet 0) still drains full packet duration + LEAD_S
+    wire = FakeWire()
+    entry = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire))
+    )
+    speaker = reolink.Speaker(PICTURE, wire, 0, entry)
+    one_pkt_pcm = array(
+        "h",
+        [int(15000 * math.sin(2.0 * math.pi * 500.0 * i / 16000)) for i in range(2048)],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def one_pkt_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(one_pkt_pcm, b"")))
+
+    fake_clock = 100.0
+    ended_at = 0.0
+    orig_send = wire._connection.send
+
+    async def slow_pkt0(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock
+        if cmd_id == reolink.AUDIO and not wire.blocks:
+            fake_clock += 1.6
+        return await orig_send(data, cmd_id, full_mess_id, channel)
+
+    wire._connection.send = slow_pkt0
+
+    async def fake_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        fake_clock += delay
+
+    def mark_end() -> None:
+        nonlocal ended_at
+        ended_at = fake_clock
+
+    talk = reolink.CameraTalk(hass, speaker, ended=mark_end, raise_errors=True)
+    with (
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=one_pkt_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=fake_sleep),
+    ):
+        await talk.run(b"wav")
+    assert ended_at >= 101.6 + 0.128 + reolink.LEAD_S - 0.005
+
+    # 2) Finished reload before finally: old wire must NOT receive STOP
+    old_wire = FakeWire()
+    new_wire = FakeWire()
+    entry2 = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry2.add_to_hass(hass)
+    entry2.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=old_wire))
+    )
+    old_speaker = reolink.Speaker(PICTURE, old_wire, 0, entry2)
+    talk2 = reolink.CameraTalk(hass, old_speaker, raise_errors=False)
+
+    async def reload_during_speak(_audio: bytes) -> None:
+        old_wire.commands.clear()
+        entry2.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        entry2.runtime_data = SimpleNamespace(
+            host=SimpleNamespace(api=SimpleNamespace(baichuan=new_wire))
+        )
+        entry2.mock_state(hass, ConfigEntryState.LOADED)
+
+    with patch.object(talk2, "_speak", side_effect=reload_during_speak):
+        await talk2.run(b"wav")
+    assert reolink.STOP not in old_wire.commands
+
+    # 3) Longer clip with 2.5s mid-sentence radio pause resumes bounded pacing (sleeps after refill)
+    wire3 = FakeWire()
+    entry3 = MockConfigEntry(domain="reolink", state=ConfigEntryState.LOADED)
+    entry3.add_to_hass(hass)
+    entry3.runtime_data = SimpleNamespace(
+        host=SimpleNamespace(api=SimpleNamespace(baichuan=wire3))
+    )
+    speaker3 = reolink.Speaker(PICTURE, wire3, 0, entry3)
+    long_pcm = array(
+        "h",
+        [int(15000 * math.sin(2.0 * math.pi * 500.0 * i / 16000)) for i in range(48000)],
+    ).tobytes()
+
+    @asynccontextmanager
+    async def long_ffmpeg(_hass, *args):
+        yield SimpleNamespace(communicate=AsyncMock(return_value=(long_pcm, b"")))
+
+    fake_clock = 100.0
+    stalled = False
+    post_pause_sleeps: list[float] = []
+    orig_send3 = wire3._connection.send
+
+    async def stall_pkt8(data, cmd_id, full_mess_id, channel=None):
+        nonlocal fake_clock, stalled
+        if cmd_id == reolink.AUDIO and not stalled and len(wire3.blocks) >= 16:
+            stalled = True
+            fake_clock += 2.5
+        return await orig_send3(data, cmd_id, full_mess_id, channel)
+
+    wire3._connection.send = stall_pkt8
+
+    async def record_sleep(delay: float) -> None:
+        nonlocal fake_clock
+        if stalled:
+            post_pause_sleeps.append(delay)
+        fake_clock += delay
+
+    talk3 = reolink.CameraTalk(hass, speaker3, raise_errors=True)
+    with (
+        patch.object(hass.loop, "time", side_effect=lambda: fake_clock),
+        patch.object(reolink, "ffmpeg", side_effect=long_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+    ):
+        await talk3.run(b"wav")
+    assert stalled
+    # Must pace packets after refilling SENTENCE_LEAD_S (not blast the entire tail with 0 sleep)
+    assert len(post_pause_sleeps) >= 3
+    assert max(post_pause_sleeps[:-1]) <= 0.2
