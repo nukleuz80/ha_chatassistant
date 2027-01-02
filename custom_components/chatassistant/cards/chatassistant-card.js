@@ -7514,27 +7514,13 @@ class ChatAssistantRuntime {
     }
     if (this.uiCards().length) this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
-    const replaced = hass.connection && this._readyConnection && this._readyConnection !== hass.connection;
-    if (replaced) {
-      this.engine?._stopMessenger();
-      this.broadcastUi('_updateView');
-    }
-    if (this.state._messengerEl && hass.connection) this.state._messengerEl.hass = hass;
+    if (this.state._messengerEl) this.state._messengerEl.hass = hass;
+    const pending = this.engine?._messengerRequest;
+    if (pending?.onReady && hass.connection && pending.connection !== hass.connection) pending.onReady();
     if (this.state._bridgeEl) this.state._bridgeEl.hass = hass;
     if (this.state._phone) this.state._phone.hass = hass;
     if (this.booted && this.engine && !this.state._modulesReady && hass.connection) {
       this.engine._initModules();
-    }
-    if (!this._shuttingDown && hass.connection && this._readyConnection !== hass.connection) {
-      this._readyConnection?.removeEventListener?.('ready', this._onConnectionReady);
-      this._readyConnection = hass.connection;
-      this._onConnectionReady = () => {
-        if (this._shuttingDown) return;
-        if (this.engine) this.engine._messengerRetries = 0;
-        this.syncModuleNeeds(true);
-      };
-      hass.connection.addEventListener?.('ready', this._onConnectionReady);
-      if (replaced) this._onConnectionReady();
     }
   }
 
@@ -7615,14 +7601,14 @@ class ChatAssistantRuntime {
         && document.hasFocus() && this.uiCards().length) void this.tabs.take();
   }
 
-  syncModuleNeeds(refresh = false) {
-    if (this._shuttingDown || !this.engine || !this.state._modulesReady) return;
+  syncModuleNeeds() {
+    if (!this.engine || !this.state._modulesReady) return;
     const hasCard = this.uiCards().length > 0;
     if (hasCard) {
       this.engine._initCallModules();
       this.engine._initPhoneTranscriber();
     }
-    if (hasCard || this.wantsMessageToasts()) this.engine._initMessenger(refresh);
+    if (hasCard || this.wantsMessageToasts()) this.engine._initMessenger();
     else this.engine._stopMessenger();
     if (!this.wantsMessageToasts() || hasCard) this.dock.clearMessage();
   }
@@ -7844,8 +7830,7 @@ class ChatAssistantRuntime {
   shutdownOnTabClose() {
     if (this._shuttingDown) return;
     this._shuttingDown = true;
-    this._readyConnection?.removeEventListener?.('ready', this._onConnectionReady);
-    this._readyConnection = null;
+    this.engine?._cancelMessengerRetry();
     const tabs = this.tabs;
     this.tabs = null;
     tabs?.stop();
@@ -7867,7 +7852,6 @@ class ChatAssistantRuntime {
       try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
       try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
       try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
-      try { this.engine._stopMessenger(); } catch (_e) {}
     }
   }
 }
@@ -14251,75 +14235,54 @@ class ChatAssistantCard extends HTMLElement {
     return signaling?.destroy();
   }
 
-  _scheduleMessengerRetry() {
-    const delays = [5000, 15000, 30000];
-    const tries = this._messengerRetries || 0;
-    if (tries >= delays.length) return;
-    this._messengerRetries = tries + 1;
-    const delay = delays[tries];
-    clearTimeout(this._messengerRetry);
-    this._messengerRetry = setTimeout(() => {
-      this._messengerRetry = null;
-      if (this._modulesReady && !this._messengerRequest) {
-        this._initMessenger(true);
-      }
-    }, delay);
-  }
-
-  _applyMessengerTabs(modules) {
-    const order = Object.keys(CA_MESSENGER_MODULES);
-    const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
-    const next = modules
-      .map((m) => ({ key: m.key, name: m.name || (CA_MESSENGER_MODULES[m.key] || {}).label || m.key }))
-      .sort((a, b) => rank(a.key) - rank(b.key));
-    const prev = this._messengerTabs || [];
-    const same = prev.length === next.length
-      && prev.every((tab, idx) => tab.key === next[idx].key && tab.name === next[idx].name);
-    if (same) return false;
-    this._messengerTabs = next;
-    if (this._rt) this._rt.broadcastUi('_updateView');
-    else this._updateView();
-    return true;
-  }
-
-  async _initMessenger(refresh = false) {
-    if (this._originConfig?.show_chats === false || this._config?.show_chats === false) return;
-    if (!refresh && (this._messengerRequest || this._messengerEl)) return;
+  _cancelMessengerRetry() {
+    const request = this._messengerRequest;
+    if (request?.onReady) request.connection?.removeEventListener?.('ready', request.onReady);
+    this._messengerRequest = null;
     clearTimeout(this._messengerRetry);
     this._messengerRetry = null;
-    if (this._messengerEl) return this._messengerEl._reload();
-    // Probe access first: users without grants get [] but cannot subscribe.
-    const request = this._messengerRequest = {};
+  }
+
+  async _initMessenger(emptyTries = 0) {
+    if (this._rt?._shuttingDown || this._messengerRequest || this._messengerEl) return;
+    if (this._originConfig?.show_chats === false || this._config?.show_chats === false) return;
+    const connection = this._hass.connection;
+    const request = {};
+    this._messengerRequest = request;
     let modules;
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
-      if (this._messengerRequest !== request) return;
-      this._messengerRequest = null;
-      if (err?.code !== 'unauthorized') this._scheduleMessengerRetry();
-      return;
+      if (!err || err.code === 'unauthorized') return;
     }
     if (this._messengerRequest !== request) return;
-    this._messengerRequest = null;
-    if (!modules.length) {
-      this._scheduleMessengerRetry();
+    if (!modules?.length) {
+      // An empty hub can also be intentional. Limit polling, then wait for reconnect.
+      const retry = (tries) => {
+        if (this._messengerRequest !== request) return;
+        this._cancelMessengerRetry();
+        if (this._modulesReady) this._initMessenger(tries);
+      };
+      if (this._hass.connection !== connection) return retry(0);
+      request.connection = connection;
+      request.onReady = () => retry(0);
+      connection?.addEventListener?.('ready', request.onReady);
+      const delay = modules ? [5000, 15000, 30000][emptyTries] : 30000;
+      if (delay) {
+        const next = modules ? emptyTries + 1 : emptyTries;
+        this._messengerRetry = setTimeout(() => retry(next), delay);
+      }
       return;
     }
-    const messenger = this._messengerEl = document.createElement('chatassistant-messenger');
-    messenger.onModulesChange = (mods, denied = false) => {
-      if (this._messengerEl !== messenger) return;
-      if (mods.length) {
-        this._messengerAvailable = true;
-        this._applyMessengerTabs(mods);
-        return;
-      }
-      // Empty can mean either revoked grants or a backend still starting.
-      this._stopMessenger(false);
-      this._rt?.dock?.clearMessage();
-      if (!denied) this._scheduleMessengerRetry();
-      if (this._rt) this._rt.broadcastUi('_updateView');
-      else this._updateView();
-    };
+    this._messengerAvailable = true;
+    // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
+    const order = Object.keys(CA_MESSENGER_MODULES);
+    const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+    this._messengerTabs = modules
+      .map((m) => ({ key: m.key, name: m.name || (CA_MESSENGER_MODULES[m.key] || {}).label || m.key }))
+      .sort((a, b) => rank(a.key) - rank(b.key));
+    this._messengerUnread = {};
+    this._messengerEl = document.createElement('chatassistant-messenger');
     this._messengerEl.onIncomingMessage = (message, chat) => this._showMessengerMessage(message, chat);
     this._messengerEl.canDialContact = () => this._phoneEnabled() || !!this._rt?.tabs?.phoneEnabled;
     this._messengerEl.onDialContact = (number) => this._phoneDial(number);
@@ -14343,33 +14306,19 @@ class ChatAssistantCard extends HTMLElement {
       }
     };
     this._messengerEl.onNewBridge = () => this._editBridge(null);
-    messenger.onReload = (success) => {
-      if (this._messengerEl !== messenger) return;
-      if (!success) return this._scheduleMessengerRetry();
-      this._messengerRetries = 0;
-      clearTimeout(this._messengerRetry);
-      this._messengerRetry = null;
-    };
-    messenger.hass = this._hass;
-    await messenger._startup;
-    if (this._messengerEl !== messenger) return;
+    this._messengerEl.hass = this._hass;
     await this._loadBridges();
-    if (this._messengerEl !== messenger) return;
     if (this._rt) this._rt.broadcastUi('_updateView');
     else this._updateView();
   }
 
   // Family group (#439): one tab per bridge
   async _loadBridges() {
-    const messenger = this._messengerEl;
-    let bridges;
     try {
-      bridges = await this._hass.callWS({ type: 'chatassistant/bridge/list' });
+      this._bridges = await this._hass.callWS({ type: 'chatassistant/bridge/list' });
     } catch (err) {
-      bridges = [];
+      this._bridges = [];
     }
-    if (this._messengerEl !== messenger) return;
-    this._bridges = bridges;
     if (this._bridgeEl) {
       const id = this._bridgeEl._bridge?.id;
       const bridge = this._bridges.find((b) => b.id === id);
@@ -14401,16 +14350,9 @@ class ChatAssistantCard extends HTMLElement {
     return this._bridgeEl;
   }
 
-  _stopMessenger(resetRetries = true) {
-    this._messengerRequest = null;
-    if (resetRetries) this._messengerRetries = 0;
-    clearTimeout(this._messengerRetry);
-    this._messengerRetry = null;
+  _stopMessenger() {
+    this._cancelMessengerRetry();
     this._messengerEl?.destroy();
-    this._messengerEl?.remove();
-    this._messengerTabs = [];
-    this._messengerUnread = {};
-    this._messengerFocus = null;
     this._messengerEl = null;
     this._bridgeEl?.remove();
     this._bridgeEl = null;
@@ -27613,7 +27555,7 @@ class ChatAssistantMessenger extends HTMLElement {
     caSetLang(hass);
     const first = !this._hass;
     this._hass = hass;
-    if (first && hass && hass.connection) this._startup = this._start();
+    if (first && hass && hass.connection) this._start();
   }
 
   get _mediaUrls() {
@@ -27621,12 +27563,6 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   destroy() {
-    this._started = false;
-    this._reloadRequest = this._chatRequest = null;
-    this.onReload = this.onModulesChange = this.onUnreadChange = this.onIncomingMessage = null;
-    this._modules = [];
-    this._chats = [];
-    if (this._open) this._closeChat();
     this._closeGlobalSearch();
     this._closeGallery();
     this.shadowRoot.querySelector('.messenger-dialog[open]')?.close();
@@ -27654,88 +27590,53 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const entry of this._linkPreviewQueue.splice(0)) entry.resolve(null);
     this._linkPreviewCache.clear();
     if (this._resizeObserver) this._resizeObserver.disconnect();
+    this._started = false;
   }
 
   async _start() {
     if (this._started) return;
     this._started = true;
     this._mediaUrls.watch(this._onUrlsReset); // before loading anything again
-    // The card runtime forwards ready. Standalone elements listen directly.
-    if (!this.onModulesChange) this._hass.connection.addEventListener('ready', this._onReady);
+    this._hass.connection.addEventListener('ready', this._onReady);
     document.addEventListener('visibilitychange', this._onVisibility);
-    try {
-      this._unsub = this._hass.connection.subscribeMessage(
-        (event) => { if (this._started) this._onEvent(event); },
-        { type: 'chatassistant/messenger/subscribe' }
-      );
-      await this._unsub;
-    } catch (err) {
-      this.onModulesChange?.([], err?.code === 'unauthorized');
-      return;
-    }
-    if (!this._started) return;
-    this._subscribed = true;
+    this._unsub = this._hass.connection.subscribeMessage(
+      (event) => this._onEvent(event),
+      { type: 'chatassistant/messenger/subscribe' }
+    );
+    this._unsub.catch(() => {});
     this._reactionPollTimer = setInterval(
       () => this._pollTelegramReactions(), CA_TELEGRAM_REACTION_POLL_MS
     );
-    // Only a snapshot taken after acknowledgement covers the subscription gap.
     await this._reload();
   }
 
   async _reload() {
-    if (!this._started || !this._subscribed) return;
-    const request = this._reloadRequest = { statuses: new Map() };
-    let modules;
-    let denied = false;
     try {
-      modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+      this._modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+      this._modules.forEach((mod) => this._checkAccount(mod));
     } catch (err) {
-      if (this._reloadRequest !== request) return;
-      denied = err?.code === 'unauthorized';
-      this._notice = denied ? caT('Chats sind nur für Administratoren sichtbar.') : caT('Messenger nicht erreichbar.');
-      if (!denied) {
-        request.statuses = null;
-        this.onReload?.(false);
-        this._renderList();
-        return;
-      }
-      modules = [];
-    }
-    if (this._reloadRequest !== request) return;
-    // Status events during the fetch are newer than the snapshot.
-    const byKey = new Map(modules.map((mod) => [mod.key, mod]));
-    if (modules.length) {
-      for (const [key, mod] of request.statuses) byKey.set(key, mod);
-    }
-    request.statuses = null;
-    if (modules.length) this.onReload?.(true);
-    this._chatRequest = null;
-    this._modules = [...byKey.values()];
-    this._modules.forEach((mod) => this._checkAccount(mod));
-    this._chats = this._chats.filter((chat) => byKey.has(chat.module));
-    if (this._open && !byKey.has(this._open.module)) this._forgetChat(this._open);
-    this.onModulesChange?.(this._modules, denied);
-    if (!modules.length) {
+      this._modules = [];
+      this._notice = err && err.code === 'unauthorized' ? caT('Chats sind nur für Administratoren sichtbar.') : caT('Messenger nicht erreichbar.');
       this._renderList();
       return;
     }
-    this._notice = '';
-    const info = async (type, fallback) => {
-      try { return await this._hass.callWS({ type }); }
-      catch { return fallback; }
-    };
-    const [stt, tl, read] = await Promise.all([
-      info('chatassistant/stt/info', { available: false }),
-      info('chatassistant/translate/info', { enabled: false, language: '' }),
-      info('chatassistant/read/info', null),
-    ]);
-    if (this._reloadRequest !== request) return;
-    this._stt = stt;
-    this._tl = tl;
-    this._readInfo = read;
-    this._loadScheduled(request);
+    try {
+      this._stt = await this._hass.callWS({ type: 'chatassistant/stt/info' });
+    } catch (err) {
+      this._stt = { available: false };
+    }
+    try {
+      this._tl = await this._hass.callWS({ type: 'chatassistant/translate/info' });
+    } catch (_err) {
+      this._tl = { enabled: false, language: '' };
+    }
+    this._loadScheduled();
+    try {
+      this._readInfo = await this._hass.callWS({ type: 'chatassistant/read/info' });
+    } catch (err) {
+      this._readInfo = null;
+    }
     await this._loadChats();
-    if (this._reloadRequest !== request) return;
     if (this._chatInfo) {
       this._loadChatInfo();
       this._syncChatAuto(this._chatInfo);
@@ -27764,8 +27665,6 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _loadChats() {
-    if (!this._started) return;
-    const request = this._chatRequest = {};
     if (!this._modules.some((m) => m.status === 'connected')) {
       this._chats = [];
       this._renderList();
@@ -27774,8 +27673,8 @@ class ChatAssistantMessenger extends HTMLElement {
     try {
       const switches = this._accountSwitches;
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
-      if (request !== this._chatRequest || switches !== this._accountSwitches) return; // the switch loads its own list
-      this._chats = (res.chats || []).filter((chat) => this._modules.some((mod) => mod.key === chat.module));
+      if (switches !== this._accountSwitches) return; // the switch loads its own list
+      this._chats = res.chats || [];
       this._errors = res.errors || {};
       for (const chat of this._chats) {
         this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
@@ -27788,13 +27687,6 @@ class ChatAssistantMessenger extends HTMLElement {
         }
       }
     } catch (err) {
-      if (request !== this._chatRequest) return;
-      if (err?.code === 'unauthorized') {
-        this._chats = [];
-        this._closeChat();
-        this.onModulesChange?.([], true);
-        return;
-      }
       this._errors = { all: (err && err.message) || caT('Fehler') };
     }
     this._renderList();
@@ -27912,8 +27804,6 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
       this._checkAccount(event);
-      this._reloadRequest?.statuses?.set(mod.key, { ...mod, account: event.account });
-      this.onModulesChange?.(this._modules);
       if (mod.status !== 'connected') {
         for (const chat of [...this._chats, this._open].filter((c) => c?.module === mod.key)) {
           delete chat.presence;
@@ -28144,7 +28034,6 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _readUnread(chats) {
     if (!chats.length) return;
-    const request = this._reloadRequest;
     this._reader.unlock();
     this._readingChat = null;
     const items = [];
@@ -28158,15 +28047,9 @@ class ChatAssistantMessenger extends HTMLElement {
           type: 'chatassistant/messenger/messages', module: chat.module, chat_id: String(chat.id),
           limit: Math.min(Math.max(chat.unread || 1, 1), 30),
         });
-        if (!this._started || this._reloadRequest !== request) return;
         messages = (res.messages || []).filter((m) => !m.out).slice(-(chat.unread || 1))
           .filter((m) => !m.deleted && !this._isMessageDeleted(chat.module, chat.id, m.id));
       } catch (err) {
-        if (!this._started || this._reloadRequest !== request) return;
-        if (err?.code === 'unauthorized' && this._isOpen(chat.module, chat.id)) {
-          this._forgetChat(this._open);
-          return;
-        }
         continue;
       }
       if (!messages.length) continue;
@@ -28727,32 +28610,15 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  // Rendering follows the latest request. A denial still matters until a newer
-  // request for this open chat actually succeeds, even if a refresh failed.
-  async _callChatWS(msg) {
-    const access = this._isOpen(msg.module, msg.chat_id) && this._chatAccess;
-    const seq = access && ++access.issued;
-    try {
-      const result = await this._hass.callWS(msg);
-      if (access) access.confirmed = Math.max(access.confirmed, seq);
-      return result;
-    } catch (err) {
-      if (err?.code === 'unauthorized' && access && access === this._chatAccess && seq > access.confirmed) {
-        this._forgetChat(this._open);
-      }
-      throw err;
-    }
-  }
-
   async _markRead(chat) {
     if (!chat) return;
     const had = chat.unread;
     chat.unread = 0;
     if (had) { this._renderList(); this._emitUnread(); }
     try {
-      await this._callChatWS({ type: 'chatassistant/messenger/mark_read', module: chat.module, chat_id: String(chat.id) });
+      await this._hass.callWS({ type: 'chatassistant/messenger/mark_read', module: chat.module, chat_id: String(chat.id) });
     } catch (err) {
-      // _callChatWS handles revocation. Read receipts are otherwise best effort.
+      /* not critical */
     }
   }
 
@@ -28793,7 +28659,6 @@ class ChatAssistantMessenger extends HTMLElement {
     this._selection = null;
     this._syncSelection();
     this._historyRequest = null;
-    this._chatAccess = { issued: 0, confirmed: 0 };
     delete this.shadowRoot.querySelector('.msgs').dataset.loading;
     const input = this.shadowRoot.querySelector('textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
@@ -28829,16 +28694,6 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderMessages(true);
   }
 
-  _forgetChat(chat) {
-    if (this._open !== chat) return;
-    this._chatRequest = null;
-    this._reader?.stop(false);
-    this._chats = this._chats.filter((item) => !this._isOpen(item.module, item.id));
-    this._closeGlobalSearch();
-    this._closeChat();
-    this._emitUnread();
-  }
-
   async _loadMessages(scrollToEnd) {
     const chat = this._open;
     if (!chat) return;
@@ -28848,7 +28703,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
-      const res = await this._callChatWS({
+      const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
@@ -28880,7 +28735,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const revision = this._reactionRevision;
     const pollRevision = this._pollRevision;
     try {
-      const res = await this._callChatWS({
+      const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
@@ -28896,7 +28751,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._applyReactionUpdates(older, revision);
       box.scrollTop = box.scrollHeight - prevHeight;
     } catch (err) {
-      // Access loss is handled by _callChatWS. Keep the current page on transient errors.
+      /* try again on next scroll */
     } finally {
       this._loadingOlder = false;
     }
@@ -28904,7 +28759,6 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _send() {
     const chat = this._open;
-    const access = this._chatAccess;
     const input = this.shadowRoot.querySelector('textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
@@ -28918,7 +28772,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._attach) {
       const file = this._attach;
       const ok = await this._upload(file, { caption: text });
-      if (ok && this._chatAccess === access) {
+      if (ok && this._open === chat) {
         input.value = '';
         this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
         this._autoGrow(input);
@@ -28934,8 +28788,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._reply) req.reply_to = String(this._reply.id);
       const validMentions = (this._pendingMentions || []).filter((m) => m && text.includes(`@${m.name}`));
       if (validMentions.length) req.mentions = validMentions;
-      const res = await this._callChatWS(req);
-      if (this._chatAccess !== access) return;
+      const res = await this._hass.callWS(req);
       this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
       input.value = '';
       this._saveDraft(chat, '');
@@ -28947,7 +28800,6 @@ class ChatAssistantMessenger extends HTMLElement {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
     } catch (err) {
-      if (this._chatAccess !== access) return;
       const toast = caToast(this.shadowRoot, caT('Senden fehlgeschlagen: {0}', err?.message || ''), 'error', 10000);
       if (toast && this._hass?.user?.is_admin) {
         const button = document.createElement('button');
@@ -29123,16 +28975,13 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   // ---------- Scheduled messages (v2.24.0) ----------
-  async _loadScheduled(request) {
-    let items;
+  async _loadScheduled() {
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/scheduled' });
-      items = res?.items || [];
+      this._scheduled = (res && res.items) || [];
     } catch (err) {
-      items = [];
+      this._scheduled = [];
     }
-    if (this._reloadRequest !== request) return;
-    this._scheduled = items;
     this._renderSched();
   }
 
@@ -30860,7 +30709,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const request = this._historyRequest = {};
     box.dataset.loading = '1';
     try {
-      const res = await this._callChatWS({
+      const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
