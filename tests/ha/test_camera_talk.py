@@ -667,9 +667,11 @@ async def test_reolink_speak_uses_live_filter_paces_and_logs(
         yield SimpleNamespace(communicate=AsyncMock(return_value=(hot_pcm, b"")))
 
     sleeps: list[float] = []
+    clock = [100.0]
 
     async def record_sleep(delay: float) -> None:
         sleeps.append(delay)
+        clock[0] += delay
 
     talk = camera_talk.CameraTalk(hass, speaker, raise_errors=True)
     with (
@@ -678,6 +680,7 @@ async def test_reolink_speak_uses_live_filter_paces_and_logs(
         ),
         patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
         patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+        patch.object(hass.loop, "time", side_effect=lambda: clock[0]),
     ):
         await talk.run(b"fake-tts-audio")
 
@@ -694,6 +697,33 @@ async def test_reolink_speak_uses_live_filter_paces_and_logs(
     # Lower gain keeps sentence peak clearly below 0.5
     filtered = array("h", reolink._LiveAudioFilter(16000, gain=0.45).process(hot_pcm))
     assert max(abs(x) for x in filtered) / 32768.0 < 0.5
+
+    # Startup stall recovery: one delayed initial ACK counts only once, not on later packets
+    caplog.clear()
+    clock[0] = 200.0
+    wire2 = FakeWire()
+    send_count = 0
+    orig_audio = wire2._connection.send
+
+    async def slow_first_audio(*args, **kwargs):
+        nonlocal send_count
+        send_count += 1
+        if send_count == 1:
+            clock[0] += 0.5
+        return await orig_audio(*args, **kwargs)
+
+    wire2._connection.send = slow_first_audio
+    talk2 = camera_talk.CameraTalk(hass, _speaker(wire2), raise_errors=True)
+    with (
+        caplog.at_level(
+            logging.DEBUG, logger="custom_components.chatassistant.door.audio.reolink"
+        ),
+        patch.object(reolink, "ffmpeg", side_effect=fake_ffmpeg),
+        patch.object(reolink.asyncio, "sleep", side_effect=record_sleep),
+        patch.object(hass.loop, "time", side_effect=lambda: clock[0]),
+    ):
+        await talk2.run(b"fake-tts-audio")
+    assert "late=1 " in caplog.text
 
 
 async def test_reolink_speak_off_loop_clock_and_phase_timeout(

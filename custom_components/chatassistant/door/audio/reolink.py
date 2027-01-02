@@ -434,7 +434,6 @@ class CameraTalk:
         size = self.samples * 2
         pcm += bytes(-len(pcm) % size)
         self.expected_duration_s = len(pcm) / 2 / self.rate
-        started = 0.0
         buffered_s = 0.0
         prev_t = loop.time()
         packet_index = 0
@@ -446,8 +445,7 @@ class CameraTalk:
             if not media:
                 continue
             if packet_index == 0:
-                started = loop.time()
-                prev_t = started
+                prev_t = loop.time()
             wait_ack = packet_index % ACK_EVERY == 0
             await self._send_media(media, wait_ack=wait_ack)
             now = loop.time()
@@ -455,15 +453,17 @@ class CameraTalk:
             prev_t = now
             pkt_s = len(chunk) / 2 / self.rate
             if packet_index == 0:
+                if dt > pkt_s + 0.02:
+                    late_packets += 1
                 buffered_s = max(0.0, pkt_s - dt) if dt <= pkt_s else pkt_s
             else:
-                buffered_s = max(0.0, buffered_s - dt) + pkt_s
+                underrun = buffered_s - dt
+                if underrun < -0.02:
+                    late_packets += 1
+                buffered_s = max(0.0, underrun) + pkt_s
             if packet_index == 0 and self._started is not None:
                 self._started()
             packet_index += 1
-            due = started + (start + len(chunk)) / 2 / self.rate - SENTENCE_LEAD_S
-            if due > started and now > due + 0.02:
-                late_packets += 1
             sleep_s = max(0.0, buffered_s - SENTENCE_LEAD_S)
             if sleep_s > 0.0:
                 await asyncio.sleep(sleep_s)
