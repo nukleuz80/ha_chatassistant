@@ -1224,7 +1224,6 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
                 if change_fn is not None:
                     change_fn()
                 reader.feed_data(b"\x01" * stream.PCM_CHUNK_BYTES)
-                reader.feed_eof()
             yield SimpleNamespace(returncode=0, kill=lambda: None, wait=AsyncMock()), reader
 
         return fake_open
@@ -1244,7 +1243,7 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
             _, first = await listener.next_chunk()
             assert first == chunk
             gate1.set()
-            with pytest.raises(CameraUnavailableError):
+            with pytest.raises(CameraUnavailableError, match="entry changed"):
                 await listener.next_chunk()
         finally:
             gate1.set()
@@ -1269,7 +1268,7 @@ async def test_stream_listener_never_switches_camera_on_reconnect(
             _, first = await listener.next_chunk()
             assert first == chunk
             gate2.set()
-            with pytest.raises(CameraUnavailableError):
+            with pytest.raises(CameraUnavailableError, match="channel changed"):
                 await listener.next_chunk()
         finally:
             gate2.set()
