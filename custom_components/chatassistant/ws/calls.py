@@ -1063,13 +1063,15 @@ def _camera_history(
                 stations = event.get("stations")
                 row["stations"] = stations if isinstance(stations, int) else 0
                 if admin:
-                    if "ring_id" in row and (
-                        url := door_snapshot_url(hass, row["ring_id"])
+                    status = snapshot_status.get(row.get("ring_id", ""))
+                    if (
+                        status != "save_failed"
+                        and "ring_id" in row
+                        and (url := door_snapshot_url(hass, row["ring_id"]))
                     ):
                         row["snapshot"] = url
                     else:
                         ring_picture = event.get("ring_picture")
-                        status = snapshot_status.get(row.get("ring_id", ""))
                         if action == "test_ring":
                             reason = "test_ring"
                         elif status == "saved":
@@ -1100,14 +1102,27 @@ async def ws_camera_history(
     msg: dict[str, Any],
 ) -> None:
     """Read ring, push and chat outcomes without notification details."""
-    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
         return
     recorder = hass.data.get(DATA_INSTANCE)
     events = []
     if recorder and await recorder.async_db_ready:
+        admin = connection.user.is_admin
         events = await recorder.async_add_executor_job(
-            _camera_history, hass, profile.id, connection.user.is_admin
+            _camera_history, hass, profile.id, admin
         )
+        # The entry, station or permissions may change during the Recorder read.
+        station = manager.get_station(msg["station_id"])
+        if (
+            manager is not _get_manager(hass)
+            or station is None
+            or station.is_remote
+            or station.connection is not connection
+            or (admin and not connection.user.is_admin)
+            or profile not in _camera_profiles(manager, connection, msg["station_id"])
+        ):
+            raise Unauthorized
     connection.send_result(msg["id"], {"events": events})
 
 

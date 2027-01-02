@@ -26218,6 +26218,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!view) return;
     this._pauseCameraView();
     clearTimeout(view.historyTimer);
+    clearTimeout(view.pendingHistoryTimer);
     clearTimeout(view.linkTimer);
     clearTimeout(view.ringTimer);
     this._cameraView = null;
@@ -26242,6 +26243,7 @@ class ChatAssistantCard extends HTMLElement {
       this._refreshTabBar();
     }, Math.max(10, Number(event.timeout_seconds) || 45) * 1000);
     clearTimeout(view.historyTimer);
+    clearTimeout(view.pendingHistoryTimer);
     view.historyRequest = null;
     view.pendingRefreshCount = 0;
     // Allow the Recorder's regular commit to make the ring available.
@@ -26259,10 +26261,10 @@ class ChatAssistantCard extends HTMLElement {
     const request = view.historyRequest = {};
     const active = () => view === this._cameraView && view.historyRequest === request;
     const retryPending = () => {
-      clearTimeout(view.historyTimer);
+      clearTimeout(view.pendingHistoryTimer);
       if ((view.pendingRefreshCount || 0) >= 6) return;
       view.pendingRefreshCount = (view.pendingRefreshCount || 0) + 1;
-      view.historyTimer = setTimeout(() => this._loadCameraHistory(view), 10000);
+      view.pendingHistoryTimer = setTimeout(() => this._loadCameraHistory(view), 10000);
     };
     try {
       const { events = [] } = await this._cameraCommand('history', view);
@@ -26367,7 +26369,7 @@ class ChatAssistantCard extends HTMLElement {
       if (rings.some(r => r.snapshot_reason === 'pending')) {
         retryPending();
       } else {
-        if (view.pendingRefreshCount) clearTimeout(view.historyTimer);
+        if (view.pendingRefreshCount) clearTimeout(view.pendingHistoryTimer);
         view.pendingRefreshCount = 0;
       }
     } catch {

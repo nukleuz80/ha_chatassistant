@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 import re
 import secrets
+import sys
 import tempfile
 import time
 from typing import Any, TypedDict, cast
@@ -1783,7 +1784,10 @@ async def _ring_picture(
 
     limit = RING_TIMEOUT if timeout is None else timeout
     event_interval = min(0.25, max(0.005, limit / 4))
-    fetch_timeout = max(1, int(limit))
+    # HA wraps even synchronous executor jobs in asyncio.timeout(int).
+    # Cancelling that await loses track of the running thread. Let the race
+    # below enforce the deadline and drain in-flight calls in their own reader.
+    fetch_timeout = sys.maxsize
 
     active = hass.data.setdefault(_RING_READS, {})
     stopped = False
@@ -1807,6 +1811,9 @@ async def _ring_picture(
             baseline_stamp = initial_stamp
             if baseline_stamp is None:
                 baseline_stamp = _image_timestamp(hass.states.get(entity))
+            failed_stamp = None
+            retry_at = 0.0
+            delay = 1.0
             while not stopped and not superseded.is_set():
                 state = hass.states.get(entity)
                 stamp = _image_timestamp(state)
@@ -1817,6 +1824,7 @@ async def _ring_picture(
                     and stamp is not None
                     and (baseline_stamp is None or stamp > baseline_stamp)
                     and (stamp > started or stamp == int(started))
+                    and (stamp != failed_stamp or hass.loop.time() >= retry_at)
                 ):
                     try:
                         active[entity] = reader
@@ -1836,6 +1844,11 @@ async def _ring_picture(
                         _LOGGER.debug(
                             "Ring event image unavailable (%s)", type(err).__name__
                         )
+                        if failed_stamp != stamp:
+                            failed_stamp = stamp
+                            delay = 1.0
+                        retry_at = hass.loop.time() + delay
+                        delay = min(delay * 2, 8.0)
                 if not stopped:
                     await asyncio.sleep(event_interval)
             return None
@@ -1846,7 +1859,6 @@ async def _ring_picture(
         # successful frame on cache hits and connection errors. Never send
         # the first sample or a repeat of it, even on a camera-only door.
         baseline = None
-        attempt_timeout = min(fetch_timeout, RING_TIMEOUT)
         while not stopped and not superseded.is_set():
             state = hass.states.get(entity)
             if (
@@ -1859,7 +1871,7 @@ async def _ring_picture(
             try:
                 active[entity] = reader
                 try:
-                    frame = await async_get_image(hass, entity, timeout=attempt_timeout)
+                    frame = await async_get_image(hass, entity, timeout=fetch_timeout)
                 finally:
                     del active[entity]
                 if stopped or superseded.is_set():
@@ -1902,7 +1914,7 @@ async def _ring_picture(
         stopped = True
         cancel.cancel()
         for task in tasks:
-            if not task.done():
+            if not task.done() and task not in active.values():
                 task.cancel()
     return None
 

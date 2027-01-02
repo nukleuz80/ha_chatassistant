@@ -12,7 +12,7 @@ from PIL import Image
 import pytest
 
 from custom_components.chatassistant import doorbell, snapshots
-from homeassistant.components.image import _async_get_image
+from homeassistant.components.image import ImageEntity, _async_get_image
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import callback
 from homeassistant.setup import async_setup_component
@@ -128,6 +128,8 @@ async def test_parallel_rings_and_unload(hass, monkeypatch, tmp_path):
     manager._ring(a, {}, test=False)
     await asyncio.sleep(0.01)
     await manager.unload()
+    gate.set()
+    await asyncio.gather(*hass.data[doorbell._RING_READS].values())
     assert not manager.listeners
     assert len(list(tmp_path.glob("door_*"))) == 2
 
@@ -1047,3 +1049,110 @@ async def test_snapshot_write_failure(hass, monkeypatch, tmp_path):
     manager._ring(profile(), {}, test=False)
     await asyncio.gather(*manager.listeners)
     assert [e["status"] for e in events if e["action"] == "snapshot"] == ["save_failed"]
+
+
+async def test_executor_read_survives_reload(hass, monkeypatch, tmp_path):
+    release = threading.Event()
+    entered = asyncio.Event()
+    calls = []
+
+    class BlockingImage(ImageEntity):
+        def image(self):
+            calls.append(threading.get_ident())
+            hass.loop.call_soon_threadsafe(entered.set)
+            assert release.wait(8)
+            return picture().content
+
+    provider = BlockingImage(hass)
+    provider.hass = hass
+
+    async def fetch(*args, timeout):
+        return await _async_get_image(provider, timeout)
+
+    monkeypatch.setattr(image, "async_get_image", fetch)
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda _: tmp_path)
+    item = profile()
+    item.camera_entity = ""
+    try:
+        for _ in range(3):
+            manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+            manager._ring(item, {}, test=False)
+            hass.states.async_set(item.image_entity, dt_util.utcnow().isoformat())
+            await asyncio.wait_for(entered.wait(), 1)
+            await asyncio.sleep(0.03)
+            await asyncio.wait_for(manager.unload(), 1)
+        assert len(calls) == 1
+        assert item.image_entity in hass.data[doorbell._RING_READS]
+    finally:
+        release.set()
+        await asyncio.gather(*hass.data[doorbell._RING_READS].values())
+    assert not hass.data[doorbell._RING_READS]
+    assert not list(tmp_path.iterdir())
+
+
+async def test_event_failure_backoff_resets_on_new_stamp(hass, monkeypatch):
+    item = profile()
+    item.camera_entity = ""
+    now = dt_util.utcnow()
+    hass.states.async_set(item.image_entity, now.isoformat())
+    fetch = AsyncMock(side_effect=OSError)
+    monkeypatch.setattr(image, "async_get_image", fetch)
+    task = asyncio.create_task(
+        doorbell._ring_picture(hass, item, 0, asyncio.Event(), 4, initial_stamp=0)
+    )
+    await asyncio.sleep(1.6)
+    count = fetch.await_count
+    fetch.side_effect = None
+    fetch.return_value = picture()
+    hass.states.async_set(item.image_entity, (now + timedelta(seconds=1)).isoformat())
+    assert await asyncio.wait_for(task, 0.8)
+    assert count == 2
+
+
+async def test_partial_snapshot_history(hass, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from pytest_homeassistant_custom_component.components.recorder.common import (
+        async_wait_recording_done,
+    )
+
+    from custom_components.chatassistant.ws.calls import _camera_history
+    from homeassistant.helpers.recorder import async_initialize_recorder
+
+    async_initialize_recorder(hass)
+    assert await async_setup_component(
+        hass,
+        "recorder",
+        {
+            "recorder": {
+                "db_url": f"sqlite:///{tmp_path / 'history.db'}",
+                "commit_interval": 0,
+            }
+        },
+    )
+    directory = tmp_path / "pictures"
+    monkeypatch.setattr(snapshots, "snapshot_dir", lambda _: directory)
+    live_camera(monkeypatch, AsyncMock(return_value=picture()))
+    write = Path.write_bytes
+
+    def partial(path, data):
+        if path.parent == directory:
+            write(path, data[:8])
+            raise OSError("disk full")
+        return write(path, data)
+
+    manager = doorbell.DoorbellManager(hass, lambda *_: 0)
+    item = profile()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_bytes", partial)
+        manager._ring(item, {}, test=False)
+        await asyncio.gather(*manager.listeners)
+    await async_wait_recording_done(hass)
+    rows = await hass.async_add_executor_job(_camera_history, hass, item.id, True)
+    assert rows[0].get("snapshot_reason") == "save_failed"
+    assert not list(directory.iterdir())
+    # Older versions could leave a truncated file under the final name.
+    (directory / f"door_{rows[0]['ring_id']}.png").write_bytes(b"partial")
+    rows = await hass.async_add_executor_job(_camera_history, hass, item.id, True)
+    assert rows[0]["snapshot_reason"] == "save_failed"
+    assert "snapshot" not in rows[0]

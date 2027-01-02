@@ -380,6 +380,32 @@ async def test_camera_history_is_filtered_and_bounded(
     assert "private" not in json.dumps(events)
 
 
+async def test_camera_history_rechecks_access_after_read(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pending Recorder response must not outlive profile access."""
+    from homeassistant.helpers.recorder import DATA_INSTANCE
+
+    entry = await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
+    card = await _card(hass_ws_client, "st_demo_history", "Teststation")
+    ready = hass.loop.create_future()
+    ready.set_result(True)
+
+    async def read(*args: object) -> list[dict[str, str]]:
+        entry.runtime_data.session_manager.doorbells.profiles.clear()
+        return [{"snapshot_reason": "pending"}]
+
+    recorder = SimpleNamespace(async_db_ready=ready, async_add_executor_job=read)
+    monkeypatch.setitem(hass.data, DATA_INSTANCE, recorder)
+    response = await card.cmd(
+        "chatassistant/camera_history",
+        station_id=card.station_id,
+        profile_id=RESTRICTED,
+    )
+    assert not response["success"]
+    assert "result" not in response
+
+
 async def test_camera_history_snapshot_reasons_admin_only(
     hass: HomeAssistant, tmp_path: Path
 ) -> None:
