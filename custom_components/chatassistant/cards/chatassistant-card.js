@@ -9167,13 +9167,14 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
       });
       const labels = {
         sent: caT('Gesendet'),
+        submitted: caT('Übergeben'),
         failed: caT('Fehlgeschlagen'),
         unsupported: caT('Nicht unterstützt'),
       };
       for (const item of res?.results || []) {
         const el = [...dialog.querySelectorAll('[data-target-status]')].find((n) => n.dataset.targetStatus === item.target);
         if (el) el.textContent = labels[item.status] || item.status;
-        if (item.status === 'sent') {
+        if (item.status === 'sent' || item.status === 'submitted') {
           const box = boxes.find((b) => b.value === item.target);
           if (box) {
             box.checked = false;
@@ -9189,6 +9190,21 @@ async function caOpenSendPictureDialog({ hass, shadowRoot, stationId, profileId,
     }
   };
   dialog.showModal?.();
+}
+
+async function caPreloadImage(url) {
+  if (typeof Image !== 'function') return true;
+  const probe = new Image();
+  probe.src = url;
+  if (typeof probe.decode === 'function') {
+    await probe.decode();
+    return true;
+  }
+  await new Promise((resolve, reject) => {
+    probe.onload = resolve;
+    probe.onerror = () => reject(new Error('unreadable'));
+  });
+  return true;
 }
 
 function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadowRoot }) {
@@ -9249,6 +9265,7 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
     try {
       const res = await hass.callWS({ type: 'chatassistant/camera_picture', station_id: stationId, profile_id: profileId });
       const signed = await caSignedUrls(hass).get(hass, res.url, 3600);
+      await caPreloadImage(signed);
       if (seq !== captureSeq || getProfileId() !== profileId || getStationId() !== stationId) return;
       last = { filename: res.filename, url: res.url, signed, stationId, profileId };
       if (thumb) {
@@ -41348,6 +41365,7 @@ function caEnTexts() {
     'Bitte kurz warten, bevor du das nächste Bild aufnimmst.': 'Please wait a moment before taking the next picture.',
     'Bild konnte nicht aufgenommen werden.': 'Could not take picture.',
     'Bild konnte nicht geladen werden.': 'Could not load picture.',
+    'Übergeben': 'Submitted',
     'Gesendet': 'Sent',
     'Fehlgeschlagen': 'Failed',
     'Nicht unterstützt': 'Not supported',
