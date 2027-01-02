@@ -1249,6 +1249,130 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+async function reconnectWithEmptyMessenger(t) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger');
+  await waitForCard(page, '#tabChat_telegram');
+  await page.$eval(card, async (el) => {
+    const hass = el._hass;
+    const modules = await hass.callWS({ type: 'chatassistant/messenger/modules' });
+    const saved = modules.splice(0);
+    window.restoreModules = () => modules.push(...saved);
+    const parent = el.parentNode;
+    window.attachCard = () => parent.append(el);
+    el.remove();
+  });
+  await page.waitForFunction(() => !window.uiMock.messengerSubscribed);
+  await page.evaluate(() => {
+    window.uiMock.wsCommands.length = 0;
+    window.attachCard();
+  });
+  await page.waitForFunction(() => window.__caRuntime.engine._messengerRequest?.empty);
+  await page.evaluate(() => window.__caRuntime.state._hass.connection.dispatchEvent(new Event('ready')));
+  await page.waitForFunction(() => window.uiMock.wsCommands.includes('chatassistant/register')
+    && window.__caRuntime.engine._messengerRequest?.empty);
+  assert.equal(await moduleQueries(page), 2);
+  assert.equal(await page.$(inCard('#tabChat_telegram')), null);
+  return page;
+}
+
+function moduleQueries(page) {
+  return page.evaluate(() => window.uiMock.wsCommands.filter((type) => type === 'chatassistant/messenger/modules').length);
+}
+
+async function advanceTimers(page, budget) {
+  const session = await page.createCDPSession();
+  const elapsed = new Promise((resolve) => session.once('Emulation.virtualTimeBudgetExpired', resolve));
+  await session.send('Emulation.setVirtualTimePolicy', { policy: 'advance', budget });
+  await elapsed;
+  await session.detach();
+}
+
+test('Messenger-Reiter erscheinen nach zwei leeren Antworten ohne weiteres ready', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await page.evaluate(() => window.restoreModules());
+  await advanceTimers(page, 31000);
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), true);
+  assert.equal(await page.$eval(card, (el) => el.shadowRoot.querySelectorAll('[id^="tabChat_"]').length), 3);
+});
+
+test('Messenger fragt bei dauerhaft leerer Liste nur einmal verzögert nach', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await advanceTimers(page, 95000);
+  assert.equal(await moduleQueries(page), 3);
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), false);
+});
+
+test('Messenger verwirft die verzögerte Antwort nach dem Entladen', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  await page.evaluate(() => {
+    const hass = window.__caRuntime.state._hass;
+    const { callWS } = hass;
+    hass.callWS = (msg) => {
+      if (msg.type !== 'chatassistant/messenger/modules') return callWS(msg);
+      return new Promise((resolve) => {
+        window.finishQuery = () => resolve([{ key: 'signal', name: 'Signal' }]);
+      });
+    };
+  });
+  await advanceTimers(page, 31000);
+  assert.equal(await page.evaluate(() => typeof window.finishQuery), 'function');
+  await page.evaluate(() => window.uiMock.leaveCard());
+  await advanceTimers(page, 100);
+  await page.evaluate(() => window.finishQuery());
+  assert.equal(await page.evaluate(() => window.uiMock.messengerSubscribed), false);
+});
+
+test('Messenger räumt die geplante Nachfrage beim Schließen der Seite ab', async (t) => {
+  const page = await reconnectWithEmptyMessenger(t);
+  assert.equal(await page.evaluate(() => window.__caRuntime.state._messengerRetry != null), true);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  assert.equal(await page.evaluate(() => window.__caRuntime.state._messengerRetry), null);
+  await advanceTimers(page, 31000);
+  assert.equal(await moduleQueries(page), 2);
+});
+
+test('Messenger-Reiter kommen nach leerem Start und bei späteren Modulen hinzu', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'start');
+  await page.evaluate(async () => {
+    const hass = window.__caRuntime.state._hass;
+    const modules = await hass.callWS({ type: 'chatassistant/messenger/modules' });
+    modules.push({ key: 'telegram', name: 'Telegram', status: 'connected' });
+    hass.connection.dispatchEvent(new Event('ready'));
+  });
+  await page.locator(inCard('#tabChat_telegram')).click();
+  await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
+  await page.locator(inMessenger('.composer textarea')).fill('Entwurf');
+  assert.deepEqual(await page.$eval(card, async (el) => {
+    const root = el.shadowRoot;
+    const tabs = [...root.querySelectorAll('.ca-tab')];
+    const chat = el._messengerEl;
+    const open = chat._open;
+    const { callWS } = chat._hass;
+    chat._hass = { ...chat._hass, callWS: async (msg) => msg.type === 'chatassistant/messenger/modules'
+      ? [{ key: 'signal', name: 'Signal', status: 'connected' }] : callWS(msg) };
+    await chat._reload();
+    chat._onEvent({ type: 'status', key: 'matrix', name: 'Matrix', status: 'connected' });
+    chat._onEvent({ type: 'status', key: 'matrix', name: 'Matrix', status: 'connected' });
+    return {
+      kept: tabs.every((tab) => root.getElementById(tab.id) === tab),
+      chat: chat === el._messengerEl && chat._open === open && chat.isConnected,
+      draft: chat.shadowRoot.querySelector('.composer textarea').value,
+      ids: [...root.querySelectorAll('[id^="tabChat_"]')].map((tab) => tab.id),
+    };
+  }), { kept: true, chat: true, draft: 'Entwurf', ids: ['tabChat_telegram', 'tabChat_signal', 'tabChat_matrix'] });
+  await page.focus(inCard('#tabChat_telegram'));
+  await page.keyboard.press('ArrowRight');
+  await waitForCard(page, '#tabChat_signal.active');
+  await page.locator(inCard('#tabChat_matrix')).click();
+  await waitForCard(page, '#tabChat_matrix.active');
+});
+
 test('Geplante Nachricht mit unklarem Ergebnis warnt vor einer doppelten Nachricht', async (t) => {
   for (const theme of ['light', 'dark']) {
     const page = await openMessengerChat(t, 'telegram', theme, viewports.mobile);
