@@ -677,13 +677,12 @@ async def test_failed_unload_clears_reply_actions(
     hass: HomeAssistant, phones: Phones, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """When platform unload fails, old notification reply actions no longer work."""
-    from custom_components.chatassistant import _async_cleanup_entry_runtime
-
     entry, hub, module = await _start(hass)
     _emit(hub)
     await phones.settle()
     action = phones.action
 
+    orig_unload_platforms = hass.config_entries.async_unload_platforms
     monkeypatch.setattr(
         hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
     )
@@ -695,8 +694,12 @@ async def test_failed_unload_clears_reply_actions(
         await phones.reply(action, "Late reply")
         module.async_send_text.assert_not_awaited()
     finally:
-        await _async_cleanup_entry_runtime(hass, entry)
-        entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        monkeypatch.setattr(
+            hass.config_entries, "async_unload_platforms", orig_unload_platforms
+        )
+        entry.mock_state(hass, ConfigEntryState.LOADED)
+        assert await hass.config_entries.async_unload(entry.entry_id) is True
+        await hass.async_block_till_done()
 
 
 async def test_permission_revoked_during_pending_send_skips_second_phone(
