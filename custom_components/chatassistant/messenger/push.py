@@ -327,8 +327,20 @@ class MessengerPush:
             name_snap = pending.name
             kind_snap = pending.kind
             for webhook, user in recipients:
-                if self._pending.get(key) is not pending:
-                    return
+                fresh_user = await self._async_admin(user.id)
+                if (
+                    fresh_user is None
+                    or self._pending.get(key) is not pending
+                    or manager.user_mutes.is_muted(
+                        fresh_user.id, MUTE_KIND_CHATS, f"{key[0]}:{key[1]}"
+                    )
+                    or (
+                        data.archived_chats is not None
+                        and data.archived_chats.is_archived(fresh_user.id, *key)
+                    )
+                ):
+                    continue
+                user = fresh_user
                 hidden = self._anonymize_enabled(manager)
                 if hidden:
                     title = home_text(self._hass, "messenger_push_private")

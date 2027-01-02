@@ -677,6 +677,8 @@ async def test_failed_unload_clears_reply_actions(
     hass: HomeAssistant, phones: Phones, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """When platform unload fails, old notification reply actions no longer work."""
+    from custom_components.chatassistant import _async_cleanup_entry_runtime
+
     entry, hub, module = await _start(hass)
     _emit(hub)
     await phones.settle()
@@ -685,9 +687,65 @@ async def test_failed_unload_clears_reply_actions(
     monkeypatch.setattr(
         hass.config_entries, "async_unload_platforms", AsyncMock(return_value=False)
     )
-    assert await hass.config_entries.async_unload(entry.entry_id) is False
-    assert entry.state is ConfigEntryState.FAILED_UNLOAD
-    assert not hub.push._replies
+    try:
+        assert await hass.config_entries.async_unload(entry.entry_id) is False
+        assert entry.state is ConfigEntryState.FAILED_UNLOAD
+        assert not hub.push._replies
 
-    await phones.reply(action, "Late reply")
-    module.async_send_text.assert_not_awaited()
+        await phones.reply(action, "Late reply")
+        module.async_send_text.assert_not_awaited()
+    finally:
+        await _async_cleanup_entry_runtime(hass, entry)
+        entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+async def test_permission_revoked_during_pending_send_skips_second_phone(
+    hass: HomeAssistant, hass_admin_user: Any
+) -> None:
+    """Revoking admin permission while sending to phone 1 prevents sending to phone 2."""
+    second_admin = await hass.auth.async_create_user(
+        "Admin2", group_ids=["system-admin"]
+    )
+    send = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {
+            "hook-P1": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P1", "user_id": hass_admin_user.id},
+            ),
+            "hook-P2": MockConfigEntry(
+                domain="mobile_app",
+                data={"device_name": "P2", "user_id": second_admin.id},
+            ),
+        },
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_p1": "hook-P1", "mobile_app_p2": "hook-P2"},
+            async_send_message=send,
+        ),
+    }
+    entry = await _setup(
+        hass, messenger_push_targets=["mobile_app_p1", "mobile_app_p2"]
+    )
+    hub = require_runtime_data(hass).messenger_hub
+    module = AsyncMock(
+        key="whatsapp", capabilities=frozenset(), status=STATUS_CONNECTED
+    )
+    module.name = "WhatsApp"
+    module.async_list_chats.return_value = []
+    hub.modules["whatsapp"] = module
+
+    async def revoke_second(_message: str, **kwargs: Any) -> None:
+        if kwargs.get("target") == ["hook-P1"]:
+            await hass.auth.async_update_user(second_admin, group_ids=[GROUP_ID_USER])
+
+    send.side_effect = revoke_second
+    _emit(hub, "Secret message", mid="perm_revoke_1")
+    for _ in range(20):
+        await module_under_test.asyncio.sleep(0.01)
+        if send.await_count >= 1 and not hub.push._tasks:
+            break
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    targets_sent = [c.kwargs.get("target") for c in send.await_args_list if "title" in c.kwargs]
+    assert targets_sent == [["hook-P1"]]
+    assert await hass.config_entries.async_unload(entry.entry_id)
