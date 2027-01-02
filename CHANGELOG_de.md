@@ -5,6 +5,21 @@ Die Geschichte vor 1.0.0 (private Entwicklungsphase) steht in [docs/archive](doc
 
 ---
 
+## [1.1.0-rc.51] - 2027-01-02
+
+**Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
+
+### ✨ Neu
+- **Hintergrundbilder für Chats:** Wähle ein Bild hinter deinen Chats, für alle oder für jeden Chat einzeln, und stelle ein, wie stark es durchscheint. Unter **Einstellungen → Chats → Hintergrund** oder in der Chat-Info. Die Bilder sind je Benutzer privat.
+- **Benachrichtigungen zeigen den Messenger:** Jede Nachricht trägt ein kleines Symbol des Messengers, aus dem sie kommt. Facebook und PlayStation lassen sich jetzt auch für Benachrichtigungen auswählen.
+
+### 🐛 Behoben
+- **Messenger-Reiter verschwinden nicht mehr** nach einem Neuverbinden oder wenn die erste Messenger-Liste leer ankommt.
+- **Ansagen über Reolink-Kameras:** Knacken, Stottern und Verzögerung bei gesprochenen Sätzen sollen verschwinden.
+- **Autonomer Türassistent:** Ohne Türöffner fragt er nicht mehr, ob er die Tür öffnen soll.
+
+---
+
 ## [1.1.0-rc.50] - 2027-01-01
 
 **Bitte nach dem Update Home Assistant neu starten.** Lade danach offene Dashboards auf allen Geräten einmal neu.
