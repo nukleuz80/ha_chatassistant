@@ -1828,11 +1828,21 @@ async def _capture_camera_picture(
                 while True:
                     await asyncio.sleep(_CAMERA_PICTURE_FRAME_INTERVAL)
                     step_remaining = deadline - time.monotonic()
+                    if step_remaining <= 0:
+                        break
+                    st = hass.states.get(entity_id)
+                    if st is not None and st.state in ("unavailable", "unknown"):
+                        saw_stale = True
+                        break
                     cam_pic = await async_get_image(
                         hass,
                         entity_id,
                         timeout=max(1, int(max(1.0, step_remaining))),
                     )
+                    st = hass.states.get(entity_id)
+                    if st is not None and st.state in ("unavailable", "unknown"):
+                        saw_stale = True
+                        break
                     media = await async_validate_picture(
                         hass, cam_pic.content, cam_pic.content_type
                     )
@@ -1919,8 +1929,19 @@ async def ws_camera_picture(
         try:
             filename, url, removed = await asyncio.shield(write)
         except asyncio.CancelledError:
-            await asyncio.gather(write, return_exceptions=True)
+            done = await asyncio.gather(write, return_exceptions=True)
+            if done and isinstance(done[0], tuple):
+                saved_name, _saved_url, saved_removed = done[0]
+                await hass.async_add_executor_job(delete_snapshot, hass, saved_name)
+                if saved_removed:
+                    await manager.snapshot_index.async_remove_many(saved_removed)
             raise
+        if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+            await hass.async_add_executor_job(delete_snapshot, hass, filename)
+            if removed:
+                await manager.snapshot_index.async_remove_many(removed)
+            connection.send_error(msg["id"], "unloaded", "Integration is unloading")
+            return
         timestamp = time.time()
         await manager.snapshot_index.async_add(
             filename, profile.id, "manual", timestamp
@@ -2098,13 +2119,26 @@ async def ws_camera_picture_send(
         )
         caption = f"{camera_name} · {stamp}"
         url = snapshot_url(filename)
-        for target in msg["targets"]:
+        targets = msg["targets"]
+        for idx, target in enumerate(targets):
             if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
                 break
             if not await _picture_still_available(hass, manager, filename):
                 aborted_deleted = True
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
                 break
             if manager._camera_picture_closing or manager._camera_picture_gen != gen:
+                if results:
+                    results.extend(
+                        {"target": rest, "status": "failed"} for rest in targets[idx:]
+                    )
                 break
             if target.startswith("notify.mobile_app_"):
                 phones = xplora_phone_registrations(
@@ -2115,7 +2149,7 @@ async def ws_camera_picture_send(
                     results.append({"target": target, "status": "failed"})
                     continue
                 try:
-                    await notifier.async_send_message(
+                    sent = await notifier.async_send_message(
                         target=list(phones),
                         title=camera_name,
                         message=stamp,
@@ -2125,7 +2159,12 @@ async def ws_camera_picture_send(
                     _LOGGER.warning("Picture push failed (%s)", type(err).__name__)
                     results.append({"target": target, "status": "failed"})
                 else:
-                    results.append({"target": target, "status": "sent"})
+                    results.append(
+                        {
+                            "target": target,
+                            "status": "failed" if sent is False else "sent",
+                        }
+                    )
             elif target in allowed_chats:
                 mod_key = target.partition(":")[2].partition(":")[0]
                 module = hub.modules.get(mod_key) if hub is not None else None
@@ -2271,8 +2310,12 @@ async def ws_camera_picture_settings(
         )
         return
     cameras = [dict(c) for c in current.get(CONF_CAMERAS, [])]
-    cam_raw = next((c for c in cameras if c.get("id") == profile_id), None)
-    cam_mem = next((c for c in manager.cameras if c.get("id") == profile_id), None)
+    cam_raw: dict[str, Any] | None = next(
+        (c for c in cameras if c.get("id") == profile_id), None
+    )
+    cam_mem: dict[str, Any] | None = next(
+        (c for c in manager.cameras if c.get("id") == profile_id), None
+    )
     if (
         cam_raw is None
         or cam_mem is None

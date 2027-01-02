@@ -264,7 +264,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._held_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
         self._asymmetric_poll_task: asyncio.Task[None] | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
-        self.cameras: list[dict[str, str]] = []
+        self.cameras: list[dict[str, Any]] = []
         self.camera_talks: dict[
             tuple[str, int], tuple[CameraTalk, asyncio.Task[None]]
         ] = {}
