@@ -562,6 +562,9 @@ class CallsOptionsMixin(_OptionsBase):
     _camera_draft: dict[str, str | bool]
     _camera_profile: str | None
     _camera_original: dict[str, Any] | None
+    _camera_take_initial: bool | None
+    _doorbell_take_initial: bool | None
+    _doorbell_ring_initial: bool | None
 
     def _camera_profiles(self) -> list[dict[str, Any]]:
         return migrate_legacy_doorbell(
@@ -571,15 +574,24 @@ class CallsOptionsMixin(_OptionsBase):
     async def _async_camera_form(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
-        cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
+        current_opts = {**self.config_entry.data, **self.config_entry.options}
+        cameras = [dict(c) for c in current_opts.get(CONF_CAMERAS, [])]
         selected = next((c for c in cameras if c["id"] == self._camera_id), None)
         if self._camera_id is not None and selected is None:
             return await self.async_step_cameras()
         link = selected and selected.get("doorbell_id")
-        profiles = self._camera_profiles() if link else []
+        profiles = [dict(p) for p in self._camera_profiles()] if link else []
         linked = next((p for p in profiles if p.get("id") == link), None)
         enabled = bool(linked and linked.get("enabled", True))
+        active_linked = linked if enabled else None
         errors: dict[str, str] = {}
+        if user_input is None:
+            if selected and active_linked:
+                self._camera_take_initial = active_linked.get("take_pictures") is not False
+            elif selected:
+                self._camera_take_initial = selected.get("take_pictures") is not False
+            else:
+                self._camera_take_initial = None
         if user_input is not None:
             self._read_form(user_input)
             if (
@@ -611,11 +623,29 @@ class CallsOptionsMixin(_OptionsBase):
             talk_entity = user_input.get("talk_entity") or ""
             talk_pipeline = user_input.get("talk_pipeline") or ""
             if not errors:
+                current_take = (
+                    (active_linked.get("take_pictures") is not False)
+                    if active_linked
+                    else (selected.get("take_pictures") is not False)
+                    if selected
+                    else True
+                )
+                if (
+                    selected
+                    and self._camera_take_initial is not None
+                    and current_take != self._camera_take_initial
+                ):
+                    take_pictures = current_take
+                else:
+                    take_pictures = (
+                        user_input.get("take_pictures", current_take) is not False
+                    )
                 camera = {
                     "id": self._camera_id or f"camera_{uuid.uuid4().hex}",
                     "camera_entity": entity_id,
                     "name": user_input.get("name", "").strip()[:120],
                     "stream": stream,
+                    **({"take_pictures": False} if not take_pictures else {}),
                     **({"talk_entity": talk_entity} if talk_entity else {}),
                     **({"talk_pipeline": talk_pipeline} if talk_pipeline else {}),
                 }
@@ -632,9 +662,17 @@ class CallsOptionsMixin(_OptionsBase):
                 else:
                     cameras.append(camera)
                 changes = {CONF_CAMERAS: cameras}
-                if linked and enabled:
-                    profiles[profiles.index(linked)] = {**linked, "enabled": False}
-                    changes[CONF_DOORBELL_PROFILES] = profiles
+                if linked:
+                    updated_linked = {**linked}
+                    if take_pictures:
+                        updated_linked.pop("take_pictures", None)
+                    else:
+                        updated_linked["take_pictures"] = False
+                    if enabled:
+                        updated_linked["enabled"] = False
+                    if updated_linked != linked:
+                        profiles[profiles.index(linked)] = updated_linked
+                        changes[CONF_DOORBELL_PROFILES] = profiles
                 return self._save(changes)
 
         suggested = user_input or selected or {}
@@ -664,6 +702,10 @@ class CallsOptionsMixin(_OptionsBase):
                 "talk_pipeline",
                 description={"suggested_value": suggested.get("talk_pipeline")},
             ): AssistPipelineSelector(),
+            vol.Optional(
+                "take_pictures",
+                default=suggested.get("take_pictures") is not False,
+            ): bool,
             vol.Optional("use_doorbell", default=enabled): bool,
         }
         if selected:
@@ -758,6 +800,25 @@ class CallsOptionsMixin(_OptionsBase):
                         ),
                     },
                 }
+                current_cam = next(
+                    (c for c in cameras if c.get("id") == self._camera_id), None
+                )
+                current_source = existing if existing is not None else current_cam
+                if (
+                    current_source is not None
+                    and self._camera_take_initial is not None
+                    and (current_source.get("take_pictures") is not False)
+                    != self._camera_take_initial
+                ):
+                    take_val = current_source.get("take_pictures") is not False
+                else:
+                    take_val = camera.get("take_pictures") is not False
+                if take_val:
+                    camera.pop("take_pictures", None)
+                    updated.pop("take_pictures", None)
+                else:
+                    camera["take_pictures"] = False
+                    updated["take_pictures"] = False
                 if trigger != model.trigger_entity:
                     updated["trigger"] = {
                         "entity_id": trigger,
@@ -1253,8 +1314,34 @@ class CallsOptionsMixin(_OptionsBase):
             }
         )
         errors: dict[str, str] = {}
+        if user_input is None:
+            self._doorbell_take_initial = model.take_pictures
+            self._doorbell_ring_initial = model.ring_picture
         if user_input is not None:
             self._read_form(user_input)
+            current_raw = next(
+                (item for item in raw_profiles if str(item.get("id")) == model.id),
+                None,
+            )
+            current_model = (
+                DoorbellProfile.from_dict(current_raw) if current_raw else model
+            )
+            take_pictures = (
+                current_model.take_pictures
+                if (
+                    self._doorbell_take_initial is not None
+                    and current_model.take_pictures != self._doorbell_take_initial
+                )
+                else bool(user_input.get("take_pictures", current_model.take_pictures))
+            )
+            ring_picture = (
+                current_model.ring_picture
+                if (
+                    self._doorbell_ring_initial is not None
+                    and current_model.ring_picture != self._doorbell_ring_initial
+                )
+                else bool(user_input.get("ring_picture", current_model.ring_picture))
+            )
             opener = str(user_input.get("unlock_script") or "").strip()
             trigger_kind = str(user_input["trigger_kind"])
             template = str(user_input.get("ring_text") or "").strip()
@@ -1316,7 +1403,8 @@ class CallsOptionsMixin(_OptionsBase):
                         user_input.get("target_stations", model.target_stations)
                     ),
                 },
-                "ring_picture": bool(user_input.get("ring_picture")),
+                "ring_picture": ring_picture,
+                **({"take_pictures": False} if not take_pictures else {}),
                 "push": {
                     "targets": list(user_input.get("notify_targets") or []),
                     "unlock": bool(user_input.get("notify_unlock", False)),
@@ -1474,6 +1562,10 @@ class CallsOptionsMixin(_OptionsBase):
                             camera.pop("doorbell_created", None)
                         else:
                             camera["camera_entity"] = candidate.camera_entity
+                            if candidate.take_pictures:
+                                camera.pop("take_pictures", None)
+                            else:
+                                camera["take_pictures"] = False
                         changes[CONF_CAMERAS] = cameras
                 return self._save(changes)
 
@@ -1626,6 +1718,7 @@ class CallsOptionsMixin(_OptionsBase):
             schema_fields[
                 vol.Optional("dialog_targets", default=settings.get("targets", []))
             ] = SelectSelector(SelectSelectorConfig(options=targets, multiple=True))
+        schema_fields[vol.Optional("take_pictures", default=model.take_pictures)] = bool
         schema_fields[vol.Optional("ring_picture", default=model.ring_picture)] = bool
         if contacts:
             schema_fields.update(

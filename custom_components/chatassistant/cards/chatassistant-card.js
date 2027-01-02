@@ -8165,6 +8165,7 @@ class ChatAssistantRuntime {
       this.canPicture = nextCanPicture;
       if (this.tabs?.leader) this.tabs.post('cameras', { cameras, can_picture: nextCanPicture });
       this.broadcastUi('_syncCameraTabs');
+      this.dock?.syncDoorbellPicture?.(cameras);
     } catch (err) {
       if (err?.code !== 'unknown_command') {
         console.debug('[ChatAssistant] Camera tabs unavailable:', err?.code);
@@ -8755,8 +8756,9 @@ function caCameraStatusHtml() {
 
 const CA_CAMERA_CSS = `
   .ca-camera-actions { display: grid; gap: 10px; min-width: 0; }
-  .ca-camera-actions button[hidden], .ca-camera-actions:not(:has(button:not([hidden]))),
-  .ca-camera-actions section:not(:has(button:not([hidden]))),
+  .ca-camera-actions button[hidden],
+  .ca-camera-actions:not(:has(button:not([hidden]), ha-switch:not([hidden]))),
+  .ca-camera-actions section:not(:has(button:not([hidden]), ha-switch:not([hidden]))),
   .ca-camera-actions:has(#cameraSound[hidden]):not(:has(#cameraSay)) .ca-listen-option { display: none; }
   .ca-camera-actions .ca-section-title {
     display: flex; align-items: center; justify-content: space-between;
@@ -8934,12 +8936,12 @@ function caCameraSayHtml() {
     </section>`;
 }
 
-function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false, picture = false }) {
+function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false, ring = false, say = false, picture = false, pictureHidden = false, canTogglePictures = false, takePictures = true, ringPicture = false }) {
   return `<div class="ca-camera-actions" ${popup ? 'id="ringTalkback"' : ''}>
     ${ring ? `<section><button type="button" class="ca-ring" id="cameraRing">
       <ha-icon icon="mdi:bell-ring"></ha-icon>${caT('Klingeln')}</button></section>` : ''}
-    ${picture ? `<section>
-      <button type="button" class="ca-quick-tile" id="cameraTakePicture" style="width:100%">
+    ${picture ? `<section${pictureHidden ? ' hidden' : ''}>
+      <button type="button" class="ca-quick-tile" id="cameraTakePicture" style="width:100%"${pictureHidden ? ' hidden' : ''}>
         <ha-icon icon="mdi:camera"></ha-icon>${caT('Bild aufnehmen')}
       </button>
       <div class="ca-camera-picture-res" id="cameraPictureResult" hidden>
@@ -8950,6 +8952,14 @@ function caCameraActionsHtml({ doorbell, talk = '', quick, unlock, popup = false
           <button type="button" class="chip-btn" id="cameraPictureSend">${caT('Senden')}</button>
         </div>
       </div>
+    </section>` : ''}
+    ${canTogglePictures ? `<section>
+      <div class="ca-set-row">${caT('Bilder aufnehmen')}
+        <ha-switch id="cameraToggleTakePictures" ${takePictures ? 'checked' : ''} aria-label="${caT('Bilder aufnehmen')}"></ha-switch>
+      </div>
+      ${doorbell ? `<div class="ca-set-row">${caT('Beim Klingeln ein Bild aufnehmen')}
+        <ha-switch id="cameraToggleRingPicture" ${ringPicture ? 'checked' : ''} aria-label="${caT('Beim Klingeln ein Bild aufnehmen')}"></ha-switch>
+      </div>` : ''}
     </section>` : ''}
     <section>
       <div class="ca-section-title">${doorbell || say ? caT('Gegensprechen') : caT('Zuhören')}
@@ -9318,6 +9328,38 @@ function caBindCameraPicture(root, { getHass, getStationId, getProfileId, shadow
       );
     };
   }
+}
+
+function caBindCameraPictureSettings(root, { getHass, getStationId, getCamera, shadowRoot, onUpdated }) {
+  const bind = (el, key) => {
+    if (!el) return;
+    el.onchange = async () => {
+      const hass = getHass();
+      const stationId = getStationId();
+      const camera = getCamera();
+      if (!hass || !stationId || !camera) return;
+      const nextVal = Boolean(el.checked);
+      el.disabled = true;
+      try {
+        const res = await hass.callWS({
+          type: 'chatassistant/camera_picture_settings',
+          station_id: stationId,
+          profile_id: camera.id,
+          [key]: nextVal,
+        });
+        if (res && typeof res.take_pictures === 'boolean') camera.take_pictures = res.take_pictures;
+        if (res && typeof res.ring_picture === 'boolean') camera.ring_picture = res.ring_picture;
+        onUpdated?.();
+      } catch {
+        el.checked = !nextVal;
+        caToast(shadowRoot, caT('Einstellung konnte nicht gespeichert werden.'), 'error');
+      } finally {
+        el.disabled = false;
+      }
+    };
+  };
+  bind(root.querySelector('#cameraToggleTakePictures'), 'take_pictures');
+  bind(root.querySelector('#cameraToggleRingPicture'), 'ring_picture');
 }
 
 function caBindCameraSpeech(view, talk, hass, stationId, root) {
@@ -10783,6 +10825,7 @@ class ChatAssistantDock extends HTMLElement {
           quick: true, unlock: this._doorbell.unlock_script
             || ((this._doorbell.unlock_lock || this._doorbell.unlock_device) && !this._doorbell.test),
           picture: Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture),
+          pictureHidden: this._doorbell.take_pictures === false,
         })}
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn close" id="doorbellClose">
@@ -10803,6 +10846,27 @@ class ChatAssistantDock extends HTMLElement {
       shadowRoot: this.shadowRoot,
     });
     this._renderDoorbellTabs();
+  }
+
+  syncDoorbellPicture(cameras) {
+    if (!this._doorbell || !Array.isArray(cameras)) return;
+    const match = cameras.find((c) => c.id === this._doorbell.profile_id);
+    if (!match) return;
+    if (typeof match.take_pictures === 'boolean') {
+      this._doorbell.take_pictures = match.take_pictures;
+    }
+    const allowed = Boolean(this._rt?.state?._hass?.user?.is_admin && this._doorbell.can_picture) && this._doorbell.take_pictures !== false;
+    const btn = this.shadowRoot?.getElementById?.('cameraTakePicture');
+    const box = this.shadowRoot?.getElementById?.('cameraPictureResult');
+    if (btn) {
+      btn.hidden = !allowed;
+      const sec = btn.closest?.('section');
+      if (sec) sec.hidden = !allowed;
+    }
+    if (!allowed) {
+      if (box) box.hidden = true;
+      this.shadowRoot?.querySelector?.('.ca-send-pic-dialog')?.close?.();
+    }
   }
 
   _renderDoorbellTabs() {
@@ -18700,7 +18764,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'cameras_updated':
-        if (this._rt?.uiCards().length) this._rt.refreshCameras();
+        if (this._rt?.uiCards().length || this._rt?.dock?._doorbell) this._rt.refreshCameras();
         break;
 
       case 'stations_updated':
@@ -26629,7 +26693,10 @@ class ChatAssistantCard extends HTMLElement {
         doorbell, say: !!camera.speech_camera_id || (!doorbell && camera.can_talk),
         talk: (doorbell && !camera.speech_camera_id ? admin : camera.can_talk) ? caCameraTalkHtml(camera.can_talk) : '',
         quick: admin && camera.talkback, unlock: camera.has_unlock, ring: camera.card_button,
-        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture),
+        picture: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture !== false) && camera.take_pictures !== false,
+        canTogglePictures: Boolean(this._hass?.user?.is_admin && this._rt?.canPicture && camera.can_picture === true),
+        takePictures: camera.take_pictures !== false,
+        ringPicture: Boolean(camera.ring_picture),
       })}
       ${doorbell ? `<details class="ca-camera-history ca-set-group" ${safeGetStorage(this._cameraHistoryKey(camera), '') === '1' ? 'open' : ''}>
         <summary class="ca-section-title" id="cameraHistoryTitle">${caT('Letzte Klingel-Ereignisse')} <span></span></summary>
@@ -26740,6 +26807,16 @@ class ChatAssistantCard extends HTMLElement {
       getStationId: () => this._stationId,
       getProfileId: () => view.camera.id,
       shadowRoot: this.shadowRoot,
+    });
+    caBindCameraPictureSettings(root, {
+      getHass: () => this._hass,
+      getStationId: () => this._stationId,
+      getCamera: () => view.camera,
+      shadowRoot: this.shadowRoot,
+      onUpdated: () => {
+        this._rt?.broadcastUi('_syncCameraTabs');
+        this._rt?.refreshCameras();
+      },
     });
     if (quick) this._rt.dock._bindTranslate(view, root.querySelector('#cameraTranslate'));
     const ring = root.querySelector('#cameraRing');
@@ -41271,6 +41348,9 @@ function caEnTexts() {
     '10 Minuten': '10 minutes',
     'Solange die Ansicht offen ist': 'While the view is open',
     'Bild aufnehmen': 'Take picture',
+    'Bilder aufnehmen': 'Take pictures',
+    'Beim Klingeln ein Bild aufnehmen': 'Take a picture on a ring',
+    'Einstellung konnte nicht gespeichert werden.': 'Could not save setting.',
     'Bild wird aufgenommen …': 'Taking picture …',
     'Die Kamera liefert kein aktuelles Bild.': 'The camera gives no current picture.',
     'Kamerabild': 'Camera picture',

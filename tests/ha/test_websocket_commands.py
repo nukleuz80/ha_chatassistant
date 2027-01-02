@@ -33,6 +33,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/camera_history",
     "chatassistant/camera_picture",
     "chatassistant/camera_picture_send",
+    "chatassistant/camera_picture_settings",
     "chatassistant/camera_picture_targets",
     "chatassistant/camera_prepare",
     "chatassistant/camera_ring",

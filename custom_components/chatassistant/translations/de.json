@@ -852,6 +852,7 @@
           "stream": "go2rtc-Streamname (optional)",
           "talk_entity": "Sprechen über (optional)",
           "talk_pipeline": "Stimme für getippte Sätze (optional)",
+          "take_pictures": "Bilder aufnehmen",
           "back": "↩ Zurück",
           "use_doorbell": "Als Türklingel verwenden"
         },
@@ -860,6 +861,7 @@
           "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
           "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
           "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten.",
+          "take_pictures": "Erlaubt Administratoren, in dieser Ansicht manuell Bilder aufzunehmen.",
           "use_doorbell": "Richte auf der nächsten Seite Klingelknopf und Türöffner ein. Ausschalten deaktiviert das verknüpfte Profil und behält seine Einstellungen."
         }
       },
@@ -878,6 +880,7 @@
           "stream": "go2rtc-Streamname (optional)",
           "talk_entity": "Sprechen über (optional)",
           "talk_pipeline": "Stimme für getippte Sätze (optional)",
+          "take_pictures": "Bilder aufnehmen",
           "delete": "Diesen Reiter entfernen",
           "back": "↩ Zurück",
           "use_doorbell": "Als Türklingel verwenden"
@@ -887,6 +890,7 @@
           "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen.",
           "talk_entity": "Nur für Reolink-Kameras mit Lautsprecher: Wähle die Kamera aus der Reolink-Integration, wenn oben ein anderes Bild gewählt ist, zum Beispiel von Frigate.",
           "talk_pipeline": "Die Sprachausgabe dieses Assistenten liest den Satz vor. Leer: die Stimme des Türassistenten, sonst die deines bevorzugten Assistenten.",
+          "take_pictures": "Erlaubt Administratoren, in dieser Ansicht manuell Bilder aufzunehmen.",
           "use_doorbell": "Richte auf der nächsten Seite Klingelknopf und Türöffner ein. Ausschalten deaktiviert das verknüpfte Profil und behält seine Einstellungen.",
           "delete": "Entfernt auch ein hier erstelltes Profil. Ein zuvor vorhandenes Profil bleibt erhalten."
         }
@@ -1057,6 +1061,7 @@
               "ring_away": "Nur bei Abwesenheit aller ausgewählten Personen oder Gruppen",
               "ring_start": "Nachrichten ab",
               "ring_end": "Nachrichten bis",
+              "take_pictures": "Bilder aufnehmen",
               "ring_picture": "Beim Klingeln ein Bild aufnehmen"
             },
             "data_description": {
@@ -1091,6 +1096,7 @@
               "ring_text": "Platzhalter: {ring_fields}. Besucheraussage nur bei Zustimmung zur Abschrift.",
               "ring_link": "Der Messenger erhält die externe Home-Assistant-Adresse. Ohne konfigurierte externe URL entfällt der Link. Zum Öffnen sind Anmeldung, Türberechtigung und Bestätigung erforderlich.",
               "ring_end": "Gleiche Zeiten erlauben den ganzen Tag. Zeitfenster und Abwesenheit gelten nur für Chats.",
+              "take_pictures": "Erlaubt Administratoren, in dieser Ansicht und beim Klingeln manuell Bilder aufzunehmen.",
               "ring_picture": "Nur den eigenen Eingang aufnehmen. Das Bild bleibt im privaten Speicher. Die Companion-App braucht zum Abruf Administratorrechte. Bei gewähltem Versand verlassen Text und Bild das Haus über Messenger oder Apple/Google."
             }
           }

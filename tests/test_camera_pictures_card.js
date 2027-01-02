@@ -149,6 +149,103 @@ test("caBindCameraPicture takes a picture, shows thumbnail, and opens send dialo
   assert.equal(submitBtn.disabled, true, "Send button locked when nothing else selected");
 });
 
+test("caCameraActionsHtml renders picture toggles only for admins and hides button when disabled", () => {
+  const context = {
+    caT: (t) => t,
+    caCameraTilesHtml: (body) => `<div>${body}</div>`,
+    caCameraSayHtml: () => "",
+  };
+  const { caCameraActionsHtml } = vm.runInNewContext(
+    `${section("function caCameraActionsHtml(", "/**\n * Speak through")}\n({ caCameraActionsHtml })`,
+    context,
+  );
+  const nonAdmin = caCameraActionsHtml({ doorbell: true, picture: false, canTogglePictures: false });
+  assert.equal(nonAdmin.includes("cameraToggleTakePictures"), false);
+  assert.equal(nonAdmin.includes("cameraToggleRingPicture"), false);
+
+  const camAdminOff = caCameraActionsHtml({
+    doorbell: false,
+    picture: false,
+    canTogglePictures: true,
+    takePictures: false,
+  });
+  assert.equal(camAdminOff.includes("cameraTakePicture"), false);
+  assert.match(camAdminOff, /id="cameraToggleTakePictures"/);
+  assert.equal(camAdminOff.includes("cameraToggleRingPicture"), false);
+
+  const bellAdmin = caCameraActionsHtml({
+    doorbell: true,
+    picture: true,
+    canTogglePictures: true,
+    takePictures: true,
+    ringPicture: true,
+  });
+  assert.match(bellAdmin, /id="cameraTakePicture"/);
+  assert.match(bellAdmin, /id="cameraToggleTakePictures" checked/);
+  assert.match(bellAdmin, /id="cameraToggleRingPicture" checked/);
+});
+
+test("caBindCameraPictureSettings saves toggles via WS and triggers update", async () => {
+  const calls = [];
+  let updated = 0;
+  const takeEl = { checked: true, disabled: false, onchange: null };
+  const ringEl = { checked: false, disabled: false, onchange: null };
+  const root = {
+    querySelector: (sel) => (sel === "#cameraToggleTakePictures" ? takeEl : sel === "#cameraToggleRingPicture" ? ringEl : null),
+  };
+  const camera = { id: "bell1", take_pictures: true, ring_picture: false };
+  const hass = {
+    async callWS(msg) {
+      calls.push(msg);
+      return {
+        take_pictures: msg.take_pictures ?? camera.take_pictures,
+        ring_picture: msg.ring_picture ?? camera.ring_picture,
+      };
+    },
+  };
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caToast() {},
+    caDialog: async () => false,
+    caSignedUrls: () => ({ get: async (_h, url) => url }),
+    document: { createElement: () => ({}) },
+  };
+  const { caBindCameraPictureSettings } = vm.runInNewContext(
+    `${section("async function caOpenSendPictureDialog(", "function caBindCameraSpeech(")}\n({ caBindCameraPictureSettings })`,
+    context,
+  );
+  caBindCameraPictureSettings(root, {
+    getHass: () => hass,
+    getStationId: () => "st1",
+    getCamera: () => camera,
+    shadowRoot: {},
+    onUpdated: () => { updated += 1; },
+  });
+
+  takeEl.checked = false;
+  await takeEl.onchange();
+  assert.deepEqual({ ...calls[0] }, {
+    type: "chatassistant/camera_picture_settings",
+    station_id: "st1",
+    profile_id: "bell1",
+    take_pictures: false,
+  });
+  assert.equal(camera.take_pictures, false);
+  assert.equal(updated, 1);
+
+  ringEl.checked = true;
+  await ringEl.onchange();
+  assert.deepEqual({ ...calls[1] }, {
+    type: "chatassistant/camera_picture_settings",
+    station_id: "st1",
+    profile_id: "bell1",
+    ring_picture: true,
+  });
+  assert.equal(camera.ring_picture, true);
+  assert.equal(updated, 2);
+});
+
 test("caBindCameraPicture keeps original picture when second capture happens and locks send button while sending", async () => {
   let resolveSend;
   const calls = [];
@@ -477,6 +574,79 @@ test("caBindCameraPicture closes stale send dialog when a newer picture is shown
   resolveSigned();
   await viewLoad;
   assert.equal(btn.disabled, false);
+});
+
+test("old backend without can_picture keeps take-picture button and hides toggles", () => {
+  const htmlSrc = section("_cameraTabHtml(camera) {", "_setHomeContent(container, html) {");
+  const context = {
+    caT: (t) => t,
+    caEscape: (t) => String(t),
+    caCameraStatusHtml: () => "",
+    caCameraTalkHtml: () => "",
+    caCameraActionsHtml: (opts) => opts,
+    safeGetStorage: () => "",
+  };
+  const fn = vm.runInNewContext(`({ ${htmlSrc} })._cameraTabHtml`, context);
+  const self = {
+    _hass: { user: { is_admin: true } },
+    _rt: { dock: {}, canPicture: true },
+    _cameraHistoryKey: () => "k",
+  };
+  const out = fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.match(out, /ca-camera-view/);
+  // Verify exact flags passed to caCameraActionsHtml
+  let captured = null;
+  context.caCameraActionsHtml = (opts) => { captured = opts; return ""; };
+  fn.call(self, { id: "cam1", name: "Cam", kind: "camera" });
+  assert.equal(captured.picture, true, "old backend keeps take-picture button");
+  assert.equal(captured.canTogglePictures, false, "old backend hides toggles");
+});
+
+test("CA_CAMERA_CSS keeps sections with visible ha-switch visible", () => {
+  assert.match(
+    source,
+    /\.ca-camera-actions section:not\(:has\(button:not\(\[hidden\]\), ha-switch:not\(\[hidden\]\)\)\)/,
+  );
+  assert.match(
+    source,
+    /\.ca-camera-actions:not\(:has\(button:not\(\[hidden\]\), ha-switch:not\(\[hidden\]\)\)\)/,
+  );
+});
+
+test("syncDoorbellPicture hides and re-enables button on an open ring window", () => {
+  const sectionEl = { hidden: false };
+  const btn = { hidden: false, closest: (sel) => (sel === "section" ? sectionEl : null) };
+  const box = { hidden: false };
+  let closed = false;
+  const dlg = { close: () => { closed = true; } };
+  const syncSrc = section("syncDoorbellPicture(cameras) {", "_renderDoorbellTabs() {");
+  const fn = vm.runInNewContext(`({ ${syncSrc} }).syncDoorbellPicture`, {});
+  const dock = {
+    _doorbell: { profile_id: "bell1", can_picture: true, take_pictures: true },
+    _rt: { state: { _hass: { user: { is_admin: true } } } },
+    shadowRoot: {
+      getElementById: (id) => (id === "cameraTakePicture" ? btn : id === "cameraPictureResult" ? box : null),
+      querySelector: (sel) => (sel === ".ca-send-pic-dialog" ? dlg : null),
+    },
+  };
+  fn.call(dock, [{ id: "bell1", take_pictures: false }]);
+  assert.equal(dock._doorbell.take_pictures, false);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
+  assert.equal(closed, true);
+
+  fn.call(dock, [{ id: "bell1", take_pictures: true }]);
+  assert.equal(dock._doorbell.take_pictures, true);
+  assert.equal(btn.hidden, false);
+  assert.equal(sectionEl.hidden, false);
+
+  // Absent can_picture capability must keep capture hidden even if take_pictures is true
+  dock._doorbell = { profile_id: "bell1", take_pictures: true };
+  fn.call(dock, [{ id: "bell1", take_pictures: true }]);
+  assert.equal(btn.hidden, true);
+  assert.equal(sectionEl.hidden, true);
+  assert.equal(box.hidden, true);
 });
 
 test("caBindCameraPicture unlocks buttons after aborted capture or failed preview URL", async () => {

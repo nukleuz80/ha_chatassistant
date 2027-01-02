@@ -395,7 +395,10 @@ async def async_reload_entry(
     hass: HomeAssistant, entry: ChatAssistantConfigEntry
 ) -> None:
     """Reload ChatAssistant entry when options change."""
-    if entry.runtime_data.messenger_hub.take_skip_reload():
+    if (
+        entry.runtime_data.messenger_hub.take_skip_reload()
+        or entry.runtime_data.session_manager.take_skip_reload()
+    ):
         return
     manager = entry.runtime_data.session_manager
     # First, while running calls can still be ended properly
