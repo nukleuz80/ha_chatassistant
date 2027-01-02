@@ -948,12 +948,13 @@ class Dialog:
                     raise ValueError
                 self.t = await vocabulary(self.hass, p.language)
                 flow = standard(self.t)
+                custom_flow = False
                 if self.settings.get("flow") == "custom":
-                    flow = (
-                        await self.visit.manager.flows.access(
-                            self.visit.profile.id, flow
-                        )
-                    )["flow"]
+                    loaded_flow = await self.visit.manager.flows.access(
+                        self.visit.profile.id, flow
+                    )
+                    custom_flow = bool(loaded_flow.get("custom"))
+                    flow = loaded_flow["flow"]
                 self.ensure_active()
                 self.stage = "livestream"
                 self.flow = flow
@@ -989,7 +990,7 @@ class Dialog:
                     await self.visit.manager.save(
                         self.entries, set(), "", self.t["title"], set(), notify=False
                     )
-            if ask:
+            if ask and (self.visit.profile.opener or custom_flow):
                 self.ensure_active()
                 self.stage = "finish/decision"
                 await self.ask_inside()
