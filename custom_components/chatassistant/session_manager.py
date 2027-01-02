@@ -33,6 +33,7 @@ from .babyphone import Babyphones
 from .call_log import CallLog
 from .call_media import prune_media
 from .camera_talk import CameraTalk
+from .card_reload import CardReload
 from .const import (
     AWAY_BEHAVIOR_REJECT,
     AWAY_BEHAVIOR_RING,
@@ -341,6 +342,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.babyphones = Babyphones(self)
         self.door_signs = DoorSigns(hass, self)
         self.tablets = TabletWake(self)
+        self.card_reload = CardReload(self)
         self.doorbells.on_question = self.tablets.doorbell
         self.stations = StationRegistry(self)
         self.conference = ConferenceCoordinator(self)
@@ -1434,8 +1436,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for deadline in (
             *self._ring_timers.values(),
             *self._disconnect_timers.values(),
+            *self.card_reload.deadlines.values(),
         ):
             deadline.resume()
+        self.card_reload.confirm_waits()
 
     async def async_unload(self) -> None:
         """Stop background work and messenger listeners on entry unload.
@@ -1503,5 +1507,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for deadline in (
             *self._ring_timers.values(),
             *self._disconnect_timers.values(),
+            *self.card_reload.deadlines.values(),
         ):
             deadline.pause()

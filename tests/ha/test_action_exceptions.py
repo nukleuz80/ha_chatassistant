@@ -39,6 +39,7 @@ async def _setup(hass: HomeAssistant, **options: Any) -> ChatAssistantRuntimeDat
         ("call", {"caller_id": "missing", "target_id": "all"}, "unknown_station"),
         ("set_dnd", {"station_id": "missing"}, "unknown_station"),
         ("set_quiet", {"station_id": "missing"}, "unknown_quiet_station"),
+        ("reload_cards", {"stations": ["missing"]}, "unknown_station"),
         (
             "set_presence",
             {"station_id": "missing", "presence": "away"},
@@ -82,6 +83,7 @@ async def test_action_rejects_invalid_input(
         ("call", {"caller_id": "test", "target_id": "all", "call_mode": "fax"}),
         ("set_dnd", {}),
         ("set_quiet", {"station_id": "test", "minutes": 0}),
+        ("reload_cards", {"stations": []}),
         ("set_presence", {"presence": "invalid"}),
         ("send_broadcast_message", {"message": "!" * 2001}),
         ("generate_summary", {}),

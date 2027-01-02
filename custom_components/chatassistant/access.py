@@ -46,7 +46,8 @@ def _commands() -> dict[str, frozenset[str]]:
     groups: list[tuple[frozenset[str], str]] = [
         (
             _ALWAYS,
-            ("register rename subscribe_events set_dnd set_quiet set_presence"
+            ("register rename subscribe_events card_reload/report"
+            " set_dnd set_quiet set_presence"
             " mutes/list mutes/set ringtones/list ringtones/delete ringtones/rename"
             " privacy/overview privacy/export_my_data"),
         ),
@@ -61,7 +62,8 @@ def _commands() -> dict[str, frozenset[str]]:
             " doorbell_setup/options doorbell_setup/test doorbell_setup/save"
             " error_report my_addresses phone/contacts_refresh"
             " privacy/diagnostics read/info read/speak snapshots/clear"
-            " tablet_wake/get tablet_wake/save transcript/delete transcripts/clear"
+            " card_reload tablet_wake/get tablet_wake/save"
+            " transcript/delete transcripts/clear"
             " translate/message translate/chat_language translate/chat_auto"
             " messenger/transcribe xplora/arrivals xplora/enable"),
         ),
@@ -184,6 +186,7 @@ EVENTS: dict[str, frozenset[str]] = {
             "access_updated",
             "call_ended",
             "call_rejected",
+            "card_reload",
             "conference_ended",
             "conference_invite_closed",
             "global_reachability",

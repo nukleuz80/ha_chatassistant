@@ -3,6 +3,8 @@ rules:
   action-setup:
     status: done
     comment: >-
+      services.py registriert reload_cards als Admin-Aktion mit optionaler
+      Antwort. test_card_reload.py prüft Auswahl, Rechte und Rückgabe.
       search_transcripts wird in async_setup_services() mit SupportsResponse.ONLY
       registriert. test_search_transcripts.py prüft die Aktion mit HA-Konten.
       Der Admin-Dienst announce_with_replies wird in async_setup_services()
@@ -137,6 +139,8 @@ rules:
   docs-actions:
     status: done
     comment: >-
+      Die Wiki-Seiten Dienste-und-Ereignisse und Services-and-Events zeigen
+      für reload_cards die Stationsauswahl und alle Antwortwerte.
       Dienste-und-Ereignisse und Services-and-Events erklären die Felder
       von send_messenger_message, Rückgabe, Teilversand und Sendegrenze.
       Für search_transcripts beschreiben services.yaml und die Aktionstexte
@@ -253,6 +257,8 @@ rules:
   action-exceptions:
     status: done
     comment: >-
+      test_card_reload.py prüft für reload_cards unbekannte und nicht
+      erreichbare Stationen sowie Aufrufe ohne Administratorrechte.
       test_search_transcripts.py prüft ungültige Suchparameter, fehlenden
       Benutzerkontext und Lesefehler im Index (search_index_failed).
       test_announce_with_replies.py prüft übersetzte Validierungsfehler und
@@ -271,6 +277,10 @@ rules:
   config-entry-unloading:
     status: done
     comment: >-
+      SessionManager pausiert und reaktiviert die Fristen von CardReload
+      zusammen mit den Anruf-Timern. test_unload_pauses_reload_deadlines prüft beides.
+      test_unload_rechecks_waits_after_lost_progress prüft die erneute Abfrage
+      nach dem Einrichten und den Ablauf unbestätigter Wartegründe.
       DoorbellManager.unload wartet für #803 auf das Abschalten laufender
       Türöffner-Impulse. test_switch_pulse und test_interrupt_switch prüfen
       Verbindungsabbruch, Neuladen, Entladen und HA-Stopp.
@@ -486,6 +496,16 @@ rules:
   test-coverage:
     status: done
     comment: >-
+      Für #695 prüfen ui.test.mjs und test_station_adopt.js unabhängige Tabs,
+      Listen- und Kachelbedienung, Babyphone-Zuschauer, blockierten Speicher
+      und einen eingehenden Anruf unmittelbar vor dem Neuladen. Die HA-Tests
+      prüfen auch, dass Wartegründe nur Administratoren erreichen.
+      test_card_reload.py prüft card_reload.py und ws/card_reload.py: ein
+      Versuch je Version und Tab, Übernahme durch einen wartenden Tab,
+      Schutz laufender Gespräche und Entladen ohne offene Timer. Der gezielte
+      HA-Lauf deckt 124 von 124 Anweisungen beider Module ab. ui.test.mjs
+      prüft zusätzlich Xplora-Aufnahmen und Anhänge, laufende Medienübertragung,
+      Dialoge, Kamera und die Sammelaktion mit 201 Stationen.
       test_camera_doorbell.py prüft für #803 Klingelsignale, Berechtigungen,
       Öffner, Fehler beim Schalten und die gemeinsame Kameraansicht.
       test_doorbell_fallback.js prüft die Rückfrage und den einzelnen Reiter.
@@ -862,6 +882,8 @@ rules:
   docs-troubleshooting:
     status: done
     comment: >-
+      Die FAQ (DE/EN) erklären den ersten manuellen Ladevorgang, fehlende
+      Antworten und blockierten Sitzungsspeicher bei veralteten Karten.
       FAQ (DE/EN) hilft bei fehlendem Klingeln, blockiertem Mikrofon,
       Verbindungsproblemen und Fehlern der Telefon-App.
   docs-use-cases:

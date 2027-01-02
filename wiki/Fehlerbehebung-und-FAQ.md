@@ -113,6 +113,20 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 * Oben im Kartenkopf steht direkt die aktuell geladene Version. Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
 * Falls noch vorhanden, bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
 
+### Stationen aus der Ferne neu laden
+
+Nach einem Update kann eine offene Seite noch die alte Karte zeigen. **Es wird erst auf Anforderung neu geladen.**
+
+1. Lade die Karte auf deinem eigenen Gerät neu und öffne als Administrator **Stationen**. Die Liste und die Kacheln markieren veraltete Karten.
+2. Tippe auf **Neu laden** bei einer Station oder bei mehreren auf **Alle veralteten neu laden**. Auch die [Aktion für Administratoren](Dienste-und-Ereignisse#chatassistantreload_cards) kann das Neuladen anfordern.
+3. Unter der Station siehst du den Fortschritt und gegebenenfalls den Wartegrund. Jeder verbundene Tab der Station wartet, bis er fünf Sekunden frei war. Wenn sich Tabs einzeln anmelden, warten sie auch auf das Ende eines Gesprächs oder Babyphone-Betriebs im angemeldeten Tab. Die Weitergabe zwischen Tabs setzt voraus, dass der Browser den lokalen Austausch über `BroadcastChannel` erlaubt.
+
+Anrufe einschließlich Klingeln, Konferenzen und Festnetz, Babyphone beim Senden oder Zuschauen, Tür- und Kameraansichten, Aufnahmen, offene ChatAssistant-Dialoge sowie ungesendete Texte und Anhänge verzögern das Neuladen. Das gilt auch für Aufnahmen und Anhänge im Xplora-Chat sowie den laufenden Medienversand im Direktchat. Schließe auch die Einstellungen von Home Assistant und den Dashboard-Editor. Eingaben in anderen Karten erkennt ChatAssistant nur im aktiven Feld. Speichere sie vorher.
+
+- **Keine Antwort** erscheint nach 15 Sekunden. Karten ohne diese Funktion musst du beim ersten Update einmal vor Ort neu laden. Bei einer vorübergehenden Verbindungsstörung kannst du **Erneut versuchen** wählen.
+- **Ältere Karte bleibt aktiv** bedeutet, dass ein Tab nicht sicher neu laden konnte oder das Update nicht angekommen ist. Jeder Tab merkt sich den Versuch pro Zielversion im Sitzungsspeicher. Ist dieser gesperrt, lädt er nicht neu. Lade die Seite am Gerät neu und leere bei Bedarf den Browser-Cache.
+- **Nicht erreichbar** bedeutet, dass die Station keinen Auftrag erhalten hat. Für getrennte Geräte wird nichts vorgemerkt. Freunde und rein passive Seiten sind keine Ziele.
+
 ## Was gehört in einen Fehlerbericht?
 
 Nenne die ChatAssistant-Version aus dem Kartenkopf, Browser oder Companion-App und die Schritte, mit denen sich der Fehler wiederholen lässt. Wenn er weiterhin auftritt, nutze den [Diagnose-Download](Datenschutz-und-DSGVO#diagnose-herunterladen).

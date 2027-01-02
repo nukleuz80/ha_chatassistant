@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import callback
-from homeassistant.exceptions import Unauthorized
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..access import CALLS, CHAT
 from ..const import (
     AWAY_BEHAVIOR_REJECT,
+    DOMAIN,
     FRIEND_VISIBILITY_ALLOW,
     FRIEND_VISIBILITY_HIDE,
     PRESENCE_AWAY,
@@ -301,6 +302,22 @@ class StationRegistry:
         ):
             raise Unauthorized
 
+        # A second tab can finish reloading just as the first answers a call.
+        # Its normal registration retry can wait for the live socket to finish.
+        if (
+            old is not None
+            and not old.is_remote
+            and old.connection is not None
+            and old.connection is not connection
+            and not resume
+            and (old.current_peer_id or old.conference_id)
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="station_busy",
+                translation_placeholders={"station_id": station_id},
+            )
+
         name = self._mgr.quiet.manual_name(station_id) or name
         grace_unsub = self._mgr._disconnect_timers.pop(station_id, None)
         was_in_grace = grace_unsub is not None
@@ -326,6 +343,7 @@ class StationRegistry:
                 old.version = version
                 old.protocol = protocol
                 self._mgr._remember_station(station_id, name, login=login)
+                self._mgr.card_reload.registered(old)
                 _LOGGER.debug(
                     "Station resumed active call/conference: %s (%s)", name, station_id
                 )
@@ -363,6 +381,7 @@ class StationRegistry:
         self._mgr._stations[station_id] = station
         self._mgr._remember_station(station_id, name, login=login)
         self._mgr.door_signs.station_back(station_id, resume)
+        self._mgr.card_reload.registered(station)
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
         self._mgr.broadcast_station_list()
         return station
@@ -468,6 +487,15 @@ class StationRegistry:
         out: list[dict[str, Any]] = []
         # Without chat and calls only the own devices matter to the card
         contacts = access.allows(user_id, CALLS, CHAT)
+        # Waiting reasons describe activity on a device. Keep them out of
+        # sensor attributes (no user) and non-admin WebSocket responses.
+        show_reload = user_id is not None and any(
+            station.user_id == user_id
+            and station.connection is not None
+            and station.connection.user is not None
+            and station.connection.user.is_admin
+            for station in self._mgr._stations.values()
+        )
         for s in self._mgr._stations.values():
             if not s.visible_to(user_id) or (not contacts and s.user_id != user_id):
                 continue
@@ -477,6 +505,8 @@ class StationRegistry:
                 "quiet_until": self._mgr.quiet.until(s.station_id),
             }
             if not s.is_remote:
+                if show_reload:
+                    item.update(self._mgr.card_reload.describe(s))
                 # Other cards hide the buttons this station cannot take
                 item["accepts_calls"] = access.station_allows(s, CALLS)
                 item["accepts_chat"] = access.station_allows(s, CHAT)

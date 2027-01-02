@@ -3007,6 +3007,16 @@
         }
       }
     },
+    "reload_cards": {
+      "name": "Reload cards",
+      "description": "Asks local stations with an older ChatAssistant card to reload the page. Each tab waits for five idle seconds and tries once per version. Only administrators can request a reload.",
+      "fields": {
+        "stations": {
+          "name": "Stations",
+          "description": "Select up to 200 unique station IDs. Omit this field for all connected stations with an older card."
+        }
+      }
+    },
     "set_presence": {
       "name": "Set presence mode",
       "description": "Sets the hub-wide or station-level presence status (online, away, dnd, or invisible). Invisible hides online status from friends and refuses incoming calls.",
